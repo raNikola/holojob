@@ -8,9 +8,10 @@
 Why: scoring 1.7 treats a Fit 3 role class "target" as on-track, and that class exists only for an ad classified in a paid run. A new ad has no class,
 reads "not available" and falls back to the old track test. This step gives it a class BEFORE scoring (run it after discovery / import, then Re-score).
 
-Which ads (the scoring set: the job list, hand-entered jobs, registered kept ads): open, not "not found by this run", text present, and NO entry in
-fit3.json under the production prompt (candidate i1). An ad that has an entry whose role did not anchor is never called again: it is only counted
-("anchoring failed"). Plain Re-score never calls a model and stays free. The full pipeline and Re-scrape run this file WITH --confirm (package 14, owner
+Which ads (the scoring set: the job list, hand-entered jobs, registered kept ads, and in the backlog pass the ledger-only Strong / Possible ads of the Active list,
+owner decision 2026-11-28, `backlog_rows.py`): open, not "not found by this run" (the backlog pass's rows carry the mark that lifts that), text present, and NO entry in
+fit3.json under the production prompt (candidate i1). An ad that has an entry whose role did not anchor is asked again at most Settings `classifyRetries` times (default 1;
+each retry is counted per class key in fit3-retries.json), then never again: it is only counted ("anchoring failed"). Plain Re-score never calls a model and stays free. The full pipeline and Re-scrape run this file WITH --confirm (package 14, owner
 decision 2026-11-23), after discovery / enrichment and before scoring, so the same run scores the new ads with their class. No limit is in code: an omitted
 --max-usd / --max-ads is read from Settings (runLimitUsd, runLimitAds); if either is not set, nothing is sent and the output says "run limit not set in Settings".
 Re-scrape passes the remainder of its one shared run budget (run_budget.py) and processes this run's ads first, then the backlog, strongest first.
@@ -24,7 +25,7 @@ A provider failure never fails the run (exit 0): the ad stays without an entry a
 What is sent per ad: the ad's title and description (e-mail addresses and phone numbers in the ad text masked, redact.mask_ad_contacts) and the closed
 lists (role names, competency ids and definitions). NO candidate data, no notes, links or source URL. An ad whose raw text carries the owner's own
 identifier is refused, and every outgoing prompt is scanned for the owner's identifiers (fail closed). The reply is stored raw under the classification key
-(ad quotes only); code anchors it on every read. Existing entries are never changed.
+(ad quotes only); code anchors it on every read. Existing entries are never changed, except an unanchored one replaced by its retry.
 """
 
 from __future__ import annotations

@@ -68,6 +68,14 @@ def _ai_gate_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_active_list(monkeypatch):
+    """No test builds the real Active list: that runs Node over the server's data. A test of the backlog pass hands in its own rows."""
+    import backlog_rows
+
+    monkeypatch.setattr(backlog_rows, "active_rows", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _ai_selection_in_tmp(tmp_path, monkeypatch):
     """No test reads the server's data/config/ai-settings.json. By default nothing is selected, so a call refuses."""
     monkeypatch.setenv("HOLOJOB_AI_SELECTION", str(tmp_path / "config" / "ai-settings.json"))

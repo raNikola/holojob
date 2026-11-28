@@ -497,8 +497,9 @@ def open_search_rows(ledger: dict, have: set[str], *, wanted=None, now: datetime
 
     A search source (JobSpy returns the last 72 h only) stops returning an ad long before the ad is gone, and absence from a search closes
     nothing, so such an ad stays open in the ledger. This gives it a row so it is scored like any other ad, with the ledger's own `firstSeen` /
-    `lastSeen` and stored facts. It is marked `notFoundThisRun`, so `row_state` keeps it out of the term-rarity corpus and out of every paid
-    selection (judge, engine, classification, reading): nothing here makes a model call, and no other ad's score moves. Closed ads, snapshot
+    `lastSeen` and stored facts. It is marked `notFoundThisRun`, so `row_state` keeps it out of the term-rarity corpus and out of the paid
+    selections (judge, engine, classification, reading) of an ordinary run: nothing here makes a model call, and no other ad's score moves. Since 2026-11-28 the
+    backlog pass of Re-scrape selects the Strong / Possible ones of the Active list on a marked copy (`backlog_rows.py`); the row itself is unchanged. Closed ads, snapshot
     sources (their closing rules are untouched), ads the list holds and ads without a stored snapshot give no row. `wanted(entry)` narrows the
     choice (None: every open search-source ad). Reads only; the list is not changed.
 

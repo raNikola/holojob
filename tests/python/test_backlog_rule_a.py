@@ -12,14 +12,19 @@ import json
 
 import pytest
 
+import ai_gate
 import backlog_rows
 import classify_new
 import job_history
+import pipeline_lock
+import role_class
 import row_state
 import run_budget
+import run_rescrape
 from match_engine import fit3
 from match_engine.shadow import ShadowEngine
-from test_classify_new import AD, good_reply, row
+from test_classify_new import AD, PROFILE, Guard, good_reply, row
+from test_classify_new_pipeline import FakeLock, summary_line
 from test_engine_shadow import CANDIDATE, Fake, job
 
 BAD = {"function": {"role": "Not A Role", "quote": "x"}, "title": {}, "competencies": []}
@@ -168,3 +173,76 @@ def test_a_normal_merge_never_replaces_an_existing_entry(tmp_path):
     store.write_text(json.dumps({"version": 1, "entries": {"k": {"reply": BAD, "answers": None}}}))
     assert classify_new.merge_into_store(store, {"k": {"reply": {"x": 1}, "answers": None}}) == 0
     assert json.loads(store.read_text())["entries"]["k"]["reply"] == BAD
+
+
+# --- the real path: classify_new.main twice, the real merge and the real retry record ---------------------------------------------------------------------
+def drive_classification(monkeypatch, tmp_path, capsys, rows, sent):
+    """One `classify_new.main --confirm` over `rows` with the model faked (every answer unusable); the class store and the retry record are the real files in tmp."""
+    profile = tmp_path / "profile.json"
+    profile.write_text(json.dumps(PROFILE))
+    monkeypatch.setattr(pipeline_lock, "acquire", lambda: FakeLock())
+    monkeypatch.setattr(role_class, "store_path", lambda: tmp_path / "fit3.json")
+    monkeypatch.setattr(classify_new, "scoring_rows", lambda *a: rows)
+    monkeypatch.setattr(classify_new, "write_run_record", lambda summary: None)
+    monkeypatch.setattr(ai_gate, "record_refused", lambda *a, **k: None)
+    monkeypatch.setattr(classify_new, "estimate", lambda todo, profile, roles, comps, max_ads, max_usd: {
+        "send": todo, "privacyRefused": [], "beyondAdLimit": 0, "provider": "p", "model": "m", "priceKnown": True, "inputOnlyUsd": 0.001, "worstCaseUsd": 0.01,
+        "maxUsd": max_usd, "budget": {"dailyLimit": 1, "monthlyLimit": 5, "dailySpent": 0, "monthlySpent": 0}})
+    monkeypatch.setattr(classify_new, "preflight", lambda *a, **k: type("D", (), {"allowed": True, "reason": ""})())
+    monkeypatch.setattr(classify_new.enrich_jobs, "make_guard", lambda cap, p, m: type("G", (), {"cap": cap, "price": {}, "max_output": 1})())
+    monkeypatch.setattr(classify_new, "Guard", lambda *a: Guard())
+
+    def unusable(send, *a, **k):
+        sent.append([str(r["jobId"]) for _, r in send])
+        return {"entries": {key: {"reply": {**BAD, "title": {"role": f"Wrong {len(sent)}"}}, "answers": None} for key, _ in send}, "failed": {}, "stopped": None, "left": 0, "calls": len(send)}
+
+    monkeypatch.setattr(classify_new, "run", unusable)
+    code = classify_new.main(["--profile", str(profile), "--scored", str(tmp_path / "scored.json"), "--confirm", "--max-usd", "0.5", "--max-ads", "10"])
+    assert code == 0
+    return summary_line(capsys)
+
+
+def test_main_asks_again_once_and_a_second_unusable_answer_is_never_asked_for_again(monkeypatch, tmp_path, capsys):
+    ad = row("u1", description=AD + " Real path.")
+    with fit3.production_candidate():
+        key = fit3.classification_key(ad, fit3.load_roles(), fit3.closed_competencies("product"))
+        (tmp_path / "fit3.json").write_text(json.dumps({"version": 1, "entries": {key: {"reply": BAD, "answers": None}}}))
+        sent: list = []
+        first = drive_classification(monkeypatch, tmp_path, capsys, [ad], sent)
+        second = drive_classification(monkeypatch, tmp_path, capsys, [ad], sent)
+        third = drive_classification(monkeypatch, tmp_path, capsys, [ad], sent)
+    assert sent == [["u1"]]  # asked once; the second and third run send nothing
+    assert first["candidates"] == 1 and first["classified"] == 1
+    assert second["candidates"] == 0 and second["anchoringFailed"] == 1 and third["candidates"] == 0
+    assert json.loads((tmp_path / "fit3.json").read_text())["entries"][key]["reply"]["title"]["role"] == "Wrong 1"  # the retry replaced the old answer
+    assert json.loads((tmp_path / "fit3-retries.json").read_text())["retries"][key]["count"] == 1
+
+
+# --- Re-scrape: the Active list is built once, and only the backlog pass is told the ids -----------------------------------------------------------------
+def test_rescrape_builds_the_ids_once_and_passes_them_to_the_backlog_pass_only(monkeypatch, tmp_path):
+    jobs = tmp_path / "data" / "jobs"
+    jobs.mkdir(parents=True)
+    ledger = job_history.empty_ledger()
+    ledger["jobs"]["a"] = {"provider": "jobspy", "firstSeen": "2026-11-01T00:00:00+00:00", "lastSeen": "2026-11-20T00:00:00+00:00",
+                           "job": {"jobId": "a", "title": "Product Manager", "description": AD + "a", "provider": "jobspy"}}
+    job_history.save(job_history.ledger_path(jobs / "discovered_jobs.json"), ledger)
+    (jobs / "discovered_jobs.json").write_text(json.dumps({"jobs": []}))
+    monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
+    monkeypatch.setattr(backlog_rows, "active_rows", lambda root=None, runner=None: [active("a"), active("b")])
+    ai_gate.save_settings({"runLimitUsd": 0.5, "runLimitAds": 10}, confirm=True)
+    record = {"startedAt": "2026-11-28T10:00:00+00:00", "issues": []}
+    budget = run_rescrape.PaidBudget(record, tmp_path)
+    budget.prepare_backlog(record)
+    assert budget.backlog_count == 1 and json.loads(budget.backlog_file.read_text()) == ["a"]
+    for group in ("new", "existing"):
+        assert "--backlog-ids" not in budget.flags(group)
+    assert budget.flags("backlog")[budget.flags("backlog").index("--backlog-ids") + 1] == str(budget.backlog_file)
+
+
+def test_rescrape_offers_no_ledger_only_ad_when_active_cannot_be_built(monkeypatch, tmp_path):
+    monkeypatch.setattr(backlog_rows, "active_rows", lambda root=None, runner=None: None)
+    record = {"startedAt": "2026-11-28T10:00:00+00:00", "issues": []}
+    budget = run_rescrape.PaidBudget(record, tmp_path)
+    budget.prepare_backlog(record)
+    assert budget.backlog_count is None and "--backlog-ids" not in budget.flags("backlog")
+    assert any("Active list could not be built" in str(issue) for issue in record.get("issues", []))

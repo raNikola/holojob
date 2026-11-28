@@ -1,8 +1,8 @@
 """Which rows of the job list the run that wrote it did not find (slices S5d, S5d2).
 
 A row in discovered_jobs.json is one of: found by this run; closed and still shown; or kept open though this run did not find it,
-either marked absent or held (its source or board could say nothing). Rows of the last kind must not cost anything or move anything:
-no model call, and no part in the term rarity every other ad is scored with.
+either marked absent or held (its source or board could say nothing). Rows of the last kind must not move anything: no part in the term rarity every other ad is scored with, and no model call in an ordinary run (the
+backlog pass of Re-scrape, owner decision 2026-11-28, sends the Strong / Possible ledger-only ads of the Active list on a marked copy: `BACKLOG_MARK`, `no_paid_call`).
 
 Such a row says so itself: `notFoundThisRun`, written by `job_history.apply_run` and by `view_guard.derive_view` from the entry's
 `heldRunId == lastImport.runId`. That stamp is on the ledger, so the mark stays right whatever rewrites the view. A ledger whose last
