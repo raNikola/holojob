@@ -16,7 +16,7 @@ rest have no provider in this repo.
 | File | ATS | Format |
 |------|-----|--------|
 | `greenhouse.json` | Greenhouse | `[{ "company": "Stripe", "board": "stripe" }, ...]` |
-| `lever.json` | Lever | `["holycode", "everseen", ...]` |
+| `lever.json` | Lever | `["everseen", ...]` |
 | `ashby.json` | Ashby | `["splitmetrics", "stora", ...]` |
 
 ## How to find board slugs
