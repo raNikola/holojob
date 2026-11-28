@@ -2727,3 +2727,11 @@ Not weakening, listed so the count is complete: `test_filtered_ads` (two tests, 
 ## ApplyToJob and the Lever board "holycode" (2026-11-28)
 
 `companies/lever.json` lost `holycode`: its Lever board answers 404 (every run reported `board_not_found (HTTP 404)`); the company is on ApplyToJob, which this repo has no provider for. **ApplyToJob is a later custom source** (not planned or built; it needs its own provider in `python/job_discovery/providers/`). No test pinned the list.
+
+## Experiment: Strong ads that are only partly processed get the full pipeline (2026-11-28, owner brief, one-off)
+
+Scripts `scripts/experiment_partial_strong.py` and `scripts/experiment_partial_strong_run.py` (snapshot, sample, ageout, plan, run, report); stage files under `data/analytics/experiments/` (600, git-ignored). The steps are the pipeline's own `main()` calls, narrowed to the chunk's ids; no behaviour change, no Settings change.
+**Population:** 882 Active Strong ads, 594 not fully processed (no owner work, with text); all LinkedIn, 559 ledger-only. **Sample:** 60 (seed 20261128, by band and origin); the cap ($0.20) allowed 3 of 4 random-order chunks, so 45 ads were run, $0.159 spent, no failure.
+**Result (45 ads):** 28 stay Strong (62%, 95% Wilson 48-75%), 13 move to Possible, 4 to Blocked, none to Weak. Score delta median 0, range -15 to +7. The 822 other Active Strong ads did not change. Cost per run ad about $0.0035 against $0.0041 estimated at the median.
+**Age-out (free):** of 1,403 ledger-only candidates, 0 leave Active within 1 day, 353 within 3, 713 within 7, all within 14 (no new sighting).
+**Not changed:** scoring, models, prompts, limits. The real list was re-scored once with this branch's code.
