@@ -58,6 +58,7 @@ export function settingsFromForm(form) {
     maxCallsMonthly: count(form.maxCallsMonthly),
     runLimitUsd: count(form.runLimitUsd),
     runLimitAds: count(form.runLimitAds),
+    classifyRetries: required(form.classifyRetries),
     allowEngineFill: Boolean(form.allowEngineFill),
     jobsPageSize: required(form.jobsPageSize),
     activeWindowDays: required(form.activeWindowDays),
@@ -84,7 +85,7 @@ export function formFromSettings(s) {
   return {
     currency: s.currency, dailyLimit: text(s.dailyLimit), monthlyLimit: text(s.monthlyLimit),
     maxCallsDaily: text(s.maxCallsDaily), maxCallsMonthly: text(s.maxCallsMonthly),
-    runLimitUsd: text(s.runLimitUsd), runLimitAds: text(s.runLimitAds), allowEngineFill: Boolean(s.allowEngineFill),
+    runLimitUsd: text(s.runLimitUsd), runLimitAds: text(s.runLimitAds), classifyRetries: text(s.classifyRetries), allowEngineFill: Boolean(s.allowEngineFill),
     jobsPageSize: text(s.jobsPageSize),
     activeWindowDays: text(s.activeWindowDays),
     estimatedOutputTokens: text(s.estimatedOutputTokens), timezone: s.timezone,

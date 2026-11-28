@@ -13,12 +13,21 @@ treated as it always was. `isAbsent` and `isStale` are marks of their own. A clo
 from __future__ import annotations
 
 MARK = "notFoundThisRun"
+# The backlog pass of Re-scrape (owner decision 2026-11-28, supersedes the paid-step part of DECISIONS 2026-11-24): a ledger-only ad of the Active list that
+# is Strong or Possible and has text is a paid candidate. The mark is put on a COPY of the row by the paid step that selects it (`backlog_rows.py`) and is
+# never written; `not_found`, `in_idf_corpus` and the scoring input are unchanged, so no other ad's score moves.
+BACKLOG_MARK = "paidBacklog"
 
 
 def not_found(row: dict) -> bool:
     if row.get("isClosed") or row.get("manualEntry"):
         return False
     return bool(row.get(MARK) or row.get("isAbsent") or row.get("isStale"))
+
+
+def no_paid_call(row: dict) -> bool:
+    """True when no paid step may send this row: it is closed, or this run did not find it, unless the backlog pass selected it (`BACKLOG_MARK`)."""
+    return bool(row.get("isClosed")) or (not_found(row) and not row.get(BACKLOG_MARK))
 
 
 def in_idf_corpus(row: dict) -> bool:

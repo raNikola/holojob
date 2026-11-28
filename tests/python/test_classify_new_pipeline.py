@@ -25,7 +25,7 @@ def drive_main(monkeypatch, tmp_path, *, trigger, refuse, limits=True):
     monkeypatch.setattr(role_class, "store_path", lambda: tmp_path / "fit3.json")
     monkeypatch.setattr(classify_new, "scoring_rows", lambda *a: [row("n1"), row("n2", description=AD + " two")])
     monkeypatch.setattr(classify_new, "write_run_record", records.append)
-    monkeypatch.setattr(classify_new, "merge_into_store", lambda path, entries: len(entries))
+    monkeypatch.setattr(classify_new, "merge_into_store", lambda path, entries, replace=frozenset(): len(entries))
     monkeypatch.setattr(ai_gate, "record_refused", lambda *a, **k: None)
 
     def fake_estimate(todo, profile, roles, comps, max_ads, max_usd):

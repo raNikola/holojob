@@ -109,10 +109,38 @@ def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: st
     return True
 
 
+BACKLOG_TIERS = ("strong", "possible")
+
+
+def backlog_candidates(active: list[dict], *, ledger: dict, list_ids: set[str], excluded_ids: set[str], has_text) -> list[str]:
+    """The ledger-only ads of the Active list that the backlog group offers to the paid steps (owner decision 2026-11-28, rule A), in the Active list's order.
+
+    `active`: the rows of the Active list as `scripts/list-active-groups.js --detail` writes them (the screen's own function decides what Active is, and the
+    group, history state and owner work). An ad qualifies when it is in the Strong or Possible group, has no history state (closed, expired, archived, also a
+    protected ad that stays visible with the Expired badge), is not closed, not a filtered-out link, not hand-entered, and has no owner work (any status but
+    new, Keep, an application). `ledger`: the `jobs` of the job ledger; the ad must be open there and not in `list_ids` (the job list: those ads are the
+    ordinary candidates already) nor in `excluded_ids` (hand-entered jobs and the registered kept ads). `has_text(job_id, entry)`: the ad has stored text.
+    History is never processed: only the Active list is read."""
+    out, seen = [], set()
+    for row in active:
+        job_id = str(row.get("id"))
+        if job_id in seen or row.get("group") not in BACKLOG_TIERS or row.get("historyState") or row.get("closed") or row.get("filtered"):
+            continue
+        if row.get("manualEntry") or row.get("worked") or row.get("protectedAd") or job_id in list_ids or job_id in excluded_ids:
+            continue
+        entry = ledger.get(job_id)
+        if not isinstance(entry, dict) or entry.get("closedAt") or not isinstance(entry.get("job"), dict) or not has_text(job_id, entry):
+            continue
+        seen.add(job_id)
+        out.append(job_id)
+    return out
+
+
 def add_args(ap) -> None:
     """The flags every paid step shares when it runs inside Re-scrape."""
     ap.add_argument("--group", choices=GROUPS, default=None, help="only the ads of this priority group (Re-scrape works new, existing, backlog in that order)")
     ap.add_argument("--run-start", default=None, help="ISO time the run began: ads first seen after it are processed first")
+    ap.add_argument("--backlog-ids", type=Path, default=None, help="a JSON list of ledger-only ads of the Active list (`backlog_candidates`): with --group backlog they are candidates too")
     ap.add_argument("--counted-ids", type=Path, default=None, help="a JSON list of ad ids this run already counted; they do not use the ads limit again")
 
 

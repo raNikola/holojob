@@ -4,17 +4,26 @@
  * The group is `listGroupOf` of the row (strong, possible, weak, notRead, blocked, closed, unscored), so the tier code is the screen's own.
  * Output: JSON on stdout, ids and group names only. Used by `scripts/measure_list_tiers.py`.
  *
- *   scripts/node-sandbox node scripts/list-active-groups.js
+ *   scripts/node-sandbox node scripts/list-active-groups.js [--root DIR] [--detail]
+ *
+ * `--root DIR` is the folder that holds `data/` (default: $HOLOJOB_ROOT, else /srv/holojob; Re-scrape passes its own root).
+ * `--detail` writes one object per ad instead of a pair, with the marks the paid backlog pass (`run_budget.backlog_candidates`) needs and nothing else:
+ * { id, group, historyState, protectedAd, worked, manualEntry, filtered, closed }. `worked` is the owner's work on the ad (any status but new, Keep,
+ * an application, notes, assets), as `hasUserData` and the application overlay already say it. No text, title or company is written.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
-import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
+import { hasUserData, importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { listGroupOf } from '../src/modules/jobs/fitTier.js'
+import { isClosedAd } from '../src/modules/jobs/jobHistory.js'
 
-const DATA_ROOT = '/srv/holojob'
+const argv = process.argv.slice(2)
+const rootAt = argv.indexOf('--root')
+const DATA_ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/srv/holojob')
+const DETAIL = argv.includes('--detail')
 const read = (rel) => JSON.parse(fs.readFileSync(`${DATA_ROOT}/${rel}`, 'utf-8'))
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', DATA_ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
@@ -27,6 +36,16 @@ const result = queryJobList({
   jobStateDoc: loadState(DATA_ROOT).doc,
   applications: { status: 'ready', store: loadStore(DATA_ROOT), settings: loadApplicationSettings(DATA_ROOT) },
   reference: Date.now(), mode: 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false,
-  activeWindowDays: read('data/ai/settings.json').activeWindowDays ?? 14,
+  activeWindowDays: (fs.existsSync(`${DATA_ROOT}/data/ai/settings.json`) ? read('data/ai/settings.json').activeWindowDays : null) ?? 14, // the default of ai_gate.DEFAULT_SETTINGS when Settings holds none
 })
-console.log(JSON.stringify(result.rows.map((row) => [row.jobId, listGroupOf(row)])))
+const detail = (row) => ({
+  id: row.jobId,
+  group: listGroupOf(row),
+  historyState: row.historyState ?? null,
+  protectedAd: row.protectedAd === true,
+  worked: hasUserData(row) || row.protectedAd === true || row.keptByUser === true || Boolean(row.applicationTracking) || (Boolean(row.status) && row.status !== 'new'),
+  manualEntry: row.manualEntry === true,
+  filtered: row.serverOnly === true && row.from === 'filtered',
+  closed: isClosedAd(row),
+})
+console.log(JSON.stringify(result.rows.map((row) => (DETAIL ? detail(row) : [row.jobId, listGroupOf(row)]))))

@@ -45,6 +45,7 @@ sys.path.append(str(ROOT / "python"))
 
 import ai_gate  # noqa: E402
 import ai_selection  # noqa: E402
+import backlog_rows  # noqa: E402
 import enrich_jobs  # noqa: E402
 import job_history  # noqa: E402
 import kept_ads  # noqa: E402
@@ -68,6 +69,7 @@ CONSECUTIVE_FAILURES_STOP = 3  # the same systemic-failure stop CareerPulse (app
 UPPER_CHARS_PER_TOKEN = 3.0
 KEEP_BACKUPS = 3
 FILE_MODE = 0o600
+RETRIES_NAME = "fit3-retries.json"  # beside fit3.json: per classification key, how many times an unusable answer was asked for again
 
 
 # --- which ads --------------------------------------------------------------------------------------------------------------------------------------
@@ -93,15 +95,43 @@ def read_store(path: Path) -> tuple[dict, dict]:
     return doc, doc["entries"]
 
 
-def plan(rows: list[dict], entries: dict, roles: dict, comps: list[dict]) -> dict:
+def retries_path(store_path: Path) -> Path:
+    return store_path.with_name(RETRIES_NAME)
+
+
+def read_retries(path: Path) -> dict:
+    """{classification key: {"count": n, "lastAt": iso}}: the unusable answers asked for again. A missing or unreadable file is empty."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8")).get("retries")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {k: v for k, v in found.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(found, dict) else {}
+
+
+def record_retries(path: Path, keys: set[str]) -> None:
+    """Count one more retry for each key (an answer came back; if it is unusable again, the Settings number decides whether it is asked a third time). Atomic, mode 600."""
+    if not keys:
+        return
+    retries = read_retries(path)
+    stamp = datetime.now(timezone.utc).isoformat()
+    for key in keys:
+        retries[key] = {"count": int((retries.get(key) or {}).get("count") or 0) + 1, "lastAt": stamp}
+    write_text_atomic(path, json.dumps({"version": 1, "retries": retries}, ensure_ascii=False), FILE_MODE)
+
+
+def plan(rows: list[dict], entries: dict, roles: dict, comps: list[dict], retries: dict | None = None, max_retries: int = 0) -> dict:
     """Group the scoring rows. Call inside fit3.production_candidate(): the key carries the prompt version.
 
-    todo: [(key, row)] one per key, no entry at all. anchoringFailed: ids that have an entry but no anchored class (never called again).
-    Not asked about: a closed ad, a row this run did not find (no model call for those, as everywhere), an ad with no text."""
-    out = {"todo": [], "anchoringFailed": [], "noText": 0, "skipped": 0, "classed": 0}
+    todo: [(key, row)] one per key: no entry at all, or an entry whose role did not anchor and that may still be asked again (`retry`).
+    anchoringFailed: ids that have an entry but no anchored class and are not asked again. retry: the keys of such an entry asked again: fewer than
+    `max_retries` retries (Settings classifyRetries) were made for the key (`retries`: the counts of fit3-retries.json), so a second unusable answer ends it.
+    Not asked about: a closed ad, a row this run did not find (no model call for those, as everywhere; the backlog pass's rows carry the mark that lifts
+    that, `row_state.no_paid_call`), an ad with no text."""
+    out = {"todo": [], "anchoringFailed": [], "retry": set(), "noText": 0, "skipped": 0, "classed": 0}
     seen: set[str] = set()
+    retries = retries or {}
     for row in rows:
-        if row.get("isClosed") or row_state.not_found(row):
+        if row_state.no_paid_call(row):
             out["skipped"] += 1
             continue
         text = row.get("description") or ""
@@ -114,6 +144,11 @@ def plan(rows: list[dict], entries: dict, roles: dict, comps: list[dict]) -> dic
             cls = fit3.anchor(entry["reply"], text, roles, comps, row.get("title") or "")["role"].get("class")
             if cls:
                 out["classed"] += 1
+            elif int((retries.get(key) or {}).get("count") or 0) < max_retries:
+                if key not in seen:
+                    seen.add(key)
+                    out["retry"].add(key)
+                    out["todo"].append((key, row))
             else:
                 out["anchoringFailed"].append(str(row.get("jobId")))
         elif key not in seen:
@@ -161,7 +196,8 @@ def estimate(todo: list[tuple[str, dict]], profile: dict, roles: dict, comps: li
 
 def describe(groups: dict, est: dict | None, max_ads: int) -> list[str]:
     lines = [f"ads with text and no Fit 3 entry (would be classified): {len(groups['todo'])}",
-             f"ads whose entry exists but whose role did not anchor (not called again): {len(groups['anchoringFailed'])}",
+             f"ads whose entry exists but whose role did not anchor (not called again): {len(groups['anchoringFailed'])}"
+             + (f"; asked once more: {len(groups['retry'])}" if groups.get("retry") else ""),
              f"already classified: {groups['classed']}; no text: {groups['noText']}; closed or not found by the last run (no model call): {groups['skipped']}"]
     if est is None:
         return lines
@@ -232,10 +268,11 @@ def run(send: list[tuple[str, dict]], profile: dict, roles: dict, comps: list[di
     return {"entries": entries, "failed": failed, "stopped": stopped, "left": 0, "calls": calls}
 
 
-def merge_into_store(path: Path, new_entries: dict) -> int:
-    """Add entries to fit3.json: atomic, mode 600, existing entries and top-level keys untouched. A copy of the file is kept first (the last few)."""
+def merge_into_store(path: Path, new_entries: dict, replace: set[str] | frozenset = frozenset()) -> int:
+    """Add entries to fit3.json: atomic, mode 600, existing entries and top-level keys untouched, except an unanchored entry named in `replace` (its retry).
+    A copy of the file is kept first (the last few)."""
     doc, entries = read_store(path)
-    added = {k: v for k, v in new_entries.items() if k not in entries}
+    added = {k: v for k, v in new_entries.items() if k not in entries or k in replace}
     if not added:
         return 0
     if path.exists():
@@ -316,7 +353,10 @@ def _main(args) -> int:
         _, entries = read_store(store_path)
         with fit3.production_candidate():
             roles, comps = fit3.load_roles(), fit3.closed_competencies("product")
-            groups = plan(scoring_rows(args.jobs, args.manual, args.kept), entries, roles, comps)
+            # the backlog pass also offers the ledger-only ads of the Active list (owner decision 2026-11-28)
+            rows = [*scoring_rows(args.jobs, args.manual, args.kept), *backlog_rows.for_group(args.group, args.jobs, args.backlog_ids)]
+            retry_path = retries_path(store_path)
+            groups = plan(rows, entries, roles, comps, read_retries(retry_path), ai_gate.classify_retries())
             limits = run_budget.resolve_limits(args.max_usd, args.max_ads)
             prior = run_budget.prior_view(args.scored)
             if args.group:  # one priority pass of Re-scrape: only its ads are candidates, and only they are counted as waiting
@@ -367,7 +407,9 @@ def _main(args) -> int:
                 result = {"entries": {}, "failed": {}, "stopped": f"stopped: AI gate refused: {decision.reason}", "left": len(est["send"]), "calls": 0}
             else:
                 result = run(est["send"], profile, roles, comps, guard, est["provider"], est["model"])
-            added = merge_into_store(store_path, result["entries"])  # whatever was paid for is kept, also after a stop
+            asked = groups["retry"] & set(result["entries"])  # an answer came back for an unusable entry: one retry used, whatever the new answer is
+            added = merge_into_store(store_path, result["entries"], asked)  # whatever was paid for is kept, also after a stop
+            record_retries(retry_path, asked)
             waiting = result["left"] + est["beyondAdLimit"] + len(over_limit)
             stopped = run_budget.stop_code(result["stopped"]) or (run_budget.STOP_RUN_ADS if over_limit else None)
             summary = {"candidates": len(groups["todo"]), "classified": added, "failed": sum(result["failed"].values()), "failedKinds": result["failed"],

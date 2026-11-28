@@ -30,7 +30,9 @@ for sub in ("cv_analysis", "llm", "job_scoring"):
 sys.path.append(str(ROOT / "python"))
 
 import ai_gate  # noqa: E402
+import backlog_rows  # noqa: E402
 import pipeline_lock  # noqa: E402
+import row_state  # noqa: E402
 import run_budget  # noqa: E402
 import run_scoring  # noqa: E402
 from ai_selection import require as require_selection  # noqa: E402
@@ -47,7 +49,8 @@ class Captured(LlmUnavailable):
     """Raised by the dry-run `complete` after it has kept the prompt: nothing is sent."""
 
 
-def build(jobs_path: Path, max_ads: int | None, first_ids: set | None = None, *, rescrape: bool = False, run_start: str | None = None, group: str | None = None):
+def build(jobs_path: Path, max_ads: int | None, first_ids: set | None = None, *, rescrape: bool = False, run_start: str | None = None, group: str | None = None,
+          backlog_ids: Path | None = None):
     """(engine, jobs, send ids): the production shadow engine in judge mode, over the scored rows, with the plan of what it would send.
 
     rescrape: only Strong and Possible rows are planned (Weak and Blocked are skipped), this run's ads first (`first`), then by the engine's own order."""
@@ -63,6 +66,11 @@ def build(jobs_path: Path, max_ads: int | None, first_ids: set | None = None, *,
     jobs = json.loads(jobs_path.read_text(encoding="utf-8"))["jobs"]
     if rescrape:
         jobs = [j for j in jobs if run_budget.tier_rank(j) in (0, 1)]
+        if group == "backlog":  # the ledger-only ads of the Active list the backlog pass selected (owner decision 2026-11-28): their rows are in the scratch scoring
+            chosen = backlog_rows.load_ids(backlog_ids)  # (`backlog_rows.for_group` says the same: only the backlog pass)
+            for j in jobs:
+                if str(j.get("jobId")) in chosen and not j.get("isClosed"):
+                    j[row_state.BACKLOG_MARK] = True
         own = {str(j.get("jobId")): j for j in jobs}  # the rows are scored rows: they carry their own tier
         jobs = [j for j in jobs if run_budget.in_group(j, group, own, run_start)]
         engine.first = {str(j.get("jobId")) for j in jobs if run_budget.first_seen_after(j, run_start)}
@@ -211,7 +219,8 @@ def rescrape_main(args) -> int:
         return pipeline_lock.EXIT_LOCKED
     try:
         try:
-            engine, jobs, send, profile, selection = build(args.jobs, None, None, rescrape=True, run_start=args.run_start, group=args.group)
+            engine, jobs, send, profile, selection = build(args.jobs, None, None, rescrape=True, run_start=args.run_start, group=args.group,
+                                                        backlog_ids=args.backlog_ids)
         except SystemExit as exc:
             print(f"engine: skipped, {exc}")
             print(_summary(0, 0, 0, None, run_budget.STOP_NOT_SENT))

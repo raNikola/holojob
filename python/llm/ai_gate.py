@@ -101,6 +101,9 @@ DEFAULT_SETTINGS = {
     "runLimitAds": None,
     # Re-scrape's engine fill sends a redacted evidence index (candidate data): off until the owner turns it on (a loosening, so it needs the confirm).
     "allowEngineFill": False,
+    # How many times Re-scrape's classification asks again for an ad whose stored class answer anchors no class (unusable): after this many retries it never asks
+    # again (owner decision 2026-11-28; whole number, 0..MAX_CLASSIFY_RETRIES; 0 = never asks again). More retries can spend more, so raising it needs the confirm.
+    "classifyRetries": 1,
     # How many ads the Jobs list loads at a time ("Show more" loads the next ones; whole number, 1..MAX_JOBS_PAGE_SIZE; owner decision 2026-11-24, the server
     # pages the list). Not a spend loosening, so saving it needs no confirm. The one place the default is written.
     "jobsPageSize": 100,
@@ -216,6 +219,13 @@ def run_limits(settings: dict | None = None) -> tuple[float, int] | None:
     ads = settings.get("runLimitAds")
     ads = ads if isinstance(ads, int) and not isinstance(ads, bool) and ads > 0 else 0
     return (usd, ads) if usd > 0 and ads > 0 else None
+
+
+def classify_retries(settings: dict | None = None) -> int:
+    """How many times an unusable class answer is asked for again (Settings classifyRetries; the default is DEFAULT_SETTINGS')."""
+    settings = load_settings() if settings is None else settings
+    value = settings.get("classifyRetries")
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_CLASSIFY_RETRIES else DEFAULT_SETTINGS["classifyRetries"]
 
 
 def engine_fill_allowed(settings: dict | None = None) -> bool:
@@ -799,6 +809,7 @@ _TZ_NAME = re.compile(r"[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*")
 _PROVIDER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 MAX_AMOUNT = 1_000_000
 MAX_COUNT = 10_000_000
+MAX_CLASSIFY_RETRIES = 5
 
 
 ROLE_FILTER_LISTS = ("positionWhitelist", "include", "near", "exclude")
@@ -936,6 +947,9 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
     if "activeWindowDays" in candidate and not (
             _integer(candidate["activeWindowDays"]) and 1 <= candidate["activeWindowDays"] <= MAX_ACTIVE_WINDOW_DAYS):
         errors.append(f"activeWindowDays must be a whole number of days from 1 to {MAX_ACTIVE_WINDOW_DAYS}")
+    if "classifyRetries" in candidate and not (
+            _integer(candidate["classifyRetries"]) and 0 <= candidate["classifyRetries"] <= MAX_CLASSIFY_RETRIES):
+        errors.append(f"classifyRetries must be a whole number from 0 to {MAX_CLASSIFY_RETRIES}")
     if "allowEngineFill" in candidate and not isinstance(candidate["allowEngineFill"], bool):
         errors.append("allowEngineFill must be true or false")
     if "estimatedOutputTokens" in candidate and not (
@@ -966,6 +980,8 @@ def _loosening(old: dict, new: dict) -> list[str]:
         out.append(f"Re-scrape run limit up: {_limit(old['runLimitUsd']):g} -> {_limit(new['runLimitUsd']):g} {new['currency']} per run")
     if (new["runLimitAds"] or 0) > (old["runLimitAds"] or 0):
         out.append(f"Re-scrape ads per run up: {old['runLimitAds'] or 0} -> {new['runLimitAds']}")
+    if new["classifyRetries"] > old["classifyRetries"]:
+        out.append(f"classification retries up: {old['classifyRetries']} -> {new['classifyRetries']} (an unusable class answer is asked for again that many times)")
     if new["allowEngineFill"] and not old["allowEngineFill"]:
         out.append("Re-scrape engine fill allowed: it sends the ad and a redacted evidence index built from your profile to the AI provider")
     if new["estimatedOutputTokens"] < old["estimatedOutputTokens"]:

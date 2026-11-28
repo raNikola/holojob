@@ -233,3 +233,15 @@ def test_cli_refuse_records_a_refusal_with_no_budget_involved():
     assert len(rows) == 1 and rows[0]["decision"] == "refused" and rows[0]["feature"] == "jobAnalysis"
     assert rows[0]["reason"] == "call not made: redaction failed"
     assert ai_gate.totals()["today"]["refused"] == 1 and ai_gate.totals()["today"]["paidCalls"] == 0
+
+
+def test_classification_retries_default_validation_and_confirm():
+    assert ai_gate.classify_retries() == ai_gate.DEFAULT_SETTINGS["classifyRetries"] == 1
+    for bad in (-1, 6, 1.5, True, "1", None):
+        result = ai_gate.save_settings({"classifyRetries": bad}, confirm=True)
+        assert result["ok"] is False and not ai_gate.settings_path().exists(), bad
+    assert ai_gate.save_settings({"classifyRetries": 0})["ok"]  # lowering needs no confirm
+    assert ai_gate.classify_retries() == 0
+    asked = ai_gate.save_settings({"classifyRetries": 2})  # raising can spend more: the owner confirms
+    assert asked["needsConfirm"] is True and ai_gate.classify_retries() == 0
+    assert ai_gate.save_settings({"classifyRetries": 2}, confirm=True)["ok"] and ai_gate.classify_retries() == 2

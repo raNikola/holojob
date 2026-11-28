@@ -137,6 +137,15 @@ describe('form conversion', () => {
     expect(JSON.parse(JSON.stringify(settingsFromForm({ ...form, activeWindowDays: '' }))).activeWindowDays).toBeNull()
     expect(settingsFromForm({ ...form, activeWindowDays: '1.5' }).activeWindowDays).toBe(1.5)
   })
+
+  it('the class retries round-trip as a number, and an empty field is never saved as something else', () => {
+    const base = { currency: 'USD', dailyLimit: 0, monthlyLimit: 0, estimatedOutputTokens: 1000, timezone: 'UTC', automation: { enabled: false } }
+    const form = formFromSettings({ ...base, classifyRetries: 1 })
+    expect(form.classifyRetries).toBe('1')
+    expect(settingsFromForm(form).classifyRetries).toBe(1)
+    expect(settingsFromForm({ ...form, classifyRetries: '0' }).classifyRetries).toBe(0)
+    expect(JSON.parse(JSON.stringify(settingsFromForm({ ...form, classifyRetries: '' }))).classifyRetries).toBeNull()
+  })
 })
 
 describe('badge source', () => {

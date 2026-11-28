@@ -42,6 +42,7 @@ if str(ROOT / "python") not in sys.path:
 from geography import WORLDWIDE, is_known  # noqa: E402
 from work_authorization import outside_allowed_before_enrichment  # noqa: E402
 from atomic_write import write_private_text  # noqa: E402
+import backlog_rows  # noqa: E402
 import pipeline_lock  # noqa: E402
 import run_budget  # noqa: E402
 import job_history  # noqa: E402
@@ -750,7 +751,11 @@ def enrich(args: argparse.Namespace) -> int:
     # The ad text the owner pasted or accepted from the employer replaces the scraped one for every read below (package 12/13). The
     # overlay is a copy per row (`effective`): the original row, which is written back, keeps the scraped text.
     overlay = pasted_descriptions.load(pasted_descriptions.path_for(args.jobs))
-    for index, original in enumerate(jobs, start=1):
+    # The backlog pass of Re-scrape also reads the ledger-only ads of the Active list (owner decision 2026-11-28). They are copies that are never written to the
+    # job list: their facts go to the ledger entry below, like any read ad's, and the view is derived from the ledger as before.
+    backlog = backlog_rows.for_group(getattr(args, "group", None), args.jobs, getattr(args, "backlog_ids", None))
+    all_jobs = [*jobs, *backlog]
+    for index, original in enumerate(all_jobs, start=1):
         if only is not None and original.get("jobId") not in only:
             continue
         job = pasted_descriptions.effective(original, overlay)
@@ -766,7 +771,7 @@ def enrich(args: argparse.Namespace) -> int:
             from_ledger += 1
             continue
         # This run did not find it: facts it already has are kept above, and it is not worth a new call.
-        if row_state.not_found(job):
+        if row_state.not_found(job) and not job.get(row_state.BACKLOG_MARK):
             not_active += 1
             continue
         if outside_allowed_before_enrichment(job, prefs):
@@ -851,7 +856,7 @@ def enrich(args: argparse.Namespace) -> int:
             index, job = futures[future]
             title = (job.get("title") or "?")[:45]
             try:
-                job["llmFacts"] = jobs[index - 1]["llmFacts"] = future.result()  # the read copy and the row that is written back
+                job["llmFacts"] = all_jobs[index - 1]["llmFacts"] = future.result()  # the read copy and the row that is written back
             except _Skipped:
                 if streak["reason"]:
                     left += 1
@@ -894,7 +899,7 @@ def enrich(args: argparse.Namespace) -> int:
     # (S4a): a stop between the two leaves a view one generation behind, which the next reader rebuilds. A ledger no import
     # produced (the pre-S4a one) has no view to derive; its jobs file is written after it, as before but in this order.
     changed = False
-    for job in jobs:
+    for job in all_jobs:
         entry = ledger["jobs"].get(job.get("jobId"))
         if entry is not None and job.get("llmFacts") and entry.get("llmFacts") != job["llmFacts"]:
             entry["llmFacts"] = job["llmFacts"]

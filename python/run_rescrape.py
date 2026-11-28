@@ -263,7 +263,24 @@ class PaidBudget:
         self.run_start = record["startedAt"]
         self.started = datetime.fromisoformat(self.run_start)
         self.counted = scratch / "counted-ads.json"
+        self.backlog_file = scratch / "backlog-ads.json"
+        self.backlog_count: int | None = None  # ledger-only ads of the Active list offered to the backlog pass; None = not asked
         self.groups: dict[str, dict[str, dict]] = {}
+
+    def prepare_backlog(self, record: dict) -> None:
+        """Owner decision 2026-11-28 (rule A): the backlog pass also offers the ledger-only ads of the Active list. The Active list is the screen's own function
+        (`scripts/list-active-groups.js --detail`, run once here, after discovery); the steps only get the ids. If it cannot be built the pass offers none of them
+        and says so: it never guesses what Active is."""
+        import backlog_rows  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
+
+        active = backlog_rows.active_rows(ROOT)
+        if active is None:
+            self.backlog_count = None
+            run_log.add_issue(record, "warning", "Backlog: the Active list could not be built, so the ledger-only ads were not offered to the paid steps this run")
+            return
+        ids = backlog_rows.select(ROOT / "data" / "jobs" / "discovered_jobs.json", active)
+        backlog_rows.write_ids(self.backlog_file, ids)
+        self.backlog_count = len(ids)
 
     def usd_left(self) -> float | None:
         """What the run may still spend, or None when no limit is set."""
@@ -274,13 +291,14 @@ class PaidBudget:
     def flags(self, group: str) -> list[str]:
         """The remainder of the run's budget and the priority group as the flags of the next step. Unset limits pass no limit flag: the step then finds
         them unset itself and only counts."""
+        extra = ["--backlog-ids", str(self.backlog_file)] if group == "backlog" and self.backlog_count is not None else []
         if self.limits is None:
-            return ["--group", group]
+            return ["--group", group, *extra]
         usd, ads = self.rb.usage_since(self.started)
         self.counted.write_text(json.dumps(sorted(ads)), encoding="utf-8")
         os.chmod(self.counted, 0o600)
         return ["--max-usd", f"{max(0.0, self.limits[0] - usd):.6f}", "--max-ads", str(max(0, self.limits[1] - len(ads))),
-                "--run-start", self.run_start, "--counted-ids", str(self.counted), "--group", group]
+                "--run-start", self.run_start, "--counted-ids", str(self.counted), "--group", group, *extra]
 
     def note(self, name: str, group: str, summary: dict | None) -> int:
         """What one step did for one group: counts, its spend and the distinct ads it handled (from the ledger), and a fixed stop code. Returns what it did."""
@@ -317,7 +335,8 @@ class PaidBudget:
         unknown = any(step["waiting"] is None and step["stopped"] in (self.rb.STOP_NOT_SENT, self.rb.STOP_NO_REPORT, self.rb.STOP_RUN_USD, self.rb.STOP_RUN_ADS)
                       for _, _, step in steps)
         record["paid"] = {"limits": None if self.limits is None else {"usd": self.limits[0], "ads": self.limits[1]},
-                          "spentUsd": round(usd, 4), "ads": len(ads), "waiting": waiting, "unknownWaiting": unknown, "groups": self.groups}
+                          "spentUsd": round(usd, 4), "ads": len(ads), "waiting": waiting, "unknownWaiting": unknown, "groups": self.groups,
+                          "backlogLedgerOnly": self.backlog_count}
         for group, name, step in steps:
             if not step["stopped"]:
                 continue
@@ -341,6 +360,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
     paid_failed = False
     with tempfile.TemporaryDirectory(prefix="holojob-rescrape-") as scratch:
         budget = PaidBudget(record, Path(scratch))
+        budget.prepare_backlog(record)
         scored_view = Path(scratch) / "scored-for-engine.json"
         view_ready = False
         stale = True  # the view must be (re)made before the next engine pass

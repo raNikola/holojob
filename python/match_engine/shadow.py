@@ -172,7 +172,7 @@ class ShadowEngine:
         self._excluded_keys = set()
         for job in jobs:
             posting = self._posting(job)
-            if job.get("isClosed") or row_state.not_found(job) or not posting["facts"].get("requirements"):
+            if row_state.no_paid_call(job) or not posting["facts"].get("requirements"):
                 continue
             if self._cache_key(posting) in self._cache:
                 continue
@@ -220,7 +220,7 @@ class ShadowEngine:
             if not self.judge:
                 self._count("uncached")
                 return None
-            if row_state.not_found(job):
+            if row_state.not_found(job) and not job.get(row_state.BACKLOG_MARK):  # the backlog pass marks the ledger-only ads it selected (owner decision 2026-11-28)
                 self._count("notActive")
                 return None
             if _key(job) in self._excluded_keys:
