@@ -2735,3 +2735,29 @@ Scripts `scripts/experiment_partial_strong.py` and `scripts/experiment_partial_s
 **Result (45 ads):** 28 stay Strong (62%, 95% Wilson 48-75%), 13 move to Possible, 4 to Blocked, none to Weak. Score delta median 0, range -15 to +7. The 822 other Active Strong ads did not change. Cost per run ad about $0.0035 against $0.0041 estimated at the median.
 **Age-out (free):** of 1,403 ledger-only candidates, 0 leave Active within 1 day, 353 within 3, 713 within 7, all within 14 (no new sighting).
 **Not changed:** scoring, models, prompts, limits. The real list was re-scored once with this branch's code.
+
+## Jobs list relevance: targets, the two-stage selection direction, and the findings behind it (2026-11-28; docs only, nothing built, scoring 1.7 unchanged)
+
+Every line is marked **[owner]** (an owner decision) or **[proposal]** (under comparison, not decided). Findings are facts with their source.
+
+**Owner decisions**
+- [owner] Targets: Strong 50-150 (max 200); Active about 500-700. The list size must come from selection quality, not from an artificial limit (no top-N cut, no threshold tuned to hit the number).
+- [owner] Direction: the tier stops being "the old weighted score with caps". It becomes a two-stage selection, built on the benchmark pattern and on experiment B: a cheap first stage, then an AI professional-fit assessment that decides the category directly. Blocked gates stay. Ceilings are reconsidered. Extraction (reading) and Fit 3 classification are reused.
+- [owner] Unknown work mode never lowers a tier (Q1: no). Unclassified ads go to Possible until they are classified (Q2: yes). The app's profile settings are the source of truth for preferred places and work mode (Q9).
+- [owner] The fit call may send the profile, experience and preferences to the provider. Name, phone, e-mail and personal links stay out. This supersedes the earlier minimisation (for example the experiment B field table) **for this flow only**; every other flow keeps its rules. The privacy inventory is updated when the flow is built.
+- [owner] Search term #11 is not removed before its identity and the ads it brings are reported.
+
+**Findings (facts)**
+- Engine ceiling replay and label check (`scripts/replay_unmet_ceiling_corrections.py`, `scripts/check_ceiling_against_labels.py`, 2026-11-28). Variant B (theta 0.3) demotes 145 of the 480 ads with stored answers and a pre-cap score of 70+. Every current cap is NOT_EVIDENCED-only, and variant A (CONTRADICTED only) caps none. On the owner's labels, B pushes 2 liked ads (1 Apply/Good, 1 applied) from Strong to Good and 0 Skip/low ads; only 7 of 46 Skip/low ads have stored answers. The labels can neither confirm nor refute the ceiling.
+- The F5 guard (scoring 1.6, 2026-11-19) required the labelled Apply ads to stay at "Good or better", so a Strong -> Good demotion could never fail it: the guard was blind to exactly the move the ceiling makes.
+- Active 2212, Strong 866 (39%), against 42.8% before the cleanup (owner figure). Measured with `scripts/list-active-groups.js` on 2026-11-28.
+- The dimensions are flat on the 2092 scored Active ads. Culture is a constant 58 (the profile has no culture preferences). Location is 60 for 89%: relocation-acceptable onsite/hybrid, since relocation is on. Role is a title substring of the primary target roles (95 for 70%), so it repeats the search term. For the modal ad, skill ≥ 54 alone decides Strong (skill median 56). Report: `.claude/package-runs/reports/list-relevance-plan-20261128.md` (temporary, not committed).
+- 311 of the 866 Strong ads passed all three paid steps (Fit 3 class, reading, engine answer); measured 2026-11-28.
+- Cost of one full processing of all 2212 ads: about $10.4 (owner figure), against the $10 monthly AI limit. Its source is not in the repo. It matches the per-ad ledger medians of the three paid steps in Backlog rule A (0.0008 + 0.0016 + 0.0024 = $0.0048 × 2212 ≈ $10.6). By comparison, the experiment B fit call alone cost a median of $0.00052 per ad, p90 $0.00065 (AI ledger, feature `fit-b-experiment`, 108 result rows, $0.0488 in total; 3,833 input / 406 output tokens median). The provider reported 166,738 cached input tokens (about 40% of the input), and the gate priced them at the cached rate (`ai_gate.py`, cost formula). Without that discount the median is $0.00058 and the p90 $0.00067 (price table `src/data/aiPricing.json`). The provider cache proof is parked, so budgets use the uncached figure.
+
+**Proposals under comparison (not decided)**
+- [proposal] Five categories (Excellent, Strong, Possible, Weak, Irrelevant) versus the current three (Strong, Possible, Weak). Changing the tiers or the 2026-11-21 no-order-in-tier rule needs an explicit owner decision.
+- [proposal] Three approaches for the fit stage: (1) the AI picks the category directly; (2) the AI gives a numeric score and code maps it with fixed thresholds; (3) the AI rates each criterion from closed lists with a verbatim quote, and code maps the ratings to the category.
+- The plan that compares them, written before any comparison: `.claude/package-runs/reports/` (temporary, not committed).
+
+**Not changed:** scoring 1.7, tiers, ceilings, prompts, Settings, limits, `automation.enabled`.
