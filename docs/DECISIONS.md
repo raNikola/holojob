@@ -2760,4 +2760,13 @@ Every line is marked **[owner]** (an owner decision) or **[proposal]** (under co
 - [proposal] Three approaches for the fit stage: (1) the AI picks the category directly; (2) the AI gives a numeric score and code maps it with fixed thresholds; (3) the AI rates each criterion from closed lists with a verbatim quote, and code maps the ratings to the category.
 - The plan that compares them, written before any comparison: `.claude/package-runs/reports/` (temporary, not committed).
 
-**Not changed:** scoring 1.7, tiers, ceilings, prompts, Settings, limits, `automation.enabled`.
+**Owner decisions on the plan's six open points (2026-11-28, later the same day)**
+1. [owner] All three approaches run as **evaluation only**. `.claude/rules/scoring.md` (the model marks facts; the code scores) is amended only if approach 1 or 2 wins the comparison. Approach 3 needs no amendment.
+2. [owner] The fit call omits salary, every location field and the raw CV text. It gets a structured profile.
+3. [owner] Claude drafts the five-category wording and the approach-3 mapping from the benchmark bands and the owner decisions. The owner reviews them before any prompt is frozen.
+4. [owner] Ads with no text stay in the existing "Not read" group, not Possible.
+5. [owner] Irrelevant moves out of Active into History. Weak stays in Active for now. (This narrows the 2026-11-24 Active definition only for Irrelevant.)
+6. [owner] The paid engine fill (Rule A's engine step) is paused until the comparison result. Stored engine answers stay.
+- [owner] **New direction: simplify the AI pipeline.** Investigate whether one AI call per ad can replace classification, reading and the fit assessment. No cheap first stage that risks quality: about 1,860 fit calls are acceptable if the price per ad is low. Nothing is built yet: the merged-call design and its cost estimate come first, and no paid run happens before the owner's review.
+
+**Not changed:** scoring 1.7, tiers, ceilings, prompts, Settings, limits, `automation.enabled`. Decision 6 is recorded here and is not yet applied in code or Settings.
