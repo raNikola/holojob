@@ -113,5 +113,6 @@ def apply(rows: list[dict], path: Path = PASTED_PATH, *, ads: dict | None = None
         view = effective(row, ads)
         if view is not row:
             row.update(description=view["description"], descriptionStatus=view["descriptionStatus"], descriptionSource=view["descriptionSource"])
+            row.pop("textCheck", None)  # see description_overlay.effective
             changed += 1
     return changed

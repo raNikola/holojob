@@ -45,4 +45,5 @@ def effective(job: dict, ads: dict) -> dict:
     entry = None if job.get("manualEntry") else (ads or {}).get(job.get("jobId"))
     if not entry:
         return job
-    return {**job, "description": entry["text"], "descriptionStatus": "complete", "descriptionSource": kind(entry.get("source"))}
+    # `textCheck` (role_filter.TEXT_CHECK_FIELD) says how the title filter's text check treated the SCRAPED text; the owner's text was never checked, so it goes.
+    return {**{k: v for k, v in job.items() if k != "textCheck"}, "description": entry["text"], "descriptionStatus": "complete", "descriptionSource": kind(entry.get("source"))}

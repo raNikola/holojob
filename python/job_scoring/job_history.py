@@ -144,6 +144,17 @@ def save(path: Path, ledger: dict) -> None:
     write_private_text(path, json.dumps(ledger, indent=2))
 
 
+TEXT_CHECK_FIELD = "textCheck"  # = role_filter.TEXT_CHECK_FIELD (this module loads without the providers); a test keeps them equal
+
+
+def _restamp(job: dict, stamp) -> dict:
+    """A copy of `job` carrying the text-check stamp `stamp` (None: no stamp). The stamp is informational: no fingerprint, key or score reads it."""
+    out = {k: v for k, v in job.items() if k != TEXT_CHECK_FIELD}
+    if stamp:
+        out[TEXT_CHECK_FIELD] = stamp
+    return out
+
+
 def _snapshot(job: dict) -> dict:
     return {k: v for k, v in job.items() if k not in HISTORY_FIELDS}
 
@@ -237,8 +248,12 @@ def found_ad(entries: dict, job: dict, position: int, *, now: str, moment: datet
         if degraded:
             job.update(descriptionStatus="complete", descriptionSource=stored_job.get("descriptionSource"))
         stats["keptFullerDescription"] += 1
+        # The text check ran on the text that has just been replaced; the stored text keeps the stamp it had (owner brief 2026-11-27, item 2).
+        job = _restamp(job, stored_job.get(TEXT_CHECK_FIELD))
     view = effective_description(job, pasted or {})
     overlaid = view is not job
+    if overlaid:  # the owner's or the employer's text stands in: the check did not read it
+        job = _restamp(job, None)
     fingerprint = job_fingerprint(view)
 
     existed = entry is not None

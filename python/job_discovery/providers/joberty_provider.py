@@ -29,7 +29,7 @@ from providers.base_provider import (
     dropped_ad,
     place_drop_reason,
 )
-from providers.role_filter import UNKNOWN, assess, description_of, overlay_ids, role_drop_reason
+from providers.role_filter import UNKNOWN, assess, assess_job, overlay_ids
 from providers.workable_client import _strip_html
 
 logger = logging.getLogger(__name__)
@@ -216,7 +216,7 @@ class JobertyProvider(JobProvider):
             detail = joberty_client.fetch_detail(item["id"])
             if detail.get("text"):
                 job = to_canonical(item, detail, country=country)
-                late = role_drop_reason(job["title"], "", terms, description_of(job)) if item["id"] in text_check else None
+                late = assess_job(job, "", terms) if item["id"] in text_check else None
                 if late:
                     self.stage([], part=f"ad {item['id']}", dropped=[dropped_ad(job, late, job["externalId"])])
                     continue

@@ -23,7 +23,15 @@ export const labelChips = (labels) => (Array.isArray(labels) ? labels : [])
   .filter((l) => l && typeof l.label === 'string')
   .map((l) => ({ label: l.label, text: labelText(l.label) }))
 
-export const LABELS_NOTE = 'Read from the ad text. Informational: they change no score, filter or order.'
+const TEXT_CHECK = {
+  keptByText: { text: 'Kept by a phrase in the text', reason: 'The title did not match a target role. The ad stayed in the list because its text names a product role.' },
+  keptNoText: { text: 'Kept: no text to check', reason: 'The title did not match a target role and the ad had no text when it was checked, so it was kept rather than dropped.' },
+}
+
+/** The chip for how the title filter's text check let an ad in (stored on the ad), or null. Informational: no score, filter or order reads it. */
+export const textCheckChip = (value) => (typeof value === 'string' && Object.hasOwn(TEXT_CHECK, value) ? TEXT_CHECK[value] : null)
+
+export const LABELS_NOTE ='Read from the ad text. Informational: they change no score, filter or order.'
 
 /** The repost badge of a row, or null: `repostCount` is the number of other postings of the same role (the counter's six rules). */
 export function repostBadge(row) {

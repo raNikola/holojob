@@ -244,17 +244,50 @@ def text_check_counts(source: str) -> dict[str, int]:
     return dict(_TEXT_CHECK.get(source) or {"examined": 0, "keptByText": 0, "keptNoText": 0})
 
 
-def _count_text_check(decision: Decision, description: str | None) -> None:
-    counts = _TEXT_CHECK.get(_text_check_source) if _text_check_source is not None else None
-    if counts is None or description is None:  # `description=None` is a caller with no text check at all
-        return
+KEPT_BY_TEXT, KEPT_NO_TEXT = "keptByText", "keptNoText"
+EXAMINED_DROPPED = "dropped"  # the text check was reached and dropped the ad (the tally counts it as examined only)
+
+# The field an ad that passed the text check carries (owner brief 2026-11-27, item 2): KEPT_BY_TEXT (an include phrase in the text) or KEPT_NO_TEXT (the
+# text was empty). Informational only: nothing filters, scores, orders or fingerprints on it. `job_history.found_ad` and `description_overlay.effective` write
+# the same name as a literal (they load without project imports); a test keeps the three equal.
+TEXT_CHECK_FIELD = "textCheck"
+
+
+def text_check_outcome(decision: Decision, description: str | None) -> str | None:
+    """What the text check did with this decision: None when it was not reached (a title match, a hard title drop, or a caller with no text check at all,
+    `description=None`), KEPT_BY_TEXT or KEPT_NO_TEXT when it let the ad in, EXAMINED_DROPPED when it dropped it. The one place both the run tally
+    and the per-ad stamp read, so the two cannot disagree."""
+    if description is None:
+        return None
     text_match = "title_not_matched:text_match" in decision.labels
     no_text = "title_not_matched:no_text" in decision.labels
     if not (text_match or no_text or decision.reason == "title_not_matched"):
-        return  # a title match, a hard title drop, or a caller with no text check: the text check was not reached
+        return None
+    if decision.tier == EXCLUDED:
+        return EXAMINED_DROPPED
+    return KEPT_BY_TEXT if text_match else KEPT_NO_TEXT
+
+
+def _count_text_check(outcome: str | None) -> None:
+    counts = _TEXT_CHECK.get(_text_check_source) if _text_check_source is not None else None
+    if counts is None or outcome is None:
+        return
     counts["examined"] += 1
-    if decision.tier != EXCLUDED:
-        counts["keptByText" if text_match else "keptNoText"] += 1
+    if outcome != EXAMINED_DROPPED:
+        counts[outcome] += 1
+
+
+def role_decision(
+    title: str,
+    position: str = "",
+    extra_terms: tuple[str, ...] = (),
+    description: str | None = None,
+) -> tuple[Decision, str | None]:
+    """(decision, text-check outcome) of one ad, counted into the current source's tally."""
+    decision = assess(title, position, extra_terms, description)
+    outcome = text_check_outcome(decision, description)
+    _count_text_check(outcome)
+    return decision, outcome
 
 
 def role_drop_reason(
@@ -264,8 +297,17 @@ def role_drop_reason(
     description: str | None = None,
 ) -> str | None:
     """Why the role filter drops this ad, or None when it keeps it (Target or Near)."""
-    decision = assess(title, position, extra_terms, description)
-    _count_text_check(decision, description)
+    return role_decision(title, position, extra_terms, description)[0].reason
+
+
+def assess_job(job: dict, position: str = "", extra_terms: tuple[str, ...] = ()) -> str | None:
+    """`role_drop_reason` for a provider's ad, and the per-ad stamp: an ad kept by the text check gets `textCheck` (KEPT_BY_TEXT / KEPT_NO_TEXT), any
+    other ad has the field removed (a re-evaluation never leaves a stale one). Returns the drop reason, None when the ad is kept."""
+    decision, outcome = role_decision(job.get("title") or "", position, extra_terms, description_of(job))
+    if outcome in (KEPT_BY_TEXT, KEPT_NO_TEXT):
+        job[TEXT_CHECK_FIELD] = outcome
+    else:
+        job.pop(TEXT_CHECK_FIELD, None)
     return decision.reason
 
 

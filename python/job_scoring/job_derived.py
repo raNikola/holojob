@@ -8,7 +8,10 @@ package 7 repost count. Nothing here is stored, scores or filters: no ledger fie
   reposts  `repost_counter.count_reposts` over the ledger; a posting's count is the number of OTHER postings of its group. The window is
            Settings `repostWindowDays` (`source_settings.repost_window`), read from the sources file of the given root.
 
-  job_derived.py --root ROOT --job-id ID    prints {"ok": true, "jobId", "labels": [...], "labelsFrom", "repostCount"}; exit 0, or 3 with {"ok": false, "message"}
+  textCheck  not derived: the stamp the importer stored on the ad when the title filter's text check let it in (`keptByText` / `keptNoText`, item 2 of the
+           2026-11-27 brief), passed on as it is, and None under an overlay (the owner's text was never checked).
+
+  job_derived.py --root ROOT --job-id ID    prints {"ok": true, "jobId", "labels": [...], "labelsFrom", "repostCount", "textCheck"}; exit 0, or 3 with {"ok": false, "message"}
 
 Stdlib only; the helper modules are loaded by file path, as `all_ads.py` loads `stale_rule.py`.
 """
@@ -37,6 +40,7 @@ def _load(name: str, path: Path):
     return module
 
 
+TEXT_CHECK_VALUES = ("keptByText", "keptNoText")  # = role_filter.KEPT_BY_TEXT / KEPT_NO_TEXT (stdlib-only module; a test keeps them equal)
 description_overlay = _load("_derived_description_overlay", _HERE / "description_overlay.py")
 repost_counter = _load("_derived_repost_counter", _HERE / "repost_counter.py")
 text_rules = _load("_derived_text_rules", _HERE.parent / "job_discovery" / "providers" / "text_rules.py")
@@ -96,11 +100,14 @@ def derived(root: Path, job_id: str) -> dict:
         scored = _read_json(jobs_dir / "scored_jobs.json")
         job = next((j for j in (scored or {}).get("jobs", []) if isinstance(j, dict) and j.get("jobId") == job_id), None)
     if job is None:
-        return {"ok": True, "jobId": job_id, "known": False, "labels": [], "labelsFrom": None, "repostCount": 0}
+        return {"ok": True, "jobId": job_id, "known": False, "labels": [], "labelsFrom": None, "repostCount": 0, "textCheck": None}
     overlay = description_overlay.load(description_overlay.path_for(jobs_dir / "scored_jobs.json"))
     labels, source = labels_of({**job, "jobId": job_id}, overlay)
     count = repost_counts(entries, repost_window_days(root)).get(job_id, 0) if entry else 0
-    return {"ok": True, "jobId": job_id, "known": True, "labels": labels, "labelsFrom": source, "repostCount": count}
+    # How the title filter's text check let the ad in (stored on the ad when it was kept). Shown only for the scraped text it read: an overlay (the owner's
+    # pasted or the employer's text) was never checked, so under one there is no stamp.
+    stamp = job.get("textCheck") if source == "scraped" and job.get("textCheck") in TEXT_CHECK_VALUES else None
+    return {"ok": True, "jobId": job_id, "known": True, "labels": labels, "labelsFrom": source, "repostCount": count, "textCheck": stamp}
 
 
 def main(argv=None) -> int:
