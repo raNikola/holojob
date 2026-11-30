@@ -37,6 +37,9 @@ SCORED = REAL_DATA / "jobs" / "scored_jobs.json"
 EVAL_SET = REAL_DATA / "calibration" / "stage-a" / "eval-set.json"
 APPLICATIONS = REAL_DATA / "applications" / "applications.json"
 EVAL_DIR = Path.home() / "holojob-eval"
+# The real Settings, AI selection, ledger and key store wherever the code runs from (a worktree has no data/); same as measure_fit_p3.py.
+for _env, _dir in (("HOLOJOB_CONFIG_DIR", "config"), ("HOLOJOB_AI_DIR", "ai"), ("HOLOJOB_SECRETS_DIR", "secrets")):
+    os.environ.setdefault(_env, str(REAL_DATA / _dir))
 
 
 def refuse_real(path: Path) -> Path:
@@ -77,7 +80,9 @@ def summary_for(scope: str):
     from calibration import fit_b
     profile, intelligence, identity = load_inputs()
     import profile_enrichment
-    return fit_b.build_summary(scope, profile, intelligence, identity, profile_enrichment.load()), profile
+    # The real file, never ROOT/data: run from a worktree, ROOT/data is empty and the summary would silently lose its enrichment sections.
+    enrichment = profile_enrichment.load(REAL_DATA / "profile-enrichment.json")
+    return fit_b.build_summary(scope, profile, intelligence, identity, enrichment), profile
 
 
 def cmd_summary(args) -> int:
@@ -155,6 +160,12 @@ def cmd_run(args) -> int:
     for i in leaks:
         prompts.pop(i, None)
     selection, price, out_tokens, cost = price_of(prompts)
+    if args.expect_summary and not summary["sha256"].startswith(args.expect_summary):
+        print(f"stopped: the summary is {summary['sha256'][:12]}, not the expected {args.expect_summary}; nothing was sent")
+        return 1
+    if args.expect_model and f"{selection['provider']}/{selection['model']}" != args.expect_model:
+        print(f"stopped: the selected model is {selection['provider']}/{selection['model']}, not {args.expect_model}; nothing was sent")
+        return 1
     if cost is None and prompts:
         print("stopped: no price for this model; nothing was sent")
         return 1
@@ -291,6 +302,8 @@ def main(argv=None) -> int:
             p.add_argument("--max-usd", type=float, default=None)
             p.add_argument("--confirm", action="store_true")
             p.add_argument("--workers", type=int, default=4)
+            p.add_argument("--expect-summary", default=None, help="refuse unless the summary sha256 starts with this (a frozen comparison)")
+            p.add_argument("--expect-model", default=None, help="refuse unless the selection is this provider/model")
     p = sub.add_parser("labels")
     p.add_argument("--ids", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
