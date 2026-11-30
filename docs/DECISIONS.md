@@ -2814,3 +2814,20 @@ Owner decision: approach P3 without the labelled comparison (entry above). What 
 - **The engine fill** stays a separate step under `allowEngineFill`, which the owner keeps off (owner decision 6 of 2026-11-28). The Settings value was still on at the last check: switch it off.
 - **Not built (next prompt):** the five-category list UI and History for Irrelevant. Single-ad scoring paths (a hand-entered job, a kept ad's re-score) do not stamp the fit fields yet; they get them at the next full Re-score.
 - **Tests:** `tests/python/test_fit_assess.py` covers keys, staleness, candidate selection, limits, the flex re-ask, the stamp and the second opinion. JS fixtures now carry `fitTier` (`tests/js/setup/fitFixture.js`), and the order test of `run_budget` follows the fit tier.
+
+## Fit assessment, list and Settings finished (2026-11-30, owner brief; built on list-cleanup, not deployed)
+
+- **Hand-entered jobs** (owner): assessed without the reading. They are never read by design and carry no Blocked facts; the fit call gets their title and ad text only, never notes, links or the source URL (`fit_assess.plan`).
+- **Single-ad scoring paths** (owner): a hand-entered job's score (`import_job_url.py`, both paths) and a kept ad's re-score (`rescore_kept.py`) stamp the fit fields from the stored answer through `fit_assess.stamp_quietly`, the helper the full run uses. It makes no model call, reads nothing when the store is missing, and never stops scoring. No stored answer means Not read. Tests keep the store in a temp dir (`tests/python/conftest.py`, `_fit_store_in_tmp`).
+- **Per-feature service tier** (owner): Settings `featureServiceTiers` maps `enrichment`, `fit3-classify` or `evidence-matcher` to `flex` or `standard`. A feature not listed takes the selection's tier; the default is empty, so behaviour is unchanged; no new confirm.
+  - `complete_json` / `preflight` take the caller's tier, else the current gate feature's Settings tier, else the selection's.
+  - The fit assessment keeps its own `fitServiceTier`.
+  - Settings > AI budget offers "Reading (ad facts): service tier".
+- **Five categories in the Jobs list** (owner): Excellent, Strong, Possible, Weak and Irrelevant, read from `fitCategory` (`fitTier.js`; an older row's collapsed `fitTier` still counts). Not read as before.
+  - Active = Excellent, Strong, Possible, Weak and Not read.
+  - **Irrelevant** (stamped only when the old classifier agrees) leaves Active for History as a third History state, `irrelevant`, with the reason "Irrelevant: a different career track (fit assessment, confirmed by the role classifier)" (`allAds.historyStateOf`). A Saved, applied or kept ad stays in Active and shows the Irrelevant group and badge. A hand-entered job is never moved (as for Archived; own choice, flagged). Expired wins over Irrelevant.
+  - Counts, the summary cards and the pipeline line include Excellent. The "Not ranked by fit" note stays in every category heading.
+- **Job Details:** a "Fit assessment" section (`FitAssessmentSection.jsx`) shows the category, the reason (weak overlap / insufficient information), the rule that decided it (a Weak rule by name; Excellent / Strong as their conditions), the second opinion, the ad quotes, and "Stale" for an answer from another profile or prompt.
+- **Backlog with the fit on:** every Active ad in Excellent, Strong, Possible, Weak or Not read (`run_budget.FIT_BACKLOG_TIERS`).
+- **`scripts/measure_list_tiers.py`** counts the five categories, Excellent + Strong against the 50-150 goal, fit answers (stale), Possible by reason, Irrelevant in History, and "read, no fit answer yet" among the Not read rows.
+- **Tests:** `tests/python/test_fit_assess.py` (hand-entered job, `stamp_quietly`), `tests/python/test_ai_service_tiers.py` (feature tier), `tests/js/fitCategories.test.js` (categories, History, protected, Job Details, reading tier form). Updated: the tier count test, the order mirror.
