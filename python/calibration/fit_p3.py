@@ -278,8 +278,10 @@ def categorize(r: dict, second_opinion: str | None, t: dict | None = None) -> di
     if (r["R"] == "core" and reliable and v >= t["strongCoverage"] and r["T"] != "none"
             and r["S"] in ("below1", "match", "above1", "unclear") and r["I"] != "conflicting"):
         return out("Strong", rule="S", quotes=[r["functionQuote"]])
-    if r["R"] == "unclear" or not reliable:
+    if r["R"] == "unclear" or cov["core"] == 0:
         return out("Possible", INSUFFICIENT)
+    if not reliable:  # the model judged most core units as absent from the profile -> weak overlap; mostly undecidable -> insufficient
+        return out("Possible", WEAK_OVERLAP if cov["missing"] > cov["unclear"] else INSUFFICIENT)
     return out("Possible", WEAK_OVERLAP)
 
 

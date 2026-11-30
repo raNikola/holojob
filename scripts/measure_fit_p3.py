@@ -308,6 +308,17 @@ def ledger_cost(ids: set[str]) -> dict:
             "cachedInputTokens": sum(r.get("cachedInputTokens") or 0 for r in ok)}
 
 
+def cohen_kappa(pairs: list[tuple[str, str]]) -> float | None:
+    """Agreement beyond chance; None when it cannot be computed (no pairs, or one label only on both sides)."""
+    n = len(pairs)
+    if not n:
+        return None
+    po = sum(a == b for a, b in pairs) / n
+    left, right = Counter(a for a, _ in pairs), Counter(b for _, b in pairs)
+    pe = sum(left[k] * right[k] for k in set(left) | set(right)) / (n * n)
+    return None if pe >= 1 else round((po - pe) / (1 - pe), 3)
+
+
 def cmd_report(args) -> int:
     from calibration import fit_p3
     from match_engine.fit3_industry import candidate_industries
@@ -334,9 +345,11 @@ def cmd_report(args) -> int:
     for label, run in runs.items():
         per = run["per"]
         quotes_total = sum(v["r"]["modelMarks"] + 2 for v in per.values())  # competency marks + function + title (the anchored quote slots)
-        quotes_dropped = sum(v["r"]["dropped"]["unquoted"] + v["r"]["dropped"]["coreDemoted"] + v["r"]["dropped"]["role"] for v in per.values())
+        quotes_dropped = sum(v["r"]["dropped"]["unquoted"] + v["r"]["dropped"]["coreDemoted"] + v["r"]["dropped"]["role"] + v["r"]["dropped"]["title"] for v in per.values())
         agree = [v["r"]["class"] == rows.get(i, {}).get("roleClass") for i, v in per.items() if rows.get(i, {}).get("roleClass") in ("target", "adjacent", "other")]
-        summary[label] = {"valid": len(per), "invalid": run["invalid"], "validShare": round(len(per) / max(1, len(per) + run["invalid"]), 3),
+        pairs = [(v["r"]["class"] or "none", rows[i]["roleClass"]) for i, v in per.items() if rows.get(i, {}).get("roleClass") in ("target", "adjacent", "other")]
+        summary_kappa = cohen_kappa(pairs)
+        summary[label] = {"classKappa": summary_kappa, "valid": len(per), "invalid": run["invalid"], "validShare": round(len(per) / max(1, len(per) + run["invalid"]), 3),
                           "quoteDropShare": round(quotes_dropped / max(1, quotes_total), 3),
                           "classAgreesWithStoredFit3": round(sum(agree) / max(1, len(agree)), 3),
                           "categories": dict(Counter(v["cat"]["category"] for v in per.values())),

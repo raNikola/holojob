@@ -30,8 +30,8 @@ First rule that matches wins:
 3. Excellent: R = core, reliable, coverage >= excellentCoverage, T in {direct, transferable}, S in {match, above1}, I != conflicting, D != different.
 4. Strong: R = core, reliable, coverage >= strongCoverage, T != none, S in {below1, match, above1, unclear}, I != conflicting.
 5. Possible, with a reason code:
-   insufficient_information: R = unclear, or no core competency, or not reliable, or the second opinion does not confirm "different".
-   weak_overlap: everything else (real gaps: partial work with enough coverage, core coverage between the Weak and Strong lines, T = none, S = below2, ...).
+   insufficient_information: R = unclear, or no core competency, or not reliable with unclear outnumbering missing among the unresolved core units, or the second opinion does not confirm "different".
+   weak_overlap: not reliable with missing outnumbering unclear (the profile shows nothing for most core units), and everything else (real gaps: partial work with enough coverage, core coverage between the Weak and Strong lines, T = none, S = below2, ...).
 
 Unknown never lowers below Possible: an unclear rating never fires a Weak rule, and Strong accepts an unclear seniority, transfer or interests.
 Collapse for the comparison with today's tiers: Excellent + Strong -> Strong, Possible -> Possible, Weak + Irrelevant -> Weak.

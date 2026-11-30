@@ -35,7 +35,9 @@ def cat(r, level="senior", second="target"):
 def test_strong_needs_half_of_the_core_competencies_resolved():
     assert cat(raw(["shown", "shown", "missing", "missing"]))["category"] in ("Strong", "Excellent")  # 2 of 4 resolved
     low = cat(raw(["shown", "missing", "missing", "missing"]))  # 1 of 4 resolved: coverage 1.0 but not reliable
-    assert low["category"] == "Possible" and low["reason"] == fit_p3.INSUFFICIENT
+    assert low["category"] == "Possible" and low["reason"] == fit_p3.WEAK_OVERLAP  # judged absent, not undecidable
+    unsure = cat(raw(["shown", "unclear", "unclear", "missing"]))
+    assert unsure["category"] == "Possible" and unsure["reason"] == fit_p3.INSUFFICIENT
 
 
 def test_missing_stays_out_of_the_denominator():
