@@ -22,6 +22,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -169,7 +170,14 @@ def cmd_sample(args) -> int:
 
 
 # ------------------------------------------------------------------ requests
-def build_requests(out: Path):
+def replies_path(out: Path, which: str, label: str) -> Path:
+    """replies-<prompt>-<label>.json; test 1's P3 files kept their earlier name replies-<label>.json and are still read."""
+    new = out / f"replies-{which}-{label}.json"
+    old = out / f"replies-{label}.json"
+    return old if which == "p3" and old.exists() and not new.exists() else new
+
+
+def build_requests(out: Path, which: str = "p3"):
     from calibration import fit_p3
     from calibration.prelabel import owner_leaks
     profile, intelligence, identity, enrichment = load_inputs()
@@ -180,7 +188,7 @@ def build_requests(out: Path):
     for i in ids:
         if i not in ads or not (ads[i].get("description") or "").strip():
             continue
-        prompts[i] = fit_p3.build_prompt("p3", block, ads[i], identity)
+        prompts[i] = fit_p3.build_prompt(which, block, ads[i], identity)
         truncated += fit_p3.ad_text(ads[i])[2]
         if owner_leaks(prompts[i], profile):
             leaks.append(i)
@@ -207,21 +215,35 @@ def price_of(prompts: dict, tier: str):
     return selection, worst, out_tokens, total(worst), total(expected)
 
 
+def measured_cost(feature: str) -> dict:
+    """Median billed cost per answered call of a feature, by the tier that served it (real ledger figures; None when never run)."""
+    import ai_gate
+    rows = ai_gate.read_ledger()
+    calls = {r["id"]: r for r in rows if r.get("type") == "call" and r.get("feature") == feature}
+    res = [r for r in rows if r.get("type") == "result" and r.get("id") in calls and r.get("ok") is not False and isinstance(r.get("cost"), (int, float))]
+    out = {}
+    for tier in ("flex", "default"):
+        v = sorted(r["cost"] for r in res if r.get("serviceTierActual") == tier)
+        out[tier] = {"calls": len(v), "median": v[len(v) // 2] if v else None}
+    return out
+
+
 def cmd_estimate(args) -> int:
     from calibration import fit_p3
     out = experiment_dir(args.out)
-    block, _, _, _, prompts, truncated, missing, leaks = build_requests(out)
+    block, _, _, _, prompts, truncated, missing, leaks = build_requests(out, args.prompt)
     selection, _, out_tokens, worst, at_tier = price_of(prompts, args.tier)
     import ai_gate
     totals = ai_gate.totals(None, ai_gate.load_settings())
     chars = sorted(len(p) for p in prompts.values())
-    print(json.dumps({"ads": len(prompts), "withoutText": missing, "truncated": truncated, "privacyScanHits": len(leaks),
+    print(json.dumps({"prompt": args.prompt, "ads": len(prompts), "withoutText": missing, "truncated": truncated, "privacyScanHits": len(leaks),
                       "freezeMismatch": fit_p3.freeze_check(), "profileSha256": block["sha256"], "profileCounts": block["counts"],
                       "promptCharsMedian": chars[len(chars) // 2] if chars else None, "promptCharsMax": chars[-1] if chars else None,
                       "model": f"{selection['provider']}/{selection['model']}", "tier": args.tier,
                       "worstCaseOutputTokensPerCall": out_tokens, "upperBoundUsdPerRunAtStandard": worst, "upperBoundUsdPerRunAtTier": at_tier,
+                      "measuredCostPerCall": {k: measured_cost(v) for k, v in fit_p3.FEATURES.items()},
                       "spentToday": totals["today"]["cost"], "spentThisMonth": totals["thisMonth"]["cost"]}, indent=1))
-    print("nothing sent. A paid run needs --label, --max-usd N and --confirm.")
+    print("nothing sent. A paid run needs --prompt, --label, --max-usd N and --confirm.")
     return 0
 
 
@@ -239,17 +261,18 @@ def cmd_run(args) -> int:
     if mismatch:
         print("stopped: frozen files differ from freeze.json: " + ", ".join(mismatch) + "; nothing was sent")
         return 1
-    block, profile, _, _, prompts, _, _, leaks = build_requests(out)
+    feature = fit_p3.FEATURES[args.prompt]
+    block, profile, _, _, prompts, _, _, leaks = build_requests(out, args.prompt)
     for i in leaks:
         prompts.pop(i, None)
     selection, worst_price, out_tokens, worst, _ = price_of(prompts, args.tier)
     if worst is None and prompts:
         print("stopped: no price for this model; nothing was sent")
         return 1
-    path = out / f"replies-{args.label}.json"
+    path = replies_path(out, args.prompt, args.label)
     freeze_sha = hashlib.sha256((fit_p3.HERE / "freeze.json").read_bytes()).hexdigest()
     store = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {
-        "freezeSha256": freeze_sha, "profileSha256": block["sha256"], "tier": args.tier, "replies": {}}
+        "prompt": args.prompt, "freezeSha256": freeze_sha, "profileSha256": block["sha256"], "tier": args.tier, "replies": {}}
     if store.get("freezeSha256") != freeze_sha or store.get("profileSha256") != block["sha256"]:
         print("stopped: this replies file was made under another freeze or profile; use a new --label")
         return 1
@@ -258,7 +281,7 @@ def cmd_run(args) -> int:
         print("nothing to ask")
         return 0
     os.environ[ai_gate.TRIGGER_ENV] = ai_gate.MANUAL
-    with ai_gate.context(feature=fit_p3.FEATURE):
+    with ai_gate.context(feature=feature):
         decision = preflight(max(len(prompts[i]) for i in todo), selection["provider"], selection["model"], service_tier=args.tier)
     if not decision.allowed:
         ai_gate.record_refused(decision, skipped=len(todo))
@@ -270,53 +293,66 @@ def cmd_run(args) -> int:
     def billed() -> float:
         """This run's billed cost so far, from the AI ledger (the reading's SpendGuard pattern)."""
         rows = ai_gate.read_ledger()
-        mine = {r.get("id") for r in rows if r.get("type") == "call" and r.get("feature") == fit_p3.FEATURE and r.get("decision") == "allowed"
+        mine = {r.get("id") for r in rows if r.get("type") == "call" and r.get("feature") == feature and r.get("decision") == "allowed"
                 and datetime.fromisoformat(r["ts"]) >= started}
         return sum(float(r.get("cost") or 0) for r in rows if r.get("type") == "result" and r.get("id") in mine)
+
+    def ask(i: str, tier: str):
+        """One gated call inside the cap: the cap holds billed so far + every call in flight at its worst case at STANDARD rates + this call."""
+        prompt = prompts[i]
+        w = tokens_of(len(prompt)) * worst_price["inputPerMTok"] / 1e6 + out_tokens * worst_price["outputPerMTok"] / 1e6
+        with lock:
+            if stop.is_set() or billed() + spent["inFlight"] + w > args.max_usd:
+                stop.set()
+                spent["reason"] = spent["reason"] or f"the next call could pass the ${args.max_usd:.2f} cap"
+                raise GuardrailRefused(spent["reason"])
+            spent["inFlight"] += w
+            spent["calls"] += 1
+        try:
+            with ai_gate.context(feature=feature, job_id=i):
+                return complete_json(prompt, schema=None, model=selection["model"], provider=selection["provider"], service_tier=tier)
+        finally:
+            with lock:
+                spent["inFlight"] -= w
 
     def one(i: str) -> str:
         if stop.is_set():
             return "refused"
-        prompt = prompts[i]
-        if owner_leaks(prompt, profile):
+        if owner_leaks(prompts[i], profile):
             stop.set()
             return "refused"
-        # the cap holds: billed so far + every call in flight at its worst case at STANDARD rates + this call at its worst case
-        w = tokens_of(len(prompt)) * worst_price["inputPerMTok"] / 1e6 + out_tokens * worst_price["outputPerMTok"] / 1e6
-        with lock:
-            if billed() + spent["inFlight"] + w > args.max_usd:
-                stop.set()
-                spent["reason"] = f"the next call could pass the ${args.max_usd:.2f} cap"
-                return "refused"
-            spent["inFlight"] += w
-            spent["calls"] += 1
+        outcome = "ok"
         try:
-            with ai_gate.context(feature=fit_p3.FEATURE, job_id=i):
-                reply = complete_json(prompt, schema=None, model=selection["model"], provider=selection["provider"], service_tier=args.tier)
+            reply = ask(i, args.tier)
         except GuardrailRefused:
             return "refused"
-        except FlexUnavailable:  # counted, never retried at standard
-            return "flexUnavailable"
+        except FlexUnavailable:
+            if not args.restandard:  # counted, never retried at standard unless asked
+                return "flexUnavailable"
+            try:  # own proposal for the comparison: one re-ask at standard, counted, inside the same cap
+                reply = ask(i, STANDARD)
+                outcome = "okAfterStandardReask"
+            except GuardrailRefused:
+                return "refused"
+            except Exception:
+                return "standardReaskFailed"
         except Exception:
             return "failed"
-        finally:
-            with lock:
-                spent["inFlight"] -= w
-        if not fit_p3.valid_reply(reply):
+        if not fit_p3.valid_reply_for(args.prompt, reply):
             with lock:
                 store.setdefault("invalid", []).append(i)
                 fit_p3.write_private_json(path, store)
             return "invalid"
         with lock:
-            store["replies"][i] = {"raw": reply, "model": selection["model"]}
+            store["replies"][i] = {"raw": reply, "model": selection["model"], "tier": STANDARD if outcome != "ok" else args.tier}
             fit_p3.write_private_json(path, store)
-        return "ok"
+        return outcome
 
     counts = Counter()
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
         for r in pool.map(one, todo):
             counts[r] += 1
-    print(json.dumps({"asked": len(todo), **counts, "modelCalls": spent["calls"], "billedUsd": round(billed(), 4),
+    print(json.dumps({"prompt": args.prompt, "asked": len(todo), **counts, "modelCalls": spent["calls"], "billedUsd": round(billed(), 4),
                       "stopped": spent["reason"], "file": str(path)}))
     return 1 if spent["reason"] else 0
 
@@ -362,7 +398,7 @@ def cmd_report(args) -> int:
     industries = candidate_industries(intelligence)
     runs = {}
     for label in ("run1", "run2"):
-        p = out / f"replies-{label}.json"
+        p = replies_path(out, "p3", label)
         if not p.exists():
             continue
         store = json.loads(p.read_text(encoding="utf-8"))
@@ -443,6 +479,265 @@ def cmd_report(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ labelled comparison (owner 2026-11-30): set, sample, evaluation
+def label_set() -> dict[str, dict]:
+    """{jobId: {polarity, applyLevel, f5, sources}}. Positives: applications (not voided), ran overall 3 / 2, v1 / v2 apply. Negatives: job-state
+    rejected, ran overall 0 / 1, v1 / v2 skip. Excluded: Maybe, eligibility-only skips (v1 driver ELIG, v2 eligibility "barrier stated"; exp-b-plan
+    section 4), an ad that is both. Unlabelled ads are never negatives. F5 set: dev44 + the guard (dev level 3, v1 apply, every application created by
+    2026-11-19, voided included), as w5_16_eval.py rebuilt it."""
+    ran = {j: int(v["overall"]) for j, v in json.loads((REAL_DATA / "calibration" / "stage-a" / "ran-labels.json").read_text(encoding="utf-8"))["labels"].items()
+           if isinstance(v.get("overall"), int)}
+    v1 = {}
+    for line in (EVAL_DIR / "holdout-ratings-v1-2026-11-17.md").read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 5 and cells[0].isdigit() and re.fullmatch(r"[0-9a-f]{16}", cells[2]):
+            v1[cells[2]] = (cells[1].lower(), cells[4].strip().upper())
+    with open(EVAL_DIR / "holdout-v2-owner-confirmed-2026-11-21.csv", encoding="utf-8", newline="") as fh:
+        v2 = {r["id"]: (r["fit verdict"].strip().lower(), r["eligibility"].strip().lower()) for r in csv.DictReader(fh)
+              if re.fullmatch(r"[0-9a-f]{16}", r.get("id") or "")}
+    apps = json.loads((REAL_DATA / "applications" / "applications.json").read_text(encoding="utf-8"))["applications"]
+    applied, early = set(), set()
+    for a in apps.values():
+        job = (a.get("posting") or {}).get("jobId")
+        if not job:
+            continue
+        if str(a.get("createdAt", ""))[:10] <= "2026-11-19":
+            early.add(job)
+        kinds = [e.get("type") for e in a.get("events") or [] if e.get("type") in ("application_voided", "application_restored")]
+        if not (kinds and kinds[-1] == "application_voided"):
+            applied.add(job)
+    state = json.loads((REAL_DATA / "jobs" / "job-state.json").read_text(encoding="utf-8"))["jobs"]
+    rejected = {v.get("jobId") for v in state.values() if v.get("status") == "rejected"}
+    pos, neg = {}, {}
+    for i in applied:
+        pos.setdefault(i, set()).add("applied")
+    for i, lvl in ran.items():
+        (pos if lvl >= 2 else neg).setdefault(i, set()).add(f"ran{lvl}")
+    for i, (verdict, driver) in v1.items():
+        if verdict == "apply":
+            pos.setdefault(i, set()).add("v1apply")
+        elif verdict == "skip" and driver != "ELIG":
+            neg.setdefault(i, set()).add("v1skip")
+    for i, (verdict, elig) in v2.items():
+        if verdict == "apply":
+            pos.setdefault(i, set()).add("v2apply")
+        elif verdict == "skip" and not elig.startswith("barrier"):
+            neg.setdefault(i, set()).add("v2skip")
+    for i in rejected:
+        neg.setdefault(i, set()).add("rejected")
+    rows = scored_rows()
+    dev44 = [i for i in json.loads((EVAL_DIR / "dev44-ids.json").read_text(encoding="utf-8")) if i in ran]
+    guard = {i for i in dev44 if ran[i] == 3} | {i for i, (v, _) in v1.items() if v == "apply"} | {i for i in early if i in rows}
+    f5 = set(dev44) | guard
+    out = {}
+    for i in (set(pos) | set(neg)) - (set(pos) & set(neg)):
+        polarity = "pos" if i in pos else "neg"
+        sources = sorted(pos.get(i) or neg.get(i))
+        out[i] = {"polarity": polarity, "applyLevel": polarity == "pos" and bool({"applied", "ran3", "v1apply", "v2apply"} & set(sources)),
+                  "f5": i in f5, "sources": sources}
+    return out
+
+
+def cmd_labelled(args) -> int:
+    out = experiment_dir(args.out)
+    from calibration import fit_p3
+    labels = label_set()
+    ads = load_ads(list(labels))
+    usable = sorted(i for i in labels if i in ads and (ads[i].get("description") or "").strip())
+    sha = hashlib.sha256("\n".join(usable).encode("utf-8")).hexdigest()
+    fit_p3.write_private_json(out / "ids.json", {"ids": usable, "sha256": sha, "labels": {i: labels[i] for i in usable}})
+    c = Counter((labels[i]["polarity"], labels[i]["applyLevel"], labels[i]["f5"]) for i in usable)
+    print(json.dumps({"labelled": len(labels), "withText": len(usable), "idsSha256": sha,
+                      "positives": sum(v for (p, _, _), v in c.items() if p == "pos"), "applyLevel": sum(v for (p, a, _), v in c.items() if a),
+                      "negatives": sum(v for (p, _, _), v in c.items() if p == "neg"),
+                      "inF5": {"pos": sum(v for (p, _, f), v in c.items() if p == "pos" and f), "neg": sum(v for (p, _, f), v in c.items() if p == "neg" and f)},
+                      "outsideF5": {"pos": sum(v for (p, _, f), v in c.items() if p == "pos" and not f), "neg": sum(v for (p, _, f), v in c.items() if p == "neg" and not f)},
+                      "file": str(out / "ids.json")}))
+    return 0
+
+
+def cmd_sample_active(args) -> int:
+    """A random unlabelled sample of Active ads in the tiers Strong / Possible / Weak with ad text: only to measure the Strong / Excellent share."""
+    out = experiment_dir(args.out)
+    from calibration import fit_p3
+    groups = active_groups(args.active_json)
+    rows = scored_rows()
+    excluded = labelled_ids()
+    pool = sorted(i for i, g in groups.items() if g in ("strong", "possible", "weak") and i in rows and i not in excluded
+                  and not i.startswith("manual-") and (rows[i].get("description") or "").strip())
+    picked = sorted(random.Random(args.seed).sample(pool, min(args.n, len(pool))))
+    sha = hashlib.sha256("\n".join(picked).encode("utf-8")).hexdigest()
+    fit_p3.write_private_json(out / "ids.json", {"ids": picked, "seed": args.seed, "sha256": sha, "pool": len(pool), "activeTotal": len(groups)})
+    print(json.dumps({"pool": len(pool), "activeTotal": len(groups), "picked": len(picked), "seed": args.seed, "idsSha256": sha,
+                      "byTier": Counter(groups[i] for i in picked), "byStoredClass": Counter(str(rows[i].get("roleClass")) for i in picked),
+                      "file": str(out / "ids.json")}))
+    return 0
+
+
+def categories_of(out: Path, which: str, label: str, block, ads, rows, level, industries) -> dict[str, dict] | None:
+    from calibration import fit_p3
+    path = replies_path(out, which, label)
+    if not path.exists():
+        return None
+    store = json.loads(path.read_text(encoding="utf-8"))
+    res = {}
+    for i, entry in store["replies"].items():
+        title, description, _ = fit_p3.ad_text(ads[i])
+        second = rows.get(i, {}).get("roleClass") if rows.get(i, {}).get("roleClass") in ("target", "adjacent", "other") else None
+        if which == "p3":
+            r = fit_p3.ratings(entry["raw"], description, title, block, level, industries)
+            cat = fit_p3.categorize(r, second)
+            cat["quoteDrop"] = (r["dropped"]["unquoted"] + r["dropped"]["coreDemoted"] + r["dropped"]["role"] + r["dropped"]["title"], r["modelMarks"] + 2)
+        else:
+            cat = fit_p3.categorize_simple(which, entry["raw"], description, second)
+            cat["quoteDrop"] = (cat["quotesGiven"] - cat["quotesVerified"], max(1, cat["quotesGiven"]))
+        cat["tier"] = entry.get("tier")
+        res[i] = cat
+    return {"cats": res, "invalid": len(store.get("invalid") or [])}
+
+
+RANK = {"Strong": 2, "Possible": 1, "Weak": 0}
+
+
+def tie_auc(rank: dict[str, int], pos: list[str], neg: list[str]) -> float | None:
+    pairs = [(p, n) for p in pos if p in rank for n in neg if n in rank]
+    if not pairs:
+        return None
+    return round(sum(1.0 if rank[p] > rank[n] else 0.5 if rank[p] == rank[n] else 0.0 for p, n in pairs) / len(pairs), 4)
+
+
+def baseline_tier(row: dict) -> str:
+    """Today's three tiers (scoring 1.7, 70 / 55); Blocked rows placed by their score (fit ignores eligibility); no score -> Possible."""
+    s = row.get("matchScore")
+    return "Possible" if s is None else "Strong" if s >= 70 else "Possible" if s >= 55 else "Weak"
+
+
+def flex_figures(feature: str, ids: set[str], since: str | None) -> dict:
+    """Per approach, from the AI ledger: flex calls (answered / unavailable, cost) and standard re-asks (answered, cost), separately."""
+    import ai_gate
+    rows = ai_gate.read_ledger()
+    calls = {r["id"]: r for r in rows if r.get("type") == "call" and r.get("feature") == feature and r.get("jobId") in ids
+             and r.get("decision") == "allowed" and (since is None or r["ts"] >= since)}
+    res = {r["id"]: r for r in rows if r.get("type") == "result" and r.get("id") in calls}
+    out = {}
+    for tier in ("flex", "standard"):
+        mine = [res[k] for k, c in calls.items() if c.get("serviceTierRequested") == tier and k in res]
+        ok = [r for r in mine if r.get("ok") is not False]
+        cost = sorted(float(r.get("cost") or 0) for r in ok)
+        out[tier] = {"requested": len(mine), "answered": len(ok), "unavailable": sum(1 for r in mine if r.get("flexUnavailable")),
+                     "successRate": round(len(ok) / len(mine), 3) if mine else None, "costTotal": round(sum(cost), 4),
+                     "costPerAnsweredMedian": cost[len(cost) // 2] if cost else None}
+    return out
+
+
+def cmd_compare(args) -> int:
+    """Offline evaluation of the labelled comparison by the plan's pre-registered rule (section 4, Amendments 1-3)."""
+    from calibration import fit_p3
+    from match_engine.fit3_industry import candidate_industries
+    out = experiment_dir(args.out)
+    doc = json.loads((out / "ids.json").read_text(encoding="utf-8"))
+    labels = doc["labels"]
+    profile, intelligence, identity, enrichment = load_inputs()
+    block = fit_p3.build_profile(profile, intelligence, identity, enrichment)
+    ads, rows = load_ads(doc["ids"]), scored_rows()
+    level = (intelligence.get("candidateSummary") or {}).get("seniorityLevel")
+    industries = candidate_industries(intelligence)
+    pos = [i for i in doc["ids"] if labels[i]["polarity"] == "pos"]
+    neg = [i for i in doc["ids"] if labels[i]["polarity"] == "neg"]
+    apply_level = [i for i in pos if labels[i]["applyLevel"]]
+    base = {i: RANK[baseline_tier(rows.get(i, {}))] for i in doc["ids"]}
+    m_base = tie_auc(base, pos, neg)
+    result = {"baseline": {"M": m_base, "inF5": tie_auc(base, [i for i in pos if labels[i]["f5"]], [i for i in neg if labels[i]["f5"]]),
+                           "outsideF5": tie_auc(base, [i for i in pos if not labels[i]["f5"]], [i for i in neg if not labels[i]["f5"]])},
+              "sets": {"pos": len(pos), "applyLevel": len(apply_level), "neg": len(neg),
+                       "inF5": sum(1 for i in doc["ids"] if labels[i]["f5"]), "outsideF5": sum(1 for i in doc["ids"] if not labels[i]["f5"])},
+              "approaches": {}}
+    passing = []
+    for which in ("p1", "p2", "p3"):
+        runs = {lab: categories_of(out, which, lab, block, ads, rows, level, industries) for lab in ("run1", "run2")}
+        if not runs["run1"]:
+            continue
+        a = runs["run1"]["cats"]
+        rank1 = {i: RANK[c["collapsed"]] for i, c in a.items()}
+        m1 = tie_auc(rank1, pos, neg)
+        entry = {"M_run1": m1, "valid_run1": len(a), "invalid_run1": runs["run1"]["invalid"],
+                 "M_inF5": tie_auc(rank1, [i for i in pos if labels[i]["f5"]], [i for i in neg if labels[i]["f5"]]),
+                 "M_outsideF5": tie_auc(rank1, [i for i in pos if not labels[i]["f5"]], [i for i in neg if not labels[i]["f5"]]),
+                 "categories_run1": dict(Counter(c["category"] for c in a.values())),
+                 "strongOrExcellentShare_run1": round(sum(1 for c in a.values() if c["collapsed"] == "Strong") / max(1, len(a)), 3),
+                 "byLabel_run1": {k: dict(Counter(a[i]["collapsed"] for i in ids if i in a)) for k, ids in (("pos", pos), ("neg", neg), ("applyLevel", apply_level))},
+                 "secondOpinion_run1": dict(Counter(c["secondOpinion"] for c in a.values() if c["secondOpinion"])),
+                 "answeredAfterStandardReask_run1": sum(1 for c in a.values() if c.get("tier") == STANDARD)}
+        drops = [c["quoteDrop"] for c in a.values()]
+        entry["quoteDropShare_run1"] = round(sum(d for d, _ in drops) / max(1, sum(n for _, n in drops)), 3)
+        total = len(a) + runs["run1"]["invalid"]
+        gates = {"G1 no Apply-level positive in Weak": all(a[i]["collapsed"] != "Weak" for i in apply_level if i in a),
+                 "G4 validShare >= 0.95": len(a) / max(1, len(doc["ids"])) >= 0.95,
+                 "G4 P3 quoteDropShare <= 0.25": which != "p3" or entry["quoteDropShare_run1"] <= 0.25}
+        m_margin = 0.06
+        if runs["run2"]:
+            b = runs["run2"]["cats"]
+            m2 = tie_auc({i: RANK[c["collapsed"]] for i, c in b.items()}, pos, neg)
+            both = sorted(set(a) & set(b))
+            same = sum(a[i]["collapsed"] == b[i]["collapsed"] for i in both) / max(1, len(both))
+            swap = sum({a[i]["collapsed"], b[i]["collapsed"]} == {"Strong", "Weak"} for i in both) / max(1, len(both))
+            sd = abs((m1 or 0) - (m2 or 0)) / math.sqrt(2)
+            m_margin = max(0.06, 2 * sd)
+            entry.update({"M_run2": m2, "SD": round(sd, 4), "stability": {"ads": len(both), "sameCollapsed": round(same, 3), "strongWeakSwap": round(swap, 3)}})
+            gates["G3 sameCollapsed >= 0.85"] = same >= 0.85
+            gates["G3 strongWeakSwap <= 0.03"] = swap <= 0.03
+        else:
+            gates["G3 run2 present"] = False
+        entry["margin_m"] = round(m_margin, 4)
+        gates["G2 M_run1 >= M_baseline - m"] = m1 is not None and m_base is not None and m1 >= m_base - m_margin
+        entry["gates"] = gates
+        entry["passes"] = all(gates.values())
+        entry["flex"] = flex_figures(fit_p3.FEATURES[which], set(doc["ids"]), args.since)
+        result["approaches"][which] = entry
+        if entry["passes"]:
+            passing.append(which)
+    # decision rule (plan section 4): highest M_run1 among passing; within m of the best -> P3, then the cheaper
+    choice = None
+    if passing:
+        best = max(passing, key=lambda w: result["approaches"][w]["M_run1"])
+        close = [w for w in passing if result["approaches"][best]["M_run1"] - result["approaches"][w]["M_run1"] <= result["approaches"][best]["margin_m"]]
+        choice = "p3" if "p3" in close else min(close, key=lambda w: (result["approaches"][w]["flex"]["flex"]["costTotal"]
+                                                                       + result["approaches"][w]["flex"]["standard"]["costTotal"]))
+    result["decision"] = {"passing": passing, "chosen": choice, "rule": "highest M_run1 among passing; within m of the best: P3, then the cheaper; none: failed, production stays on 1.7"}
+    result["freezeMismatch"] = fit_p3.freeze_check()
+    print(json.dumps(result, indent=1, default=str))
+    return 0
+
+
+def cmd_share(args) -> int:
+    """The optional Active sample: Strong / Excellent share per approach (one run each), projected on today's Active size."""
+    from calibration import fit_p3
+    from match_engine.fit3_industry import candidate_industries
+    out = experiment_dir(args.out)
+    doc = json.loads((out / "ids.json").read_text(encoding="utf-8"))
+    profile, intelligence, identity, enrichment = load_inputs()
+    block = fit_p3.build_profile(profile, intelligence, identity, enrichment)
+    ads, rows = load_ads(doc["ids"]), scored_rows()
+    level = (intelligence.get("candidateSummary") or {}).get("seniorityLevel")
+    industries = candidate_industries(intelligence)
+    res = {}
+    for which in ("p1", "p2", "p3"):
+        got = categories_of(out, which, "run1", block, ads, rows, level, industries)
+        if not got:
+            continue
+        cats = got["cats"]
+        n, k = len(cats), sum(1 for c in cats.values() if c["collapsed"] == "Strong")
+        p = k / n if n else 0
+        z = 1.96
+        centre, half = (p + z * z / (2 * n)) / (1 + z * z / n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n) if n else 0
+        res[which] = {"answered": n, "categories": dict(Counter(c["category"] for c in cats.values())), "strongOrExcellentShare": round(p, 3),
+                      "wilson95": [round(centre - half, 3), round(centre + half, 3)], "poolForProjection": doc.get("pool"),
+                      "projectedStrongOrExcellent": [round((centre - half) * doc.get("pool", 0)), round((centre + half) * doc.get("pool", 0))],
+                      "flex": flex_figures(fit_p3.FEATURES[which], set(doc["ids"]), args.since)}
+    print(json.dumps({"goal": "Strong 50-150 (max 200)", "approaches": res}, indent=1))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -456,19 +751,36 @@ def main() -> int:
     s.add_argument("--seed", type=int, default=20261130)
     e = sub.add_parser("estimate")
     e.add_argument("--out", type=Path, required=True)
+    e.add_argument("--prompt", choices=("p1", "p2", "p3"), default="p3")
     e.add_argument("--tier", choices=("standard", "flex"), default="flex")
     r = sub.add_parser("run")
     r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--prompt", choices=("p1", "p2", "p3"), default="p3")
     r.add_argument("--label", choices=("run1", "run2"), required=True)
     r.add_argument("--tier", choices=("standard", "flex"), default="flex")
+    r.add_argument("--restandard", action="store_true", help="a flex-unavailable call is re-asked ONCE at standard, counted, inside the same cap")
     r.add_argument("--max-usd", type=float)
     r.add_argument("--confirm", action="store_true")
     r.add_argument("--workers", type=int, default=4)
     p = sub.add_parser("report")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--variance", type=Path)
+    lab = sub.add_parser("labelled")
+    lab.add_argument("--out", type=Path, required=True)
+    sa = sub.add_parser("sample-active")
+    sa.add_argument("--out", type=Path, required=True)
+    sa.add_argument("--active-json", type=Path)
+    sa.add_argument("--n", type=int, default=100)
+    sa.add_argument("--seed", type=int, default=20261201)
+    c = sub.add_parser("compare")
+    c.add_argument("--out", type=Path, required=True)
+    c.add_argument("--since", default=None, help="ISO time: ledger rows from this time on only (the comparison's own runs)")
+    sh = sub.add_parser("share")
+    sh.add_argument("--out", type=Path, required=True)
+    sh.add_argument("--since", default=None)
     args = ap.parse_args()
-    return {"freeze": cmd_freeze, "sample": cmd_sample, "estimate": cmd_estimate, "run": cmd_run, "report": cmd_report}[args.cmd](args)
+    return {"freeze": cmd_freeze, "sample": cmd_sample, "estimate": cmd_estimate, "run": cmd_run, "report": cmd_report,
+            "labelled": cmd_labelled, "sample-active": cmd_sample_active, "compare": cmd_compare, "share": cmd_share}[args.cmd](args)
 
 
 if __name__ == "__main__":

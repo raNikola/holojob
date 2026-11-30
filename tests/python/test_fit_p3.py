@@ -117,3 +117,15 @@ def test_the_three_prompts_share_one_input_block():
     job = {"title": "Product Manager", "description": "Own the roadmap."}
     shared = [fit_p3.build_prompt(w, block, job).split("CATEGORY DEFINITIONS (", 1)[1] for w in ("p1", "p2", "p3")]
     assert shared[0] == shared[1] == shared[2]
+
+
+def test_p1_p2_irrelevant_needs_the_second_opinion_and_a_verified_quote():
+    ad = "We need a backend engineer to write Go services."
+    irr = {"category": "Irrelevant", "reason": "x", "quotes": ["write Go services"]}
+    assert fit_p3.categorize_simple("p1", irr, ad, "other")["category"] == "Irrelevant"
+    assert fit_p3.categorize_simple("p1", irr, ad, "target")["category"] == "Possible"
+    assert fit_p3.categorize_simple("p1", irr, ad, None)["secondOpinion"] == "pending"
+    unquoted = {"score": 20, "reason": "x", "quotes": ["a sentence that is not in the ad"]}
+    assert fit_p3.categorize_simple("p2", unquoted, ad, "other")["category"] == "Possible"
+    weak = {"score": 45, "reason": "x", "quotes": ["write Go services"]}
+    assert fit_p3.categorize_simple("p2", weak, ad, "target")["category"] == "Weak"

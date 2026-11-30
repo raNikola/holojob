@@ -21,6 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "fit_p3"
 FEATURE = "fit-p3-experiment"
+FEATURES = {"p1": "fit-p1-experiment", "p2": "fit-p2-experiment", "p3": FEATURE}  # one ledger feature per approach: cost and flex per approach
 MAX_AD_CHARS = 9000  # the reading's and Fit 3's cut (job_fingerprint.MAX_DESCRIPTION_CHARS)
 PROFILE_VERSION = 1
 FROZEN = ("categories.md", "mapping.md", "thresholds.json", "shared_input.txt", "prompt_p1.txt", "prompt_p2.txt", "prompt_p3.txt")
@@ -282,6 +283,36 @@ def categorize(r: dict, second_opinion: str | None, t: dict | None = None) -> di
     if not reliable:  # the model judged most core units as absent from the profile -> weak overlap; mostly undecidable -> insufficient
         return out("Possible", WEAK_OVERLAP if cov["missing"] > cov["unclear"] else INSUFFICIENT)
     return out("Possible", WEAK_OVERLAP)
+
+
+def valid_reply_for(which: str, raw) -> bool:
+    """Shape check per prompt; the content is checked by the mapping (quotes in code, never trusted)."""
+    if which == "p3":
+        return valid_reply(raw)
+    if not isinstance(raw, dict) or not isinstance(raw.get("quotes", []), list):
+        return False
+    if which == "p1":
+        return raw.get("category") in CATEGORIES
+    score = raw.get("score")
+    return which == "p2" and isinstance(score, int) and not isinstance(score, bool) and 0 <= score <= 100
+
+
+def categorize_simple(which: str, raw: dict, description: str, second_opinion: str | None, t: dict | None = None) -> dict:
+    """P1 / P2 by mapping.md (last paragraph): P1 names the category, P2's number maps by p2Thresholds. An Irrelevant needs the same second
+    opinion as P3 (the stored Fit 3 class "other"); an Irrelevant or Weak without one quote found verbatim in the ad becomes Possible."""
+    from match_engine.normalize import quote_in
+    category = raw["category"] if which == "p1" else category_of_number(raw["score"], t)
+    quotes = [q for q in raw.get("quotes") or [] if isinstance(q, str) and q.strip()]
+    verified = [q for q in quotes if quote_in(q, description)]
+    reason, second = None, None
+    if category in ("Weak", "Irrelevant") and not verified:
+        category, reason = "Possible", INSUFFICIENT
+    elif category == "Irrelevant" and second_opinion != "other":
+        category, reason, second = "Possible", INSUFFICIENT, "pending" if second_opinion is None else "disagrees"
+    elif category == "Irrelevant":
+        second = "agrees"
+    return {"category": category, "collapsed": COLLAPSE[category], "reason": reason, "rule": None, "quotes": verified,
+            "secondOpinion": second, "quotesGiven": len(quotes), "quotesVerified": len(verified)}
 
 
 def category_of_number(score: int, t: dict | None = None) -> str:
