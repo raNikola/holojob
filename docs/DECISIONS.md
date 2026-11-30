@@ -2789,3 +2789,28 @@ Every line is marked **[owner]** (an owner decision) or **[proposal]** (under co
 - [owner, 2026-11-30] **Approach P3 is chosen** (per-criterion ratings from closed lists with ad quotes; code maps them to the category) **without the labelled P1 / P2 comparison.** The comparison tooling (`scripts/measure_fit_p3.py`: labelled, sample-active, compare, share; the P1 / P2 run paths) stays in the repo, unused. Next: the production core (P3 as the fit call after the neutral reading, a fit store, the category as the tier input, Re-scrape integration with Settings limits and tier). The Jobs list UI (five categories, History for Irrelevant) follows separately.
 
 **Not changed:** scoring 1.7, tiers, ceilings, prompts, Settings, limits, `automation.enabled`. Decision 6 is recorded here and is not yet applied in code or Settings.
+
+## Fit assessment in production: P3 decides the Jobs list tier (2026-11-30, owner decision; built on list-cleanup, not deployed)
+
+Owner decision: approach P3 without the labelled comparison (entry above). What is built:
+- **Two calls per ad:** the neutral reading, then the fit call (`python/job_scoring/fit_assess.py`, feature `fit-assessment`).
+  - It uses the frozen P3 prompt, structured profile, quote anchoring, privacy scan and fail-closed leak check of `python/calibration/fit_p3.py`. The prompt, thresholds and mapping are unchanged; re-freeze 4 only changed that module's docstring and added the function role name to `ratings`. Manifest `99c8ac90d1348c2d9958e84d7cdbc6bc52a493b478b639b728679b8c42cf1a65`.
+- **Store:** `data/cache/fit-assessments.json` (600), raw replies keyed by the ad text as sent.
+  - An answer is current when its scoring-profile hash and prompt version (prompt, shared input, category words, closed lists) match. An unchanged ad is not asked again; a profile or prompt change makes every answer stale, and stale ads are candidates again.
+  - The mapping is applied on read, so a mapping change needs no new call.
+- **Stamp:** `run_scoring` stamps `fitCategory` (Excellent / Strong / Possible / Weak / Irrelevant), `fitTier` (strong / possible / weak; Irrelevant counts as weak until the History move is built), `fitReason` (weak_overlap / insufficient_information), `fitRule`, `fitQuotes`, `fitSecondOpinion` and `fitCurrent`.
+  - A stale answer is stamped with `fitCurrent: false` and still sets the tier (own choice, flagged: otherwise every profile edit would empty the list until a new pass).
+  - Where Fit 3 has no class, P3's anchored function role gives `roleClass` / `roleName` (`roleClassSource: "fit"`).
+  - Irrelevant needs the stored Fit 3 class "other". Without one, the fit step asks the classifier for the ads P3 calls a different track (second opinion); until then they are Possible with `fitSecondOpinion: pending`.
+- **Tier:** `fitTier.js` reads `fitTier`. A row without an answer is in the Not read group (owner). Closed and Blocked keep their groups. The 1.7 score, caps, ceilings and engine answers stay on the rows and in Job Details, and decide no tier. Nothing was deleted.
+- **Re-scrape:**
+  - The fit step runs after the reading in every pass (new, existing, backlog) under the same run budget (`run_budget.FEATURES`).
+  - While Settings `allowFitAssessment` is on, the classification step is skipped (P3 gives the class), the reading also reads unclassified ads (never an ad the classifier called "other"), and the backlog offers every Active ad that is not Blocked or closed (`run_budget.FIT_BACKLOG_TIERS`).
+  - While it is off, the fit step is skipped with the stop code `fit_not_allowed`, shown in Activity.
+- **Settings > AI budget:** `allowFitAssessment` (default off, on needs the confirm, sends candidate data), `fitServiceTier` (flex default / standard, requested per call) and `fitStandardReask` (default off, on needs the confirm).
+  - With the re-ask on, a flex-unavailable call is asked once at standard, counted (`reasked`, `reaskedOk`), inside the run limit. This is an owner exception to the "flex is never retried" rule, for this step only.
+- **Limits:** the shared run limit (USD, ads), the daily and monthly gate limits, and 3 failures in a row each stop the step with a fixed code and a count of the ads waiting. Candidates are read, not Blocked, with text and without a current answer; new ads come first.
+- **Standalone use:** `fit_assess.py` (estimate) / `--confirm`, `--ids FILE` for a trial, `--active-json FILE` for a pass over Active.
+- **The engine fill** stays a separate step under `allowEngineFill`, which the owner keeps off (owner decision 6 of 2026-11-28). The Settings value was still on at the last check: switch it off.
+- **Not built (next prompt):** the five-category list UI and History for Irrelevant. Single-ad scoring paths (a hand-entered job, a kept ad's re-score) do not stamp the fit fields yet; they get them at the next full Re-score.
+- **Tests:** `tests/python/test_fit_assess.py` covers keys, staleness, candidate selection, limits, the flex re-ask, the stamp and the second opinion. JS fixtures now carry `fitTier` (`tests/js/setup/fitFixture.js`), and the order test of `run_budget` follows the fit tier.
