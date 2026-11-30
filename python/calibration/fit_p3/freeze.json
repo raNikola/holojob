@@ -1,0 +1,13 @@
+{
+ "note": "Frozen before any labelled run (owner 2026-11-30). A change before the first labelled run needs a re-freeze with a stated reason in the plan; after it, none.",
+ "files": {
+  "categories.md": "ef5a882df1d63671cee4029a47aa4e13d65dec8c82c433a36b803ad75896e5ab",
+  "mapping.md": "32a37d42d896e427a416b9aac0c7654637b002018b48491ca7ef33f0e87af9c3",
+  "thresholds.json": "b213ea44b24984a86843fd8cc86f1922b0b1176bf9bbf5eb19365e1fec4ed360",
+  "shared_input.txt": "aa03667b82fad230e495bbecd2b1771f66d441125d11bd8afee6abb58884932f",
+  "prompt_p1.txt": "215256143d2d1e82f2084db447f57bb54e16d6bd3b023a20cbb195284c589c7e",
+  "prompt_p2.txt": "a5f693a41925a10dd6927a74f8cde9c49bebd27f28848096e02f620f0127fbad",
+  "prompt_p3.txt": "727560299f8d32649df1db0d968ae1da71f39ff8394a628992e7a91e1ce36c70",
+  "fit_p3.py": "6e12abc613801ebf7d864078030ae8bbd957ea867f1657e2e9e392f464ac07df"
+ }
+}

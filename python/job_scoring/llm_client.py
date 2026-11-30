@@ -523,17 +523,20 @@ def complete_json(
     schema: dict | None = None,
     model: str | None = None,
     provider: str | None = None,
+    service_tier: str | None = None,
 ) -> dict:
     """Ask for one JSON object.
 
     `schema` is enforced by providers that can and ignored by the rest, so
     callers pass it unconditionally and validate the result either way.
+    `service_tier` overrides the stored selection's tier for this one call (OpenAI only; the gate reserves, records and
+    prices the same tier, and a flex 429/503 is an error with no standard fallback).
     """
     name, model, resolved, credential = _target(provider, model)
     if name == "claude-code":
         return _gated(name, model, None, prompt, lambda usage: _cli_json(prompt, model, usage))
 
-    tier = service_tier_for(name)
+    tier = service_tier_for(name, service_tier)
     return _gated(name, model, resolved.base_url, prompt,
                   lambda usage: _http_json(resolved, prompt, schema, model, usage, credential, tier), tier)
 
@@ -560,10 +563,10 @@ def call_target(provider: str | None = None, model: str | None = None) -> tuple[
     return name, model, resolved.base_url if resolved else None
 
 
-def preflight(prompt_chars: int, provider: str | None = None, model: str | None = None):
+def preflight(prompt_chars: int, provider: str | None = None, model: str | None = None, service_tier: str | None = None):
     """ai_gate.check() for a batch about to call complete_json with these arguments; records nothing."""
     name, model, base_url = call_target(provider, model)
-    return ai_gate.check(name, model, prompt_chars, base_url=base_url, service_tier=service_tier_for(name))
+    return ai_gate.check(name, model, prompt_chars, base_url=base_url, service_tier=service_tier_for(name, service_tier))
 
 
 def _gated(provider: str, model: str, base_url: str | None, prompt: str, call, service_tier: str | None = None) -> dict:

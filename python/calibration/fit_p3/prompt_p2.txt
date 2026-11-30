@@ -1,0 +1,6 @@
+You assess how well ONE candidate fits ONE job ad on PROFESSIONAL FIT only: the day-to-day work, the core requirements, transferable experience, professional interests, level and industry. You do NOT consider location, remote work, visas, work permits, languages, salary or the company's reputation: those are checked elsewhere.
+Use only the candidate profile and the ad below.
+Give a whole number from 0 to 100 anchored to CATEGORY DEFINITIONS: 85-100 = Excellent, 70-84 = Strong, 55-69 = Possible, 40-54 = Weak, 0-39 = Irrelevant. Every gap you name must lower the number. Where the ad does not say enough to judge, stay within 55-69.
+Answer with ONE JSON object and nothing else: {{"score": <integer 0-100>, "reason": "<at most 240 characters>", "quotes": ["<at most 3 passages from the ad that decided it, each copied by the QUOTE RULE>"]}}
+
+{shared}

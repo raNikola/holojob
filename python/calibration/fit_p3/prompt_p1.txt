@@ -1,0 +1,7 @@
+You assess how well ONE candidate fits ONE job ad on PROFESSIONAL FIT only: the day-to-day work, the core requirements, transferable experience, professional interests, level and industry. You do NOT consider location, remote work, visas, work permits, languages, salary or the company's reputation: those are checked elsewhere.
+Use only the candidate profile and the ad below. Where the ad does not say enough to judge, the answer is "Possible", never lower.
+Choose exactly one category from CATEGORY DEFINITIONS.
+Answer with ONE JSON object and nothing else: {{"category": "Excellent" | "Strong" | "Possible" | "Weak" | "Irrelevant", "reason": "<at most 240 characters>", "quotes": ["<at most 3 passages from the ad that decided it, each copied by the QUOTE RULE>"]}}
+"Irrelevant" needs a quote of the ad's own description of the work.
+
+{shared}

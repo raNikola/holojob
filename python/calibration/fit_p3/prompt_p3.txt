@@ -1,0 +1,20 @@
+You rate ONE job ad against ONE candidate profile on six criteria, each from a closed list, each with a passage copied from the ad by the QUOTE RULE. You do NOT choose a category and you do NOT give a score: code does that from your ratings. Not part of any criterion: location, remote work, visas, work permits, languages, salary.
+
+1. function: the role the ad's actual RESPONSIBILITIES describe (the work, not the title): role = exactly one name from ROLES; quote = a passage that shows the responsibilities.
+   title: the role the ad's TITLE names, one name from ROLES ("Other" when it names none or it is unclear); quote = the words of the TITLE that name it (empty when role is "Other").
+2. competencies: for each competency of COMPETENCIES that the ad asks for: id = its id exactly; mark = "core" (stated as required or a must, or the main substance of the work) or "secondary" (preferred, nice to have, minor; when unsure, secondary), at most 12 core; quote = the ad's words that ask for it;
+   status = "shown" (a profile line shows this work), "transferable" (a profile line shows closely related work), "missing" (no profile line shows it), "unclear" (you cannot tell);
+   evidence = the id of the ONE profile line that status rests on (for example "H2.3"), or null for missing / unclear.
+3. transfer: value = "direct" | "transferable" | "none" | "unclear": does the candidate's past work transfer to the work this ad describes? quote = the ad passage about that work.
+4. interests: value = "aligned" | "neutral" | "conflicting" | "unclear" against the profile's PROFESSIONAL INTERESTS lines; quote = the ad passage it rests on (empty when unclear).
+5. ad_level: value = the level the ad asks: "junior" | "mid" | "senior" | "lead" | "head" | "unclear"; quote = the ad passage that states it (empty when unclear). Do not compare it with the candidate: code does that.
+6. ad_domain: value = the id of the ad's industry from DOMAINS, or null; quote = the ad passage that names it (empty when null). Do not compare it with the candidate: code does that.
+
+"unclear" is always allowed and is the right answer when the ad or the profile does not say. Never guess from the company's name. Do not invent ids.
+Answer with ONE JSON object and nothing else, of this shape:
+{{"function": {{"role": "...", "quote": "..."}}, "title": {{"role": "...", "quote": "..."}},
+  "competencies": [{{"id": "...", "mark": "core", "quote": "...", "status": "shown", "evidence": "H1.2"}}],
+  "transfer": {{"value": "...", "quote": "..."}}, "interests": {{"value": "...", "quote": "..."}},
+  "ad_level": {{"value": "...", "quote": "..."}}, "ad_domain": {{"value": null, "quote": ""}}}}
+
+{shared}

@@ -153,6 +153,18 @@ def test_cost_is_computed_from_the_actual_tier_not_the_requested_one(api):
     assert row["cost"] == pytest.approx(0.07)  # standard, not the 0.035 flex would cost
 
 
+def test_an_explicit_tier_overrides_the_selection_for_one_call(api):
+    """An evaluation runner asks for flex while Settings select standard: request, reservation and price all use flex."""
+    sent, replies, choose = api
+    choose()
+    replies.append(_answer(tier="flex"))
+    llm_client.complete_json("q", service_tier="flex")
+    assert sent[0]["service_tier"] == "flex"
+    assert _call()["serviceTierRequested"] == "flex"
+    assert _result()["costTier"] == "flex"
+    assert llm_client.preflight(1, service_tier="flex").allowed
+
+
 def test_flex_served_records_flex_tokens_and_cost(api):
     sent, replies, choose = api
     choose("flex")

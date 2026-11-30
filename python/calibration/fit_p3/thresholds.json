@@ -1,0 +1,9 @@
+{
+  "_comment": "Starting hypotheses fixed by the meaning of the category words (nearly all / most / a third / half), never fitted to labels or to a list size. A change before the first labelled run needs a re-freeze with a stated reason; after it, none.",
+  "excellentCoverage": 0.75,
+  "strongCoverage": 0.5,
+  "weakCoverageCore": 0.3333,
+  "weakCoveragePartial": 0.5,
+  "reliableResolvedShare": 0.5,
+  "p2Thresholds": {"Excellent": 85, "Strong": 70, "Possible": 55, "Weak": 40}
+}
