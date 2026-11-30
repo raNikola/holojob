@@ -46,3 +46,35 @@ def test_missing_in_never_raises_coverage():
         C = ratings("core", "direct", "aligned", "match", "match", mix)["C"]
         out, inn = fmv.coverage(C, False)["coverage"], fmv.coverage(C, True)["coverage"]
         assert out is None or inn is not None and inn <= out
+
+
+AD = "We need someone to own the roadmap and run discovery interviews with customers."
+
+
+def test_unknown_core_id_counts_as_unclear_core_unit():
+    """Task A (owner, 2026-11-30): a cited core id outside the closed list is one unclear core unit, with the same quote rule as a known id."""
+    raw = {"competencies": [
+        {"id": "made_up_id", "mark": "core", "quote": "own the roadmap"},
+        {"id": "made_up_id", "mark": "core", "quote": "run discovery interviews"},  # same id twice: one unit
+        {"id": "unquoted_id", "mark": "core", "quote": "not in the ad"},            # a known id would be demoted: never core
+        {"id": "secondary_id", "mark": "secondary", "quote": "own the roadmap"},    # not core: never in coverage
+        {"id": "known_id", "mark": "core", "quote": "own the roadmap"},             # known: production anchoring handles it
+    ]}
+    assert fmv.unknown_core_units(raw, {"known_id"}, AD) == {"unknown:made_up_id": {"mark": "core", "status": "unclear", "evidence": None}}
+
+
+def test_unknown_core_unit_only_ever_moves_a_row_to_possible_and_the_baseline_ignores_it():
+    """The unit is unclear: it is outside every coverage denominator and can only cost reliability, so a row keeps its category or becomes Possible.
+    The baseline stays the production mapping whatever is passed."""
+    unknown = {"unknown:x": {"mark": "core", "status": "unclear", "evidence": None}}
+    pairs = {"p3-mout-unk-v1": fmv.BASELINE, "p3-min-relA-v2": "p3-min-relA-v1", "p3-min-relB-v2": "p3-min-relB-v1"}
+    moved = 0
+    for r, second in grid():
+        assert fmv.categorize(r, second, fmv.BASELINE, T, unknown)["category"] == fit_p3.categorize(r, second, T)["category"]
+        for with_step, without in pairs.items():
+            a, b = fmv.categorize(r, second, with_step, T, unknown), fmv.categorize(r, second, without, T)
+            assert a["coverage"]["core"] == b["coverage"]["core"] + 1
+            assert a["coverage"]["coverage"] == b["coverage"]["coverage"]
+            assert a["category"] in (b["category"], "Possible"), (with_step, r)
+            moved += a["category"] != b["category"]
+    assert moved  # the step is live on this grid

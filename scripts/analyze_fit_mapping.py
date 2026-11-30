@@ -144,6 +144,8 @@ def cmd_report(args) -> int:
     out_dir = experiment_dir(args.out)
     rows = scored_rows()
     assessed, ctx, entries = assess_rows(rows)
+    known = {c["id"] for c in fit3.closed_competencies("product")}
+    unk = {row["jobId"]: fmv.unknown_core_units(entry["reply"], known, fit_p3.ad_text(row)[1]) for row, _, _, entry in assessed}
     t0 = fit_p3.thresholds()
     result: dict = {"at": datetime.now(timezone.utc).isoformat(), "rows": len(rows), "stamped": len(assessed), "storeEntries": len(entries),
                     "thresholds": {k: t0[k] for k in CUTS}, "variants": {k: v["note"] for k, v in fmv.VARIANTS.items()}}
@@ -152,7 +154,7 @@ def cmd_report(args) -> int:
     per_row: dict[str, dict] = {}
     mismatch = []
     for row, r, second, _ in assessed:
-        cats = {v: fmv.categorize(r, second, v, t0) for v in fmv.VARIANTS}
+        cats = {v: fmv.categorize(r, second, v, t0, unk[row["jobId"]]) for v in fmv.VARIANTS}
         per_row[row["jobId"]] = {"stored": row.get("fitCategory"), **{v: c["category"] for v, c in cats.items()},
                                  "rule": {v: c["rule"] or c["reason"] for v, c in cats.items()}, "criteria": criteria(r)}
         if cats[fmv.BASELINE]["category"] != row.get("fitCategory"):
@@ -187,7 +189,8 @@ def cmd_report(args) -> int:
         for cut in CUTS:
             for delta in (-0.1, 0.1):
                 t = {**t0, cut: round(t0[cut] + delta, 4)}
-                sens[f"{v} {cut}{delta:+.1f}"] = dict(Counter(fmv.categorize(r, second, v, t)["category"] for _, r, second, _ in assessed))
+                sens[f"{v} {cut}{delta:+.1f}"] = dict(Counter(fmv.categorize(r, second, v, t, unk[row["jobId"]])["category"]
+                                                                   for row, r, second, _ in assessed))
     result["sensitivity"] = sens
 
     # control signals: where the owner's own ads land under each variant
@@ -244,7 +247,6 @@ def cmd_report(args) -> int:
     result["levelCounterfactual"] = cf
 
     # 4b. cited competency ids outside the closed product list
-    known = {c["id"] for c in fit3.closed_competencies("product")}
     roles = {fit3.normalize(n) for n in fit3.load_roles()}
     cited_entries, unknown = 0, []
     for key, entry in entries.items():
@@ -258,23 +260,15 @@ def cmd_report(args) -> int:
                                 "isRoleName": isinstance(cid, str) and fit3.normalize(cid) in roles, "mark": item.get("mark"),
                                 "status": item.get("status")})
     cited_rows = sum(len((e.get("reply") or {}).get("competencies") or []) for _, _, _, e in assessed)
+    # Impact of the unknown-id step: each unknownCore variant against the same variant without it (the pair differs only in that step).
+    pairs = {"p3-mout-unk-v1": fmv.BASELINE, "p3-min-relA-v2": "p3-min-relA-v1", "p3-min-relB-v2": "p3-min-relB-v1"}
     impact = []
-    by_key = {fit_assess_key(row): (row, r, second) for row, r, second, _ in assessed}
-    for u in unknown:
-        hit = [(row, r, second) for k, (row, r, second) in by_key.items() if k == u["storeKey"]]
-        for row, r, second in hit:
-            if u["mark"] != "core":
-                impact.append({"jobId": row["jobId"], "mark": u["mark"], "moved": {}})
-                continue
-            # The proposal under test: an unknown core id counts as an unclear core unit (never shown: it has no anchored quote or evidence).
-            r2 = {**r, "C": {**r["C"], f"unknown:{u['id']}": {"mark": "core", "status": "unclear", "evidence": None}}}
-            moved = {}
-            for v in fmv.VARIANTS:
-                cat = fmv.categorize(r2, second, v, t0)["category"]
-                if cat != per_row[row["jobId"]][v]:
-                    moved[v] = f"{per_row[row['jobId']][v]}->{cat}"
-            impact.append({"jobId": row["jobId"], "mark": "core", "moved": moved})
+    for job_id, units in sorted(unk.items()):
+        if units:
+            p = per_row[job_id]
+            impact.append({"jobId": job_id, "unknownCoreUnits": len(units), "moved": {v: f"{p[w]}->{p[v]}" for v, w in pairs.items() if p[v] != p[w]}})
     result["unknownIds"] = {"citedEntriesInStore": cited_entries, "citedEntriesAcrossRows": cited_rows, "unknown": unknown, "impact": impact,
+                            "rowsWithUnknownCoreUnit": len(impact), "rowsMoved": sum(1 for i in impact if i["moved"]),
                             "droppedUnknownIdCountedByAnchor": sum(r["dropped"]["unknownId"] for _, r, _, _ in assessed)}
 
     from calibration.fit_p3 import write_private_json
@@ -285,11 +279,6 @@ def cmd_report(args) -> int:
     print(json.dumps(printable, indent=1))
     print(f"written: {out_dir / 'report.json'}, {out_dir / 'per-row.json'}")
     return 0
-
-
-def fit_assess_key(row: dict) -> str:
-    import fit_assess
-    return fit_assess.ad_key(row)
 
 
 # ------------------------------------------------------------------ 4a engine replay
