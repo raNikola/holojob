@@ -2777,5 +2777,14 @@ Every line is marked **[owner]** (an owner decision) or **[proposal]** (under co
 - [owner] First paid test: P3 twice on the flex tier, plus a re-run of the reading as the noise reference, on the same 50 unlabelled Active ads; no merged arm. The P1 / P2 / P3 comparison on the labelled set is a separate, later step.
 - [owner] The category definitions, the mapping, the thresholds (starting hypotheses) and the three prompts are frozen by sha256 in the plan before any labelled run.
 - [owner, later on 2026-11-30] A candidate two or more levels ABOVE the ad's level (`above2`) maps to **Possible, not Weak**: "too high a level alone is no reason for Weak". The rule W4 is removed; `above2` and `below2` are now symmetric (both Possible, reason weak overlap). Test 1's sample is redrawn stratified (target, adjacent and off-track ads, at least 10 off-track) so the Irrelevant path and the class agreement can be tested; total cap for test 1 is $0.65.
+- [owner] **P3 test 1 accepted** (owner-run, 50 unlabelled ads: 30 target, 10 adjacent, 10 off-track; P3 twice on flex, the reading twice as the noise reference). Counts:
+  - valid replies 100%;
+  - 3-tier category stability 25 of 25 on the ads compared in both runs;
+  - Irrelevant path precision 1.0, with the second opinion (stored Fit 3 class) agreeing;
+  - one bar missed by two ads: run1's agreement with the stored class 0.882 against the 0.90 bar, which the owner reads as noise.
+  - Flex was unavailable (no charge, no answer) for about 31% of P3 calls and 31-49% of the reading's calls.
+  - The reading's own noise: the requirement count differs between two reads on about 75% of ads.
+
+  The labelled P1 / P2 / P3 comparison is the next step (prepared, not run).
 
 **Not changed:** scoring 1.7, tiers, ceilings, prompts, Settings, limits, `automation.enabled`. Decision 6 is recorded here and is not yet applied in code or Settings.
