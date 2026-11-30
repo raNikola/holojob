@@ -2769,4 +2769,12 @@ Every line is marked **[owner]** (an owner decision) or **[proposal]** (under co
 6. [owner] The paid engine fill (Rule A's engine step) is paused until the comparison result. Stored engine answers stay.
 - [owner] **New direction: simplify the AI pipeline.** Investigate whether one AI call per ad can replace classification, reading and the fit assessment. No cheap first stage that risks quality: about 1,860 fit calls are acceptable if the price per ad is low. Nothing is built yet: the merged-call design and its cost estimate come first, and no paid run happens before the owner's review.
 
+**Owner decisions on the drafts (2026-11-30)**
+- [owner] Weak stays in Active. Irrelevant moves to History only after a **second AI opinion**: the existing Fit 3 classifier on the ads where P3 says the work is a different track. Irrelevant only when both agree; a stored Fit 3 class is reused, so no new call. A Weak result is verified in code (the rule that fired and its anchored quote are recorded), with no extra AI call.
+- [owner] The merged call is dropped. The fit stage is two calls: the existing neutral reading plus P3 (P3 absorbs the classification). The flex service tier is to be tried.
+- [owner] Requirements the profile shows nothing for (`missing`) stay out of the coverage denominator (M-out, as the W5 composition). Reliability rule: Strong and Excellent need at least half of the ad's core competencies resolved, otherwise Possible.
+- [owner] Mapping corrections: seniority two levels below the ad goes to Possible, not Weak. `contradicted` is set by code from the profile-enrichment boundaries with stance "none", never by the model. Possible carries a reason code (weak overlap vs insufficient information).
+- [owner] First paid test: P3 twice on the flex tier, plus a re-run of the reading as the noise reference, on the same 50 unlabelled Active ads; no merged arm. The P1 / P2 / P3 comparison on the labelled set is a separate, later step.
+- [owner] The category definitions, the mapping, the thresholds (starting hypotheses) and the three prompts are frozen by sha256 in the plan before any labelled run.
+
 **Not changed:** scoring 1.7, tiers, ceilings, prompts, Settings, limits, `automation.enabled`. Decision 6 is recorded here and is not yet applied in code or Settings.
