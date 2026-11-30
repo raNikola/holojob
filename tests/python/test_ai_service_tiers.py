@@ -119,6 +119,26 @@ def test_flex_is_sent_when_selected(api):
     assert sent[0]["service_tier"] == "flex"
 
 
+def test_a_feature_tier_from_settings_applies_to_that_feature_only(api, tmp_path):
+    """Owner 2026-11-30: the reading can run on flex while every other feature keeps the selection's tier."""
+    sent, replies, choose = api
+    choose()  # the selection says standard
+    (tmp_path / "ai" / "settings.json").write_text(json.dumps({"dailyLimit": 10, "monthlyLimit": 25, "featureServiceTiers": {"enrichment": "flex"}}))
+    replies.extend([_answer(tier="flex"), _answer()])
+    with ai_gate.context(feature="enrichment"):
+        llm_client.complete_json("q")
+    with ai_gate.context(feature="jobAnalysis"):
+        llm_client.complete_json("q")
+    assert [s["service_tier"] for s in sent] == ["flex", "default"]
+
+
+def test_the_feature_tier_setting_accepts_only_known_features_and_tiers():
+    assert not ai_gate.validate_settings({"featureServiceTiers": {"enrichment": "flex"}})[1]
+    assert ai_gate.validate_settings({"featureServiceTiers": {"jobAnalysis": "flex"}})[1]
+    assert ai_gate.validate_settings({"featureServiceTiers": {"enrichment": "fast"}})[1]
+    assert ai_gate.DEFAULT_SETTINGS["featureServiceTiers"] == {}
+
+
 def test_the_selection_rejects_an_unknown_tier():
     import ai_selection
     assert ai_selection.validate({"serviceTier": "fast"})

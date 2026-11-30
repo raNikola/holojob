@@ -21,10 +21,11 @@ export default function JobDiscoverySummary({ stats, meta }) {
       </div>
 
       {stats.scored > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
           <StatCard label="Scored" value={stats.scored} accent="border-violet-200 bg-violet-50/50 dark:border-violet-900 dark:bg-violet-950/30" />
           <StatCard label="Avg Score" value={stats.avgScore ?? '—'} accent="border-violet-200 bg-violet-50/50 dark:border-violet-900 dark:bg-violet-950/30" />
           <StatCard label="Apply" value={stats.apply} accent="border-green-200 bg-green-50/50 dark:border-green-900 dark:bg-green-950/30" />
+          <StatCard label="Excellent fit" value={stats.excellent} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
           <StatCard label="Strong fit" value={stats.strong} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
           <StatCard label="Possible fit" value={stats.possible} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
           <StatCard label="Weak fit" value={stats.weak} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />

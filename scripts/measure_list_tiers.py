@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path("/srv/holojob/data")
 BASELINE = (413, 966)
-TIERS = ("strong", "possible", "weak")
+TIERS = ("excellent", "strong", "possible", "weak", "irrelevant")  # the fit assessment's categories (2026-11-30); irrelevant: protected ads only
 CAP_RULES = (
     ("unrelated-title", re.compile(r"^Capped: the title matches no ")),
     ("role-ceiling (class other)", re.compile(r"^Capped: role class is ")),
@@ -97,8 +97,13 @@ def main() -> int:
     for group in (*TIERS, "notRead", "blocked", "closed", "unscored"):
         print(f"   {group:9} {groups[group]:5}  ({groups[group] / total:.1%} of Active)" if total else f"   {group}: 0")
     base_n, base_d = BASELINE
-    strong = groups["strong"]
-    print(f"   Strong share: {strong / total:.1%} of Active, {strong / rated:.1%} of rated rows ({rated}); baseline {base_n} of {base_d} = {base_n / base_d:.1%}")
+    strong = groups["excellent"] + groups["strong"]
+    print(f"   Excellent + Strong: {strong} (goal 50-150, max 200); {strong / max(1, total):.1%} of Active, {strong / max(1, rated):.1%} of assessed rows ({rated}); "
+          f"baseline {base_n} of {base_d} = {base_n / base_d:.1%}")
+    fit_rows = [scored[i] for i, _ in active if i in scored and scored[i].get("fitCategory")]
+    print(f"   fit answers in Active: {len(fit_rows)} (stale {sum(1 for r in fit_rows if r.get('fitCurrent') is False)}); "
+          f"Possible by reason: {dict(Counter(r.get('fitReason') for r in fit_rows if r.get('fitCategory') == 'Possible'))}")
+    print(f"   Irrelevant in History (not Active): {sum(1 for r in scored.values() if r.get('fitCategory') == 'Irrelevant') - groups['irrelevant']}")
 
     print("\n== 2. Not read rows")
     not_read = [(i, scored.get(i)) for i, g in active if g == "notRead"]
@@ -107,7 +112,9 @@ def main() -> int:
     where = Counter()
     for _, row in in_file:
         cls, facts = row.get("roleClass"), row.get("aiEnrichment") != "missing"
-        if cls in (None, "not available"):
+        if facts and row.get("description") and not row.get("fitCategory"):
+            where["read, no fit answer yet (the fit step waits or has not run)"] += 1
+        elif cls in (None, "not available"):
             where["not classified (Fit 3 never reached it)"] += 1
         elif cls not in ("target", "adjacent"):
             where[f"classified '{cls}': reading takes Target / Adjacent only (not selected)"] += 1

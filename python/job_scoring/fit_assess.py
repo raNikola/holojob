@@ -159,6 +159,30 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
     return counts
 
 
+PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
+
+
+def stamp_quietly(rows: list[dict], intelligence: dict, profile: dict | None = None) -> dict | None:
+    """The stamp for every scoring path (full run, a hand-entered job's score, a kept ad's re-score), before scoring. Local: no model call. Nothing is read
+    when the answer store does not exist; a missing profile, a profile the leak check refuses or an unreadable store stamps nothing (said on stderr) and
+    never stops scoring. Returns the counts, or None when nothing was stamped. A row without a stored answer gets no fit fields: the list shows Not read."""
+    path = store_path()
+    if not path.exists():
+        return None
+    try:
+        import profile_enrichment
+        if profile is None and PROFILE_PATH.exists():
+            profile = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
+        if not profile:
+            return None
+        counts = stamp(rows, Context(profile, intelligence, profile_enrichment.load()), read_store(path))
+        print(f"fit assessment: {counts}", file=sys.stderr)
+        return counts
+    except Exception as exc:  # noqa: BLE001
+        print(f"fit assessment: not stamped ({type(exc).__name__}); scoring goes on without fit fields", file=sys.stderr)
+        return None
+
+
 def load_context(profile_path: Path, intelligence_path: Path, enrichment_path: Path | None = None) -> Context | None:
     """The context from the files in place, or None when one is missing (then nothing is stamped and no ad is assessed)."""
     import profile_enrichment
@@ -183,7 +207,9 @@ def plan(rows: list[dict], entries: dict, profile_sha: str, version: str, prior:
         if not (row.get("description") or "").strip():
             out["noText"] += 1
             continue
-        if not row.get("llmFacts"):  # the reading comes first: its facts hold the Blocked gates
+        # The reading comes first: its facts hold the Blocked gates. A hand-entered job is never read (by design) and carries no Blocked facts: it is
+        # assessed on its title and ad text alone (owner decision 2026-11-30).
+        if not row.get("llmFacts") and not row.get("manualEntry"):
             out["notRead"] += 1
             continue
         if run_budget.is_blocked(prior.get(str(row.get("jobId")))):

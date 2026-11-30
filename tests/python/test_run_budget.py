@@ -108,7 +108,7 @@ def test_this_runs_ads_come_first_then_strongest_first_and_weak_and_blocked_last
 def test_the_order_takes_the_fit_tier_the_jobs_list_takes():
     """Since 2026-11-30 the list's tier is the stamped fit tier; the paid-work order follows it and falls back to the old score only without an answer."""
     text = (ROOT / "src/modules/jobs/fitTier.js").read_text()
-    assert "hasFitAnswer(row) ? row.fitTier : null" in text
+    assert "CATEGORY_TIER[row?.fitCategory]" in text and "row.fitTier" in text  # the category, else the collapsed fit tier
     prior = {"f": {"matchScore": 30, "fitTier": "strong"}, "o": {"matchScore": 80}, "w": {"matchScore": 90, "fitTier": "weak"}}
     assert [run_budget.tier_rank(prior[k]) for k in ("f", "o", "w")] == [0, 0, 3]
 

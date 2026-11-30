@@ -1,0 +1,49 @@
+import Badge from '../ui/Badge'
+import { TIER_ORDER_NOTE } from '../../modules/jobs/fitTier'
+
+// The fit assessment of one ad (owner decision 2026-11-30): the category the list shows, why, the rule that decided it and the ad's own words
+// behind it. Stamped by python/job_scoring/fit_assess.py from the stored answer; nothing here is computed or sent.
+const VARIANT = { Excellent: 'high', Strong: 'high', Possible: 'medium', Weak: 'low', Irrelevant: 'warn' }
+
+export const REASON_TEXT = {
+  weak_overlap: 'Weak overlap: the profile shows little of what the ad asks for, or the work or level is further from your target.',
+  insufficient_information: 'Insufficient information: the ad or the profile does not say enough to judge.',
+}
+
+const RULE_TEXT = {
+  E: 'Every Excellent condition holds: target-role work, nearly all core requirements shown, transferable experience, a fitting level.',
+  S: 'Every Strong condition holds: target-role work, most core requirements shown or transferable, a level within one step.',
+}
+
+const SECOND_OPINION_TEXT = {
+  agrees: 'The role classifier agrees: a different career track.',
+  pending: 'The assessment reads a different career track; the role classifier has not been asked yet, so the ad stays Possible.',
+  disagrees: 'The assessment reads a different career track, but the role classifier does not agree, so the ad stays Possible.',
+}
+
+export default function FitAssessmentSection({ job }) {
+  if (!job?.fitCategory) return null
+  const quotes = Array.isArray(job.fitQuotes) ? job.fitQuotes.filter((q) => typeof q === 'string' && q.trim()) : []
+  const rule = job.fitRule ? RULE_TEXT[job.fitRule] ?? job.fitRule : null
+  return (
+    <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit assessment</h4>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge variant={VARIANT[job.fitCategory] || 'default'}>{job.fitCategory}</Badge>
+        {job.fitCurrent === false && <span title="Your profile or the assessment prompt changed since this answer; the next Re-scrape asks again."><Badge variant="default">Stale</Badge></span>}
+      </div>
+      {job.fitReason && <p className="text-sm text-stone-700 dark:text-stone-300">{REASON_TEXT[job.fitReason] ?? job.fitReason}</p>}
+      {rule && <p className="text-sm text-stone-700 dark:text-stone-300">Rule: {rule}</p>}
+      {job.fitSecondOpinion && <p className="text-sm text-stone-700 dark:text-stone-300">{SECOND_OPINION_TEXT[job.fitSecondOpinion] ?? job.fitSecondOpinion}</p>}
+      {quotes.length > 0 && (
+        <div>
+          <h5 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">From the ad</h5>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-stone-700 dark:text-stone-300">
+            {quotes.map((quote) => <li key={quote}>&ldquo;{quote}&rdquo;</li>)}
+          </ul>
+        </div>
+      )}
+      <p className="text-xs text-stone-500">Ads are not ranked inside a category ({TIER_ORDER_NOTE}).</p>
+    </div>
+  )
+}

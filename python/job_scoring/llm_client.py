@@ -536,7 +536,7 @@ def complete_json(
     if name == "claude-code":
         return _gated(name, model, None, prompt, lambda usage: _cli_json(prompt, model, usage))
 
-    tier = service_tier_for(name, service_tier)
+    tier = service_tier_for(name, service_tier or ai_gate.feature_service_tier())  # a caller's tier, else this feature's Settings tier, else the selection's
     return _gated(name, model, resolved.base_url, prompt,
                   lambda usage: _http_json(resolved, prompt, schema, model, usage, credential, tier), tier)
 
@@ -566,7 +566,7 @@ def call_target(provider: str | None = None, model: str | None = None) -> tuple[
 def preflight(prompt_chars: int, provider: str | None = None, model: str | None = None, service_tier: str | None = None):
     """ai_gate.check() for a batch about to call complete_json with these arguments; records nothing."""
     name, model, base_url = call_target(provider, model)
-    return ai_gate.check(name, model, prompt_chars, base_url=base_url, service_tier=service_tier_for(name, service_tier))
+    return ai_gate.check(name, model, prompt_chars, base_url=base_url, service_tier=service_tier_for(name, service_tier or ai_gate.feature_service_tier()))
 
 
 def _gated(provider: str, model: str, base_url: str | None, prompt: str, call, service_tier: str | None = None) -> dict:

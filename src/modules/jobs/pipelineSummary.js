@@ -14,7 +14,7 @@ export function describeRun(summary, jobCount, scoredJobs = null) {
     // Tier counts (owner decision 2026-11-21): P1 / P2 are score thresholds, not a proven better fit. Without the scored rows the line says nothing about them.
     if (Array.isArray(scoredJobs)) {
       const tiers = tierCounts(scoredJobs, (j) => !isClosedAd(j))
-      parts.push(`Strong fit ${tiers.strong} · Possible fit ${tiers.possible}`)
+      parts.push(`Excellent fit ${tiers.excellent} · Strong fit ${tiers.strong} · Possible fit ${tiers.possible}`)
     }
     if (sc.hardCapped) parts.push(`${sc.hardCapped} capped by a hard rule`)
   }

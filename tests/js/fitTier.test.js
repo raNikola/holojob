@@ -80,7 +80,7 @@ describe('the Engine not run marker (a Strong fit without an engine answer is pr
 describe('tierCounts', () => {
   it('counts the tiers, leaves blocked and unscored rows out, and honours the filter', () => {
     const rows = [row('a', 80), row('b', 71, { isClosed: true }), row('c', 60), row('d', 20), row('e', 90, { blockedBy: [{ kind: 'location', text: 'x' }] }), row('f', undefined)]
-    expect(tierCounts(rows)).toEqual({ strong: 2, possible: 1, weak: 1 })
-    expect(tierCounts(rows, (r) => !r.isClosed)).toEqual({ strong: 1, possible: 1, weak: 1 })
+    expect(tierCounts(rows)).toEqual({ excellent: 0, strong: 2, possible: 1, weak: 1, irrelevant: 0 })
+    expect(tierCounts(rows, (r) => !r.isClosed)).toEqual({ excellent: 0, strong: 1, possible: 1, weak: 1, irrelevant: 0 })
   })
 })

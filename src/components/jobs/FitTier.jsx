@@ -1,8 +1,8 @@
 import Badge from '../ui/Badge'
-import { ENGINE_NOT_RUN_LABEL, ENGINE_NOT_RUN_NOTE, TIER_ORDER_NOTE, TIER_STRONG, TIER_POSSIBLE, isBlockedRow, adNotReadLabel, isProvisionalTier, manyUnknownMustsLabel, tierOf, tierLabelOf } from '../../modules/jobs/fitTier'
+import { ENGINE_NOT_RUN_LABEL, ENGINE_NOT_RUN_NOTE, TIER_ORDER_NOTE, TIER_EXCELLENT, TIER_STRONG, TIER_POSSIBLE, isBlockedRow, adNotReadLabel, isProvisionalTier, manyUnknownMustsLabel, tierOf, tierLabelOf } from '../../modules/jobs/fitTier'
 import { INSUFFICIENT_LABEL, NOT_READ_LABEL, isInsufficientData } from '../../modules/jobs/matchScore'
 
-const VARIANT = { [TIER_STRONG]: 'high', [TIER_POSSIBLE]: 'medium' }
+const VARIANT = { [TIER_EXCELLENT]: 'high', [TIER_STRONG]: 'high', [TIER_POSSIBLE]: 'medium' }
 
 /**
  * The fit cell of the Jobs list and the resume list: the coarse tier, never the number or the band name (owner decision 2026-11-21).
@@ -19,7 +19,7 @@ export default function FitTier({ job }) {
   if (tier === null) return <span className="text-stone-400">Not scored</span>
   const provisional = isProvisionalTier(job)
   // Informational, next to the Engine not run chip: shown on Strong rows only; the detail page shows it for every tier.
-  const unknownMusts = tier === TIER_STRONG ? manyUnknownMustsLabel(job) : null
+  const unknownMusts = tier === TIER_STRONG || tier === TIER_EXCELLENT ? manyUnknownMustsLabel(job) : null
   return (
     <span className="inline-flex flex-wrap items-center gap-1" title={provisional ? `${ENGINE_NOT_RUN_NOTE} ${TIER_ORDER_NOTE}.` : `Tier: ${TIER_ORDER_NOTE}`}>
       <Badge variant={VARIANT[tier] || 'low'}>{tierLabelOf(job)}</Badge>

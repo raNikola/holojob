@@ -59,6 +59,13 @@ def _competency_files_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fit_store_in_tmp(tmp_path, monkeypatch):
+    """The fit assessment's answer store (2026-11-30) never resolves to the real data dir in a test: every scoring path reads it when it exists."""
+    import fit_assess
+    monkeypatch.setattr(fit_assess, "store_path", lambda: tmp_path / "fit-assessments.json")
+
+
+@pytest.fixture(autouse=True)
 def _ai_gate_in_tmp(tmp_path, monkeypatch):
     """No test reads the server's AI budget settings or writes its usage ledger."""
     monkeypatch.setenv("HOLOJOB_AI_DIR", str(tmp_path / "ai"))

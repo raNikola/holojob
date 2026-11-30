@@ -100,7 +100,8 @@ async function importLatestRun({ serverList, setState, adopt = [] }) {
   if (!serverList) {
     const jobs = await loadLatestScoredJobs()
     setState((prev) => importJobsFromFile(jobs, prev))
-    return { total: jobs.jobs?.length || 0, strong: tierCounts(jobs.jobs, (j) => !isClosedAd(j)).strong }
+    const counts = tierCounts(jobs.jobs, (j) => !isClosedAd(j))
+    return { total: jobs.jobs?.length || 0, strong: counts.excellent + counts.strong }
   }
   const stored = loadJobs().jobs
   const ids = [...new Set([...stored.map((job) => job.jobId), ...adopt.map((row) => row.jobId)])]
@@ -109,7 +110,7 @@ async function importLatestRun({ serverList, setState, adopt = [] }) {
   setState((prev) => applyWorkedRows({ ...prev, jobs: adoptRows(prev.jobs, adopt) }, got.answer))
   const counts = await fetchListCounts({ stored: adoptRows(stored, adopt) })
   if (!counts.ok) throw new Error(counts.message)
-  return { total: counts.counts.stats.total, strong: counts.counts.stats.strong }
+  return { total: counts.counts.stats.total, strong: (counts.counts.stats.excellent ?? 0) + counts.counts.stats.strong }
 }
 
 /** On load with the server's list: the rows the browser holds are brought up to date from the server. Nothing else is loaded. */

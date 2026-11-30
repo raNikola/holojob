@@ -17,6 +17,7 @@ import JobDescription from './JobDescription'
 import { formatSeen, historyBadges } from '../../modules/jobs/jobHistory'
 import { formatMonthlyEur, salaryBadges } from '../../modules/jobs/jobSalary'
 import FitJudgementSection, { isFitReason } from './FitJudgementSection'
+import FitAssessmentSection from './FitAssessmentSection'
 import ManualJobSection from './ManualJobSection'
 import PasteDescriptionBox from './PasteDescriptionBox'
 import EmployerRefreshBox from './EmployerRefreshBox'
@@ -185,6 +186,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
               </ul>
             </div>
           )}
+          <FitAssessmentSection job={job} />
           <FitJudgementSection fit={job.llmFit} />
           <EngineShadowSection shadow={job.engineShadow} />
           {positiveReasons.length > 0 && (

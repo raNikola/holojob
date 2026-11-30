@@ -227,6 +227,15 @@ export default function AIBudgetPanel() {
               </span>
             </label>
             <label className="flex items-center gap-2 text-sm">
+              <span>Reading (ad facts): service tier</span>
+              <select className="rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800" value={form.readingServiceTier}
+                onChange={(e) => setForm({ ...form, readingServiceTier: e.target.value })}>
+                <option value="">As in AI Provider</option>
+                <option value="flex">Flex (half price, may be unavailable)</option>
+                <option value="standard">Standard</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
               <span>Fit assessment service tier</span>
               <select className="rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800" value={form.fitServiceTier}
                 onChange={(e) => setForm({ ...form, fitServiceTier: e.target.value })}>

@@ -17,36 +17,47 @@
 import { isNotRead } from './matchScore.js'
 import { isClosedAd } from './jobHistory.js'
 
+export const TIER_EXCELLENT = 'excellent'
 export const TIER_STRONG = 'strong'
 export const TIER_POSSIBLE = 'possible'
 export const TIER_WEAK = 'weak'
+export const TIER_IRRELEVANT = 'irrelevant'
 
-/** The tiers, best first. */
+/**
+ * The five categories of the fit assessment (owner decision 2026-11-30), best first. Irrelevant leaves Active for History (allAds.js
+ * `historyStateOf`); only a protected ad (Saved, an application, Keep) shows it in Active, last.
+ */
 export const TIERS = [
+  { id: TIER_EXCELLENT, label: 'Excellent fit' },
   { id: TIER_STRONG, label: 'Strong fit' },
   { id: TIER_POSSIBLE, label: 'Possible fit' },
   { id: TIER_WEAK, label: 'Weak fit' },
+  { id: TIER_IRRELEVANT, label: 'Irrelevant' },
 ]
 
-/** Shown in a tier heading: the order inside a tier is not a ranking by fit. */
+/** Shown in a category heading: the order inside a category is not a ranking by fit. */
 export const TIER_ORDER_NOTE = 'Not ranked by fit; remote-feasible from Serbia first, then newest'
 
 const INDEX = Object.fromEntries(TIERS.map((tier, i) => [tier.id, i]))
 
 export const isBlockedRow = (row) => (row?.blockedBy || []).length > 0 || row?.applyRecommendation === 'Blocked'
 
-const FIT_TIERS = new Set([TIER_STRONG, TIER_POSSIBLE, TIER_WEAK])
+const CATEGORY_TIER = { Excellent: TIER_EXCELLENT, Strong: TIER_STRONG, Possible: TIER_POSSIBLE, Weak: TIER_WEAK, Irrelevant: TIER_IRRELEVANT }
+const COLLAPSED_TIERS = new Set([TIER_STRONG, TIER_POSSIBLE, TIER_WEAK]) // `fitTier` of a row stamped before the five categories were shown
 
-/** Whether the row carries a fit assessment answer (stamped `fitTier`). */
-export const hasFitAnswer = (row) => FIT_TIERS.has(row?.fitTier)
+/** The row's category from its fit answer (`fitCategory`, else the older collapsed `fitTier`), or null when it has none. */
+const categoryTier = (row) => CATEGORY_TIER[row?.fitCategory] ?? (COLLAPSED_TIERS.has(row?.fitTier) ? row.fitTier : null)
 
-/** The tier of an assessed, unblocked ad, or null when the row has no fit answer or is blocked (those are not in a tier). */
+/** Whether the row carries a fit assessment answer. */
+export const hasFitAnswer = (row) => categoryTier(row) !== null
+
+/** The category of an assessed, unblocked ad, or null when the row has no fit answer or is blocked (those are not in a category). */
 export function tierOf(row) {
   if (isBlockedRow(row)) return null
-  return hasFitAnswer(row) ? row.fitTier : null
+  return categoryTier(row)
 }
 
-/** 0 for Strong fit, 1 Possible, 2 Weak; null for a row in no tier. */
+/** 0 for Excellent, 1 Strong, 2 Possible, 3 Weak, 4 Irrelevant; null for a row in no category. */
 export const tierIndexOf = (row) => {
   const tier = tierOf(row)
   return tier === null ? null : INDEX[tier]
@@ -126,7 +137,7 @@ export const adNotReadLabel = (row) => (row?.aiEnrichment === 'missing' ? AD_NOT
 
 /** How many of `rows` are in each tier (`{ strong, possible, weak }`); `include` leaves rows out, for example closed ads. */
 export function tierCounts(rows, include = () => true) {
-  const counts = { strong: 0, possible: 0, weak: 0 }
+  const counts = { excellent: 0, strong: 0, possible: 0, weak: 0, irrelevant: 0 }
   for (const row of rows || []) {
     const tier = include(row) ? tierOf(row) : null
     if (tier !== null) counts[tier] += 1

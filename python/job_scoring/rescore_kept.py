@@ -30,6 +30,7 @@ import employer_refresh  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
+import fit_assess  # noqa: E402
 import role_class  # noqa: E402
 from scorer import score_jobs  # noqa: E402
 
@@ -76,7 +77,9 @@ def run(job_id: str, *, intelligence: Path, jobs: Path, manual: Path, scored: Pa
 
         # The one Re-score path: cached judgements re-applied, a model call raises (run_scoring.local_enhancer).
         role_class.label(rows)  # before scoring (1.7)
-        scored_rows = score_jobs(rows, json.loads(intelligence.read_text(encoding="utf-8")), run_scoring.local_enhancer(run_scoring.identity_of(run_scoring._load_profile())))
+        intel = json.loads(intelligence.read_text(encoding="utf-8"))
+        fit_assess.stamp_quietly(rows, intel, run_scoring._load_profile())  # the stored fit answer, if any (no model call)
+        scored_rows = score_jobs(rows, intel, run_scoring.local_enhancer(run_scoring.identity_of(run_scoring._load_profile())))
         row = next((r for r in scored_rows if r.get("jobId") == job_id), None)
         if row is None:
             if paste_text is not None:  # nothing was scored with it: put the earlier text back

@@ -5,7 +5,7 @@
 
 import { isClosedAd } from './jobHistory.js'
 import { isNotRead } from './matchScore.js'
-import { tierIndexOf } from './fitTier.js'
+import { TIERS, tierIndexOf } from './fitTier.js'
 import { isRemoteFeasible } from './workAuthorization.js'
 import { getJobProvider } from './jobFilters.js'
 import { deadlineSortValue } from './jobDeadline.js'
@@ -94,7 +94,7 @@ export const orderDefault = (rows) => rows.map((row) => ({ row, key: defaultSort
 /** The columns a picked sort can use (the table's headers). `deadline` needs the day: see `orderRows`. */
 export const SORT_COLUMNS = {
   // Strong fit 3, Possible 2, Weak 1 (descending = best first); a row in no tier (blocked, no score) sorts last either way. Ties keep the neutral order.
-  tier: { type: 'number', value: (j) => { const i = tierIndexOf(j); return i === null ? null : 3 - i } },
+  tier: { type: 'number', value: (j) => { const i = tierIndexOf(j); return i === null ? null : TIERS.length - i } },
   title: { type: 'text', value: (j) => j.title },
   company: { type: 'text', value: (j) => j.company },
   location: { type: 'text', value: (j) => j.location },

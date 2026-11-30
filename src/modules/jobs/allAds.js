@@ -41,7 +41,7 @@ const CLASS_LABELS = {
   filtered_incomplete: 'Incomplete',
   unclassified: 'Status unknown',
 }
-const HISTORY_LABELS = { archived: 'Archived', expired: 'Expired' }
+const HISTORY_LABELS = { archived: 'Archived', expired: 'Expired', irrelevant: 'Irrelevant' }
 const NOT_IN_ROUTE_LABEL = 'Saved in this browser'
 const COPY_RANK = { found: 0, held: 1, absent: 2 }
 
@@ -92,7 +92,10 @@ const FILTERED_CLASSES = new Set(['filtered', 'filtered_incomplete'])
  * expired. A Rejected ad and any other work are archived by the same N. A row seen again is `found`, so it is neither and returns to Active
  * by the same rules as any new ad (a Rejected one stays out by its status). Filtered rows keep their own class. No valid period means no
  * archiving: code supplies no number. Display only, nothing is deleted.
- * @returns {{ state: 'archived'|'expired'|null, reason: string|null }}
+ * `irrelevant` (owner decision 2026-11-30): the fit assessment's category is Irrelevant (a different career track, which needs the old role
+ * classifier to agree before it is stamped). It leaves Active for History unless the ad is protected (Saved, an application, Keep); a protected
+ * one stays in Active and shows the badge. A hand-entered job is never moved, as for Archived.
+ * @returns {{ state: 'archived'|'expired'|'irrelevant'|null, reason: string|null }}
  */
 export function historyStateOf(row, { protectedAd, now, windowDays }) {
   const none = { state: null, reason: null }
@@ -100,6 +103,7 @@ export function historyStateOf(row, { protectedAd, now, windowDays }) {
   if (isClosedAd(row)) return { state: 'expired', reason: 'Expired: the ad is confirmed closed' }
   const deadline = toTime(row.expiresAt)
   if (deadline !== null && deadline < now) return { state: 'expired', reason: `Expired: the deadline passed on ${new Date(deadline).toISOString().slice(0, 10)}` }
+  if (row.fitCategory === 'Irrelevant') return { state: 'irrelevant', reason: 'Irrelevant: a different career track (fit assessment, confirmed by the role classifier)' }
   const days = validWindowDays(windowDays)
   if (days === null || protectedAd || !row.class || row.class === 'found' || row.class === 'held' || FILTERED_CLASSES.has(row.class)) return none
   if (seenRecently(row.lastSeen, now, days)) return none
@@ -214,7 +218,7 @@ export function composeJobList({ stored = [], server = null, applications = null
 
   // Out of Active: an archived row, and an expired one unless protected (a protected ad that is closed or past its deadline stays, with its Expired badge).
   // Worked-on rows are candidates unless closed; a protected closed ad is a candidate too (owner decision 2026-11-27), any other closed ad is History only.
-  const leavesActive = (entry) => entry.history.state === 'archived' || (entry.history.state === 'expired' && !entry.protectedAd)
+  const leavesActive = (entry) => entry.history.state === 'archived' || ((entry.history.state === 'expired' || entry.history.state === 'irrelevant') && !entry.protectedAd)
   const candidates = entries.filter((entry) => !leavesActive(entry) && (entry.eligible || (entry.worked && (entry.protectedAd || !isClosedAd(entry.row)))))
   const appliedGroups = new Set(entries.filter((entry) => entry.applied && entry.row.copyGroup).map((entry) => entry.row.copyGroup))
   const marked = (entry) => (!entry.applied && appliedGroups.has(entry.row.copyGroup) ? { ...entry.shownRow, appliedOtherCopy: true } : entry.shownRow)

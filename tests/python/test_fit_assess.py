@@ -199,6 +199,34 @@ def test_the_fit_role_fills_a_missing_class_but_never_replaces_a_stored_one():
     assert classed["roleClass"] == "adjacent" and "roleClassSource" not in classed
 
 
+# --- hand-entered jobs and the single-ad scoring paths (2026-11-30) ------------------------------------------------------------------------------
+def test_a_hand_entered_job_is_assessed_without_a_reading():
+    c = ctx()
+    manual = row("manual-1", description=AD + " Hand.", llmFacts=None, manualEntry=True)
+    unread = row("d1", description=AD + " Disc.", llmFacts=None)
+    out = fit_assess.plan([manual, unread], {}, c.block["sha256"], c.version, {})
+    assert [r["jobId"] for _, r in out["todo"]] == ["manual-1"] and out["notRead"] == 1
+
+
+def test_stamp_quietly_reads_nothing_without_a_store_and_never_raises():
+    rows = [row("a", description=AD + " Q.")]
+    assert fit_assess.stamp_quietly(rows, INTEL, PROFILE) is None and "fitCategory" not in rows[0]  # no store (conftest: a temp path)
+    fit_assess.store_path().write_text("not json")
+    assert fit_assess.stamp_quietly(rows, INTEL, PROFILE) is None  # unreadable store: nothing stamped, no exception
+
+
+def test_stamp_quietly_stamps_a_stored_answer_and_leaves_others_not_read(monkeypatch):
+    import profile_enrichment
+    monkeypatch.setattr(profile_enrichment, "load", lambda *a, **k: None)
+    c = ctx()
+    known, unknown = row("k", description=AD + " K."), row("u", description=AD + " U.")
+    fit_assess.merge_into_store(fit_assess.store_path(), {fit_assess.ad_key(known): {"reply": reply(), "profileSha": c.block["sha256"],
+                                                                                    "promptVersion": c.version}})
+    counts = fit_assess.stamp_quietly([known, unknown], INTEL, PROFILE)
+    assert counts["current"] == 1 and counts["none"] == 1
+    assert known["fitCategory"] in ("Excellent", "Strong", "Possible") and "fitCategory" not in unknown
+
+
 @pytest.mark.parametrize("category,tier", [("Excellent", "strong"), ("Strong", "strong"), ("Possible", "possible"), ("Weak", "weak"), ("Irrelevant", "weak")])
 def test_the_tier_of_each_category(category, tier):
     assert fit_assess.TIER_OF[category] == tier

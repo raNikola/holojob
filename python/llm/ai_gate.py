@@ -109,6 +109,9 @@ DEFAULT_SETTINGS = {
     # price and may answer 429 / 503); with fitStandardReask on, a flex-unavailable call is asked once more at standard inside the run limit (owner
     # decision 2026-11-30, an exception to "flex is never retried at standard" for this step only; it can spend more, so turning it on needs the confirm).
     "allowFitAssessment": False,
+    # A service tier per feature (owner decision 2026-11-30), so the reading can run on flex while every other feature keeps the selection's tier.
+    # {feature: "flex" | "standard"}; a feature not listed takes the selection's tier. Empty by default (unchanged behaviour). Not a confirm-needing change.
+    "featureServiceTiers": {},
     "fitServiceTier": "flex",
     "fitStandardReask": False,
     # How many ads the Jobs list loads at a time ("Show more" loads the next ones; whole number, 1..MAX_JOBS_PAGE_SIZE; owner decision 2026-11-24, the server
@@ -238,6 +241,20 @@ def classify_retries(settings: dict | None = None) -> int:
 def engine_fill_allowed(settings: dict | None = None) -> bool:
     settings = load_settings() if settings is None else settings
     return settings.get("allowEngineFill") is True
+
+
+FEATURE_TIER_FEATURES = ("enrichment", "fit3-classify", "evidence-matcher")  # the features whose tier Settings may set apart (fit: fitServiceTier)
+
+
+def feature_service_tier(feature: str | None = None, settings: dict | None = None) -> str | None:
+    """The tier Settings set for this feature (the current gate context's feature when none is given), or None: then the selection's tier applies."""
+    feature = feature if feature is not None else _feature.get()
+    if feature not in FEATURE_TIER_FEATURES:
+        return None
+    settings = load_settings() if settings is None else settings
+    tiers = settings.get("featureServiceTiers")
+    value = tiers.get(feature) if isinstance(tiers, dict) else None
+    return value if value in SERVICE_TIERS else None
 
 
 def fit_assessment_allowed(settings: dict | None = None) -> bool:
@@ -979,6 +996,10 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
     for key in ("allowFitAssessment", "fitStandardReask"):
         if key in candidate and not isinstance(candidate[key], bool):
             errors.append(f"{key} must be true or false")
+    if "featureServiceTiers" in candidate:
+        tiers = candidate["featureServiceTiers"]
+        if not isinstance(tiers, dict) or any(k not in FEATURE_TIER_FEATURES or v not in SERVICE_TIERS for k, v in tiers.items()):
+            errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}")
     if "fitServiceTier" in candidate and candidate["fitServiceTier"] not in SERVICE_TIERS:
         errors.append(f"fitServiceTier must be one of {', '.join(SERVICE_TIERS)}")
     if "estimatedOutputTokens" in candidate and not (

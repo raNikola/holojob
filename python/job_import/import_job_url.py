@@ -37,6 +37,7 @@ import claude_code  # noqa: E402
 import manual_jobs  # noqa: E402
 import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
+import fit_assess  # noqa: E402
 import role_class  # noqa: E402
 import view_guard  # noqa: E402
 import safe_fetch  # noqa: E402
@@ -352,6 +353,7 @@ def run_job_json(args) -> int:
         corpus = manual_jobs.with_manual(discovered_jobs, stored)
         corpus_rows = [dict(j) for j in corpus]
         role_class.label(corpus_rows)  # before scoring (1.7)
+        fit_assess.stamp_quietly(corpus_rows, intelligence)  # the stored fit answer, if any (no model call); none = Not read
         scored = [j for j in score_jobs(corpus_rows, intelligence) if j.get("jobId") in ids]
         for job in scored:
             manual_jobs.mark_missing_facts(job)
@@ -442,6 +444,7 @@ def import_locked(args) -> int:
             intelligence = json.loads(args.intelligence.read_text(encoding="utf-8"))
             to_score = [dict(j) for j in imported]
             role_class.label(to_score)  # before scoring (1.7)
+            fit_assess.stamp_quietly(to_score, intelligence)  # the stored fit answer, if any (no model call)
             imported_rows = score_jobs(to_score, intelligence)
             role_class.ceiling(imported_rows)
             ceilings.stamp_engine_coverage(imported_rows, False)

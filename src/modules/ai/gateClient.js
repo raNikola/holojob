@@ -44,6 +44,12 @@ export async function saveGateSettings(settings, confirm = false) {
 }
 export const saveGatePricing = (entries, confirm = false) => put('/api/ai/pricing', { entries, confirm })
 
+/** The per-feature tiers with `feature` set to `tier`, or removed for '' (then the AI Provider's tier applies). Other features are kept. */
+export function withFeatureTier(tiers, feature, tier) {
+  const rest = Object.fromEntries(Object.entries(tiers || {}).filter(([key]) => key !== feature))
+  return tier === 'flex' || tier === 'standard' ? { ...rest, [feature]: tier } : rest
+}
+
 /** The form's text fields as the settings object the server validates ('' for a call limit means none). */
 export function settingsFromForm(form) {
   const num = (v) => (v === '' || v == null ? NaN : Number(v))
@@ -63,6 +69,7 @@ export function settingsFromForm(form) {
     allowFitAssessment: Boolean(form.allowFitAssessment),
     fitServiceTier: form.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(form.fitStandardReask),
+    featureServiceTiers: withFeatureTier(form.featureServiceTiers, 'enrichment', form.readingServiceTier),
     jobsPageSize: required(form.jobsPageSize),
     activeWindowDays: required(form.activeWindowDays),
     estimatedOutputTokens: num(form.estimatedOutputTokens),
@@ -91,6 +98,7 @@ export function formFromSettings(s) {
     runLimitUsd: text(s.runLimitUsd), runLimitAds: text(s.runLimitAds), classifyRetries: text(s.classifyRetries), allowEngineFill: Boolean(s.allowEngineFill),
     allowFitAssessment: Boolean(s.allowFitAssessment), fitServiceTier: s.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(s.fitStandardReask),
+    featureServiceTiers: s.featureServiceTiers || {}, readingServiceTier: s.featureServiceTiers?.enrichment || '',
     jobsPageSize: text(s.jobsPageSize),
     activeWindowDays: text(s.activeWindowDays),
     estimatedOutputTokens: text(s.estimatedOutputTokens), timezone: s.timezone,
