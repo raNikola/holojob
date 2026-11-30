@@ -554,9 +554,10 @@ def make_guard(cap: float, provider: str | None, model: str | None) -> SpendGuar
 def extract(
     job: dict, model: str | None, provider: str | None, previous: list[dict] | None = None,
     mapper: competency_mapping.Mapper | None = None, guard: SpendGuard | None = None,
-    responsibilities: bool = False,
+    responsibilities: bool = False, service_tier: str | None = None,
 ) -> dict:
     """The ad's facts; `previous` is its last requirement frame (requirement_frames.py), or None.
+    `service_tier` overrides the Settings tier for this call only (evaluation runs; the pipeline never passes it).
 
     `responsibilities` is prompt 7 (opt-in, never the pipeline's default): the facts then also hold `responsibilities`, each with a
     postingQuote the ad contains (an item whose quote is not in the ad is dropped and counted in `responsibilitiesDropped`), and
@@ -570,7 +571,8 @@ def extract(
     try:
         with ai_gate.context(feature="enrichment", job_id=job.get("jobId")):
             facts = _coerce(
-                complete_json(prompt, schema=fact_schema(bool(mapper), responsibilities), model=model, provider=provider)
+                complete_json(prompt, schema=fact_schema(bool(mapper), responsibilities), model=model, provider=provider,
+                              service_tier=service_tier)
             )
     finally:
         if guard:

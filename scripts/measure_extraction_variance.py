@@ -214,9 +214,9 @@ def read_ids(path: Path) -> list[str]:
     return out
 
 
-def run_extractions(jobs, runs, provider, model, guard, workers, previous_for, mapper, responsibilities=False) -> tuple[dict, dict]:
+def run_extractions(jobs, runs, provider, model, guard, workers, previous_for, mapper, responsibilities=False, service_tier=None) -> tuple[dict, dict]:
     import enrich_jobs
-    from llm_client import GuardrailRefused, LlmRefused, LlmUnavailable
+    from llm_client import FlexUnavailable, GuardrailRefused, LlmRefused, LlmUnavailable
 
     results = {j["jobId"]: [] for j in jobs}
     failures = Counter()
@@ -224,9 +224,12 @@ def run_extractions(jobs, runs, provider, model, guard, workers, previous_for, m
     def one(job):
         try:
             return job["jobId"], enrich_jobs.extract(job, model, provider, previous_for(job) if previous_for else None, mapper, guard,
-                                                       **({"responsibilities": True} if responsibilities else {}))
+                                                       **({"responsibilities": True} if responsibilities else {}),
+                                                       **({"service_tier": service_tier} if service_tier else {}))
         except GuardrailRefused:
             return job["jobId"], "refused"
+        except FlexUnavailable:  # a flex 429 / 503: counted apart, never retried at standard
+            return job["jobId"], "flexUnavailable"
         except (LlmUnavailable, LlmRefused):
             return job["jobId"], "failed"
 
@@ -264,6 +267,8 @@ def main(argv=None) -> int:
     p.add_argument("--data-dir", type=Path, default=None)
     p.add_argument("--out", type=Path, default=None, help="write the flip report here (mode 600); only with --confirm")
     p.add_argument("--confirm", action="store_true", help="REQUIRED to call the provider; without it only the estimate is printed")
+    p.add_argument("--tier", choices=("standard", "flex"), default=None,
+                   help="service tier for these calls only (default: the Settings selection); the spend guard keeps pricing the worst case at the Settings tier")
     args = p.parse_args(argv)
 
     if not 2 <= args.runs <= 20:
@@ -323,9 +328,10 @@ def main(argv=None) -> int:
     except (LlmUnavailable, LlmRefused) as exc:
         print(f"spend guard refused: {exc}", file=sys.stderr)
         return 1
-    results, failures = run_extractions(jobs, args.runs, args.provider, args.model, guard, args.workers, previous_for, mapper, args.prompt == 7)
+    results, failures = run_extractions(jobs, args.runs, args.provider, args.model, guard, args.workers, previous_for, mapper, args.prompt == 7,
+                                        args.tier)
     report = flip_report(results)
-    meta = {"ads": len(jobs), "runs": args.runs, "previousFrames": args.previous_frames, "provider": est["provider"], "model": est["model"],
+    meta = {"ads": len(jobs), "runs": args.runs, "previousFrames": args.previous_frames, "provider": est["provider"], "model": est["model"], "tier": args.tier,
             "failures": failures, "spentUsd": round(guard.spent(), 4), "maxUsd": args.max_usd}
     print("\n".join(render(report, meta)))
     print(f"spent ${meta['spentUsd']:.4f} of the ${args.max_usd:.2f} cap")

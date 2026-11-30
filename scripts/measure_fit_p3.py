@@ -4,13 +4,14 @@
 Prints counts, ids and numbers; never ad text, profile text or a quote.
 
     .venv/bin/python scripts/measure_fit_p3.py freeze                                   # write python/calibration/fit_p3/freeze.json (hashes)
-    .venv/bin/python scripts/measure_fit_p3.py sample   --out DIR [--active-json FILE] [--n 50] [--seed 20261130]
+    .venv/bin/python scripts/measure_fit_p3.py sample   --out DIR [--active-json FILE] [--target 30 --adjacent 10 --other 10] [--seed 20261130]
     .venv/bin/python scripts/measure_fit_p3.py estimate --out DIR [--tier flex]          # builds and scans every request; sends nothing
     .venv/bin/python scripts/measure_fit_p3.py run      --out DIR --label run1 --tier flex --max-usd N --confirm    # PAID; owner only
     .venv/bin/python scripts/measure_fit_p3.py report   --out DIR [--variance FILE]      # offline: mapping, pass bars, ledger cost
 
 DIR must be a folder under /srv/holojob/data/analytics/experiments/ (owner: no data copies outside /srv/holojob). A paid run needs --confirm AND
---max-usd; every call is counted at its worst case at STANDARD rates (a call the provider serves at default is billed at standard) before it is made;
+--max-usd; a call is made only when this run's billed cost (AI ledger) plus every call in flight at its worst case at STANDARD rates plus the call
+itself fits the cap (the reading's SpendGuard pattern; a call the provider serves at default is billed at standard);
 the AI gate (feature fit-p3-experiment, real ledger) still enforces the owner's daily and monthly limits. A flex 429 / 503 is counted as
 "flexUnavailable" and is never retried at standard. The run refuses to start when any frozen file differs from freeze.json.
 """
@@ -27,6 +28,7 @@ import re
 import subprocess
 import sys
 import threading
+from datetime import datetime, timezone
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -129,22 +131,39 @@ def active_groups(path: Path | None) -> dict[str, str]:
 
 
 def cmd_sample(args) -> int:
+    """Stratified by the stored Fit 3 class (owner 2026-11-30): target and adjacent from the Active tiers Strong / Possible / Weak; off-track
+    (class other) from every eligible ad, Active (any group, Blocked included) or not, because they are rare and professional fit ignores eligibility.
+    Eligible: unlabelled, not hand-entered, stored reading facts, a stored Fit 3 class, ad text. Stops when a stratum has fewer ads than asked."""
     out = experiment_dir(args.out)
     groups = active_groups(args.active_json)
     rows = scored_rows()
     import job_history
     ledger = job_history.load(job_history.ledger_path(REAL_DATA / "jobs" / "discovered_jobs.json"), read_only=True).get("jobs") or {}
     excluded = labelled_ids()
-    pool = sorted(i for i, g in groups.items()
-                  if g in ("strong", "possible", "weak") and i in rows and i not in excluded and not i.startswith("manual-")
-                  and rows[i].get("roleClass") in ("target", "adjacent", "other")
-                  and (ledger.get(i) or {}).get("llmFacts") and (rows[i].get("description") or "").strip())
-    picked = sorted(random.Random(args.seed).sample(pool, min(args.n, len(pool))))
+
+    def eligible(i: str) -> bool:
+        r = rows[i]
+        return (i not in excluded and not i.startswith("manual-") and r.get("roleClass") in ("target", "adjacent", "other")
+                and bool((ledger.get(i) or {}).get("llmFacts")) and bool((r.get("description") or "").strip()))
+
+    tiers = ("strong", "possible", "weak")
+    want = {"target": args.target, "adjacent": args.adjacent, "other": args.other}
+    pools = {cls: sorted(i for i in rows if eligible(i) and rows[i]["roleClass"] == cls and (cls == "other" or groups.get(i) in tiers))
+             for cls in want}
+    short = {cls: (len(pools[cls]), n) for cls, n in want.items() if len(pools[cls]) < n}
+    if short:
+        print(json.dumps({"stopped": "a stratum has fewer eligible ads than asked; nothing written", "short": short}))
+        return 1
+    rng = random.Random(args.seed)
+    picked = sorted(i for cls in ("target", "adjacent", "other") for i in rng.sample(pools[cls], want[cls]))
     from calibration import fit_p3
     sha = hashlib.sha256("\n".join(picked).encode("utf-8")).hexdigest()
-    fit_p3.write_private_json(out / "ids.json", {"ids": picked, "seed": args.seed, "sha256": sha, "pool": len(pool)})
-    print(json.dumps({"pool": len(pool), "picked": len(picked), "seed": args.seed, "idsSha256": sha,
-                      "byTier": Counter(groups[i] for i in picked), "byClass": Counter(rows[i].get("roleClass") for i in picked),
+    strata = {i: rows[i]["roleClass"] for i in picked}
+    fit_p3.write_private_json(out / "ids.json", {"ids": picked, "seed": args.seed, "sha256": sha, "strata": strata,
+                                                 "pool": {k: len(v) for k, v in pools.items()}})
+    print(json.dumps({"pool": {k: len(v) for k, v in pools.items()}, "picked": len(picked), "seed": args.seed, "idsSha256": sha,
+                      "byClass": Counter(strata.values()),
+                      "byPlace": Counter(f"{strata[i]}:{groups.get(i, 'notActive')}" for i in picked),
                       "ledgerOnly": sum(1 for i in picked if rows[i].get("notFoundThisRun")), "file": str(out / "ids.json")}))
     return 0
 
@@ -245,7 +264,15 @@ def cmd_run(args) -> int:
         ai_gate.record_refused(decision, skipped=len(todo))
         print(f"stopped: AI gate refused: {decision.reason}")
         return 1
-    spent, lock, stop = {"usd": 0.0, "calls": 0, "reason": None}, threading.Lock(), threading.Event()
+    spent, lock, stop = {"inFlight": 0.0, "calls": 0, "reason": None}, threading.Lock(), threading.Event()
+    started = datetime.now(timezone.utc)
+
+    def billed() -> float:
+        """This run's billed cost so far, from the AI ledger (the reading's SpendGuard pattern)."""
+        rows = ai_gate.read_ledger()
+        mine = {r.get("id") for r in rows if r.get("type") == "call" and r.get("feature") == fit_p3.FEATURE and r.get("decision") == "allowed"
+                and datetime.fromisoformat(r["ts"]) >= started}
+        return sum(float(r.get("cost") or 0) for r in rows if r.get("type") == "result" and r.get("id") in mine)
 
     def one(i: str) -> str:
         if stop.is_set():
@@ -254,13 +281,14 @@ def cmd_run(args) -> int:
         if owner_leaks(prompt, profile):
             stop.set()
             return "refused"
+        # the cap holds: billed so far + every call in flight at its worst case at STANDARD rates + this call at its worst case
         w = tokens_of(len(prompt)) * worst_price["inputPerMTok"] / 1e6 + out_tokens * worst_price["outputPerMTok"] / 1e6
         with lock:
-            if spent["usd"] + w > args.max_usd:
+            if billed() + spent["inFlight"] + w > args.max_usd:
                 stop.set()
                 spent["reason"] = f"the next call could pass the ${args.max_usd:.2f} cap"
                 return "refused"
-            spent["usd"] += w
+            spent["inFlight"] += w
             spent["calls"] += 1
         try:
             with ai_gate.context(feature=fit_p3.FEATURE, job_id=i):
@@ -271,6 +299,9 @@ def cmd_run(args) -> int:
             return "flexUnavailable"
         except Exception:
             return "failed"
+        finally:
+            with lock:
+                spent["inFlight"] -= w
         if not fit_p3.valid_reply(reply):
             with lock:
                 store.setdefault("invalid", []).append(i)
@@ -285,7 +316,7 @@ def cmd_run(args) -> int:
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
         for r in pool.map(one, todo):
             counts[r] += 1
-    print(json.dumps({"asked": len(todo), **counts, "modelCalls": spent["calls"], "worstCaseUsdAtStandard": round(spent["usd"], 4),
+    print(json.dumps({"asked": len(todo), **counts, "modelCalls": spent["calls"], "billedUsd": round(billed(), 4),
                       "stopped": spent["reason"], "file": str(path)}))
     return 1 if spent["reason"] else 0
 
@@ -382,8 +413,33 @@ def cmd_report(args) -> int:
     if stability and reading:
         bars["S flip <= reading seniority flip + 0.10"] = stability["flipRate"]["S"] <= reading.get("seniority", 0) + 0.10
         bars["R flip <= reading roleTrack flip + 0.10"] = stability["flipRate"]["R"] <= reading.get("roleTrack", 0) + 0.10
+    # Irrelevant path (owner 2026-11-30): P3 "different" against the stored Fit 3 class "other", relative to the stored reading's own role track
+    # on the same ads (engineering / design / marketing / sales = off-track). Recall on the off-track stratum, precision of the "different" calls.
+    import job_history
+    ledger = job_history.load(job_history.ledger_path(REAL_DATA / "jobs" / "discovered_jobs.json"), read_only=True).get("jobs") or {}
+    off_tracks = {"engineering", "design", "marketing", "sales"}
+    stored = {i: rows.get(i, {}).get("roleClass") for i in ids}
+    off = [i for i in ids if stored[i] == "other"]
+    reading_off = {i for i in ids if ((ledger.get(i) or {}).get("llmFacts") or {}).get("roleTrack") in off_tracks}
+    ref_recall = round(len(reading_off & set(off)) / max(1, len(off)), 3)
+    ref_precision = round(len(reading_off & set(off)) / max(1, len(reading_off)), 3) if reading_off else None
+    irrelevant = {"offTrackAds": len(off), "readingRecall": ref_recall, "readingPrecision": ref_precision, "runs": {}}
+    for label, run in runs.items():
+        per = run["per"]
+        diff = [i for i, v in per.items() if v["r"]["R"] == "different"]
+        recall = round(sum(1 for i in off if i in per and per[i]["r"]["R"] == "different") / max(1, sum(1 for i in off if i in per)), 3)
+        precision = round(sum(1 for i in diff if stored[i] == "other") / max(1, len(diff)), 3) if diff else None
+        irrelevant["runs"][label] = {"p3Different": len(diff), "recall": recall, "precision": precision,
+                                     "finalIrrelevant": sum(1 for v in per.values() if v["cat"]["category"] == "Irrelevant"),
+                                     "secondOpinionDisagrees": sum(1 for v in per.values() if v["cat"]["secondOpinion"] == "disagrees")}
+        bars[f"IRR {label} recall >= reading recall - 0.10"] = recall >= ref_recall - 0.10
+        if precision is not None and ref_precision is not None:
+            bars[f"IRR {label} precision >= reading precision - 0.10"] = precision >= ref_precision - 0.10
+        kappa = summary[label]["classKappa"]
+        bars[f"{label} classKappa >= 0.60"] = kappa is not None and kappa >= 0.60
     print(json.dumps({"freezeMismatch": fit_p3.freeze_check(), "runs": summary, "stability": stability, "readingFlipRates": reading,
-                      "bars": bars, "allBarsPass": bool(bars) and all(bars.values()), "ledger": ledger_cost(set(ids))}, indent=1, default=str))
+                      "irrelevantPath": irrelevant, "bars": bars, "allBarsPass": bool(bars) and all(bars.values()),
+                      "ledger": ledger_cost(set(ids))}, indent=1, default=str))
     return 0
 
 
@@ -394,7 +450,9 @@ def main() -> int:
     s = sub.add_parser("sample")
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--active-json", type=Path)
-    s.add_argument("--n", type=int, default=50)
+    s.add_argument("--target", type=int, default=30)
+    s.add_argument("--adjacent", type=int, default=10)
+    s.add_argument("--other", type=int, default=10)
     s.add_argument("--seed", type=int, default=20261130)
     e = sub.add_parser("estimate")
     e.add_argument("--out", type=Path, required=True)

@@ -78,11 +78,19 @@ def test_unknown_never_lowers_below_possible():
     assert out["category"] == "Possible" and out["reason"] == fit_p3.INSUFFICIENT
 
 
-def test_weak_only_on_anchored_ratings():
+def test_a_level_gap_alone_is_never_weak():
     r = raw(["shown", "shown", "shown", "shown"], level="junior")
-    assert cat(r, level="head")["rule"].startswith("W4")  # head over junior, quote found
-    r["ad_level"]["quote"] = "Junior role"  # not in the ad: the rating is unclear and no Weak rule fires
-    assert cat(r, level="head")["category"] != "Weak"
+    out = cat(r, level="head")  # the candidate is far above the ad: Possible, not Weak (owner 2026-11-30)
+    assert fit_p3.ratings(r, AD, "", BLOCK, "head", None)["S"] == "above2"
+    assert out["category"] == "Possible" and out["reason"] == fit_p3.WEAK_OVERLAP
+
+
+def test_weak_only_on_anchored_ratings():
+    r = raw(["shown", "shown", "shown", "shown"])
+    r["interests"] = {"value": "conflicting", "quote": "Senior role"}
+    assert cat(r)["rule"].startswith("W5")  # quote found in the ad
+    r["interests"]["quote"] = "a sentence that is not in the ad"  # unverified: the rating is unclear and no Weak rule fires
+    assert cat(r)["category"] != "Weak"
 
 
 def test_the_request_carries_no_excluded_profile_field():

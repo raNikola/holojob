@@ -268,8 +268,7 @@ def categorize(r: dict, second_opinion: str | None, t: dict | None = None) -> di
         return out("Weak", rule="W2 target work, core coverage under a third", quotes=[r["functionQuote"]])
     if r["T"] == "none" and r["D"] == "different":
         return out("Weak", rule="W3 no transfer and a different domain", quotes=[r["transferQuote"], r["domainQuote"]])
-    if r["S"] == "above2":
-        return out("Weak", rule="W4 candidate two or more levels above the ad", quotes=[r["levelQuote"]])
+    # (no W4: a candidate two or more levels above the ad is Possible, owner 2026-11-30)
     if r["I"] == "conflicting":
         return out("Weak", rule="W5 conflict with professional interests", quotes=[r["interestsQuote"]])
     if (r["R"] == "core" and reliable and v >= t["excellentCoverage"] and r["T"] in ("direct", "transferable")

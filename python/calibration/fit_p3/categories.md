@@ -6,6 +6,6 @@ Strong: the day-to-day work is a target role. Most core requirements are shown o
 
 Possible: target or adjacent work with real gaps, or the ad does not say enough to judge. When in doubt, the category is Possible, never lower.
 
-Weak: adjacent work with little overlap; or target work where several core requirements are neither shown nor transferable; or a clear conflict with the candidate's stated professional interests; or the candidate is two or more levels above the level the ad asks.
+Weak: adjacent work with little overlap; or target work where several core requirements are neither shown nor transferable; or a clear conflict with the candidate's stated professional interests. A level gap alone (the candidate two or more levels above or below the level the ad asks) is never a reason for Weak: it is Possible.
 
 Irrelevant: a different career track (for example hands-on engineering, sales, design), shown by the ad's own description of the work.
