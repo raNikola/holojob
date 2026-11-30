@@ -77,3 +77,19 @@ def test_a_new_file_is_private_whatever_the_umask(run, output):
     finally:
         os.umask(old)
     assert stat.S_IMODE(output.stat().st_mode) == 0o600
+
+
+def test_a_fit_stamp_failure_never_stops_scoring(run, output, tmp_path, monkeypatch):
+    """The fit stamp is local (it sends nothing): a profile the leak check refuses, or an unreadable store, must not fail the Re-score (2026-11-30)."""
+    import fit_assess
+    import profile_enrichment
+    (tmp_path / "fit-assessments.json").write_text('{"entries": {}}')  # beside the moved engine cache: the store exists
+    (tmp_path / "profile.json").write_text(json.dumps({"basicProfile": {"fullName": "Zorka Qwertic"}}))
+    monkeypatch.setattr(profile_enrichment, "load", lambda *a, **k: None)
+
+    def refuse(*_a, **_k):
+        raise ValueError("profile still holds links; nothing is built")
+
+    monkeypatch.setattr(fit_assess, "Context", refuse)
+    assert run() == 0
+    assert [j["jobId"] for j in json.loads(output.read_text(encoding="utf-8"))["jobs"]] == ["a"]

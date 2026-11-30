@@ -56,13 +56,12 @@ describe('the Engine not run marker (a Strong fit without an engine answer is pr
   const cell = (r) => renderToStaticMarkup(createElement(FitTier, { job: r }))
   const notRun = { engineCoverage: { status: 'not_evaluated', reason: 'no_answer' } }
 
-  it('marks a Strong fit the engine has not evaluated, and says the placement is provisional', () => {
+  it('never marks a row the fit assessment placed: the engine no longer moves a tier (2026-11-30)', () => {
     const r = row('a', 80, notRun)
-    expect(isProvisionalTier(r)).toBe(true)
+    expect(isProvisionalTier(r)).toBe(false)
     const html = cell(r)
     expect(html).toContain('Strong fit')
-    expect(html).toContain('Engine not run')
-    expect(html).toContain('provisional until the evidence engine has run')
+    expect(html).not.toContain('Engine not run')
   })
 
   it('marks no other case: answered, not applicable, or a tier the engine ceiling cannot lower', () => {

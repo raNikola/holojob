@@ -243,9 +243,14 @@ def _score(args: argparse.Namespace) -> int:
     # class, the role class. After role_class.label (the stored Fit 3 class is the second opinion of Irrelevant). Only when the answer store exists.
     fit_store = fit_assess.store_path()
     if fit_store.exists() and profile:
-        import profile_enrichment
-        fit_ctx = fit_assess.Context(profile, intelligence, profile_enrichment.load())
-        print(f"fit assessment: {fit_assess.stamp(jobs, fit_ctx, fit_assess.read_store(fit_store))}", file=sys.stderr)
+        # Local and sends nothing, so it must never stop a scoring run: a profile the leak check refuses or an unreadable store means no fit fields this
+        # run (every ad then reads Not read), said on stderr, and scoring goes on.
+        try:
+            import profile_enrichment
+            fit_ctx = fit_assess.Context(profile, intelligence, profile_enrichment.load())
+            print(f"fit assessment: {fit_assess.stamp(jobs, fit_ctx, fit_assess.read_store(fit_store))}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001
+            print(f"fit assessment: not stamped ({type(exc).__name__}); scoring goes on without fit fields", file=sys.stderr)
     scored = score_jobs(jobs, intelligence, enhancer, workers=args.workers)
     role_counts["ceilingLowered"] = role_class.ceiling(scored)
     print(f"role class: {role_counts}", file=sys.stderr)

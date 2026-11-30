@@ -28,7 +28,7 @@ describe('the resume list', () => {
     expect(order(screen.container)).toEqual(['Co s-new-low', 'Co s-old-high', 'Co p', 'Co weak'])
   })
 
-  it('shows the tier chip, the Engine not run marker on a provisional Strong fit, and no score number', async () => {
+  it('shows the tier chip and no score number; no Engine not run marker on a fit-placed row (2026-11-30)', async () => {
     screen = await mountScreen({
       file: FILE,
       props: { onNavigate() {} },
@@ -39,7 +39,7 @@ describe('the resume list', () => {
     })
     const text = screen.text()
     expect(text).toContain('Strong fit')
-    expect(text).toContain('Engine not run')
+    expect(text).not.toContain('Engine not run')
     expect(text).toContain('Possible fit')
     expect(text).not.toMatch(/\b87\b|\b61\b/)
     expect(text).not.toContain('Excellent')

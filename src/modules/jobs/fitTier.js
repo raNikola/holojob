@@ -90,7 +90,8 @@ export function groupHeading(rows, index) {
 export const ENGINE_NOT_RUN_LABEL = 'Engine not run'
 export const ENGINE_NOT_RUN_NOTE = 'Engine not run: this placement is provisional until the evidence engine has run for this ad. Its unmet-requirements check can still lower it to Possible fit.'
 
-export const isProvisionalTier = (row) => tierOf(row) === TIER_STRONG && row?.engineCoverage?.status === 'not_evaluated'
+// Since 2026-11-30 a fit answer decides the tier and the engine ceiling no longer lowers it, so a row with a fit answer is never provisional.
+export const isProvisionalTier = (row) => !hasFitAnswer(row) && tierOf(row) === TIER_STRONG && row?.engineCoverage?.status === 'not_evaluated'
 
 /**
  * "Many unknown musts" (owner decision 2026-11-23, display only): among the MUST requirements of a current engine answer, the count with status
