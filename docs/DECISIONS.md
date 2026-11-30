@@ -2786,5 +2786,6 @@ Every line is marked **[owner]** (an owner decision) or **[proposal]** (under co
   - The reading's own noise: the requirement count differs between two reads on about 75% of ads.
 
   The labelled P1 / P2 / P3 comparison is the next step (prepared, not run).
+- [owner, 2026-11-30] **Approach P3 is chosen** (per-criterion ratings from closed lists with ad quotes; code maps them to the category) **without the labelled P1 / P2 comparison.** The comparison tooling (`scripts/measure_fit_p3.py`: labelled, sample-active, compare, share; the P1 / P2 run paths) stays in the repo, unused. Next: the production core (P3 as the fit call after the neutral reading, a fit store, the category as the tier input, Re-scrape integration with Settings limits and tier). The Jobs list UI (five categories, History for Irrelevant) follows separately.
 
 **Not changed:** scoring 1.7, tiers, ceilings, prompts, Settings, limits, `automation.enabled`. Decision 6 is recorded here and is not yet applied in code or Settings.
