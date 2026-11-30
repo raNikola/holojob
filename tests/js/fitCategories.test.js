@@ -74,7 +74,7 @@ describe('Job Details: the fit assessment', () => {
 describe('the reading service tier in Settings', () => {
   it('sets or clears the reading tier and keeps any other feature tier', () => {
     expect(withFeatureTier({ 'fit3-classify': 'flex' }, 'enrichment', 'flex')).toEqual({ 'fit3-classify': 'flex', enrichment: 'flex' })
-    expect(withFeatureTier({ enrichment: 'flex' }, 'enrichment', '')).toEqual({})
+    expect(withFeatureTier({ enrichment: 'flex' }, 'enrichment', '')).toEqual({ enrichment: null })
     const form = formFromSettings({ featureServiceTiers: { enrichment: 'flex' }, claudeCodeSubscription: {} })
     expect(form.readingServiceTier).toBe('flex')
     expect(settingsFromForm({ ...form, readingServiceTier: 'standard', subscriptionFeatures: ['jobAnalysis'] }).featureServiceTiers).toEqual({ enrichment: 'standard' })

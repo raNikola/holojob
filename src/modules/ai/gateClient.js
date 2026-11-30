@@ -44,10 +44,11 @@ export async function saveGateSettings(settings, confirm = false) {
 }
 export const saveGatePricing = (entries, confirm = false) => put('/api/ai/pricing', { entries, confirm })
 
-/** The per-feature tiers with `feature` set to `tier`, or removed for '' (then the AI Provider's tier applies). Other features are kept. */
+/** The per-feature tiers with `feature` set to `tier`, or null for '' (the server then removes it and the AI Provider's tier applies). The server
+ * merges this map into the stored one, so a feature left out would keep its tier. Other features are kept. */
 export function withFeatureTier(tiers, feature, tier) {
   const rest = Object.fromEntries(Object.entries(tiers || {}).filter(([key]) => key !== feature))
-  return tier === 'flex' || tier === 'standard' ? { ...rest, [feature]: tier } : rest
+  return { ...rest, [feature]: tier === 'flex' || tier === 'standard' ? tier : null }
 }
 
 /** The form's text fields as the settings object the server validates ('' for a call limit means none). */

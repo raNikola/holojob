@@ -998,8 +998,9 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
             errors.append(f"{key} must be true or false")
     if "featureServiceTiers" in candidate:
         tiers = candidate["featureServiceTiers"]
-        if not isinstance(tiers, dict) or any(k not in FEATURE_TIER_FEATURES or v not in SERVICE_TIERS for k, v in tiers.items()):
-            errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}")
+        # null removes that feature's own tier (then the selection's tier applies); a feature not named keeps its stored tier.
+        if not isinstance(tiers, dict) or any(k not in FEATURE_TIER_FEATURES or (v is not None and v not in SERVICE_TIERS) for k, v in tiers.items()):
+            errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}, or null to remove it")
     if "fitServiceTier" in candidate and candidate["fitServiceTier"] not in SERVICE_TIERS:
         errors.append(f"fitServiceTier must be one of {', '.join(SERVICE_TIERS)}")
     if "estimatedOutputTokens" in candidate and not (
@@ -1080,7 +1081,12 @@ def save_settings(patch, confirm: bool = False) -> dict:
     with _locked():
         current = public_settings(load_settings())
         current.pop("error", None)
-        merged = {**current, **{k: v for k, v in patch.items() if k not in ("automation", "claudeCodeSubscription", "roleFilter")},
+        # A partial payload changes only what it names: omitted keys keep their stored value, and the objects merge one level deep
+        # (featureServiceTiers too, where null removes a feature's tier), so saving one feature's tier never resets another's.
+        stored_tiers = current["featureServiceTiers"] if isinstance(current.get("featureServiceTiers"), dict) else {}
+        tiers = {k: v for k, v in {**stored_tiers, **(patch.get("featureServiceTiers") or {})}.items() if v is not None}
+        nested = ("automation", "claudeCodeSubscription", "roleFilter", "featureServiceTiers")
+        merged = {**current, **{k: v for k, v in patch.items() if k not in nested}, "featureServiceTiers": tiers,
                   "automation": {**current["automation"], **(patch.get("automation") or {})},
                   "roleFilter": {**current["roleFilter"], **(patch.get("roleFilter") or {})},
                   "claudeCodeSubscription": {**current["claudeCodeSubscription"], **(patch.get("claudeCodeSubscription") or {})}}

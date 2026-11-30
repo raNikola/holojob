@@ -109,6 +109,32 @@ def merge_into_store(path: Path, new_entries: dict) -> int:
     return len(new_entries)
 
 
+def restamp_legacy(entries: dict, profile_sha: str, version: str, inputs_changed_at: datetime) -> tuple[dict, dict[str, int]]:
+    """The entries written before run() recorded their key (2026-11-30), given today's profile hash and prompt version: only an entry with a reply,
+    with neither field, and asked AFTER the last change of every key input (`inputs_changed_at`, the caller's proof that profile and prompt are as
+    they were then). Local, no model call. Returns (entries to merge, counts); an entry that already carries either field is never touched."""
+    out: dict = {}
+    counts = {"restamped": 0, "alreadyKeyed": 0, "askedBeforeAChange": 0, "unusable": 0}
+    for key, entry in entries.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("reply"), dict):
+            counts["unusable"] += 1
+            continue
+        if "profileSha" in entry or "promptVersion" in entry:
+            counts["alreadyKeyed"] += 1
+            continue
+        try:
+            asked = datetime.fromisoformat(str(entry.get("at")))
+        except ValueError:
+            counts["unusable"] += 1
+            continue
+        if asked.tzinfo is None or asked <= inputs_changed_at:
+            counts["askedBeforeAChange"] += 1
+            continue
+        out[key] = {**entry, "profileSha": profile_sha, "promptVersion": version}
+        counts["restamped"] += 1
+    return out, counts
+
+
 # --- what scoring stamps -----------------------------------------------------------------------------------------------------------------------------
 class Context:
     """Everything the mapping needs besides the reply: the structured profile (built locally, never printed), the candidate level and industries, the prompt version."""
@@ -247,8 +273,9 @@ def guard_for(cap: float, provider: str, model: str):
 
 
 def run(send: list[tuple[str, dict]], prompts: dict[str, str], profile: dict, guard, provider: str, model: str, *, tier: str, reask: bool,
-        workers: int = 4, complete=None) -> dict:
-    """One gated call per ad (in parallel, `workers`). Returns {"entries", "failed", "stopped", "left", "calls", "flexUnavailable", "reasked", "reaskedOk"}."""
+        profile_sha: str, version: str, workers: int = 4, complete=None) -> dict:
+    """One gated call per ad (in parallel, `workers`). Returns {"entries", "failed", "stopped", "left", "calls", "flexUnavailable", "reasked", "reaskedOk"}.
+    Each entry carries the profile hash and prompt version it was asked under (`is_current` reads both; without them every answer is stale)."""
     from calibration import fit_p3
     from calibration.prelabel import owner_leaks
     from llm_client import FlexUnavailable, GuardrailRefused, complete_json
@@ -319,7 +346,8 @@ def run(send: list[tuple[str, dict]], prompts: dict[str, str], profile: dict, gu
             return
         with lock:
             state["consecutive"] = 0
-            state["entries"][key] = {"reply": reply, "model": model, "tier": tier, "at": datetime.now(timezone.utc).isoformat(), "jobId": job_id}
+            state["entries"][key] = {"reply": reply, "model": model, "tier": tier, "at": datetime.now(timezone.utc).isoformat(), "jobId": job_id,
+                                     "profileSha": profile_sha, "promptVersion": version}
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         list(pool.map(one, send))
@@ -510,7 +538,8 @@ def _main(args) -> int:
             result = {"entries": {}, "failed": {}, "stopped": f"stopped: AI gate refused: {decision.reason}", "waiting": len(send), "calls": 0,
                       "flexUnavailable": 0, "reasked": 0, "reaskedOk": 0}
         else:
-            result = run(send, prompts, profile, guard, provider, model, tier=tier, reask=reask, workers=args.workers)
+            result = run(send, prompts, profile, guard, provider, model, tier=tier, reask=reask, profile_sha=ctx.block["sha256"], version=ctx.version,
+                         workers=args.workers)
         added = merge_into_store(path, result["entries"])  # whatever was paid for is kept, also after a stop
         second = second_opinion({k: r for k, r in send}, {**entries, **result["entries"]}, ctx, profile, guard, provider, model,
                                 limit_left=not result["stopped"])

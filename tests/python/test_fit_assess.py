@@ -113,7 +113,7 @@ def test_a_flex_unavailable_call_is_asked_once_at_standard_when_allowed():
             raise FlexUnavailable("flex processing is unavailable right now (HTTP 429, no charge)")
         return reply()
 
-    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", tier="flex", reask=True, workers=1, complete=complete)
+    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", profile_sha="p", version="v", tier="flex", reask=True, workers=1, complete=complete)
     assert tiers == ["flex", "standard"]
     assert (out["flexUnavailable"], out["reasked"], out["reaskedOk"], len(out["entries"])) == (1, 1, 1, 1)
 
@@ -126,7 +126,7 @@ def test_without_the_setting_a_flex_unavailable_call_is_never_asked_at_standard(
         tiers.append(service_tier)
         raise FlexUnavailable("flex processing is unavailable right now (HTTP 503, no charge)")
 
-    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", tier="flex", reask=False, workers=1, complete=complete)
+    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", profile_sha="p", version="v", tier="flex", reask=False, workers=1, complete=complete)
     assert tiers == ["flex"] and out["reasked"] == 0 and not out["entries"] and out["failed"] == {"FlexUnavailable": 1}
 
 
@@ -138,13 +138,13 @@ def test_the_re_ask_counts_against_the_same_limit():
             raise FlexUnavailable("flex processing is unavailable right now (HTTP 429, no charge)")
         return reply()
 
-    out = fit_assess.run(send, prompts, PROFILE, Guard(n=1), "openai", "m", tier="flex", reask=True, workers=1, complete=complete)
+    out = fit_assess.run(send, prompts, PROFILE, Guard(n=1), "openai", "m", profile_sha="p", version="v", tier="flex", reask=True, workers=1, complete=complete)
     assert not out["entries"] and out["stopped"] and run_budget.stop_code(out["stopped"]) == run_budget.STOP_RUN_USD
 
 
 def test_a_limit_stops_the_run_and_says_how_many_wait():
     send, prompts = send_of(5)
-    out = fit_assess.run(send, prompts, PROFILE, Guard(n=2), "openai", "m", tier="standard", reask=False, workers=1,
+    out = fit_assess.run(send, prompts, PROFILE, Guard(n=2), "openai", "m", profile_sha="p", version="v", tier="standard", reask=False, workers=1,
                          complete=lambda *a, **k: reply())
     assert len(out["entries"]) == 2 and out["waiting"] == 3 and run_budget.stop_code(out["stopped"]) == run_budget.STOP_RUN_USD
 
@@ -155,7 +155,7 @@ def test_three_failures_in_a_row_stop_the_run():
     def complete(*a, **k):
         raise RuntimeError("provider down")
 
-    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", tier="standard", reask=False, workers=1, complete=complete)
+    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", profile_sha="p", version="v", tier="standard", reask=False, workers=1, complete=complete)
     assert run_budget.stop_code(out["stopped"]) == run_budget.STOP_FAILURES and out["waiting"] == 3
 
 
@@ -164,9 +164,39 @@ def test_the_owner_identifier_in_a_prompt_is_never_sent():
     key = send[0][0]
     prompts[key] += " write to zorka@example.test"
     sent = []
-    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", tier="standard", reask=False, workers=1,
+    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", profile_sha="p", version="v", tier="standard", reask=False, workers=1,
                          complete=lambda *a, **k: sent.append(1) or reply())
     assert not sent and out["failed"].get("privacyRefused") == 1
+
+
+def test_a_paid_answer_is_current_on_the_next_plan_and_stamp(tmp_path):
+    # Regression 2026-11-30: run() stored answers without profileSha / promptVersion, so all 960 paid answers read as stale and the next run would
+    # have asked (and paid) for every one of them again. The whole write path: answer -> store on disk -> read back -> plan and stamp.
+    c = ctx()
+    send, prompts = send_of(3)
+    out = fit_assess.run(send, prompts, PROFILE, Guard(), "openai", "m", profile_sha=c.block["sha256"], version=c.version, tier="standard",
+                         reask=False, workers=1, complete=lambda *a, **k: reply())
+    store = tmp_path / "fit-assessments.json"
+    assert fit_assess.merge_into_store(store, out["entries"]) == 3
+    entries = fit_assess.read_store(store)
+    rows = [r for _, r in send]
+    again = fit_assess.plan(rows, entries, c.block["sha256"], c.version, {})
+    assert (again["todo"], again["current"], again["stale"]) == ([], 3, 0)
+    counts = fit_assess.stamp(rows, fit_assess.Context(PROFILE, INTEL, None), entries)  # a fresh context, as a later scoring run builds it
+    assert counts["current"] == 3 and all(r["fitCurrent"] is True for r in rows)
+
+
+def test_a_legacy_answer_is_re_keyed_only_when_asked_after_the_last_input_change():
+    from datetime import datetime, timezone
+    changed = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    entries = {"after": {"reply": reply(), "at": "2026-11-30T13:00:00+00:00"},
+               "before": {"reply": reply(), "at": "2026-11-30T11:00:00+00:00"},
+               "keyed": {"reply": reply(), "at": "2026-11-30T13:00:00+00:00", "profileSha": "old", "promptVersion": "old"},
+               "no-reply": {"at": "2026-11-30T13:00:00+00:00"}, "no-time": {"reply": reply(), "at": "later"}}
+    out, counts = fit_assess.restamp_legacy(entries, "sha", "ver", changed)
+    assert set(out) == {"after"} and out["after"]["profileSha"] == "sha" and out["after"]["promptVersion"] == "ver"
+    assert counts == {"restamped": 1, "alreadyKeyed": 1, "askedBeforeAChange": 1, "unusable": 2}
+    assert "profileSha" not in entries["after"]  # the input is not changed in place
 
 
 # --- the stamp the tiers read ------------------------------------------------------------------------------------------------------------------------

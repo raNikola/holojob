@@ -139,6 +139,27 @@ def test_the_feature_tier_setting_accepts_only_known_features_and_tiers():
     assert ai_gate.DEFAULT_SETTINGS["featureServiceTiers"] == {}
 
 
+def test_a_partial_settings_put_changes_only_what_it_names(tmp_path, monkeypatch):
+    """Regression 2026-11-30: a partial featureServiceTiers replaced the whole map (the reading's flex tier was lost). Omitted keys keep their
+    stored value, the map merges per feature, null removes one feature's tier, and the loosening check still sees the merged result."""
+    monkeypatch.setenv("HOLOJOB_AI_DIR", str(tmp_path))
+    stored = {"dailyLimit": 3, "maxCallsDaily": 3000, "runLimitUsd": 0.5, "runLimitAds": 400, "allowFitAssessment": True, "fitStandardReask": True,
+              "fitServiceTier": "flex", "allowEngineFill": False, "featureServiceTiers": {"enrichment": "flex"}}
+    (tmp_path / "settings.json").write_text(json.dumps(stored))
+
+    def saved():
+        return json.loads((tmp_path / "settings.json").read_text())
+
+    assert ai_gate.save_settings({"jobsPageSize": 50})["ok"]
+    assert {k: saved()[k] for k in stored} == stored and saved()["jobsPageSize"] == 50
+    assert ai_gate.save_settings({"featureServiceTiers": {"fit3-classify": "standard"}})["ok"]
+    assert saved()["featureServiceTiers"] == {"enrichment": "flex", "fit3-classify": "standard"}
+    assert ai_gate.save_settings({"featureServiceTiers": {"enrichment": None}})["ok"]
+    assert saved()["featureServiceTiers"] == {"fit3-classify": "standard"}
+    assert ai_gate.save_settings({"allowEngineFill": True}).get("needsConfirm")  # a partial loosening still needs the confirm
+    assert saved()["allowEngineFill"] is False
+
+
 def test_the_selection_rejects_an_unknown_tier():
     import ai_selection
     assert ai_selection.validate({"serviceTier": "fast"})
