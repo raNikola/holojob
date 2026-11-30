@@ -572,7 +572,7 @@ def extract(
         with ai_gate.context(feature="enrichment", job_id=job.get("jobId")):
             facts = _coerce(
                 complete_json(prompt, schema=fact_schema(bool(mapper), responsibilities), model=model, provider=provider,
-                              service_tier=service_tier)
+                              **({"service_tier": service_tier} if service_tier else {}))  # the pipeline never passes one: its call is unchanged
             )
     finally:
         if guard:
@@ -684,13 +684,17 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
     prior = run_budget.prior_view(args.scored or ROOT / "data" / "jobs" / "scored_jobs.json")
     stamped = [dict(job) for _, job in pending]
     role_class.label(stamped)  # on copies: nothing is written back to the jobs
+    fit_on = ai_gate.fit_assessment_allowed()
     keep, skipped = [], 0
     for (index, job), row in zip(pending, stamped):
         before = prior.get(str(job.get("jobId")))
         # A block that needs no reading (a place outside the allowed ones) is settled. A row that was read before and carries a block may owe it to that
         # reading (sponsorship, language); its text has changed since, so it is read again.
         settled_block = run_budget.is_blocked(before) and not ((before or {}).get("llmFacts") or {}).get("_fingerprint")
-        if row.get("roleClass") not in ("target", "adjacent") or settled_block:
+        # With the fit assessment on (owner 2026-11-30) the reading comes before P3, which gives the class: an ad without a class is read too; an ad the
+        # classifier already called another class is not.
+        wanted = ("target", "adjacent", "not available", None) if fit_on else ("target", "adjacent")
+        if row.get("roleClass") not in wanted or settled_block:
             skipped += 1
             continue
         if not run_budget.in_group(job, getattr(args, "group", None), prior, args.run_start):

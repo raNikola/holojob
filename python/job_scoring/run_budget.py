@@ -24,16 +24,17 @@ for sub in ("llm", "job_scoring"):
 
 import ai_gate  # noqa: E402
 
-FEATURES = ("fit3-classify", "enrichment", "evidence-matcher")  # the ledger features of the three paid steps
+FEATURES = ("fit3-classify", "enrichment", "evidence-matcher", "fit-assessment")  # the ledger features of the paid steps (fit: owner 2026-11-30)
 STRONG_MIN, POSSIBLE_MIN = 70, 55  # = fitTier.js; ordering only
 
 # The fixed stop codes (the Activity screen has the wording; free text of a stop never goes into a record).
 STOP_RUN_USD, STOP_RUN_ADS, STOP_DAILY, STOP_MONTHLY, STOP_CALL_CAP = "run_usd", "run_ads", "daily", "monthly", "call_cap"
 STOP_FAILURES, STOP_UNSET, STOP_GATE, STOP_ENGINE_NOT_ALLOWED = "failures", "unset", "gate", "engine_not_allowed"
+STOP_FIT_NOT_ALLOWED = "fit_not_allowed"  # Settings allowFitAssessment is off: the fit assessment sends candidate data only when the owner allowed it
 # not_sent: the step could not send (no price for the model, no profile for the privacy scan, an error); no_report: it ended without its summary line.
 STOP_NOT_SENT, STOP_NO_REPORT = "not_sent", "no_report"
 STOP_CODES = (STOP_RUN_USD, STOP_RUN_ADS, STOP_DAILY, STOP_MONTHLY, STOP_CALL_CAP, STOP_FAILURES, STOP_UNSET, STOP_GATE, STOP_ENGINE_NOT_ALLOWED,
-              STOP_NOT_SENT, STOP_NO_REPORT)
+              STOP_NOT_SENT, STOP_NO_REPORT, STOP_FIT_NOT_ALLOWED)
 
 
 def stop_code(text: str | None) -> str | None:
@@ -110,9 +111,13 @@ def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: st
 
 
 BACKLOG_TIERS = ("strong", "possible")
+# With the fit assessment on, the list's tiers come from its answers, so an Active ad without one is in the Not read group: the backlog then offers every
+# Active ad that is not Blocked or closed (owner decision 2026-11-30, "ads in Active without a current answer").
+FIT_BACKLOG_TIERS = ("strong", "possible", "weak", "notRead")
 
 
-def backlog_candidates(active: list[dict], *, ledger: dict, list_ids: set[str], excluded_ids: set[str], has_text) -> list[str]:
+def backlog_candidates(active: list[dict], *, ledger: dict, list_ids: set[str], excluded_ids: set[str], has_text,
+                       tiers: tuple[str, ...] = BACKLOG_TIERS) -> list[str]:
     """The ledger-only ads of the Active list that the backlog group offers to the paid steps (owner decision 2026-11-28, rule A), in the Active list's order.
 
     `active`: the rows of the Active list as `scripts/list-active-groups.js --detail` writes them (the screen's own function decides what Active is, and the
@@ -124,7 +129,7 @@ def backlog_candidates(active: list[dict], *, ledger: dict, list_ids: set[str], 
     out, seen = [], set()
     for row in active:
         job_id = str(row.get("id"))
-        if job_id in seen or row.get("group") not in BACKLOG_TIERS or row.get("historyState") or row.get("closed") or row.get("filtered"):
+        if job_id in seen or row.get("group") not in tiers or row.get("historyState") or row.get("closed") or row.get("filtered"):
             continue
         if row.get("manualEntry") or row.get("worked") or row.get("protectedAd") or job_id in list_ids or job_id in excluded_ids:
             continue
@@ -179,7 +184,7 @@ def prior_view(scored_path: Path) -> dict[str, dict]:
         rows = json.loads(scored_path.read_text(encoding="utf-8")).get("jobs") or []
     except (OSError, ValueError, AttributeError):
         return {}
-    keep = ("matchScore", "applyRecommendation", "blockedBy", "isClosed", "llmFacts", "roleClass")
+    keep = ("matchScore", "applyRecommendation", "blockedBy", "isClosed", "llmFacts", "roleClass", "fitTier")
     return {str(r.get("jobId")): {k: r.get(k) for k in keep} for r in rows if isinstance(r, dict) and r.get("jobId") is not None}
 
 
@@ -187,12 +192,18 @@ def is_blocked(row: dict | None) -> bool:
     return bool(row) and (bool(row.get("blockedBy")) or row.get("applyRecommendation") == "Blocked")
 
 
+FIT_TIER_RANK = {"strong": 0, "possible": 1, "weak": 3}  # = fitTier.js since 2026-11-30: the stamped fit tier decides the list's tier
+
+
 def tier_rank(row: dict | None) -> int:
-    """0 Strong, 1 Possible, 2 not scored yet, 3 Weak, 4 Blocked. Mirrors fitTier.js (70+ / 55-69, Skip is Weak); ordering only."""
+    """0 Strong, 1 Possible, 2 not scored yet, 3 Weak, 4 Blocked; ordering only. A row with a fit answer takes its fit tier (as fitTier.js does); a row
+    without one is ordered by the old Fit Score (70+ / 55-69, Skip is Weak), which no longer decides a tier but still says which ads to assess first."""
     if row is None:
         return 2
     if is_blocked(row):
         return 4
+    if row.get("fitTier") in FIT_TIER_RANK:
+        return FIT_TIER_RANK[row["fitTier"]]
     score = row.get("matchScore")
     if not isinstance(score, (int, float)) or isinstance(score, bool):
         return 2

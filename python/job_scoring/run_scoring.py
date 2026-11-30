@@ -34,6 +34,7 @@ import manual_jobs  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
+import fit_assess  # noqa: E402
 import role_class  # noqa: E402
 import view_guard  # noqa: E402
 import job_history  # noqa: E402
@@ -238,6 +239,13 @@ def _score(args: argparse.Namespace) -> int:
 
     # 1.7: the role class is stamped before scoring (the gate and two caps read it); the role ceiling stays after.
     role_counts = role_class.label(jobs)
+    # The fit assessment (P3, owner 2026-11-30): its stored answers give the category the list's tiers read (fitCategory / fitTier) and, where Fit 3 has no
+    # class, the role class. After role_class.label (the stored Fit 3 class is the second opinion of Irrelevant). Only when the answer store exists.
+    fit_store = fit_assess.store_path()
+    if fit_store.exists() and profile:
+        import profile_enrichment
+        fit_ctx = fit_assess.Context(profile, intelligence, profile_enrichment.load())
+        print(f"fit assessment: {fit_assess.stamp(jobs, fit_ctx, fit_assess.read_store(fit_store))}", file=sys.stderr)
     scored = score_jobs(jobs, intelligence, enhancer, workers=args.workers)
     role_counts["ceilingLowered"] = role_class.ceiling(scored)
     print(f"role class: {role_counts}", file=sys.stderr)

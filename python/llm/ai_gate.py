@@ -104,6 +104,13 @@ DEFAULT_SETTINGS = {
     # How many times Re-scrape's classification asks again for an ad whose stored class answer anchors no class (unusable): after this many retries it never asks
     # again (owner decision 2026-11-28; whole number, 0..MAX_CLASSIFY_RETRIES; 0 = never asks again). More retries can spend more, so raising it needs the confirm.
     "classifyRetries": 1,
+    # Re-scrape's fit assessment (P3, owner decision 2026-11-30) sends the ad and a structured profile (candidate data, never name, contacts, links,
+    # salary or location fields): off until the owner turns it on (a loosening, so it needs the confirm). Its service tier is chosen here (flex is half
+    # price and may answer 429 / 503); with fitStandardReask on, a flex-unavailable call is asked once more at standard inside the run limit (owner
+    # decision 2026-11-30, an exception to "flex is never retried at standard" for this step only; it can spend more, so turning it on needs the confirm).
+    "allowFitAssessment": False,
+    "fitServiceTier": "flex",
+    "fitStandardReask": False,
     # How many ads the Jobs list loads at a time ("Show more" loads the next ones; whole number, 1..MAX_JOBS_PAGE_SIZE; owner decision 2026-11-24, the server
     # pages the list). Not a spend loosening, so saving it needs no confirm. The one place the default is written.
     "jobsPageSize": 100,
@@ -231,6 +238,23 @@ def classify_retries(settings: dict | None = None) -> int:
 def engine_fill_allowed(settings: dict | None = None) -> bool:
     settings = load_settings() if settings is None else settings
     return settings.get("allowEngineFill") is True
+
+
+def fit_assessment_allowed(settings: dict | None = None) -> bool:
+    settings = load_settings() if settings is None else settings
+    return settings.get("allowFitAssessment") is True
+
+
+def fit_service_tier(settings: dict | None = None) -> str:
+    """The tier the fit assessment requests (Settings fitServiceTier; the default is DEFAULT_SETTINGS')."""
+    settings = load_settings() if settings is None else settings
+    value = settings.get("fitServiceTier")
+    return value if value in SERVICE_TIERS else DEFAULT_SETTINGS["fitServiceTier"]
+
+
+def fit_standard_reask(settings: dict | None = None) -> bool:
+    settings = load_settings() if settings is None else settings
+    return settings.get("fitStandardReask") is True
 
 
 def _call_cap(value) -> int | None:
@@ -952,6 +976,11 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
         errors.append(f"classifyRetries must be a whole number from 0 to {MAX_CLASSIFY_RETRIES}")
     if "allowEngineFill" in candidate and not isinstance(candidate["allowEngineFill"], bool):
         errors.append("allowEngineFill must be true or false")
+    for key in ("allowFitAssessment", "fitStandardReask"):
+        if key in candidate and not isinstance(candidate[key], bool):
+            errors.append(f"{key} must be true or false")
+    if "fitServiceTier" in candidate and candidate["fitServiceTier"] not in SERVICE_TIERS:
+        errors.append(f"fitServiceTier must be one of {', '.join(SERVICE_TIERS)}")
     if "estimatedOutputTokens" in candidate and not (
             _integer(candidate["estimatedOutputTokens"]) and 0 <= candidate["estimatedOutputTokens"] <= MAX_COUNT):
         errors.append(f"estimatedOutputTokens must be a whole number from 0 to {MAX_COUNT}")
@@ -984,6 +1013,10 @@ def _loosening(old: dict, new: dict) -> list[str]:
         out.append(f"classification retries up: {old['classifyRetries']} -> {new['classifyRetries']} (an unusable class answer is asked for again that many times)")
     if new["allowEngineFill"] and not old["allowEngineFill"]:
         out.append("Re-scrape engine fill allowed: it sends the ad and a redacted evidence index built from your profile to the AI provider")
+    if new["allowFitAssessment"] and not old["allowFitAssessment"]:
+        out.append("Re-scrape fit assessment allowed: it sends the ad and a structured profile (no name, contacts, links, salary or locations) to the AI provider")
+    if new["fitStandardReask"] and not old["fitStandardReask"]:
+        out.append("fit assessment: a call flex cannot serve is asked once more at the standard tier (about twice the price), inside the run limit")
     if new["estimatedOutputTokens"] < old["estimatedOutputTokens"]:
         out.append(f"estimated output tokens down: {old['estimatedOutputTokens']} -> {new['estimatedOutputTokens']} "
                    "(each call reserves less budget)")

@@ -19,10 +19,10 @@ describe('the resume list', () => {
       file: FILE,
       props: { onNavigate() {} },
       stored: [
-        withResume('weak', { matchScore: 30, datePosted: '2026-11-09' }),
-        withResume('s-old-high', { matchScore: 99, datePosted: '2026-10-01' }),
-        withResume('s-new-low', { matchScore: 71, datePosted: '2026-11-08' }),
-        withResume('p', { matchScore: 60, datePosted: '2026-11-01' }),
+        withResume('weak', { matchScore: 30, fitTier: 'weak', datePosted: '2026-11-09' }),
+        withResume('s-old-high', { matchScore: 99, fitTier: 'strong', datePosted: '2026-10-01' }),
+        withResume('s-new-low', { matchScore: 71, fitTier: 'strong', datePosted: '2026-11-08' }),
+        withResume('p', { matchScore: 60, fitTier: 'possible', datePosted: '2026-11-01' }),
       ],
     })
     expect(order(screen.container)).toEqual(['Co s-new-low', 'Co s-old-high', 'Co p', 'Co weak'])
@@ -33,8 +33,8 @@ describe('the resume list', () => {
       file: FILE,
       props: { onNavigate() {} },
       stored: [
-        withResume('a', { matchScore: 87, matchLabel: 'Excellent', engineCoverage: { status: 'not_evaluated', reason: 'no_answer' } }),
-        withResume('b', { matchScore: 61, matchLabel: 'Good', engineCoverage: { status: 'answered' } }),
+        withResume('a', { matchScore: 87, matchLabel: 'Excellent', fitTier: 'strong', engineCoverage: { status: 'not_evaluated', reason: 'no_answer' } }),
+        withResume('b', { matchScore: 61, matchLabel: 'Good', fitTier: 'possible', engineCoverage: { status: 'answered' } }),
       ],
     })
     const text = screen.text()

@@ -1,10 +1,11 @@
-"""Fit approach 3 (P3): per-criterion ratings from closed lists with ad quotes; code maps them to a category. EVALUATION ONLY.
+"""Fit approach 3 (P3): per-criterion ratings from closed lists with ad quotes; code maps them to a category.
 
 Plan: .claude/package-runs/reports/two-stage-selection-plan-20261128.md (Amendment 2 holds the freeze). Owner decisions: docs/DECISIONS.md, "Jobs list
 relevance" (2026-11-28 / 2026-11-30). The model marks facts (ratings with quotes); this module decides the category (scoring.md holds: no exception
 needed for P3). P1 / P2 prompts are frozen beside it as files for the later comparison; this module has no run path for them.
 
-Nothing in python/job_scoring imports this module; no row of scored_jobs.json is written; the owner runs every paid step (scripts/measure_fit_p3.py).
+Production since 2026-11-30 (owner chose P3): python/job_scoring/fit_assess.py asks with the frozen P3 prompt and stamps the category through this module's
+mapping. The evaluation runner scripts/measure_fit_p3.py (P1 / P2 / P3, labelled comparison) stays, unused. This module writes no file of its own.
 
 What is sent per ad (privacy-inventory.md, "Fit P3 test"): the ad (title, HTML-stripped description cut at 9000 characters, third-party e-mails and phones
 masked) and the structured profile below. Never sent: name, e-mail, phone, links, salary, every location field, work authorization, languages, years of
@@ -233,7 +234,7 @@ def ratings(raw: dict, description: str, title: str, profile_block: dict, candid
     else:
         seniority = "unclear"
     domain = compare({ad_domain} if ad_domain in domains else set(), candidate_industries)[0] if ad_domain in domains else "unknown"
-    return {"R": R_OF_CLASS.get(cls, "unclear"), "functionQuote": anchored["role"]["quote"], "class": cls, "C": statuses,
+    return {"R": R_OF_CLASS.get(cls, "unclear"), "functionQuote": anchored["role"]["quote"], "class": cls, "function": anchored["role"]["function"], "C": statuses,
             "T": transfer, "transferQuote": transfer_q, "I": interests, "interestsQuote": interests_q,
             "S": seniority, "levelQuote": level_q, "D": domain, "domainQuote": domain_q,
             "dropped": {**anchored["dropped"], "evidence": dropped_evidence}, "modelMarks": anchored["modelMarks"]}

@@ -41,7 +41,8 @@ def active_rows(root: Path = ROOT, runner=None) -> list[dict] | None:
     return rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else None
 
 
-def select(jobs_path: Path, active: list[dict], manual_path: Path | None = None, kept_path: Path | None = None) -> list[str]:
+def select(jobs_path: Path, active: list[dict], manual_path: Path | None = None, kept_path: Path | None = None,
+           tiers: tuple[str, ...] = run_budget.BACKLOG_TIERS) -> list[str]:
     """The ids of the backlog candidates (see `run_budget.backlog_candidates`), read from the files in place."""
     ledger = job_history.load(job_history.ledger_path(jobs_path), read_only=True).get("jobs") or {}
     discovered = json.loads(jobs_path.read_text(encoding="utf-8")) if jobs_path.exists() else {"jobs": []}
@@ -54,7 +55,7 @@ def select(jobs_path: Path, active: list[dict], manual_path: Path | None = None,
     def has_text(job_id: str, entry: dict) -> bool:
         return bool((pasted_descriptions.effective({**entry["job"], "jobId": job_id}, overlay).get("description") or "").strip())
 
-    return run_budget.backlog_candidates(active, ledger=ledger, list_ids=list_ids, excluded_ids=excluded, has_text=has_text)
+    return run_budget.backlog_candidates(active, ledger=ledger, list_ids=list_ids, excluded_ids=excluded, has_text=has_text, tiers=tiers)
 
 
 def write_ids(path: Path, ids: list[str]) -> None:

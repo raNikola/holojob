@@ -184,6 +184,14 @@
   {
    "file": "tests/python/test_fit_p3.py",
    "code": "sys.path.insert(0, str(ROOT / \"python\" / sub))"
+  },
+  {
+   "file": "python/job_scoring/fit_assess.py",
+   "code": "sys.path.append(str(ROOT / \"python\"))"
+  },
+  {
+   "file": "python/job_scoring/fit_assess.py",
+   "code": "sys.path.insert(0, str(ROOT / \"python\" / sub))"
   }
  ]
 }

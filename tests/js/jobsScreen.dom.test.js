@@ -33,14 +33,14 @@ const mountList = (options = {}) => mountScreen({ ...options, server: serverMode
 describe.each([['local', false], ['server', true]])('the %s list', (_name, on) => {
 beforeEach(() => { serverMode = on })
 
-const many = (count) => Array.from({ length: count }, (_, i) => storedJob(`j${String(i).padStart(4, '0')}`, { title: `Job ${i}`, matchScore: 50 }))
+const many = (count) => Array.from({ length: count }, (_, i) => storedJob(`j${String(i).padStart(4, '0')}`, { title: `Job ${i}`, matchScore: 50, fitTier: 'weak' }))
 
 // The table pages a long list through the server (the list without a server has no page size: it is the demo data or the few ads the owner worked on).
 ;(on ? describe : describe.skip)('the table on a long list', () => {
   it('sorts the whole list, then shows a batch', async () => {
     stubList({ route: () => routeAnswer([]) })
     const jobs = many(350)
-    jobs[349] = { ...jobs[349], matchScore: 80, title: 'The best ad' } // the only Strong fit: the first tier comes first whatever its place in the list
+    jobs[349] = { ...jobs[349], matchScore: 80, fitTier: 'strong', title: 'The best ad' } // the only Strong fit: the first tier comes first whatever its place in the list
     screen = await mountList({ stored: jobs })
     expect(screen.rows()).toHaveLength(100)
     expect(screen.rows()[0].textContent).toContain('The best ad')

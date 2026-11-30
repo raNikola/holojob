@@ -52,16 +52,19 @@ SCORING = PY / "job_scoring" / "run_scoring.py"
 CLASSIFY = PY / "job_scoring" / "classify_new.py"
 ENRICH = PY / "job_scoring" / "enrich_jobs.py"
 ENGINE = PY / "job_scoring" / "engine_missing.py"
+FIT = PY / "job_scoring" / "fit_assess.py"
 PAID_STEPS = {  # step -> (script attribute, fixed flags, the AI ledger feature it spends under)
     "classification": ("CLASSIFY", ["--confirm", "--rescrape"], "fit3-classify"),
     "reading": ("ENRICH", ["--rescrape", "--manual"], "enrichment"),
+    "fit": ("FIT", ["--confirm", "--rescrape"], "fit-assessment"),
     "engine": ("ENGINE", ["--confirm", "--rescrape"], "evidence-matcher"),
 }
-STEP_WORDS = {"classification": "classification", "reading": "reading", "engine": "engine fill"}
+STEP_WORDS = {"classification": "classification", "reading": "reading", "fit": "fit assessment", "engine": "engine fill"}
 LIMIT_WORDS = {  # a stop code as the words the Activity screen may show (run-history.js allows exactly these)
     "run_usd": "run spend limit", "run_ads": "ads-per-run limit", "daily": "daily AI budget", "monthly": "monthly AI budget",
     "call_cap": "paid call limit", "failures": "3 calls in a row failed", "gate": "AI gate refused the next call",
     "unset": "run limit not set in Settings", "engine_not_allowed": "engine fill not allowed in Settings",
+    "fit_not_allowed": "fit assessment not allowed in Settings",
     "not_sent": "nothing could be sent", "no_report": "the step did not report",
 }
 RUN_ID = re.compile(r"^[0-9A-Za-z]{1,32}$")
@@ -233,10 +236,12 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 
 # --- the paid steps and their one budget ------------------------------------------------------------------------------------------------------------
 # The priority across steps (owner decision 2026-11-23): the same shared budget is spent on three groups in this order, as ordered passes over the same steps.
+# The fit assessment (P3, owner 2026-11-30) runs after the reading in every pass; while it is allowed in Settings it replaces the classification step (its own
+# second opinion asks the classifier only where P3 says "different track").
 GROUP_PASSES = (
-    ("new", ("classification", "reading", "engine")),  # this run's new ads
-    ("existing", ("reading", "engine")),  # ads classified before this run, Strong or Possible, still unread or without an engine answer
-    ("backlog", ("classification", "reading", "engine")),  # the rest: classify the old unclassified ads, then read and engine-fill what is Target / Adjacent
+    ("new", ("classification", "reading", "fit", "engine")),  # this run's new ads
+    ("existing", ("reading", "fit", "engine")),  # ads seen before this run, Strong or Possible, still unread, unassessed or without an engine answer
+    ("backlog", ("classification", "reading", "fit", "engine")),  # the rest of Active
 )
 GROUP_WORDS = {"new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog"}
 SKIP_GROUP = "all"  # a step skipped for every group at once (no limit set, engine fill not allowed)
@@ -249,7 +254,7 @@ class PaidBudget:
     run began, the three paid features), and the step gets the remainder as flags. The imports are lazy: `reconcile` stays stdlib-only.
     """
 
-    DONE_KEY = {"classification": "classified", "reading": "read", "engine": "filled"}
+    DONE_KEY = {"classification": "classified", "reading": "read", "fit": "assessed", "engine": "filled"}
 
     def __init__(self, record: dict, scratch: Path):
         sys.path.append(str(PY / "llm"))
@@ -260,6 +265,7 @@ class PaidBudget:
         self.rb = run_budget
         self.limits = ai_gate.run_limits(settings)  # (USD, ads) or None: not set, so the paid steps spend nothing
         self.engine_allowed = ai_gate.engine_fill_allowed(settings)
+        self.fit_allowed = ai_gate.fit_assessment_allowed(settings)
         self.run_start = record["startedAt"]
         self.started = datetime.fromisoformat(self.run_start)
         self.counted = scratch / "counted-ads.json"
@@ -278,7 +284,8 @@ class PaidBudget:
             self.backlog_count = None
             run_log.add_issue(record, "warning", "Backlog: the Active list could not be built, so the ledger-only ads were not offered to the paid steps this run")
             return
-        ids = backlog_rows.select(ROOT / "data" / "jobs" / "discovered_jobs.json", active)
+        tiers = self.rb.FIT_BACKLOG_TIERS if self.fit_allowed else self.rb.BACKLOG_TIERS  # with the fit on, every Active ad without an answer
+        ids = backlog_rows.select(ROOT / "data" / "jobs" / "discovered_jobs.json", active, tiers=tiers)
         backlog_rows.write_ids(self.backlog_file, ids)
         self.backlog_count = len(ids)
 
@@ -369,6 +376,14 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                 if run_log.cancel_requested(record):
                     run_log.event(record, "step_skipped", step=name, reason="cancelled")
                     continue
+                if name == "classification" and budget.fit_allowed:
+                    run_log.event(record, "step_skipped", step=name, reason="replaced_by_fit")  # P3 gives the class; its second opinion asks the classifier
+                    continue
+                if name == "fit" and not budget.fit_allowed:
+                    if name not in budget.groups.get(SKIP_GROUP, {}):
+                        budget.skipped(name, budget.rb.STOP_FIT_NOT_ALLOWED)
+                        run_log.event(record, "step_skipped", step=name, reason="fit_not_allowed")
+                    continue
                 if name == "engine":
                     code = (budget.rb.STOP_UNSET if budget.limits is None else None if budget.engine_allowed else budget.rb.STOP_ENGINE_NOT_ALLOWED)
                     if code:  # the same for every group: recorded once
@@ -395,7 +410,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                 if summary is None and ok:
                     budget.no_report(name, group)
                 elif budget.note(name, group, summary) and name != "engine":
-                    stale = True  # an ad was classified or read: scoring reads that
+                    stale = True  # an ad was classified, read or assessed: scoring reads that
                 paid_failed = paid_failed or (not ok and not run_log.cancel_requested(record))
         succeeded = True
         if not run_log.cancel_requested(record):

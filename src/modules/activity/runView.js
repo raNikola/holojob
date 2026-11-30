@@ -81,6 +81,7 @@ const STOP_WORDS = {
   gate: 'the AI budget gate refused the next call',
   unset: 'run limit not set in Settings',
   engine_not_allowed: 'engine fill not allowed in Settings',
+  fit_not_allowed: 'fit assessment not allowed in Settings',
   not_sent: 'nothing could be sent (no price for the model, no profile for the privacy scan, or an error)',
   no_report: 'the step ended without reporting what it did',
   cap: 'the spending cap or the ad limit was reached',
@@ -88,8 +89,8 @@ const STOP_WORDS = {
 // The priority groups, in the order the passes run: the same one budget is spent on them in this order.
 const GROUP_ORDER = ['new', 'existing', 'backlog', 'all']
 const GROUP_TITLES = { new: 'New ads', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
-const STEP_TITLES = { classification: 'Classification', reading: 'Reading', engine: 'Engine fill' }
-const DONE_WORDS = { classification: 'classified', reading: 'read', engine: 'filled' }
+const STEP_TITLES = { classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', engine: 'Engine fill' }
+const DONE_WORDS = { classification: 'classified', reading: 'read', fit: 'assessed', engine: 'filled' }
 const adWord = (n) => `${n.toLocaleString()} ${n === 1 ? 'ad' : 'ads'}`
 
 /**

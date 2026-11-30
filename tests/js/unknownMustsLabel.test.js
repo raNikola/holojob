@@ -9,7 +9,7 @@ import { QUOTE_NOT_VERIFIED_NOTE, quoteLoweredIds } from '../../src/modules/jobs
 
 const must = (status, i = 0) => ({ id: `m${i}`, text: `t${i}`, importance: 'must', status, strength: 0, postingQuote: 'q' })
 const withMusts = (statuses, extra = {}) => ({
-  jobId: 'j', matchScore: 80, matchLabel: 'x',
+  jobId: 'j', matchScore: 80, matchLabel: 'x', fitTier: 'strong',
   engineShadow: { requirements: statuses.map((s, i) => must(s, i)), ...extra },
 })
 const unknowns = (n, total) => [...Array(n).fill('UNKNOWN'), ...Array(total - n).fill('MET')]

@@ -1,4 +1,5 @@
-// Coarse tiers of the Jobs list (owner decision 2026-11-21, option A): assignment from existing scoring 1.6 output, and the group headings.
+// Coarse tiers of the Jobs list (owner decision 2026-11-21, option A) and the group headings. Since 2026-11-30 the tier is the fit assessment's
+// (`fitTier` stamped by python/job_scoring/fit_assess.py); the Fit Score no longer decides it.
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -6,31 +7,32 @@ import FitTier from '../../src/components/jobs/FitTier.jsx'
 import { TIER_POSSIBLE, TIER_STRONG, TIER_WEAK, groupHeading, isProvisionalTier, listGroupOf, tierCounts, tierOf } from '../../src/modules/jobs/fitTier.js'
 import { defaultOrder } from '../../src/modules/jobs/jobTableModel.js'
 
-const row = (jobId, matchScore, extra = {}) => ({ jobId, matchScore, matchLabel: 'x', ...extra })
+// A row as scoring writes it; `fitTier` stands for the fit answer this placement needs (the order and heading tests below are about groups, not the rule).
+const fitTierFor = (score) => (score === undefined ? undefined : score >= 70 ? TIER_STRONG : score >= 55 ? TIER_POSSIBLE : TIER_WEAK)
+const row = (jobId, matchScore, extra = {}) => ({ jobId, matchScore, matchLabel: 'x', fitTier: fitTierFor(matchScore), ...extra })
 
 describe('tier assignment', () => {
-  it('uses the existing boundaries: Apply line 70 and Good floor 55', () => {
-    expect([100, 85, 70].map((s) => tierOf(row('a', s)))).toEqual([TIER_STRONG, TIER_STRONG, TIER_STRONG])
-    expect([69, 55].map((s) => tierOf(row('a', s)))).toEqual([TIER_POSSIBLE, TIER_POSSIBLE])
-    expect([54, 40, 5].map((s) => tierOf(row('a', s)))).toEqual([TIER_WEAK, TIER_WEAK, TIER_WEAK])
+  it('takes the tier from the fit answer, never from the Fit Score', () => {
+    expect(tierOf(row('a', 95, { fitTier: TIER_WEAK }))).toBe(TIER_WEAK)
+    expect(tierOf(row('a', 10, { fitTier: TIER_STRONG }))).toBe(TIER_STRONG)
+    expect(tierOf(row('a', 60, { fitTier: TIER_POSSIBLE }))).toBe(TIER_POSSIBLE)
   })
 
-  it('an Avoid-role or avoided-industry Skip verdict is Weak fit at any score', () => {
-    expect(tierOf(row('a', 90, { applyRecommendation: 'Skip' }))).toBe(TIER_WEAK)
+  it('an ad without a fit answer is in no tier and sits in the Not read group, whatever its old score', () => {
+    const r = row('a', 95, { fitTier: undefined })
+    expect(tierOf(r)).toBeNull()
+    expect(listGroupOf(r)).toBe('notRead')
   })
 
-  it('a blocked ad is in no tier, whatever its score', () => {
+  it('a blocked ad is in no tier, whatever its fit answer', () => {
     expect(tierOf(row('a', 95, { blockedBy: [{ kind: 'language', text: 'x' }] }))).toBeNull()
     expect(tierOf(row('a', 95, { applyRecommendation: 'Blocked' }))).toBeNull()
+    expect(listGroupOf(row('a', 95, { fitTier: undefined, blockedBy: [{ kind: 'language', text: 'x' }] }))).toBe('blocked')
   })
 
-  it('an ad with no Fit Score is in no tier', () => {
+  it('an ad with no text is in no tier', () => {
     expect(tierOf(row('a', undefined))).toBeNull()
-    expect(tierOf(row('a', 3, { matchLabel: 'Not read', readStatus: 'not_read' }))).toBeNull()
-  })
-
-  it('a role-class-other ad (capped at 54 by scoring 1.6) cannot reach a top tier', () => {
-    expect(tierOf(row('a', 54, { roleClass: 'other' }))).toBe(TIER_WEAK)
+    expect(listGroupOf(row('a', 3, { matchLabel: 'Not read', readStatus: 'not_read' }))).toBe('notRead')
   })
 })
 

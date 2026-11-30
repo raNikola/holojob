@@ -1,4 +1,10 @@
-// Coarse fit tiers of the Jobs list (owner decision 2026-11-21, option A). Derived from scoring 1.6 output, nothing is scored here.
+// Coarse fit tiers of the Jobs list (owner decision 2026-11-21, option A). Nothing is scored here.
+//
+// Since 2026-11-30 (owner decision: approach P3) the tier is the fit assessment's category, stamped on the scored row by
+// python/job_scoring/fit_assess.py (`fitTier`: Excellent + Strong -> strong, Possible -> possible, Weak + Irrelevant -> weak, until the
+// five-category list and History for Irrelevant are built). The Fit Score (scoring 1.7) and its caps stay on the row for Job Details but no longer
+// decide a tier. A row without a fit answer (no text, not read, not assessed yet) is in the Not read group. The notes below describe the
+// earlier score-based tiers and are kept for their history.
 //
 // Experiment B did not beat scoring 1.6 (docs/DECISIONS.md, "Jobs list: three coarse tiers"), and no within-tier ordering is proven.
 // So the list shows three tiers and makes no claim about the order inside one. The tiers reuse the boundaries that already exist:
@@ -8,7 +14,7 @@
 // Role class "other" is capped at 54 by ceilings.py, so it can only land in Weak fit. A blocking fact (work authorization, location,
 // language, explicit barrier: `blockedBy`) is never in a tier: the row stays in its own Blocked group.
 
-import { fitScoreOf, isNotRead } from './matchScore.js'
+import { isNotRead } from './matchScore.js'
 import { isClosedAd } from './jobHistory.js'
 
 export const TIER_STRONG = 'strong'
@@ -29,13 +35,15 @@ const INDEX = Object.fromEntries(TIERS.map((tier, i) => [tier.id, i]))
 
 export const isBlockedRow = (row) => (row?.blockedBy || []).length > 0 || row?.applyRecommendation === 'Blocked'
 
-/** The tier of a rated, unblocked ad, or null when the row has no Fit Score or is blocked (those are not in a tier). */
+const FIT_TIERS = new Set([TIER_STRONG, TIER_POSSIBLE, TIER_WEAK])
+
+/** Whether the row carries a fit assessment answer (stamped `fitTier`). */
+export const hasFitAnswer = (row) => FIT_TIERS.has(row?.fitTier)
+
+/** The tier of an assessed, unblocked ad, or null when the row has no fit answer or is blocked (those are not in a tier). */
 export function tierOf(row) {
   if (isBlockedRow(row)) return null
-  const score = fitScoreOf(row)
-  if (score === null) return null
-  if (row.applyRecommendation === 'Skip') return TIER_WEAK
-  return score >= 70 ? TIER_STRONG : score >= 55 ? TIER_POSSIBLE : TIER_WEAK
+  return hasFitAnswer(row) ? row.fitTier : null
 }
 
 /** 0 for Strong fit, 1 Possible, 2 Weak; null for a row in no tier. */
@@ -55,11 +63,12 @@ export function listGroupOf(row) {
   if (isNotRead(row)) return 'notRead'
   if (isClosedAd(row)) return 'closed'
   if (isBlockedRow(row)) return 'blocked'
-  return tierOf(row) ?? 'unscored'
+  // No fit answer yet (owner decision 2026-11-30): the existing Not read group, never a tier from the old score.
+  return tierOf(row) ?? 'notRead'
 }
 
 const GROUP_HEADING = {
-  notRead: 'Not read: the description is empty or unreadable, so there is no Fit Score',
+  notRead: 'Not read: no fit assessment yet, or the description is empty or unreadable',
   closed: 'Closed or no longer on the board',
   blocked: 'Blocked: a hard rule fails (work authorization, location, language or an explicit barrier)',
   unscored: 'Not scored',

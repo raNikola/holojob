@@ -11,13 +11,14 @@ import {
   closedLast, defaultOrder, everySelected, selectionFor, toggleAllSelected, toggleSelected,
 } from '../../src/modules/jobs/jobTableModel.js'
 import { getDefaultJobsState, saveJobs, updateFilters } from '../../src/modules/jobs/jobStorage.js'
+import { withFit } from './setup/fitFixture.js'
 
 // Cards hold the tailoring tools, which need the profile; they are not what is tested here.
 vi.mock('../../src/components/jobs/JobTailorActions.jsx', () => ({ default: () => null }))
 
 afterEach(() => vi.unstubAllGlobals())
 
-const job = (n, extra = {}) => ({ jobId: `j${n}`, title: `Ad ${n}`, company: 'Acme', location: 'Remote', jobUrl: `https://x.example/${n}`, provider: 'jobspy', status: 'new', matchScore: 50, matchLabel: 'Good', ...extra })
+const job = (n, extra = {}) => withFit({ jobId: `j${n}`, title: `Ad ${n}`, company: 'Acme', location: 'Remote', jobUrl: `https://x.example/${n}`, provider: 'jobspy', status: 'new', matchScore: 50, matchLabel: 'Good', ...extra })
 // The default order inside a tier is newest first, so the rows carry a falling posting date: the list keeps its index order.
 const list = (count) => Array.from({ length: count }, (_, n) => job(n, { datePosted: new Date(Date.UTC(2026, 0, 1) + (5000 - n) * 86400000).toISOString() }))
 const viewport = (matches) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }))

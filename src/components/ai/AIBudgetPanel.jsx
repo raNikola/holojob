@@ -219,6 +219,31 @@ export default function AIBudgetPanel() {
           </label>
           <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
             <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={form.allowFitAssessment}
+                onChange={(e) => setForm({ ...form, allowFitAssessment: e.target.checked })} />
+              <span>
+                Allow the fit assessment in Re-scrape (after reading an ad, rates it against a structured profile: target roles, work history, skills and
+                professional interests; never your name, e-mail, phone, links, salary or locations). Its answer decides the Jobs list tier. Off by default; on needs a confirm.
+              </span>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <span>Fit assessment service tier</span>
+              <select className="rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800" value={form.fitServiceTier}
+                onChange={(e) => setForm({ ...form, fitServiceTier: e.target.value })}>
+                <option value="flex">Flex (half price, may be unavailable)</option>
+                <option value="standard">Standard</option>
+              </select>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={form.fitStandardReask}
+                onChange={(e) => setForm({ ...form, fitStandardReask: e.target.checked })} />
+              <span>
+                When flex cannot serve a fit call, ask it once more at the standard tier (about twice the price), inside the run limit. Off by default; on needs a confirm.
+              </span>
+            </label>
+          </div>
+          <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+            <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={form.subscriptionEnabled}
                 onChange={(e) => setForm({ ...form, subscriptionEnabled: e.target.checked })} />
               <span>

@@ -6,8 +6,9 @@ import BulkActionsBar from '../../src/components/jobs/BulkActionsBar.jsx'
 import JobDiscoverySummary from '../../src/components/jobs/JobDiscoverySummary.jsx'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
 import { describeRun } from '../../src/modules/jobs/pipelineSummary.js'
+import { withFit } from './setup/fitFixture.js'
 
-const ad = (jobId, matchScore, extra = {}) => ({ jobId, title: jobId, company: 'Acme', jobUrl: `https://x.example/${jobId}`, status: 'new', matchScore, ...extra })
+const ad = (jobId, matchScore, extra = {}) => withFit({ jobId, title: jobId, company: 'Acme', jobUrl: `https://x.example/${jobId}`, status: 'new', matchScore, ...extra })
 
 describe('tier counts replace the P1 / P2 / P3 count cards', () => {
   const jobs = [

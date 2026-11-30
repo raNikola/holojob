@@ -4,6 +4,7 @@ import { defaultOrder, postedTimeOf } from '../../src/modules/jobs/jobTableModel
 import { CLEAR_ALL_FILTERS, MORE_FILTER_KEYS, activeFilterChips, filterJobs, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
 import { getDefaultJobsState } from '../../src/modules/jobs/jobStorage.js'
 import { listNotices } from '../../src/modules/jobs/jobListView.js'
+import { withFit } from './setup/fitFixture.js'
 
 const unknown = (extra = {}, facts = {}) => ({
   jobId: 'x', matchScore: 60, matchLabel: 'Good',
@@ -82,7 +83,7 @@ describe('eligibility sub-state inside Unconfirmed (owner decision 2026-11-18, d
 })
 
 describe('default order: tier, then remote-feasible, then newest (no score or tier change)', () => {
-  const row = (jobId, matchScore, extra = {}) => ({ jobId, matchScore, matchLabel: 'x', eligibility: { state: 'unknown' }, llmFacts: { workMode: 'onsite', remoteEligibility: [] }, ...extra })
+  const row = (jobId, matchScore, extra = {}) => withFit({ jobId, matchScore, matchLabel: 'x', eligibility: { state: 'unknown' }, llmFacts: { workMode: 'onsite', remoteEligibility: [] }, ...extra })
   const remote = { isRemote: true, llmFacts: { workMode: 'remote', remoteEligibility: [] } }
   const ids = (rows) => defaultOrder(rows).map((r) => r.jobId)
 

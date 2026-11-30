@@ -650,7 +650,8 @@ def test_a_full_run_ends_ok_with_every_event_and_frees_the_lock(fake):
     assert saved["status"] == "ok" and saved["finishedAt"] and saved["trigger"] == "manual"
     assert [(s["name"], s["status"]) for s in saved["steps"]] == [("discovery", "ok"), ("classification", "ok"), ("reading", "ok"), ("reading", "ok"), ("classification", "ok"), ("reading", "ok"), ("scoring", "ok")]
     assert [s["name"] for s in saved["sources"]] == ["greenhouse"], "the record the step filled is the one finished"
-    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_start", "step_end"] * 2 + ["step_skipped"] + ["step_start", "step_end"] * 4 + ["run_end"]
+    # two skips, once each for the whole run: the fit assessment (not allowed in Settings, owner 2026-11-30) and the engine fill
+    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_start", "step_end"] * 2 + ["step_skipped"] * 2 + ["step_start", "step_end"] * 4 + ["run_end"]
     assert lock_is_free()
 
 
