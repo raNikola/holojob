@@ -221,6 +221,27 @@ def cmd_report(args) -> int:
         pre["I=conflicting (W5)"] += r["I"] == "conflicting"
         pre["any core missing"] += cov["missing"] > 0
     result["weakPreconditions"] = dict(pre)
+    # Structural gates: contradicted needs a profile boundary line with stance "none"; D=different needs a COMPLETE candidate industry set.
+    result["weakStructure"] = {"profileLinesStanceNone": sum(1 for s in ctx.block["stances"].values() if s == "none"),
+                               "candidateIndustriesConfirmed": len(ctx.industries.confirmed), "candidateIndustriesComplete": ctx.industries.complete,
+                               "rawTransferNone": sum(1 for e in entries.values() if ((e.get("reply") or {}).get("transfer") or {}).get("value") == "none"),
+                               "rawInterestsConflicting": sum(1 for e in entries.values() if ((e.get("reply") or {}).get("interests") or {}).get("value") == "conflicting")}
+
+    # Level counterfactual (evidence for the open level decision, not a proposal): rows the S rule keeps out of Strong, re-mapped with S set.
+    pos_ids = set().union(*(groups.get(g, set()) for g in ("applied", "saved", "kept", "holdoutV2:apply", "fitCompareLabelled:posApply", "fitCompareLabelled:pos")))
+    cf = {}
+    for target in ("match", "above1"):
+        moved_all, moved_pos = Counter(), Counter()
+        for row, r, second, _ in assessed:
+            if r["S"] not in ("above2", "below2"):
+                continue
+            cat = fmv.categorize({**r, "S": target}, second, fmv.BASELINE, t0)["category"]
+            key = f"{r['S']} {base[row['jobId']]}->{cat}"
+            moved_all[key] += 1
+            if row["jobId"] in pos_ids:
+                moved_pos[key] += 1
+        cf[f"S set to {target}"] = {"all": dict(moved_all), "ownerPositives": dict(moved_pos)}
+    result["levelCounterfactual"] = cf
 
     # 4b. cited competency ids outside the closed product list
     known = {c["id"] for c in fit3.closed_competencies("product")}
@@ -243,13 +264,16 @@ def cmd_report(args) -> int:
         hit = [(row, r, second) for k, (row, r, second) in by_key.items() if k == u["storeKey"]]
         for row, r, second in hit:
             if u["mark"] != "core":
-                impact.append({"jobId": row["jobId"], "mark": u["mark"], "change": "none (not core: never in coverage)"})
+                impact.append({"jobId": row["jobId"], "mark": u["mark"], "moved": {}})
                 continue
+            # The proposal under test: an unknown core id counts as an unclear core unit (never shown: it has no anchored quote or evidence).
             r2 = {**r, "C": {**r["C"], f"unknown:{u['id']}": {"mark": "core", "status": "unclear", "evidence": None}}}
-            r3 = {**r, "C": {**r["C"], f"unknown:{u['id']}": {"mark": "core", "status": u["status"] if u["status"] in fit_p3.STATUSES else "unclear", "evidence": None}}}
-            impact.append({"jobId": row["jobId"], "mark": "core", "baseline": base[row["jobId"]],
-                           "asUnclearCore": {v: fmv.categorize(r2, second, v, t0)["category"] for v in fmv.VARIANTS},
-                           "asModelStatusCore": {v: fmv.categorize(r3, second, v, t0)["category"] for v in fmv.VARIANTS}})
+            moved = {}
+            for v in fmv.VARIANTS:
+                cat = fmv.categorize(r2, second, v, t0)["category"]
+                if cat != per_row[row["jobId"]][v]:
+                    moved[v] = f"{per_row[row['jobId']][v]}->{cat}"
+            impact.append({"jobId": row["jobId"], "mark": "core", "moved": moved})
     result["unknownIds"] = {"citedEntriesInStore": cited_entries, "citedEntriesAcrossRows": cited_rows, "unknown": unknown, "impact": impact,
                             "droppedUnknownIdCountedByAnchor": sum(r["dropped"]["unknownId"] for _, r, _, _ in assessed)}
 
@@ -316,6 +340,13 @@ def cmd_engine(args) -> int:
     row_ids = {r["jobId"] for r in rows}
     why = Counter()
     detail = {}
+    parts = ("fingerprint", "evidenceVersion", "promptVersion", "keyVersion+requirements", "selectVersion")
+
+    def split(key: str) -> dict:
+        p = key.split(":")
+        return dict(zip(parts, p + [""] * (len(parts) - len(p))))
+
+    key_shapes = Counter(len(k.split(":")) for k in engine._cache)
     for r in rows:
         if r["jobId"] not in by_posting or r["jobId"] in replayed:
             continue
@@ -325,9 +356,10 @@ def cmd_engine(args) -> int:
         elif not posting["facts"].get("requirements"):
             reason = "no requirements now"
         else:
-            from job_fingerprint import job_fingerprint
-            fps = {e.get("adFingerprint") for e in by_posting[r["jobId"]]}
-            reason = "cache key miss: ad text changed (fingerprint)" if job_fingerprint(posting) not in fps else "cache key miss: same ad, requirement set or evidence version changed"
+            now = split(engine._cache_key(posting))
+            best = min((split(e.get("cacheKey") or k) for k, e in engine._cache.items() if isinstance(e, dict) and e.get("postingId") == r["jobId"]),
+                       key=lambda old: sum(old[p] != now[p] for p in parts))
+            reason = "key differs in: " + "+".join(p for p in parts if best[p] != now[p])
         why[reason] += 1
         detail[r["jobId"]] = reason
     result = {"rows": len(rows), "storedAnswered": len(stored), "storedCoverage": dict(coverage), "replayAnswered": len(replayed),
@@ -335,6 +367,7 @@ def cmd_engine(args) -> int:
               "engineCacheEntries": len(engine._cache), "postingsWithCachedAnswer": len(by_posting),
               "postingsNotInRows": len(set(by_posting) - row_ids),
               "rowsWithCachedAnswerNotAnswered": dict(why), "rowsWithCachedAnswerNotAnsweredIds": detail,
+              "cacheKeyShapes": {f"{n} parts": c for n, c in sorted(key_shapes.items())}, "currentSelectMode": engine.select,
               "engineCounts": engine.counts, "dataUnchanged": before == after}
     from calibration.fit_p3 import write_private_json
     write_private_json(out_dir / "engine-replay.json", result)
