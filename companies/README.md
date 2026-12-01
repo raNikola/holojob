@@ -19,6 +19,12 @@ rest have no provider in this repo.
 | `lever.json` | Lever | `["everseen", ...]` |
 | `ashby.json` | Ashby | `["splitmetrics", "stora", ...]` |
 
+## Harvested boards
+
+Boards found in ads and application URLs are not added here. `scripts/harvest_ats_boards.py --apply` verifies each against the
+board's public API and writes `data/jobs/harvested_boards.json`; the providers read it after these curated lists. See
+`python/job_discovery/board_harvest.py`.
+
 ## How to find board slugs
 
 ### Greenhouse

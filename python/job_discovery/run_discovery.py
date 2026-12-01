@@ -27,7 +27,9 @@ from discovery_common import (  # noqa: E402
 from providers import role_filter  # noqa: E402
 from providers.base_provider import ProviderOutcome  # noqa: E402
 from providers.provider_registry import PROVIDER_GROUPS, get_provider, resolve_providers  # noqa: E402
+import discovery_config  # noqa: E402
 import run_log  # noqa: E402
+import search_state  # noqa: E402
 import source_settings  # noqa: E402
 import importer  # noqa: E402
 import staging  # noqa: E402
@@ -303,6 +305,9 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
 
     all_jobs: list[dict] = []
     provider_counts: dict[str, int] = {}
+    completed_searches: dict[str, dict[str, str]] = {}  # provider -> {search key: start}: recorded only once the import has committed
+    for problem in discovery_config.load()[1]:
+        run_log.add_issue(record, "warning", problem)
 
     cancelled = False
     if cancel:
@@ -328,6 +333,8 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
             run_log.event(record, "source_end", source=name, status=outcome.status, read=outcome.read, kept=outcome.kept,
                           readClass=record["sources"][-1]["readClass"], error=outcome.error, skipReason=outcome.skip_reason)
             provider_counts[name] = len(jobs)
+            if getattr(provider, "completed_searches", None):
+                completed_searches[name] = dict(provider.completed_searches)
             all_jobs.extend(jobs)
             logger.info("Provider %s returned %d jobs", name, len(jobs))
         if cancel:
@@ -388,6 +395,14 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
         return stop(record, NO_USABLE_SOURCE_TEXT)  # scraping was attempted and nothing came of it: a failed run
     run_log.clear_commit_marker(record)  # a marker left by the old commit protocol: this commit finished, so the files agree again
     run_log.event(record, "commit_end", files=["job_history", "discovered_jobs"])
+    if not cancelled:
+        # The searches that read everything their window holds move their window base forward. A run that was cancelled or saved
+        # nothing moves nothing, so the next run reaches back as far as it must.
+        for provider_name, done in completed_searches.items():
+            try:
+                search_state.record(ROOT, provider_name, done)
+            except OSError as exc:
+                run_log.add_issue(record, "warning", f"The search windows could not be saved ({type(exc).__name__}); the next run uses the default window")
     result = outcome.result
     record["import"] = importer.evidence_block(result.report, result.stats)
     if cancelled:

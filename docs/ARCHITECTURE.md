@@ -268,6 +268,18 @@ is an automatic AI task for the gate, so with `automation.enabled` false the gat
 evidence index ([`.claude/rules/privacy-inventory.md`](../.claude/rules/privacy-inventory.md)). Decisions and measured numbers:
 [DECISIONS.md](DECISIONS.md), packages 12-15.
 
+## Discovery searches: windows, states, splitting, harvested boards (2026-12-01)
+
+Decision record: DECISIONS.md, "Discovery reliability". The flow inside `python/job_discovery/providers/jobspy_provider.py`:
+
+- **Settings:** `discovery_config.py` merges `discovery_defaults.json` with the owner's `data/config/discovery.json`; a bad value falls back and is a run warning.
+- **Window:** per base search (`term|location`), `search_state.window_hours` = hours since it last completed + `windowOverlapHours`, at most `maxWindowHours`; `defaultWindowHours` with no earlier complete run. `run_discovery` records the covered searches in `data/jobs/search_state.json` only after a committed, non-cancelled import.
+- **Per search:** one JobSpy request (`jobspy_adapter.fetch_jobs`, which also reports a swallowed HTTP 429 as `df.attrs["rateLimited"]` through a log handler), repeated once after `rateLimitRetryPauseSec` on a 429; `search_split.classify` gives `complete` / `capped` / `rate_limited` / `failed` (+ the `roundCount` note). Each search is staged as its own part, so the importer and the title filter are unchanged.
+- **Capped search:** cut by location (region to countries, from config or the geography table), then by term (qualifiers), depth first, at most `maxExtraSearchesPerRun` extra searches per run, `pauseBetweenSearchesSec` before each request after the first. Covered = complete, or capped with every piece complete.
+- **Outcome:** `ProviderOutcome.searches` (a row per search) and `.harvested`; `run_log.add_source` stores them as `sources[].searches`, `.searchStates`, `.harvested`; `scripts/run-history.js` projects them through an allow-list; `RunDetails.jsx` shows them. A source with an unresolved search is `partial`/incomplete.
+- **Harvested boards:** `board_harvest.py` (slug from a board URL, public-API verify, merge after the curated list), `scripts/harvest_ats_boards.py`; `data/jobs/harvested_boards.json` (verified boards) and `data/jobs/board_candidates.json` (slugs from a search's direct URLs; JobSpy's LinkedIn scraper gives none). Greenhouse, Lever and Ashby read curated + harvested boards under the same source switch.
+- **Coverage:** `scripts/coverage_check.py` (read-only, `data/reports/`, git-ignored).
+
 ## Tailoring spec: HOLOJOB_GENERATION_CONTEXT.md
 
 `HOLOJOB_GENERATION_CONTEXT.md` (repo root) is the layout and content spec for the

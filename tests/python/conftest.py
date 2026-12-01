@@ -226,3 +226,22 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "slow: takes about a second or more (real subprocess kills, parallel processes); the fast pre-push tier skips it, the full tier runs it"
     )
+
+
+@pytest.fixture(autouse=True)
+def _discovery_settings_are_isolated(tmp_path_factory, monkeypatch):
+    """No test reads the owner's discovery config, search state or harvested boards, and none sleeps between searches.
+
+    The config file is a temp one with the pauses at 0; the modules that read `data/jobs/*` get a temp root."""
+    folder = tmp_path_factory.mktemp("discovery-isolated")
+    config = folder / "discovery.json"
+    config.write_text('{"pauseBetweenSearchesSec": 0, "rateLimitRetryPauseSec": 0}', encoding="utf-8")
+    monkeypatch.setenv("HOLOJOB_DISCOVERY_CONFIG", str(config))
+    import board_harvest
+
+    monkeypatch.setattr(board_harvest, "ROOT", folder)
+    try:
+        from providers import jobspy_provider
+    except ImportError:  # an environment without the provider's dependencies: nothing to isolate
+        return
+    monkeypatch.setattr(jobspy_provider, "ROOT", folder)

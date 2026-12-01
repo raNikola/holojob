@@ -16,9 +16,8 @@ SITE_GLASSDOOR = "glassdoor"
 
 ALL_SITES  = [SITE_LINKEDIN, SITE_INDEED, SITE_GLASSDOOR]
 LINKEDIN_ONLY = [SITE_LINKEDIN]
-RESULTS_PER_SEARCH = 50
-HOURS_OLD = 72
 DEFAULT_COUNTRY = "USA"
+# The results cap and the window are not constants: discovery_config.py (discovery_defaults.json, data/config/discovery.json).
 
 # Exact Indeed / Glassdoor country names (JobSpy Country.from_string compatible).
 # Glassdoor support marked with * in JobSpy docs; all listed countries work on Indeed.
@@ -171,23 +170,44 @@ def _resolve_location(location: str, remote: bool, country: str) -> tuple[str, b
     return narrowed, False
 
 
+class RateLimitWatch(logging.Handler):
+    """JobSpy answers an HTTP 429 with a log line and a short or empty result, not with an exception. This handler, on JobSpy's own
+    logger for the length of one search, is how the caller learns the search was throttled: `hit` is True when JobSpy logged a 429."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.WARNING)
+        self.hit = False
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            if "429" in record.getMessage():
+                self.hit = True
+        except Exception:  # a log record must never break a search
+            pass
+
+
 def _scrape(
     site_names: list[str],
     search_term: str,
     location: str,
     remote: bool,
     country: str,
+    hours_old: int | None = None,
+    results_wanted: int | None = None,
 ) -> pd.DataFrame:
     from jobspy import scrape_jobs
 
+    import discovery_config
+
+    settings = discovery_config.load()[0]
     country_norm = normalize_country(country)
 
     scrape_kwargs = dict(
         site_name=site_names,
         search_term=search_term,
         location=location or None,
-        results_wanted=RESULTS_PER_SEARCH,
-        hours_old=HOURS_OLD,
+        results_wanted=int(results_wanted or settings["resultsPerSearch"]),
+        hours_old=int(hours_old or settings["defaultWindowHours"]),
         is_remote=remote,
         fetch_description=True,
         verbose=1,
@@ -207,8 +227,25 @@ def fetch_jobs(
     location: str,
     remote: bool = False,
     country: str = DEFAULT_COUNTRY,
+    hours_old: int | None = None,
+    results_wanted: int | None = None,
 ) -> pd.DataFrame:
-    """Fetch jobs for one search term and location. Never raises — returns empty DataFrame on total failure."""
+    """Fetch jobs for one search term and location. Never raises — returns empty DataFrame on total failure.
+
+    `hours_old` and `results_wanted` come from the caller (the window and the cap of the discovery config); None means the
+    config's defaults. The frame's `attrs` say how the search went: `sitesFailed` (a site raised) and `rateLimited` (JobSpy
+    logged an HTTP 429 and carried on with what it had, so the frame may be short or empty)."""
+    watch = RateLimitWatch()
+    logging.getLogger("jobspy").addHandler(watch)
+    try:
+        df = _fetch(search_term, location, remote, country, hours_old, results_wanted)
+    finally:
+        logging.getLogger("jobspy").removeHandler(watch)
+    df.attrs["rateLimited"] = bool(watch.hit)
+    return df
+
+
+def _fetch(search_term, location, remote, country, hours_old, results_wanted) -> pd.DataFrame:
     loc, is_remote = _resolve_location(location, remote, country)
     sites = _sites_for_country(country)
     country_norm = normalize_country(country)
@@ -225,7 +262,7 @@ def fetch_jobs(
     )
 
     try:
-        df = _scrape(sites, search_term, loc, is_remote, country)
+        df = _scrape(sites, search_term, loc, is_remote, country, hours_old=hours_old, results_wanted=results_wanted)
         if df is not None and not df.empty:
             df.attrs["sitesFailed"] = []
             return df
@@ -236,7 +273,7 @@ def fetch_jobs(
     sites_failed: list[str] = []  # sites that raised (throttle, block, timeout): their silence proves nothing
     for site in sites:
         try:
-            df = _scrape([site], search_term, loc, is_remote, country)
+            df = _scrape([site], search_term, loc, is_remote, country, hours_old=hours_old, results_wanted=results_wanted)
             if df is not None and not df.empty:
                 frames.append(df)
                 label = "Indeed" if site == SITE_INDEED else "Glassdoor" if site == SITE_GLASSDOOR else site

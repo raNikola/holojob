@@ -40,6 +40,8 @@ data/competency-audit*
 data/analytics/
 data/backups/
 data/audits/
+# Owner-run read-only reports (scripts/coverage_check.py); applications' ids and match results only
+data/reports/
 data/outreach/
 data/interviews/
 # AI budget settings and the append-only usage ledger (python/llm/ai_gate.py)

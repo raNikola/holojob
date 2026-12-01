@@ -592,7 +592,7 @@ def _board(kind, cls, loader, fetcher):
 
 
 def _jobspy(title, monkeypatch):
-    monkeypatch.setattr(jobspy_provider, "fetch_jobs", lambda term, location, remote=False, country="": frame([jobspy_row(title, 1)]))
+    monkeypatch.setattr(jobspy_provider, "fetch_jobs", lambda term, location, remote=False, country="", **_window: frame([jobspy_row(title, 1)]))
     return jobspy_provider.JobSpyProvider(), "jobspy", ["Remote"]
 
 

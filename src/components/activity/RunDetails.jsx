@@ -2,6 +2,7 @@ import Badge from '../ui/Badge'
 import {
   NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SOURCE_NEW_NOTE, SOURCE_STATUS_TONES, completeReadText, filterReasonText, formatDuration, formatTime, ledgerText, proofView, savedText,
   scoringText, show, sourceStatusLabel, stagingText,
+  SEARCH_NOTE, SEARCH_STATE_LABELS, SEARCH_STATE_TONES, harvestedText, searchStatesText, searchWindowText,
 } from '../../modules/activity/runView.js'
 
 const muted = 'text-stone-500 dark:text-stone-400'
@@ -59,6 +60,48 @@ function Boards({ proof, failedNames }) {
         </ul>
       )}
       {failedNames.length > 0 && <p>Boards that failed: {failedNames.slice(0, 20).join(', ')}{failedNames.length > 20 ? ` and ${failedNames.length - 20} more` : ''}</p>}
+    </div>
+  )
+}
+
+function SearchDetails({ source }) {
+  const states = searchStatesText(source.searchStates)
+  const harvested = harvestedText(source.harvested)
+  if (!states && !harvested) return null
+  const rows = source.searches ?? []
+  return (
+    <div className="mt-2 text-xs" data-testid="search-details">
+      <p className="font-medium">{source.name}</p>
+      {states && <p>{states}</p>}
+      {harvested && <p>{harvested}</p>}
+      {rows.length > 0 && (
+        <details className="mt-1">
+          <summary className="cursor-pointer">Every search ({rows.length})</summary>
+          <table className="mt-1 w-full min-w-[40rem] text-left">
+            <thead className={muted}>
+              <tr><th className="pr-3 font-medium">Search</th><th className="pr-3 font-medium">State</th><th className="pr-3 font-medium">Read</th><th className="pr-3 font-medium">Kept</th><th className="font-medium">Window</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={`${row.term}|${row.location}|${index}`} className="border-t border-stone-200 align-top dark:border-stone-800">
+                  <td className="py-1 pr-3">
+                    {row.kind === 'split' ? 'Narrower: ' : ''}{row.term} @ {row.location}
+                    {row.splitBy && <div className={muted}>cut by {row.splitBy} into {show(row.pieces)} searches{row.piecesSkipped ? `, ${row.piecesSkipped} not run (extra-search budget)` : ''}</div>}
+                  </td>
+                  <td className="py-1 pr-3">
+                    <Badge variant={SEARCH_STATE_TONES[row.state] ?? 'low'}>{SEARCH_STATE_LABELS[row.state] ?? SEARCH_STATE_LABELS.unknown}</Badge>
+                    {row.retried && <div className={muted}>retried once</div>}
+                    {row.roundCount && <div className={muted}>whole-page size (note)</div>}
+                  </td>
+                  <td className="py-1 pr-3 tabular-nums">{show(row.read)}</td>
+                  <td className="py-1 pr-3 tabular-nums">{show(row.kept)}</td>
+                  <td className="py-1">{searchWindowText(row)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </div>
   )
 }
@@ -126,6 +169,8 @@ export default function RunDetails({ run }) {
                 <tbody>{run.sources.map((source) => <SourceRow key={source.name} source={source} />)}</tbody>
               </table>
             </div>
+            {run.sources.map((source) => <SearchDetails key={source.name} source={source} />)}
+            {run.sources.some((source) => source.searchStates) && <p className={`mt-1 text-xs ${muted}`}>{SEARCH_NOTE}</p>}
             <p className={`mt-1 text-xs ${muted}`}>{SOURCE_NEW_NOTE}</p>
             <p className={`text-xs ${muted}`}>{PROOF_HELP}</p>
           </>

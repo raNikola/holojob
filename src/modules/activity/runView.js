@@ -245,3 +245,38 @@ export function heldText(held) {
   if (!held) return ''
   return HELD_LABELS.filter(([key]) => Number.isFinite(held[key]) && held[key] > 0).map(([key, label]) => `${held[key].toLocaleString()} ${label}`).join(', ')
 }
+
+// ---- Search states and harvested boards (discovery reliability) ----
+
+export const SEARCH_STATE_LABELS = {
+  complete: 'Complete', capped: 'Hit the results cap', rate_limited: 'Rate limited (HTTP 429)', failed: 'Could not be read', unknown: 'Unknown',
+}
+export const SEARCH_STATE_TONES = { complete: 'high', capped: 'medium', rate_limited: 'warn', failed: 'warn', unknown: 'low' }
+export const SEARCH_NOTE = 'Only "Complete" means a search read everything its window holds. A search that hit the cap is cut into narrower ones; it counts as covered only when every piece was complete. A whole-page count (10, 20, ...) is a note, not a state: LinkedIn answers in pages and a short last page is the normal case.'
+
+/** "44 searches (44 planned, 0 narrower): 41 complete, 3 hit the results cap. 18 answers had a whole-page size (note only)." */
+export function searchStatesText(states) {
+  if (!states) return null
+  const parts = []
+  if (states.complete) parts.push(`${states.complete} complete`)
+  if (states.capped) parts.push(`${states.capped} hit the results cap`)
+  if (states.rate_limited) parts.push(`${states.rate_limited} rate limited (HTTP 429)`)
+  if (states.failed) parts.push(`${states.failed} could not be read`)
+  const total = states.base + states.narrower
+  const head = `${total} searches (${states.base} planned, ${states.narrower} narrower)`
+  const tail = states.roundCount ? ` ${states.roundCount} answers had a whole-page size (note only).` : ''
+  return `${head}: ${parts.join(', ') || 'none ran'}.${tail}`
+}
+
+/** "12 h since the last complete run, with overlap" or "72 h (no earlier complete run)". */
+export function searchWindowText(row) {
+  if (!Number.isFinite(row.windowHours)) return NOT_RECORDED
+  return row.windowBasis === 'since_last' ? `${row.windowHours} h since the last complete run, with overlap` : `${row.windowHours} h (no earlier complete run)`
+}
+
+/** "Harvested boards: 7 read, 1 failed; they held 120 postings and 4 passed the filters." */
+export function harvestedText(harvested) {
+  if (!harvested) return null
+  const read = harvested.boards - harvested.failed
+  return `Harvested boards: ${read} read${harvested.failed ? `, ${harvested.failed} failed` : ''}; they held ${harvested.read} postings and ${harvested.kept} passed the filters.`
+}

@@ -68,11 +68,27 @@ class ProviderOutcome:
     boards_read: list[dict] = field(default_factory=list)
     # How the read went, apart from `status` (Wave 1 safety rule): see `classify_read`. None = derive from the fields above.
     read_class: str | None = None
+    # A search source (JobSpy): one row per search that ran, with its own state (search_split.STATES), window and split. Run record only.
+    searches: list[dict] = field(default_factory=list)
+    # A board source: the harvested boards (board_harvest.py) of this run, {"boards", "failed", "read", "kept"}; None = none were read.
+    harvested: dict | None = None
 
 
 from read_class import (  # noqa: E402  (stdlib-only module, shared with run_log and staging)
     READ_CLASSES, READ_CONFIRMED_EMPTY, READ_FAILED, READ_INCOMPLETE, READ_OK, READ_SKIPPED, classify_read,
 )
+
+
+def harvested_summary(harvested: set[str], failures: dict, read_by_board: dict[str, int], kept: list[dict]) -> dict | None:
+    """What the harvested boards (board_harvest) gave in one run: how many were read, how many failed, the postings they held and the
+    ads that passed the filters. A board is matched to an ad by the ad's `source` (the slug). None when no harvested board was in the run."""
+    if not harvested:
+        return None
+    wanted = {name.lower() for name in harvested}
+    failed = sum(1 for board in failures if str(board).lower() in wanted)
+    read = sum(count for board, count in read_by_board.items() if str(board).lower() in wanted)
+    mine = sum(1 for job in kept if str(job.get("source", "")).lower() in wanted)
+    return {"boards": len(harvested), "failed": failed, "read": read, "kept": mine}
 
 
 def board_read(board: str, *, read: int, postings: int, complete: bool, reason: str | None, **facts) -> dict:

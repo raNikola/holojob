@@ -9,7 +9,8 @@ from pathlib import Path
 
 import requests
 
-from providers.base_provider import JobProvider, failure_reason, board_read, build_canonical_job, dropped_ad, filter_jobs, format_pay_range, parts_outcome, split_by_filter
+import board_harvest
+from providers.base_provider import JobProvider, failure_reason, board_read, build_canonical_job, dropped_ad, filter_jobs, format_pay_range, harvested_summary, parts_outcome, split_by_filter
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +30,13 @@ class LeverProvider(JobProvider):
         if not CONFIG_PATH.exists():
             return []
         data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        return [c for c in data if isinstance(c, str) and c.strip()]
+        curated = [c for c in data if isinstance(c, str) and c.strip()]
+        boards, self._harvested = board_harvest.merge_boards(curated, board_harvest.harvested_slugs("lever"))
+        return boards
 
     def __init__(self) -> None:
         self._answered_at: dict[str, str] = {}
+        self._harvested: set[str] = set()  # the boards of the harvest file in this run (board_harvest.py)
 
     def _end_of_list(self, company: str, read: int) -> tuple[bool, str | None]:
         """Complete only if asking past what was read returns an empty list (S5b): one extra request, on the host that answered.
@@ -124,6 +128,7 @@ class LeverProvider(JobProvider):
         failures: dict[str, str] = {}
         empty: list[str] = []
         boards_read: list[dict] = []
+        read_by_board: dict[str, int] = {}
 
         for company in companies:
             try:
@@ -143,6 +148,7 @@ class LeverProvider(JobProvider):
                 else:  # never counted as read
                     dropped.append(dropped_ad(job, "no_title", posting.get("id"), counted=False))
             all_jobs.extend(board_jobs)
+            read_by_board[company] = len(board_jobs)
             # The board is staged as soon as it is read (filtered the way the whole list is below), so a stop keeps it.
             board_kept, board_dropped = split_by_filter(board_jobs, search_terms, locations, remote_filters, country)
             self.stage(
@@ -157,4 +163,5 @@ class LeverProvider(JobProvider):
         self.last_outcome = parts_outcome(
             read=len(all_jobs), kept=len(kept), total=len(companies), failures=failures, empty=empty, boards_read=boards_read
         )
+        self.last_outcome.harvested = harvested_summary(self._harvested, failures, read_by_board, kept)
         return kept

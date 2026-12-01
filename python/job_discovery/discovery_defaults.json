@@ -1,0 +1,22 @@
+{
+  "_comment": "Defaults of the discovery search settings. The owner overrides any key in data/config/discovery.json (same names); a missing or invalid key falls back to this file. Nothing here is a candidate's market: locationSplits and termQualifiers only say how a search that hit the results cap is cut into narrower ones.",
+  "resultsPerSearch": 50,
+  "defaultWindowHours": 72,
+  "windowOverlapHours": 6,
+  "maxWindowHours": 336,
+  "rateLimitRetryPauseSec": 60,
+  "pauseBetweenSearchesSec": 3,
+  "maxExtraSearchesPerRun": 40,
+  "splitByLocation": true,
+  "splitByTerm": true,
+  "locationSplits": {
+    "united states": [
+      "California", "New York", "Texas", "Washington", "Massachusetts", "Illinois", "Florida", "Colorado", "Georgia", "North Carolina"
+    ]
+  },
+  "locationSplitRegions": {
+    "europe": "EUROPE",
+    "eu": "EU"
+  },
+  "termQualifiers": ["SaaS", "B2B", "platform", "AI", "fintech", "data", "enterprise", "growth"]
+}

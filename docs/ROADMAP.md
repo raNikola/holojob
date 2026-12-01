@@ -77,6 +77,8 @@ Plan and status: [redesign/PACKAGES_PLAN.md](redesign/PACKAGES_PLAN.md) (the pac
 - Label ads while applying: this is the path to a holdout and to a proof of the order inside a tier (the Jobs list makes no order claim inside a tier).
 - Run the first real Re-scrape: set the run limit (USD and ads) and the engine fill switch in Settings > AI budget first (until then a Re-scrape spends nothing and says so), then review the result in Activity.
 
+- **Discovery reliability (built on `list-cleanup`, not deployed, 2026-12-01):** per-search window (time since last complete + overlap), separate search states (complete / capped / rate limited / failed), one 429 retry, automatic split of a capped search within a per-run bound, harvested ATS boards, `pencil` on the Ashby list, coverage check. After deploying, run the first discovery (command in the report), then read Activity: rate-limited and capped counts, harvested boards. Run `scripts/harvest_ats_boards.py --apply` to verify and store new boards. Open: a Settings screen for the numbers (`data/config/discovery.json` today); a systematic board source (the ledger holds about 1 new board); proxies only if rate-limited searches remain after the retry. Details: [DECISIONS.md](DECISIONS.md), "Discovery reliability".
+
 ### 5. Open, cause unknown
 
 - The warning "36 ads could not be loaded with their text" (text in `src/modules/jobs/storageNoticeText.js`, raised from `JobTextGate`). The cause is not known; do not assume it.

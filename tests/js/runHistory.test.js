@@ -117,6 +117,31 @@ describe('what a run shows', () => {
     expect(run.sources.map((s) => s.textCheck)).toEqual([{ examined: 30, kept: 7, byText: 5, noText: 2 }, null])
   })
 
+  it('shows each search state, the window and the harvested boards through an allow-list, and drops the rest', () => {
+    const states = { base: 2, narrower: 1, complete: 1, capped: 1, rate_limited: 1, failed: 0, roundCount: 1 }
+    plant(1, { sources: [
+      { name: 'jobspy', status: 'partial', read: 100, kept: 40, new: 3, error: null, boardsFailed: [], skipReason: null, searchStates: states, searches: [
+        { term: 'Product Manager', location: 'Europe', kind: 'base', parent: null, state: 'capped', read: 50, kept: 40, windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false, splitBy: 'location', pieces: 1, piecesSkipped: 0, startedAt: 'x', extra: 'CANARY-EXTRA-FIELD' },
+        { term: 'Product Manager', location: 'Germany', kind: 'split', parent: 0, state: 'rate_limited', read: 10, kept: 4, windowHours: 30, windowBasis: 'since_last', retried: true, roundCount: true },
+        { term: 'bad\u0000term', location: 'Berlin', state: 'complete' },
+        { term: 'Lead', location: 'Berlin', kind: 'base', state: 'something-new', read: 'many' },
+      ] },
+      { name: 'ashby', status: 'ok', read: 20, kept: 5, new: 1, error: null, boardsFailed: [], skipReason: null, harvested: { boards: 4, failed: 1, read: 20, kept: 5, slugs: ['CANARY-EXTRA-FIELD'] } },
+      { name: 'lever', status: 'ok', read: 1, kept: 1, new: 0, error: null, boardsFailed: [], skipReason: null, searchStates: { base: 'x' }, harvested: { boards: 'many' } },
+    ] })
+    const [run] = list().body.runs
+    const [jobspy, ashby, lever] = run.sources
+    expect(jobspy.searchStates).toEqual(states)
+    expect(jobspy.searches).toHaveLength(3)
+    expect(jobspy.searches[0]).toEqual({ term: 'Product Manager', location: 'Europe', kind: 'base', state: 'capped', read: 50, kept: 40, windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false, splitBy: 'location', pieces: 1, piecesSkipped: 0 })
+    expect(jobspy.searches[1]).toMatchObject({ kind: 'split', state: 'rate_limited', retried: true, roundCount: true })
+    expect(jobspy.searches[2]).toMatchObject({ state: 'unknown', read: null })
+    expect(ashby.harvested).toEqual({ boards: 4, failed: 1, read: 20, kept: 5 })
+    expect(ashby.searches).toEqual([])
+    expect([lever.searchStates, lever.harvested]).toEqual([null, null])
+    expect(JSON.stringify(run)).not.toContain('CANARY-EXTRA-FIELD')
+  })
+
   it('shows a Re-scrape\'s paid steps through an allow-list: counts, spend, a fixed stop code, nothing else', () => {
     plant(1, {
       status: 'waiting',
@@ -344,7 +369,7 @@ describe('the allow-list', () => {
     const [run] = list().body.runs
     expect(Object.keys(run).sort()).toEqual(['canCancel', 'cancel', 'cancelRequested', 'classification', 'counts', 'durationSeconds', 'finishedAt', 'import', 'incompleteCommit', 'inferred', 'issues', 'issuesCount', 'paid',
       'recorded', 'runId', 'sources', 'staging', 'startedAt', 'status', 'steps', 'trigger'])
-    expect(Object.keys(run.sources[0]).sort()).toEqual(['boardsFailed', 'collected', 'completeRead', 'durationSeconds', 'error', 'filterReasons', 'filteredOut', 'finishedAt', 'name', 'new', 'proof', 'readClass', 'returned', 'skipReason', 'startedAt', 'status', 'textCheck'])
+    expect(Object.keys(run.sources[0]).sort()).toEqual(['boardsFailed', 'collected', 'completeRead', 'durationSeconds', 'error', 'filterReasons', 'filteredOut', 'finishedAt', 'harvested', 'name', 'new', 'proof', 'readClass', 'returned', 'searchStates', 'searches', 'skipReason', 'startedAt', 'status', 'textCheck'])
     expect(Object.keys(run.issues[0]).sort()).toEqual(['level', 'message', 'source'])
     expect(Object.keys(run.steps[0]).sort()).toEqual(['exitCode', 'name', 'status'])
     expect(Object.keys(run.sources[0].proof).sort()).toEqual(['boards', 'codes', 'state'])

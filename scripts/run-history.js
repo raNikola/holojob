@@ -240,6 +240,58 @@ function projectTextCheck(raw) {
   return { examined, kept: byText + noText, byText, noText }
 }
 
+// Search sources (JobSpy): how each search ended, and the narrower searches a capped one was cut into. Fixed codes and counts, no ad text.
+const SEARCH_STATES = ['complete', 'capped', 'rate_limited', 'failed']
+const SEARCH_STATE_COUNT_KEYS = ['base', 'narrower', 'complete', 'capped', 'rate_limited', 'failed', 'roundCount']
+const MAX_SEARCH_ROWS = 300
+const searchText = (value) => typeof value === 'string' && value.length >= 1 && value.length <= 80 && [...value].every((ch) => ch.charCodeAt(0) >= 32)
+const SPLIT_BY = ['location', 'term']
+
+function projectSearchStates(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const out = {}
+  for (const key of SEARCH_STATE_COUNT_KEYS) {
+    const value = count(raw[key])
+    if (value === null) return null
+    out[key] = value
+  }
+  return out
+}
+
+function projectSearches(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.slice(0, MAX_SEARCH_ROWS).flatMap((row) => {
+    if (!row || typeof row !== 'object' || typeof row.term !== 'string' || typeof row.location !== 'string') return []
+    if (!searchText(row.term) || !searchText(row.location)) return []
+    return [{
+      term: row.term,
+      location: row.location,
+      kind: row.kind === 'split' ? 'split' : 'base',
+      state: pick(row.state, SEARCH_STATES, 'unknown'),
+      read: count(row.read),
+      kept: count(row.kept),
+      windowHours: count(row.windowHours),
+      windowBasis: pick(row.windowBasis, ['default', 'since_last'], null),
+      retried: row.retried === true,
+      roundCount: row.roundCount === true,
+      splitBy: pick(row.splitBy, SPLIT_BY, null),
+      pieces: count(row.pieces),
+      piecesSkipped: count(row.piecesSkipped),
+    }]
+  })
+}
+
+/** The harvested boards a board source read this run (python board_harvest.py): how many, how many failed, the postings they held and the ads kept. */
+function projectHarvested(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const boards = count(raw.boards)
+  const failed = count(raw.failed)
+  const read = count(raw.read)
+  const kept = count(raw.kept)
+  if (boards === null || failed === null || read === null || kept === null) return null
+  return { boards, failed, read, kept }
+}
+
 function projectSource(source, imported) {
   const entry = (imported?.sources ?? []).find((one) => one && one.name === source.name)
   const returned = count(source.read)
@@ -257,6 +309,9 @@ function projectSource(source, imported) {
     skipReason: source.skipReason === null || source.skipReason === undefined ? null : message(source.skipReason),
     readClass: pick(source.readClass, READ_CLASSES, 'unknown'),
     textCheck: projectTextCheck(source.textCheck),
+    searchStates: projectSearchStates(source.searchStates),
+    searches: projectSearches(source.searches),
+    harvested: projectHarvested(source.harvested),
     boardsFailed: (Array.isArray(source.boardsFailed) ? source.boardsFailed : []).slice(0, 20).map((b) => (typeof b === 'string' && BOARD.test(b) ? b : '[board]')),
     startedAt: started,
     finishedAt: finished,

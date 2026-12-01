@@ -9,7 +9,8 @@ from pathlib import Path
 
 import requests
 
-from providers.base_provider import JobProvider, failure_reason, board_read, build_canonical_job, dropped_ad, filter_jobs, format_pay_range, parts_outcome, split_by_filter
+import board_harvest
+from providers.base_provider import JobProvider, failure_reason, board_read, build_canonical_job, dropped_ad, filter_jobs, format_pay_range, harvested_summary, parts_outcome, split_by_filter
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +34,15 @@ class AshbyProvider(JobProvider):
 
     def __init__(self) -> None:
         self._paging_fields: dict[str, list[str]] = {}
+        self._harvested: set[str] = set()  # the boards of the harvest file in this run (board_harvest.py)
 
     def _load_companies(self) -> list[str]:
         if not CONFIG_PATH.exists():
             return []
         data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        return [c for c in data if isinstance(c, str) and c.strip()]
+        curated = [c for c in data if isinstance(c, str) and c.strip()]
+        boards, self._harvested = board_harvest.merge_boards(curated, board_harvest.harvested_slugs("ashby"))
+        return boards
 
     def _fetch_company(self, slug: str) -> list[dict]:
         """The board's postings; raises when it cannot be read, since an empty list means the board is empty."""
@@ -127,6 +131,7 @@ class AshbyProvider(JobProvider):
         empty: list[str] = []
         boards_read: list[dict] = []
         warnings: list[str] = []
+        read_by_board: dict[str, int] = {}
 
         for slug in companies:
             try:
@@ -149,6 +154,7 @@ class AshbyProvider(JobProvider):
                            "jobUrl": posting.get("jobUrl") or posting.get("applyUrl")}
                     dropped.append(dropped_ad(row, reason, posting.get("id"), counted=False))
             all_jobs.extend(board_jobs)
+            read_by_board[slug] = len(board_jobs)
             # The board is staged as soon as it is read (filtered the way the whole list is below), so a stop keeps it.
             board_kept, board_dropped = split_by_filter(board_jobs, search_terms, locations, remote_filters, country)
             self.stage(
@@ -164,4 +170,5 @@ class AshbyProvider(JobProvider):
             read=len(all_jobs), kept=len(kept), total=len(companies), failures=failures, empty=empty, boards_read=boards_read
         )
         self.last_outcome.warnings.extend(warnings)
+        self.last_outcome.harvested = harvested_summary(self._harvested, failures, read_by_board, kept)
         return kept

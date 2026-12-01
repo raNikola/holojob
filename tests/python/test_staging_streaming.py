@@ -95,7 +95,7 @@ def test_jobspy_stages_each_search_before_the_next_one_starts(run, monkeypatch, 
         "Product Lead": frame("Product Lead", "Product Lead EMEA"),
     }
 
-    def fake_fetch(term, location, remote=False, country=""):
+    def fake_fetch(term, location, remote=False, country="", **_window):
         path = staged_file(tmp_path, "jobspy")
         seen_at_call.append([b.part for b in staging.read_source(path).batches])
         return answers[term]
@@ -114,7 +114,7 @@ def test_jobspy_stages_each_search_before_the_next_one_starts(run, monkeypatch, 
 
 
 def test_jobspy_a_failed_search_is_not_a_part_and_an_empty_one_is(run, monkeypatch, tmp_path):
-    def fake_fetch(term, location, remote=False, country=""):
+    def fake_fetch(term, location, remote=False, country="", **_window):
         if term == "Product Lead":
             raise RuntimeError("blocked")
         return pd.DataFrame()
@@ -359,7 +359,7 @@ def test_sigkill_during_a_jobspy_run_keeps_every_finished_search_and_touches_no_
         from providers import jobspy_provider
 
         calls = []
-        def fake_fetch(term, location, remote=False, country=""):
+        def fake_fetch(term, location, remote=False, country="", **_window):
             calls.append((term, location))
             if len(calls) == 5:
                 os.kill(os.getpid(), signal.SIGKILL)   # the fifth search is under way

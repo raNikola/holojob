@@ -248,7 +248,7 @@ def test_jobspy_drops_and_reasons(run, monkeypatch, tmp_path):
                                   jobspy_row("SAP Consultant", 3), jobspy_row("", 4)]),
         "Product Lead": frame([jobspy_row("Product Lead", 5), jobspy_row("Sales Manager", 6)]),
     }
-    monkeypatch.setattr(jobspy_provider, "fetch_jobs", lambda term, location, remote=False, country="": answers[term])
+    monkeypatch.setattr(jobspy_provider, "fetch_jobs", lambda term, location, remote=False, country="", **_window: answers[term])
     returned, outcome, stage, discards = gather(jobspy_provider.JobSpyProvider(), run, "jobspy", tmp_path, ["Remote"])
     counted, uncounted = accounted(stage, discards, outcome)
     assert counted == {"title_not_matched", "title_excluded:sales manager"}

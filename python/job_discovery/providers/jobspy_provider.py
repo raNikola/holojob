@@ -1,17 +1,37 @@
-"""JobSpy provider — wraps existing jobspy_adapter + normalize_jobs."""
+"""JobSpy provider — wraps existing jobspy_adapter + normalize_jobs.
+
+Every search ends in exactly one state (search_split.py): complete, capped (the answer reached the results cap),
+rate_limited (HTTP 429) or failed. Nothing but `complete` counts as a whole read. A rate-limited search is repeated once after
+a pause; a capped one is cut into narrower searches (a region into countries, a term into more specific terms) until every
+piece is below the cap, within the extra-search budget of the discovery config. The window of each search is the time since
+it last completed plus the configured overlap (search_state.py), the configured default when there is none.
+"""
 
 from __future__ import annotations
 
 import logging
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 
+import board_harvest
+import discovery_config
+import search_split
+import search_state
 from jobspy_adapter import fetch_jobs
 from normalize_jobs import _safe_str, normalize_jobs
-from providers.base_provider import JobProvider, dropped_ad, parts_outcome
+from providers.base_provider import JobProvider, _geography, dropped_ad, parts_outcome
 from providers.role_filter import assess_job
+from read_class import READ_INCOMPLETE
 
 logger = logging.getLogger(__name__)
+
+ROOT = Path(__file__).resolve().parents[3]
+MAX_RECORDED_SEARCHES = 300  # the run record keeps this many search rows; the rest are counted, not listed
 
 
 def _should_use_remote(remote_filters: list[str], location: str) -> bool:
@@ -39,11 +59,53 @@ def _row_facts(df: pd.DataFrame) -> tuple[list[str | None], list[dict]]:
     return ids, untitled
 
 
+@dataclass
+class _Search:
+    term: str
+    location: str
+    parent: int | None = None  # index in the records list
+    done: frozenset = frozenset()  # the dimensions ("location", "term") this search's ancestors were already cut by
+    window: int | None = None
+    basis: str = "default"
+    base_key: str = ""
+
+
+@dataclass
+class _Record:
+    index: int
+    search: _Search
+    state: str = search_split.COMPLETE
+    rows: int = 0
+    kept: int = 0
+    started: str = ""
+    retried: bool = False
+    round_count: bool = False
+    split_by: str | None = None
+    children: list[int] = field(default_factory=list)
+    skipped_children: int = 0  # children the extra-search budget did not allow
+    detail: str | None = None
+
+
+def _resolved(records: list[_Record], index: int) -> bool:
+    """A search covered what its window holds: it was complete, or it was capped and every piece it was cut into was covered."""
+    record = records[index]
+    if record.state == search_split.COMPLETE:
+        return True
+    if record.state == search_split.CAPPED and record.children and not record.skipped_children:
+        return all(_resolved(records, child) for child in record.children)
+    return False
+
+
 class JobSpyProvider(JobProvider):
     provider_name = "jobspy"
 
     def __init__(self) -> None:
         self._last_raw_df: pd.DataFrame = pd.DataFrame()
+        self.sleep = time.sleep  # a test replaces these two
+        self.clock = lambda: datetime.now(timezone.utc)
+        self.root = ROOT
+        # {base search key: start moment} of the base searches that were covered; run_discovery records them after the import.
+        self.completed_searches: dict[str, str] = {}
 
     def fetch_jobs(
         self,
@@ -52,81 +114,226 @@ class JobSpyProvider(JobProvider):
         remote_filters: list[str],
         country: str,
     ) -> list[dict]:
+        settings, problems = discovery_config.load()
+        for problem in problems:
+            logger.warning("%s", problem)
+        state = search_state.load(self.root)
+        cap = int(settings["resultsPerSearch"])
+        pause = float(settings["pauseBetweenSearchesSec"])
+        extra_budget = int(settings["maxExtraSearchesPerRun"])
+        extra_used = 0
+
         read_count = 0
         relevant: list[dict] = []
         frames: list[pd.DataFrame] = []
         failures: dict[str, str] = {}
         site_warnings: list[str] = []
+        records: list[_Record] = []
+        direct_urls: list[str] = []
+        self.completed_searches = {}
 
-        for term in search_terms:
-            for location in locations:
-                remote = _should_use_remote(remote_filters, location)
-                logger.info(
-                    "JobSpy: fetching %r @ %r (remote=%s, country=%s)",
-                    term, location, remote, country,
-                )
-                try:
-                    df = fetch_jobs(term, location, remote=remote, country=country)
-                except Exception as exc:
-                    logger.warning("JobSpy fetch failed for %r @ %r: %s", term, location, exc)
-                    failures[f"{term} @ {location}"] = str(exc)
-                    continue
+        queue: deque[_Search] = deque(_Search(term, location) for term in search_terms for location in locations)
+        base_total = len(queue)
+        ran_any = False
 
-                sites_failed = list((getattr(df, "attrs", None) or {}).get("sitesFailed") or [])
-                if sites_failed and (df is None or df.empty):
-                    # Every site that could answer raised (429, block, timeout): an empty frame here is not "0 ads".
-                    failures[f"{term} @ {location}"] = f"{', '.join(sites_failed)} could not be read"
-                    continue
-                if sites_failed:
-                    # Some sites failed, others answered: keep what was read, say what was missing.
-                    site_warnings.append(f"{term} @ {location}: {', '.join(sites_failed)} could not be read; ads from the other sites were kept")
-                normalized: list[dict] = []
-                external: list[str | None] = []
-                dropped: list[dict] = []
-                if df is not None and not df.empty:
-                    frames.append(df)
-                    normalized = normalize_jobs(df, term, location)
-                    external, untitled = _row_facts(df)
-                    if len(external) != len(normalized):
-                        external = [None] * len(normalized)  # never guess which id belongs to which ad
-                    # Rows with no title never counted as read: dropped before the count, so `counted` is False.
-                    dropped += [dropped_ad(row, "no_title", row["externalId"], counted=False) for row in untitled]
-                # LinkedIn ranks its free-text search loosely, so a query for "Product Lead" also returns sales
-                # engineers and SAP consultants. The same title filter the other providers use is applied here,
-                # one search at a time, and the search is staged before the next one starts: this source takes
-                # the better part of half an hour, and a stop keeps every search that had finished.
-                found = []
-                for job, ext in zip(normalized, external or [None] * len(normalized)):
-                    # A title miss goes to the free-text check on the ad's own text (package 3); an empty text never drops it.
-                    reason = assess_job(job, "", tuple(search_terms or ()))
-                    if reason is None:
-                        found.append(job)
-                    else:
-                        dropped.append(dropped_ad(job, reason, ext))
-                read_count += len(normalized)
-                relevant.extend(found)
-                self.stage(
-                    found, part=f"{term} @ {location}", read=len(normalized),
-                    external_ids={job["jobId"]: ext for job, ext in zip(normalized, external) if ext},
-                    dropped=dropped,
-                )
+        while queue:
+            search = queue.popleft()
+            is_extra = search.parent is not None
+            parent = records[search.parent] if is_extra else None
+            if is_extra and extra_used >= extra_budget:
+                parent.skipped_children += 1
+                continue
+            if is_extra:
+                extra_used += 1
+            if ran_any and pause > 0:
+                self.sleep(pause)
+            ran_any = True
+
+            if not is_extra:
+                search.base_key = search_state.search_key(search.term, search.location)
+                search.window, search.basis = search_state.window_hours(state, self.provider_name, search.base_key, self.clock(), settings)
+            record = _Record(index=len(records), search=search, started=self.clock().isoformat())
+            records.append(record)
+            if is_extra:
+                parent.children.append(record.index)
+
+            remote = _should_use_remote(remote_filters, search.location)
+            part = f"{search.term} @ {search.location}"
+            logger.info("JobSpy: fetching %r @ %r (remote=%s, country=%s, window=%sh)", search.term, search.location, remote, country, search.window)
+
+            df, error = self._search(search, remote, country, cap)
+            if error:
+                record.state, record.detail = search_split.FAILED, "the search raised"
+                failures[part] = error
+                continue
+            sites_failed = list((getattr(df, "attrs", None) or {}).get("sitesFailed") or [])
+            record.retried = bool((getattr(df, "attrs", None) or {}).get("retried"))
+            rate_limited = bool((getattr(df, "attrs", None) or {}).get("rateLimited"))
+            record.rows = 0 if df is None else len(df)
+            every_site_failed = bool(sites_failed) and record.rows == 0
+            record.state, record.round_count = search_split.classify(
+                record.rows, rate_limited=rate_limited, every_site_failed=every_site_failed, cap=cap
+            )
+            if every_site_failed:
+                # Every site that could answer raised (429, block, timeout): an empty frame here is not "0 ads".
+                failures[part] = f"{', '.join(sites_failed)} could not be read"
+                continue
+            if sites_failed:
+                site_warnings.append(f"{part}: {', '.join(sites_failed)} could not be read; ads from the other sites were kept")
+
+            normalized: list[dict] = []
+            external: list[str | None] = []
+            dropped: list[dict] = []
+            if df is not None and not df.empty:
+                frames.append(df)
+                if "job_url_direct" in df.columns:
+                    direct_urls += [u for u in df["job_url_direct"].tolist() if isinstance(u, str)]
+                normalized = normalize_jobs(df, search.term, search.location)
+                external, untitled = _row_facts(df)
+                if len(external) != len(normalized):
+                    external = [None] * len(normalized)  # never guess which id belongs to which ad
+                # Rows with no title never counted as read: dropped before the count, so `counted` is False.
+                dropped += [dropped_ad(row, "no_title", row["externalId"], counted=False) for row in untitled]
+            # LinkedIn ranks its free-text search loosely, so a query for "Product Lead" also returns sales
+            # engineers and SAP consultants. The same title filter the other providers use is applied here,
+            # one search at a time, and the search is staged before the next one starts: this source takes
+            # the better part of half an hour, and a stop keeps every search that had finished.
+            found = []
+            for job, ext in zip(normalized, external or [None] * len(normalized)):
+                # A title miss goes to the free-text check on the ad's own text (package 3); an empty text never drops it.
+                reason = assess_job(job, "", tuple(search_terms or ()))
+                if reason is None:
+                    found.append(job)
+                else:
+                    dropped.append(dropped_ad(job, reason, ext))
+            record.kept = len(found)
+            read_count += len(normalized)
+            relevant.extend(found)
+            self.stage(
+                found, part=part, read=len(normalized),
+                external_ids={job["jobId"]: ext for job, ext in zip(normalized, external) if ext},
+                dropped=dropped,
+            )
+
+            if record.state == search_split.CAPPED:
+                by, children = self._cut(search, settings)
+                record.split_by = by
+                if not children:
+                    record.detail = "no narrower search is configured for it"
+                for child in reversed(children):  # depth first, in the configured order
+                    queue.appendleft(_Search(
+                        child[0], child[1], parent=record.index, done=search.done | {by}, window=search.window, basis=search.basis,
+                    ))
 
         self._last_raw_df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        if direct_urls:
+            try:
+                board_harvest.record_candidates(self.root, direct_urls)
+            except OSError as exc:  # a candidate note is never worth a failed run
+                logger.warning("Board candidates not saved: %s", exc)
 
         logger.info(
             "JobSpy: %d ads fetched, %d kept after title filtering",
             read_count, len(relevant),
         )
-        self.last_outcome = parts_outcome(
+        base_indexes = [record.index for record in records if record.search.parent is None]
+        unresolved = [i for i in base_indexes if not _resolved(records, i)]
+        for i in base_indexes:
+            if _resolved(records, i):
+                self.completed_searches[records[i].search.base_key] = records[i].started
+        base_failures = {part: error for part, error in failures.items() if part in {f"{records[i].search.term} @ {records[i].search.location}" for i in base_indexes}}
+        outcome = parts_outcome(
             read=read_count,
             kept=len(relevant),
-            total=len(search_terms) * len(locations),
-            failures=failures,
+            total=base_total,
+            failures=base_failures,
             named=False,  # searches, not boards
         )
-        self.last_outcome.warnings.extend(site_warnings)
+        for part, error in failures.items():
+            if part not in base_failures:  # a narrower search that could not be read: the parent stays unresolved, the run says so
+                outcome.warnings.append(f"narrower search {part}: {error}")
+        outcome.warnings.extend(site_warnings)
+        outcome.warnings.extend(_state_warnings(records, unresolved, extra_used, extra_budget))
+        if unresolved and outcome.status == "ok":
+            outcome.status = "partial"
+            outcome.read_class = READ_INCOMPLETE
+        outcome.searches = _rows(records)
+        self.last_outcome = outcome
         return relevant
+
+    def _search(self, search: _Search, remote: bool, country: str, cap: int):
+        """One request, repeated once after the configured pause when JobSpy reported an HTTP 429. (frame, None), or (None, error)."""
+        retry_pause = float(discovery_config.load()[0]["rateLimitRetryPauseSec"])
+        try:
+            df = fetch_jobs(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
+            if bool((getattr(df, "attrs", None) or {}).get("rateLimited")):
+                logger.warning("JobSpy: HTTP 429 for %r @ %r; one retry after %ss", search.term, search.location, retry_pause)
+                self.sleep(retry_pause)
+                again = fetch_jobs(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
+                again.attrs["retried"] = True
+                # Keep the answer that read more; the state follows the retry's own 429 flag only when the retry is the one kept.
+                if not bool(again.attrs.get("rateLimited")) or len(again) >= len(df):
+                    return again, None
+                df.attrs["retried"] = True
+            return df, None
+        except Exception as exc:
+            logger.warning("JobSpy fetch failed for %r @ %r: %s", search.term, search.location, exc)
+            return None, str(exc)
+
+    @staticmethod
+    def _cut(search: _Search, settings: dict) -> tuple[str | None, list[tuple[str, str]]]:
+        """The narrower searches for a capped one: its location first, then its term, never the same dimension twice."""
+        if "location" not in search.done:
+            places = search_split.location_children(search.location, settings, _geography_path())
+            if places:
+                return "location", [(search.term, place) for place in places]
+        if "term" not in search.done:
+            terms = search_split.term_children(search.term, settings)
+            if terms:
+                return "term", [(term, search.location) for term in terms]
+        return None, []
 
     @property
     def last_raw_df(self) -> pd.DataFrame:
         return self._last_raw_df
+
+
+def _geography_path() -> Path:
+    return Path(_geography.GEOGRAPHY_PATH)
+
+
+def _state_warnings(records: list[_Record], unresolved: list[int], extra_used: int, extra_budget: int) -> list[str]:
+    """One line per kind of trouble, so the Activity issue list stays short; the per-search rows say which."""
+    out: list[str] = []
+    count = lambda state: sum(1 for r in records if r.state == state)  # noqa: E731
+    if count(search_split.RATE_LIMITED):
+        out.append(f"{count(search_split.RATE_LIMITED)} searches were rate limited (HTTP 429), one retry included: what they read is kept, they are not counted as complete")
+    capped_open = [i for i in unresolved if records[i].state == search_split.CAPPED]
+    if capped_open:
+        skipped = sum(r.skipped_children for r in records)
+        reason = f"the extra-search budget ({extra_budget}) ran out" if skipped else "no narrower search is configured for them"
+        out.append(f"{len(capped_open)} searches hit the results cap and were not fully covered: {reason}")
+    if extra_used:
+        out.append(f"{extra_used} narrower searches ran because a search hit the results cap")
+    return out
+
+
+def _rows(records: list[_Record]) -> list[dict]:
+    """The run record's view of each search: fixed codes and counts, no ad text."""
+    rows = []
+    for record in records[:MAX_RECORDED_SEARCHES]:
+        search = record.search
+        row = {
+            "term": search.term[:80], "location": search.location[:80], "kind": "split" if search.parent is not None else "base",
+            "parent": search.parent, "state": record.state, "read": record.rows, "kept": record.kept,
+            "windowHours": search.window, "windowBasis": search.basis, "retried": record.retried, "roundCount": record.round_count,
+            "startedAt": record.started,
+        }
+        if record.split_by:
+            row["splitBy"] = record.split_by
+            row["pieces"] = len(record.children)
+            row["piecesSkipped"] = record.skipped_children
+        if record.detail:
+            row["detail"] = record.detail
+        rows.append(row)
+    return rows

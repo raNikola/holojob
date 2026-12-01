@@ -146,6 +146,11 @@ def add_source(record: dict, name: str, outcome) -> None:
         "skipReason": outcome.skip_reason,
         "readClass": _read_class(outcome),
     })
+    if getattr(outcome, "searches", None):
+        record["sources"][-1]["searches"] = [dict(row) for row in outcome.searches]
+        record["sources"][-1]["searchStates"] = search_state_counts(outcome.searches)
+    if getattr(outcome, "harvested", None):
+        record["sources"][-1]["harvested"] = {key: int(value) for key, value in outcome.harvested.items() if isinstance(value, int)}
     if error:
         add_issue(record, "error", error, name)
     for warning in outcome.warnings:
@@ -153,6 +158,19 @@ def add_source(record: dict, name: str, outcome) -> None:
     if outcome.kept == 0 and outcome.status not in ("failed", "skipped"):
         detail = f"read {outcome.read}, all filtered out" if outcome.read else "read 0"
         add_issue(record, "warning", f"0 ads kept ({detail}); nothing was closed for this source", name)
+
+
+def search_state_counts(searches: list[dict]) -> dict:
+    """{"base": n, "narrower": n, "complete": n, "capped": n, "rate_limited": n, "failed": n, "roundCount": n}: how the searches of a source ended.
+    `roundCount` is the number of answers whose size was a whole page: a note, not a state."""
+    counts = {"base": 0, "narrower": 0, "complete": 0, "capped": 0, "rate_limited": 0, "failed": 0, "roundCount": 0}
+    for row in searches:
+        counts["narrower" if row.get("kind") == "split" else "base"] += 1
+        if row.get("state") in counts:
+            counts[row["state"]] += 1
+        if row.get("roundCount"):
+            counts["roundCount"] += 1
+    return counts
 
 
 def set_staging(record: dict, ok: bool, problems: list[str]) -> None:

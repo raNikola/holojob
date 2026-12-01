@@ -47,6 +47,32 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+describe('search states and harvested boards', () => {
+  it('shows a capped and a rate-limited search as their own states, never as complete, with the window and the harvested boards', async () => {
+    const states = { base: 2, narrower: 0, complete: 0, capped: 1, rate_limited: 1, failed: 0, roundCount: 0 }
+    const searches = [
+      { term: 'Product Manager', location: 'Europe', kind: 'base', state: 'capped', read: 50, kept: 40, windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false },
+      { term: 'Product Lead', location: 'Berlin', kind: 'base', state: 'rate_limited', read: 10, kept: 8, windowHours: 72, windowBasis: 'default', retried: true, roundCount: true },
+    ]
+    const sources = [
+      { name: 'jobspy', status: 'partial', read: 60, kept: 48, new: 3, error: null, boardsFailed: [], skipReason: null, searchStates: states, searches },
+      { name: 'ashby', status: 'ok', read: 20, kept: 5, new: 1, error: null, boardsFailed: [], skipReason: null, harvested: { boards: 4, failed: 1, read: 20, kept: 5 } },
+    ]
+    const screen = await mount(fakeFetch(api([record(1, { status: 'partial', sources })])))
+    await screen.openAll()
+    const text = container.querySelector('[data-testid=run-details]').textContent
+    expect(text).toContain('2 searches (2 planned, 0 narrower): 1 hit the results cap, 1 rate limited (HTTP 429).')
+    expect(text).toContain('Hit the results cap')
+    expect(text).toContain('Rate limited (HTTP 429)')
+    expect(text).toContain('30 h since the last complete run, with overlap')
+    expect(text).toContain('72 h (no earlier complete run)')
+    expect(text).toContain('Harvested boards: 3 read, 1 failed; they held 20 postings and 5 passed the filters.')
+    const badges = [...container.querySelectorAll('[data-testid=search-details] tbody tr')].map((row) => row.cells[1].textContent)
+    expect(badges).toHaveLength(2)
+    expect(badges.some((badge) => badge.startsWith('Complete'))).toBe(false)
+  })
+})
+
 describe('the history', () => {
   it('asks once on open with limit=30 and shows one row per run with its figures', async () => {
     const fetchFn = fakeFetch(api([
