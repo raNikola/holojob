@@ -8,6 +8,13 @@ pre-registered benchmark: AUC 0.953 vs P3 coverage 0.700 on 64 owner labels (pyt
     python python/job_scoring/jobops_fit.py --active-json ACTIVE.json                     # estimate: counts, tokens, USD; sends nothing
     python python/job_scoring/jobops_fit.py --active-json ACTIVE.json --confirm           # the paid run; limits from Settings (runLimitUsd, runLimitAds)
     python python/job_scoring/jobops_fit.py --import-bench FILE [--apply]                 # reuse the paid benchmark replies whose key matches exactly; no call
+    python python/job_scoring/jobops_fit.py --rescrape --confirm --scored VIEW ...         # the Re-scrape step (python/run_rescrape.py runs it; see below)
+
+Re-scrape step (owner decision 2026-12-01: job-ops is the single scoring path): `--rescrape` changes only WHICH ads are asked and where the limits come from. Only ads
+with no stored answer at all (under their jobId) are asked: this run's new ads (`--group new`, first seen after `--run-start`), then older ads of the Active list
+(`--group backlog`, `--active-json`). An ad whose text changed keeps its old score and shows "Stale"; it is never re-paid here. The limits are what the orchestrator
+passes from the shared run budget (`--max-usd`, `--max-ads`, `--counted-ids`); a limit is a stop point and the ads left are reported as waiting. The step writes no
+Activity record of its own (the Re-scrape record carries it). The prompt, its hash and the CV text are the same as for an owner run.
 
 Which ads: the scored list's open ads (in the Active list when --active-json is given), with ad text, not Blocked, without a CURRENT answer. Current = an
 answer stored under the same key: ad text hash + prompt hash (frozen job-ops source and adapter version, and the CV-text hash) + model. A profile, CV,
@@ -29,6 +36,7 @@ import hashlib
 import json
 import os
 import secrets
+import signal
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -52,7 +60,9 @@ CANDIDATE = "job-ops"
 SOURCE_HASH = "50d718803986dc1bc58e7379ffd74dcf6632119a2b5eba87f4cafe6e6ae5600a"
 ADAPTER_VERSION = 3
 FIELDS = ("jobopsScore", "jobopsReason", "jobopsCurrent", "jobopsAt")
-STOP_JOBOPS_NOT_ALLOWED = "jobops_not_allowed"
+STOP_JOBOPS_NOT_ALLOWED = "jobops_not_allowed"  # = run_budget.STOP_JOBOPS_NOT_ALLOWED
+WRITE_RECORD = True  # False in a Re-scrape step: the orchestrator's own record carries the step
+CANCELLED = threading.Event()  # set by SIGTERM in a Re-scrape step: no new call starts, and the answers already paid for are still stored
 
 
 # --- keys and store ----------------------------------------------------------------------------------------------------------------------------------
@@ -259,13 +269,21 @@ def reason_of(text: str) -> str:
 
 
 # --- which ads ---------------------------------------------------------------------------------------------------------------------------------------
-def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | None) -> dict:
-    """todo: [(key, row)] one per key, without a current answer. Counted apart: current, closed, Blocked, no text, outside Active."""
-    out = {"todo": [], "current": 0, "stale": 0, "closed": 0, "blocked": 0, "noText": 0, "notActive": 0}
+def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | None, *, rescrape: bool = False, group: str | None = None,
+         run_start: str | None = None) -> dict:
+    """todo: [(key, row)] one per key, without a current answer. Counted apart: current, closed, Blocked, no text, outside Active.
+
+    `rescrape`: only ads with no stored answer under their jobId are asked (a stale answer is kept and never re-paid here, counted as `staleKept`), and only
+    the ads of `group` (new = first seen after `run_start`, backlog = the older ones; None = both)."""
+    import run_budget
+    out = {"todo": [], "current": 0, "stale": 0, "closed": 0, "blocked": 0, "noText": 0, "notActive": 0, "staleKept": 0, "otherGroup": 0}
     seen: set[str] = set()
     stored_jobs = {e.get("jobId") for e in entries.values() if isinstance(e, dict)}
     for row in rows:
         job_id = str(row.get("jobId"))
+        if rescrape and group and run_budget.first_seen_after(row, run_start) != (group == "new"):
+            out["otherGroup"] += 1
+            continue
         if active_ids is not None and job_id not in active_ids:
             out["notActive"] += 1
             continue
@@ -281,6 +299,9 @@ def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | N
         key = ctx.key(row)
         if key in entries:
             out["current"] += 1
+            continue
+        if rescrape and job_id in stored_jobs:
+            out["staleKept"] += 1
             continue
         if key in seen:
             continue
@@ -342,7 +363,7 @@ def run(send: list[tuple[str, dict]], requests: dict[str, dict], ctx: Context, p
 
     def one(item: tuple[str, dict]) -> None:
         key, row = item
-        if stop.is_set():
+        if stop.is_set() or CANCELLED.is_set():
             return
         job_id = str(row.get("jobId") or "")
         try:
@@ -475,7 +496,13 @@ def main(argv=None) -> int:
     ap.add_argument("--confirm", action="store_true", help="make the paid calls (without it: estimate only)")
     ap.add_argument("--import-bench", type=Path, default=None, help="the benchmark's replies-job-ops.json: import the replies whose key matches (no call)")
     ap.add_argument("--apply", action="store_true", help="with --import-bench: write the matching replies into the store (without it: a dry run)")
+    ap.add_argument("--rescrape", action="store_true", help="the Re-scrape step: only ads with no stored answer at all, limits from the run's shared budget, no Activity record of its own")
+    run_budget.add_args(ap)  # --group, --run-start, --backlog-ids (unused here: the scored view already holds those rows), --counted-ids
     args = ap.parse_args(argv)
+    if args.rescrape:
+        global WRITE_RECORD
+        WRITE_RECORD = False
+        signal.signal(signal.SIGTERM, lambda *_: CANCELLED.set())  # a cancel: finish the calls in flight, store them, start no more
     if (args.max_usd is not None and args.max_usd < 0) or (args.max_ads is not None and args.max_ads < 0):
         print("--max-usd and --max-ads must not be negative", file=sys.stderr)
         return 2
@@ -488,7 +515,8 @@ def main(argv=None) -> int:
 
 
 def _finish(fields: dict) -> int:
-    write_run_record(fields)
+    if WRITE_RECORD:
+        write_run_record(fields)
     print(summary(**fields))
     return 0
 
@@ -551,9 +579,13 @@ def _main(args) -> int:
         path = args.store or store_path()
         entries = read_store(path)
         rows = scored_rows(args.scored)
-        groups = plan(rows, entries, ctx, active_ids_of(args.active_json))
+        groups = plan(rows, entries, ctx, active_ids_of(args.active_json), rescrape=args.rescrape, group=args.group, run_start=args.run_start)
+        if args.rescrape:  # the likeliest good ads first (old Fit Score tier), so a small limit is spent where it matters
+            prior = run_budget.prior_view(args.scored)
+            groups["todo"].sort(key=lambda item: run_budget.tier_rank(prior.get(str(item[1].get("jobId")))))
         print(f"job-ops fit: {len(groups['todo'])} ads without a current answer ({groups['stale']} stale); current {groups['current']}; "
-              f"Blocked {groups['blocked']}; closed {groups['closed']}; no text {groups['noText']}; outside Active {groups['notActive']}")
+              f"Blocked {groups['blocked']}; closed {groups['closed']}; no text {groups['noText']}; outside Active {groups['notActive']}"
+              + (f"; stale kept {groups['staleKept']}; other group {groups['otherGroup']}" if args.rescrape else ""))
         if not groups["todo"]:
             print(summary(**empty(0, 0, None, groups)))
             return 0
@@ -561,7 +593,7 @@ def _main(args) -> int:
         limits = run_budget.resolve_limits(args.max_usd, args.max_ads, settings)
         todo = groups["todo"]
         if not limits.stop:
-            selected, over_limit = run_budget.trim([str(r.get("jobId")) for _, r in todo], limits.ads, set())
+            selected, over_limit = run_budget.trim([str(r.get("jobId")) for _, r in todo], limits.ads, run_budget.read_counted(args.counted_ids))
             chosen = set(selected)
             todo = [item for item in todo if str(item[1].get("jobId")) in chosen]
         else:

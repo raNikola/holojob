@@ -36,7 +36,7 @@ export function applyStatus(view, status) {
 }
 
 const STEP_NAMES = {
-  discovery: 'Discovery', classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', 'scoring-prepare': 'Scoring for the engine', engine: 'Engine fill', scoring: 'Scoring',
+  discovery: 'Discovery', classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', jobops: 'job-ops fit score', 'scoring-prepare': 'Scoring for the engine', engine: 'Engine fill', scoring: 'Scoring',
 }
 
 /** One event in words. A kind this build does not know is shown by name rather than hidden. */

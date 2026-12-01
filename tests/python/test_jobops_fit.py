@@ -174,3 +174,51 @@ def test_a_changed_copy_stops_the_paid_run(tmp_path, monkeypatch):
     assert "differs" in jf.prompt_problem()
     (copy / "manifest.json").unlink()
     assert "missing" in jf.prompt_problem()
+
+
+# --- the Re-scrape step (owner decision 2026-12-01: job-ops is the single scoring path) ----------------------------------------------------------------
+RUN_START = "2026-12-01T10:00:00+00:00"
+
+
+def test_a_rescrape_asks_only_ads_with_no_answer_at_all_and_never_re_pays_a_stale_one():
+    c = ctx()
+    stale, new, old = row("stale1", firstSeen="2026-11-01T00:00:00+00:00"), row("new1", firstSeen="2026-12-01T10:05:00+00:00"), row("old1", firstSeen="2026-11-02T00:00:00+00:00")
+    # an answer stored for the stale ad under an older text: its key differs from today's, its jobId is the same
+    entries = {"older-key": {"score": 61, "jobId": "stale1", "at": "2026-11-30T00:00:00+00:00", "rawHash": "x"}}
+    owner_run = jf.plan([stale, new, old], entries, c, None)
+    assert {r["jobId"] for _, r in owner_run["todo"]} == {"stale1", "new1", "old1"}, "an owner run asks a stale answer again"
+    found = jf.plan([stale, new, old], entries, c, None, rescrape=True, run_start=RUN_START)
+    assert {r["jobId"] for _, r in found["todo"]} == {"new1", "old1"} and found["staleKept"] == 1
+    assert {r["jobId"] for _, r in jf.plan([stale, new, old], entries, c, None, rescrape=True, group="new", run_start=RUN_START)["todo"]} == {"new1"}
+    assert {r["jobId"] for _, r in jf.plan([stale, new, old], entries, c, None, rescrape=True, group="backlog", run_start=RUN_START)["todo"]} == {"old1"}
+
+
+def test_a_rescrape_step_writes_no_activity_record_and_a_cancel_stops_new_calls(tmp_path, monkeypatch):
+    import ai_gate
+    import ai_selection
+    import pipeline_lock
+    (tmp_path / "scored.json").write_text(json.dumps({"jobs": [row()]}), encoding="utf-8")
+    (tmp_path / "profile.json").write_text(json.dumps(PROFILE), encoding="utf-8")
+    (tmp_path / "intel.json").write_text(json.dumps(INTEL), encoding="utf-8")
+
+    class Lock:
+        def release(self):
+            pass
+
+    handlers = {}
+    monkeypatch.setattr(jf.signal, "signal", lambda sig, handler: handlers.update({sig: handler}))
+    monkeypatch.setattr(jf, "WRITE_RECORD", True)
+    monkeypatch.setattr(pipeline_lock, "acquire", lambda: Lock())
+    monkeypatch.setattr(ai_selection, "read", lambda: {"selection": {"provider": "openai", "model": "gpt-6-luna"}})
+    monkeypatch.setattr(ai_gate, "load_settings", lambda: {**ai_gate.DEFAULT_SETTINGS, "allowJobopsFit": False, "runLimitUsd": 1.0, "runLimitAds": 10})
+    monkeypatch.setattr(jf, "write_run_record", lambda fields: pytest.fail("the Re-scrape record carries the step; it writes none of its own"))
+    args = ["--rescrape", "--scored", str(tmp_path / "scored.json"), "--profile", str(tmp_path / "profile.json"), "--intelligence", str(tmp_path / "intel.json"),
+            "--store", str(tmp_path / "store.json"), "--confirm"]
+    assert jf.main(args) == 0
+    assert handlers, "SIGTERM is handled: the calls in flight finish and are stored"
+    monkeypatch.setattr(jf, "CANCELLED", type(jf.CANCELLED)())
+    next(iter(handlers.values()))(15, None)
+    assert jf.CANCELLED.is_set()
+    result = jf.run([("k", row())], {"k": {"system": None, "user": "p", "schema": None}}, ctx(), PROFILE, None, "openai", "gpt-6-luna", tier="flex", reask=False,
+                    complete=lambda *a, **k: pytest.fail("no call starts after a cancel"))
+    assert result["calls"] == 0 and result["entries"] == {} and result["waiting"] == 1, "the ad is counted as waiting, nothing was sent"

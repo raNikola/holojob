@@ -146,7 +146,7 @@ describe('what a run shows', () => {
     expect(run.paid.groups.new.reading.stopped).toBeNull()
     expect(run.paid.groups.all.engine).toMatchObject({ stopped: 'engine_not_allowed', waiting: null })
     expect(Object.keys(run.paid.groups)).toEqual(['new', 'existing', 'backlog', 'all'])
-    expect(Object.keys(run.paid.groups.new)).toEqual(['classification', 'reading', 'fit', 'engine'])
+    expect(Object.keys(run.paid.groups.new)).toEqual(['classification', 'reading', 'fit', 'jobops', 'engine'])
     expect(JSON.stringify(run)).not.toContain('CANARY')
     expect(run.issues.map((i) => i.message).slice(0, 3)).toEqual([
       'Stopped: run spend limit, 12 ads waiting (classification, backlog)', 'Stopped: engine fill not allowed in Settings (engine fill)',

@@ -24,17 +24,18 @@ for sub in ("llm", "job_scoring"):
 
 import ai_gate  # noqa: E402
 
-FEATURES = ("fit3-classify", "enrichment", "evidence-matcher", "fit-assessment")  # the ledger features of the paid steps (fit: owner 2026-11-30)
+FEATURES = ("fit3-classify", "enrichment", "evidence-matcher", "fit-assessment", "jobops-fit")  # the ledger features of the paid steps (fit: owner 2026-11-30; job-ops: 2026-12-01)
 STRONG_MIN, POSSIBLE_MIN = 70, 55  # = fitTier.js; ordering only
 
 # The fixed stop codes (the Activity screen has the wording; free text of a stop never goes into a record).
 STOP_RUN_USD, STOP_RUN_ADS, STOP_DAILY, STOP_MONTHLY, STOP_CALL_CAP = "run_usd", "run_ads", "daily", "monthly", "call_cap"
 STOP_FAILURES, STOP_UNSET, STOP_GATE, STOP_ENGINE_NOT_ALLOWED = "failures", "unset", "gate", "engine_not_allowed"
 STOP_FIT_NOT_ALLOWED = "fit_not_allowed"  # Settings allowFitAssessment is off: the fit assessment sends candidate data only when the owner allowed it
+STOP_JOBOPS_NOT_ALLOWED = "jobops_not_allowed"  # Settings allowJobopsFit is off: the job-ops step sends candidate data only when the owner allowed it
 # not_sent: the step could not send (no price for the model, no profile for the privacy scan, an error); no_report: it ended without its summary line.
 STOP_NOT_SENT, STOP_NO_REPORT = "not_sent", "no_report"
 STOP_CODES = (STOP_RUN_USD, STOP_RUN_ADS, STOP_DAILY, STOP_MONTHLY, STOP_CALL_CAP, STOP_FAILURES, STOP_UNSET, STOP_GATE, STOP_ENGINE_NOT_ALLOWED,
-              STOP_NOT_SENT, STOP_NO_REPORT, STOP_FIT_NOT_ALLOWED)
+              STOP_NOT_SENT, STOP_NO_REPORT, STOP_FIT_NOT_ALLOWED, STOP_JOBOPS_NOT_ALLOWED)
 
 
 def stop_code(text: str | None) -> str | None:

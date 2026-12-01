@@ -259,9 +259,9 @@ describe.skipIf(!hasPython)('a real run over fake steps', () => {
     expect(after.run.status).toBe('ok')
     expect(after.events.map((e) => e.type)).toEqual([
       'run_start', 'step_start', 'source_start', 'source_end', 'step_end',
-      // the paid passes (new: classify, read; existing: read; backlog: classify, read), then the scoring; one skip: engine fill. There is no fit step any
-      // more (owner decision 2026-12-01: P3 retired, and the job-ops fit score runs only when the owner runs it)
-      'step_start', 'step_end', 'step_start', 'step_end', 'step_skipped', 'step_start', 'step_end', 'step_start', 'step_end', 'step_start', 'step_end', 'step_start', 'step_end', 'run_end',
+      // the paid passes (new: classify, read; existing: read; backlog: classify, read), then the scoring; two skips: the job-ops step and the engine fill (no run
+      // limit set). There is no fit step any more (owner decision 2026-12-01: P3 retired; job-ops is a Re-scrape step since the same day)
+      'step_start', 'step_end', 'step_start', 'step_end', 'step_skipped', 'step_skipped', 'step_start', 'step_end', 'step_start', 'step_end', 'step_start', 'step_end', 'step_start', 'step_end', 'run_end',
     ])
     expect((await startRescrape(body, opts)).status).toBe(202)
     await until(async () => !(await rescrapeStatus(0, opts)).body.active)

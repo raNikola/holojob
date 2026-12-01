@@ -570,7 +570,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 marks = Path({marks!r})
 argv = sys.argv[1:]
-step = "reading" if "--manual" in argv else "engine" if "--jobs" in argv else "classification"
+step = "reading" if "--manual" in argv else "engine" if "--jobs" in argv else "jobops" if "--scored" in argv else "classification"
 group = argv[argv.index("--group") + 1] if "--group" in argv else None
 counted = json.loads(Path(argv[argv.index("--counted-ids") + 1]).read_text()) if "--counted-ids" in argv else None
 with (marks / "paid-args.jsonl").open("a") as out:
@@ -580,13 +580,13 @@ if os.environ.get("FAKE_PAID_SILENT"):
 spec = json.loads(os.environ.get("FAKE_PAID", "{{}}")).get(step + ":" + str(group), {{}})
 ledger = Path(os.environ["HOLOJOB_AI_DIR"]) / "usage-ledger.jsonl"
 ledger.parent.mkdir(parents=True, exist_ok=True)
-feature = {{"classification": "fit3-classify", "reading": "enrichment", "engine": "evidence-matcher"}}[step]
+feature = {{"classification": "fit3-classify", "reading": "enrichment", "engine": "evidence-matcher", "jobops": "jobops-fit"}}[step]
 with ledger.open("a") as out:
     for job_id in spec.get("ids", []):
         call = uuid.uuid4().hex
         out.write(json.dumps({{"type": "call", "id": call, "ts": datetime.now(timezone.utc).isoformat(), "feature": feature, "decision": "allowed", "jobId": job_id}}) + "\\n")
         out.write(json.dumps({{"type": "result", "id": call, "cost": spec.get("each", 0)}}) + "\\n")
-done_key = {{"classification": "classified", "reading": "read", "engine": "filled"}}[step]
+done_key = {{"classification": "classified", "reading": "read", "engine": "filled", "jobops": "scored"}}[step]
 print(json.dumps({{"step": step, "candidates": len(spec.get("ids", [])) + spec.get("waiting", 0), done_key: len(spec.get("ids", [])), "failed": 0,
                    "waiting": spec.get("waiting", 0), "stopped": spec.get("stopped")}}))
 """
@@ -600,6 +600,7 @@ run_rescrape.SCORING = {scoring!r}
 run_rescrape.CLASSIFY = {classify!r}
 run_rescrape.ENRICH = {paid!r}
 run_rescrape.ENGINE = {paid!r}
+run_rescrape.JOBOPS = {paid!r}
 sys.exit(run_rescrape.main(sys.argv[1:]))
 """
 
@@ -650,19 +651,27 @@ def test_a_full_run_ends_ok_with_every_event_and_frees_the_lock(fake):
     assert saved["status"] == "ok" and saved["finishedAt"] and saved["trigger"] == "manual"
     assert [(s["name"], s["status"]) for s in saved["steps"]] == [("discovery", "ok"), ("classification", "ok"), ("reading", "ok"), ("reading", "ok"), ("classification", "ok"), ("reading", "ok"), ("scoring", "ok")]
     assert [s["name"] for s in saved["sources"]] == ["greenhouse"], "the record the step filled is the one finished"
-    # one skip for the whole run: the engine fill. There is no fit step (owner decision 2026-12-01: P3 retired; the job-ops score runs only when the owner runs it)
-    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_start", "step_end"] * 2 + ["step_skipped"] + ["step_start", "step_end"] * 4 + ["run_end"]
+    # two skips for the whole run: the job-ops step and the engine fill (no run limit set). There is no fit step (owner decision 2026-12-01: P3 retired)
+    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_start", "step_end"] * 2 + ["step_skipped"] * 2 + ["step_start", "step_end"] * 4 + ["run_end"]
     assert lock_is_free()
 
 
-def test_rescrape_has_no_p3_or_job_ops_step():
-    """Owner decision 2026-12-01: no paid P3 call anywhere, and the job-ops fit score is never run automatically (no stale answer is re-asked by a run)."""
+def test_rescrape_has_the_job_ops_step_and_no_p3_step():
+    """Owner decision 2026-12-01: no paid P3 call anywhere; job-ops is the single scoring path and a Re-scrape step, for new ads and the Active backlog only
+    (the `existing` pass has none), counted in the shared run budget."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
+    import run_budget
     import run_rescrape
     steps = {name for _, names in run_rescrape.GROUP_PASSES for name in names} | set(run_rescrape.PAID_STEPS)
-    assert steps == {"classification", "reading", "engine"}
+    assert steps == {"classification", "reading", "jobops", "engine"}
     features = {feature for _, _, feature in run_rescrape.PAID_STEPS.values()}
-    assert "fit-assessment" not in features and "jobops-fit" not in features
+    assert "fit-assessment" not in features and "jobops-fit" in features
+    assert features <= set(run_budget.FEATURES), "every paid step's spend counts in the run's shared limit"
+    passes = dict(run_rescrape.GROUP_PASSES)
+    assert "jobops" in passes["new"] and "jobops" in passes["backlog"] and "jobops" not in passes["existing"]
+    for group in ("new", "backlog"):
+        names = passes[group]
+        assert names.index("reading") < names.index("jobops") < names.index("engine"), "after reading (Blocked is known), before the engine and the real scoring"
 
 
 def test_a_second_start_exits_75_and_leaves_the_first_alone(fake):
@@ -890,6 +899,38 @@ def test_engine_fill_follows_each_group_and_the_scratch_scoring_is_made_only_whe
     engine = call(fake, "engine", "existing")
     assert "--jobs" in engine["argv"] and "scored_jobs.json" not in flag(engine, "--jobs"), "the engine reads the scratch scoring, never scored_jobs.json"
     assert saved["status"] == "ok"
+
+
+def test_the_job_ops_step_runs_for_new_ads_then_the_backlog_under_the_shared_budget(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10, allowJobopsFit=True)
+    plan = {"reading:new": {"ids": ["n1"], "each": 0.1}, "jobops:new": {"ids": ["n1", "n2"], "each": 0.01, "waiting": 3, "stopped": "run_ads"},
+            }
+    assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
+    names = order(fake)
+    assert names.index(("reading", "new")) < names.index(("jobops", "new")), "new ads first, after reading"
+    assert ("jobops", "existing") not in names, "the existing pass has no job-ops step"
+    assert ("jobops", "backlog") not in names, "the Active list cannot be built here (no node): the backlog is never guessed, and the record says so"
+    new = call(fake, "jobops", "new")
+    assert "--confirm" in new["argv"] and "--rescrape" in new["argv"] and new["trigger"] == "manual"
+    assert "scored-for-engine.json" in flag(new, "--scored"), "the scratch scoring (this run's new ads are not in scored_jobs.json yet), never the real list"
+    assert "--active-json" not in new["argv"], "a new ad is not filtered by the Active list; the backlog is"
+    assert [flag(new, f) for f in ("--max-usd", "--max-ads")] == ["0.900000", "9"], "the remainder of the one budget (0.1 USD and one ad were spent reading)"
+    assert new["counted"] == ["n1"], "an ad already counted this run does not use the ads limit again"
+    saved = on_disk(RUN_ID)
+    assert saved["paid"]["groups"]["new"]["jobops"]["done"] == 2 and saved["paid"]["groups"]["new"]["jobops"]["waiting"] == 3
+    assert saved["paid"]["groups"]["backlog"]["jobops"]["stopped"] == "not_sent"
+    assert "Stopped: ads-per-run limit, 3 ads waiting (job-ops fit score, new ads)" in [i["message"] for i in saved["issues"]]
+    assert round(saved["paid"]["spentUsd"], 4) == 0.12, "its spend is in the run's total, measured from the ledger"
+    assert saved["status"] == "waiting" and (fake.marks / "scoring-done").exists()
+
+
+def test_the_job_ops_step_sends_nothing_unless_settings_allow_it(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10)
+    assert fake.start().wait(30) == 0
+    assert not any(step == "jobops" for step, _ in order(fake)), "allowJobopsFit is off: no call, no process"
+    saved = on_disk(RUN_ID)
+    assert saved["paid"]["groups"]["all"]["jobops"]["stopped"] == "jobops_not_allowed"
+    assert saved["status"] == "ok", "a switch that is off is a known state of Settings, not a limit that left ads waiting"
 
 
 def test_a_failing_paid_step_makes_the_run_partial_and_scoring_still_runs(fake, tmp_path):
