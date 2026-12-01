@@ -4,8 +4,7 @@
 // and no list change can reset by accident. A row's status changing rebuilds the list but keeps the key.
 
 import { isClosedAd } from './jobHistory.js'
-import { TIERS, tierIndexOf } from './fitTier.js'
-import { rankKey } from './listRanking.js'
+import { fitScoreOf, rankKey } from './listRanking.js'
 import { isRemoteFeasible } from './workAuthorization.js'
 import { getJobProvider } from './jobFilters.js'
 import { deadlineSortValue } from './jobDeadline.js'
@@ -88,8 +87,8 @@ export const orderDefault = (rows) => rows.map((row) => ({ row, key: defaultSort
 
 /** The columns a picked sort can use (the table's headers). `deadline` needs the day: see `orderRows`. */
 export const SORT_COLUMNS = {
-  // Strong fit 3, Possible 2, Weak 1 (descending = best first); a row in no tier (blocked, no score) sorts last either way. Ties keep the neutral order.
-  tier: { type: 'number', value: (j) => { const i = tierIndexOf(j); return i === null ? null : TIERS.length - i } },
+  // The fit column sorts by the job-ops fit score (descending = best first); a row without one sorts last either way. Ties keep the neutral order.
+  tier: { type: 'number', value: (j) => fitScoreOf(j) },
   title: { type: 'text', value: (j) => j.title },
   company: { type: 'text', value: (j) => j.company },
   location: { type: 'text', value: (j) => j.location },

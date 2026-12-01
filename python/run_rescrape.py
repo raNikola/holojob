@@ -52,11 +52,11 @@ SCORING = PY / "job_scoring" / "run_scoring.py"
 CLASSIFY = PY / "job_scoring" / "classify_new.py"
 ENRICH = PY / "job_scoring" / "enrich_jobs.py"
 ENGINE = PY / "job_scoring" / "engine_missing.py"
-FIT = PY / "job_scoring" / "fit_assess.py"
+# The P3 fit assessment is no Re-scrape step any more (owner decision 2026-12-01: job-ops replaces P3; no paid P3 call anywhere). The job-ops fit score is
+# no Re-scrape step either: it runs only when the owner runs python/job_scoring/jobops_fit.py.
 PAID_STEPS = {  # step -> (script attribute, fixed flags, the AI ledger feature it spends under)
     "classification": ("CLASSIFY", ["--confirm", "--rescrape"], "fit3-classify"),
     "reading": ("ENRICH", ["--rescrape", "--manual"], "enrichment"),
-    "fit": ("FIT", ["--confirm", "--rescrape"], "fit-assessment"),
     "engine": ("ENGINE", ["--confirm", "--rescrape"], "evidence-matcher"),
 }
 STEP_WORDS = {"classification": "classification", "reading": "reading", "fit": "fit assessment", "engine": "engine fill"}
@@ -236,12 +236,11 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 
 # --- the paid steps and their one budget ------------------------------------------------------------------------------------------------------------
 # The priority across steps (owner decision 2026-11-23): the same shared budget is spent on three groups in this order, as ordered passes over the same steps.
-# The fit assessment (P3, owner 2026-11-30) runs after the reading in every pass; while it is allowed in Settings it replaces the classification step (its own
-# second opinion asks the classifier only where P3 says "different track").
+# The P3 fit assessment step is gone (owner decision 2026-12-01); the classification runs in every pass again, as before P3.
 GROUP_PASSES = (
-    ("new", ("classification", "reading", "fit", "engine")),  # this run's new ads
-    ("existing", ("reading", "fit", "engine")),  # ads seen before this run, Strong or Possible, still unread, unassessed or without an engine answer
-    ("backlog", ("classification", "reading", "fit", "engine")),  # the rest of Active
+    ("new", ("classification", "reading", "engine")),  # this run's new ads
+    ("existing", ("reading", "engine")),  # ads seen before this run, Strong or Possible (old Fit Score), still unread or without an engine answer
+    ("backlog", ("classification", "reading", "engine")),  # the rest of Active
 )
 GROUP_WORDS = {"new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog"}
 SKIP_GROUP = "all"  # a step skipped for every group at once (no limit set, engine fill not allowed)
@@ -265,7 +264,7 @@ class PaidBudget:
         self.rb = run_budget
         self.limits = ai_gate.run_limits(settings)  # (USD, ads) or None: not set, so the paid steps spend nothing
         self.engine_allowed = ai_gate.engine_fill_allowed(settings)
-        self.fit_allowed = ai_gate.fit_assessment_allowed(settings)
+        self.fit_allowed = False  # P3 is unplugged (owner 2026-12-01): no fit step, the classification is never replaced, the backlog uses BACKLOG_TIERS
         self.run_start = record["startedAt"]
         self.started = datetime.fromisoformat(self.run_start)
         self.counted = scratch / "counted-ads.json"
@@ -284,7 +283,7 @@ class PaidBudget:
             self.backlog_count = None
             run_log.add_issue(record, "warning", "Backlog: the Active list could not be built, so the ledger-only ads were not offered to the paid steps this run")
             return
-        tiers = self.rb.FIT_BACKLOG_TIERS if self.fit_allowed else self.rb.BACKLOG_TIERS  # with the fit on, every Active ad without an answer
+        tiers = self.rb.BACKLOG_TIERS  # the old Fit Score's Strong / Possible (fitTier.js listGroupOf); P3 no longer selects
         ids = backlog_rows.select(ROOT / "data" / "jobs" / "discovered_jobs.json", active, tiers=tiers)
         backlog_rows.write_ids(self.backlog_file, ids)
         self.backlog_count = len(ids)
@@ -375,14 +374,6 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
             for name in names:
                 if run_log.cancel_requested(record):
                     run_log.event(record, "step_skipped", step=name, reason="cancelled")
-                    continue
-                if name == "classification" and budget.fit_allowed:
-                    run_log.event(record, "step_skipped", step=name, reason="replaced_by_fit")  # P3 gives the class; its second opinion asks the classifier
-                    continue
-                if name == "fit" and not budget.fit_allowed:
-                    if name not in budget.groups.get(SKIP_GROUP, {}):
-                        budget.skipped(name, budget.rb.STOP_FIT_NOT_ALLOWED)
-                        run_log.event(record, "step_skipped", step=name, reason="fit_not_allowed")
                     continue
                 if name == "engine":
                     code = (budget.rb.STOP_UNSET if budget.limits is None else None if budget.engine_allowed else budget.rb.STOP_ENGINE_NOT_ALLOWED)

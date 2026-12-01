@@ -236,13 +236,25 @@ def test_irrelevant_needs_the_stored_classifier_to_agree():
     assert alone["fitCategory"] == "Possible" and alone["fitSecondOpinion"] == "pending"
 
 
-def test_the_fit_role_fills_a_missing_class_but_never_replaces_a_stored_one():
+def test_p3_gives_no_role_class_and_drops_one_it_gave_before():
+    """Owner decision 2026-12-01: P3 influences nothing. Its stamp gives no class, removes a class an earlier stamp took from P3, and keeps a Fit 3 one."""
     c = ctx()
-    bare, classed = row("bare", description=AD + " C."), row("cls", description=AD + " D.", roleClass="adjacent", roleName="Project Manager")
-    entries = {fit_assess.ad_key(r): {"reply": reply(), "profileSha": c.block["sha256"], "promptVersion": c.version} for r in (bare, classed)}
-    fit_assess.stamp([bare, classed], c, entries)
-    assert bare["roleClass"] == "target" and bare["roleClassSource"] == "fit"
+    bare = row("bare", description=AD + " C.")
+    classed = row("cls", description=AD + " D.", roleClass="adjacent", roleName="Project Manager")
+    from_p3 = row("old", description=AD + " E.", roleClass="target", roleName="Product Manager", roleClassSource="fit")
+    entries = {fit_assess.ad_key(r): {"reply": reply(), "profileSha": c.block["sha256"], "promptVersion": c.version} for r in (bare, classed, from_p3)}
+    fit_assess.stamp([bare, classed, from_p3], c, entries)
+    assert "roleClass" not in bare and "roleClassSource" not in bare
     assert classed["roleClass"] == "adjacent" and "roleClassSource" not in classed
+    assert "roleClass" not in from_p3 and "roleClassSource" not in from_p3
+    assert bare["fitCategory"]  # the old category is still stamped, for Job Details only
+
+
+def test_no_paid_p3_call_whatever_the_stored_switch_says(monkeypatch):
+    """Owner decision 2026-12-01: P3 is retired; a stored allowFitAssessment true sends nothing."""
+    import ai_gate
+    assert ai_gate.fit_assessment_allowed({**ai_gate.DEFAULT_SETTINGS, "allowFitAssessment": True}) is False
+    assert ai_gate.validate_settings({"allowFitAssessment": True})[1] == []  # still accepted (older images' files and commands keep working)
 
 
 # --- hand-entered jobs and the single-ad scoring paths (2026-11-30) ------------------------------------------------------------------------------

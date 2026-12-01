@@ -1,70 +1,71 @@
-// Coarse tiers of the Jobs list (owner decision 2026-11-21, option A) and the group headings. Since 2026-11-30 the tier is the fit assessment's
-// (`fitTier` stamped by python/job_scoring/fit_assess.py); the Fit Score no longer decides it.
+// Fit of the Jobs list's rows (owner decision 2026-12-01: job-ops replaces P3). The chip and the counts read the job-ops score only; the P3 category
+// decides nothing; the backlog's selection groups read the old Fit Score (the rule from before P3), never P3.
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import FitTier from '../../src/components/jobs/FitTier.jsx'
-import { TIER_POSSIBLE, TIER_STRONG, TIER_WEAK, isProvisionalTier, listGroupOf, tierCounts, tierOf } from '../../src/modules/jobs/fitTier.js'
-import { defaultOrder } from '../../src/modules/jobs/jobTableModel.js'
+import { BAND_BELOW_MIN, BAND_BLOCKED, BAND_NOT_SCORED, BAND_RECOMMENDED, fitBandCounts, fitBandOf, isRecommended, listGroupOf, selectionTierOf } from '../../src/modules/jobs/fitTier.js'
 
-// A row as scoring writes it; `fitTier` stands for the fit answer this placement needs (the order and heading tests below are about groups, not the rule).
-const fitTierFor = (score) => (score === undefined ? undefined : score >= 70 ? TIER_STRONG : score >= 55 ? TIER_POSSIBLE : TIER_WEAK)
-const row = (jobId, matchScore, extra = {}) => ({ jobId, matchScore, matchLabel: 'x', fitTier: fitTierFor(matchScore), ...extra })
+const row = (jobId, jobopsScore, extra = {}) => ({ jobId, matchScore: 60, matchLabel: 'x', ...(jobopsScore === undefined ? {} : { jobopsScore, jobopsCurrent: true }), ...extra })
+const blocked = { blockedBy: [{ kind: 'language', text: 'x' }] }
 
-describe('tier assignment', () => {
-  it('takes the tier from the fit answer, never from the Fit Score', () => {
-    expect(tierOf(row('a', 95, { fitTier: TIER_WEAK }))).toBe(TIER_WEAK)
-    expect(tierOf(row('a', 10, { fitTier: TIER_STRONG }))).toBe(TIER_STRONG)
-    expect(tierOf(row('a', 60, { fitTier: TIER_POSSIBLE }))).toBe(TIER_POSSIBLE)
+describe('fit buckets by the job-ops score', () => {
+  it('at or above the minimum is recommended, below it is below minimum; the P3 category and the old score take no part', () => {
+    expect(fitBandOf(row('a', 70, { fitCategory: 'Weak', matchScore: 10 }), 70)).toBe(BAND_RECOMMENDED)
+    expect(fitBandOf(row('a', 69, { fitCategory: 'Excellent', matchScore: 99 }), 70)).toBe(BAND_BELOW_MIN)
+    expect(fitBandOf(row('a', undefined, { fitCategory: 'Excellent', matchScore: 99 }), 70)).toBe(BAND_NOT_SCORED)
   })
 
-  it('an ad without a fit answer is in no tier and sits in the Not read group, whatever its old score', () => {
-    const r = row('a', 95, { fitTier: undefined })
-    expect(tierOf(r)).toBeNull()
-    expect(listGroupOf(r)).toBe('notRead')
+  it('a stale answer counts by its score', () => {
+    expect(fitBandOf(row('a', 80, { jobopsCurrent: false }), 70)).toBe(BAND_RECOMMENDED)
   })
 
-  it('a blocked ad is in no tier, whatever its fit answer', () => {
-    expect(tierOf(row('a', 95, { blockedBy: [{ kind: 'language', text: 'x' }] }))).toBeNull()
-    expect(tierOf(row('a', 95, { applyRecommendation: 'Blocked' }))).toBeNull()
-    expect(listGroupOf(row('a', 95, { fitTier: undefined, blockedBy: [{ kind: 'language', text: 'x' }] }))).toBe('blocked')
+  it('a blocked ad is Blocked whatever its score, and never recommended', () => {
+    expect(fitBandOf(row('a', 95, blocked), 70)).toBe(BAND_BLOCKED)
+    expect(isRecommended(row('a', 95, blocked), 70)).toBe(false)
+    expect(isRecommended(row('a', 95, { isClosed: true }), 70)).toBe(false)
   })
 
-  it('an ad with no text is in no tier', () => {
-    expect(tierOf(row('a', undefined))).toBeNull()
-    expect(listGroupOf(row('a', 3, { matchLabel: 'Not read', readStatus: 'not_read' }))).toBe('notRead')
-  })
-})
-
-describe('the Engine not run marker (a Strong fit without an engine answer is provisional)', () => {
-  const cell = (r) => renderToStaticMarkup(createElement(FitTier, { job: r }))
-  const notRun = { engineCoverage: { status: 'not_evaluated', reason: 'no_answer' } }
-
-  it('never marks a row the fit assessment placed: the engine no longer moves a tier (2026-11-30)', () => {
-    const r = row('a', 80, notRun)
-    expect(isProvisionalTier(r)).toBe(false)
-    const html = cell(r)
-    expect(html).toContain('Strong fit')
-    expect(html).not.toContain('Engine not run')
-  })
-
-  it('marks no other case: answered, not applicable, or a tier the engine ceiling cannot lower', () => {
-    for (const r of [row('a', 80, { engineCoverage: { status: 'answered' } }), row('b', 80, { engineCoverage: { status: 'not_applicable' } }), row('c', 80), row('d', 60, notRun), row('e', 30, notRun), row('f', 90, { ...notRun, blockedBy: [{ kind: 'language', text: 'x' }] })]) {
-      expect(isProvisionalTier(r)).toBe(false)
-      expect(cell(r)).not.toContain('Engine not run')
+  it('without a valid minimum nothing is called recommended on a guessed line', () => {
+    for (const bad of [null, undefined, -1, 101, 7.5, '70']) {
+      expect(fitBandOf(row('a', 95), bad)).toBeNull()
+      expect(isRecommended(row('a', 95), bad)).toBe(false)
     }
   })
 
-  it('a marked ad keeps its tier and its place: the marker changes no tier and no order', () => {
-    expect(tierOf(row('a', 80, notRun))).toBe(tierOf(row('a', 80)))
-    expect(defaultOrder([row('b', 80, notRun), row('a', 80)]).map((r) => r.jobId)).toEqual(['a', 'b'])
+  it('the counts put every open ad in exactly one bucket and add up', () => {
+    const rows = [row('a', 90), row('b', 70), row('c', 40), row('d', undefined), row('e', 99, blocked), row('f', 95, { isClosed: true }), row('g', 80, { jobopsCurrent: false })]
+    const counts = fitBandCounts(rows, 70)
+    expect(counts).toEqual({ recommended: 3, belowMin: 1, notScored: 1, blocked: 1, scored: 4 })
+    const open = rows.filter((r) => !r.isClosed).length
+    expect(counts.recommended + counts.belowMin + counts.notScored + counts.blocked).toBe(open)
   })
 })
 
-describe('tierCounts', () => {
-  it('counts the tiers, leaves blocked and unscored rows out, and honours the filter', () => {
-    const rows = [row('a', 80), row('b', 71, { isClosed: true }), row('c', 60), row('d', 20), row('e', 90, { blockedBy: [{ kind: 'location', text: 'x' }] }), row('f', undefined)]
-    expect(tierCounts(rows)).toEqual({ excellent: 0, strong: 2, possible: 1, weak: 1, irrelevant: 0 })
-    expect(tierCounts(rows, (r) => !r.isClosed)).toEqual({ excellent: 0, strong: 1, possible: 1, weak: 1, irrelevant: 0 })
+describe('the backlog selection groups ignore P3', () => {
+  it('use the old Fit Score (70+ strong, 55-69 possible, Skip weak) and never the P3 tier or category', () => {
+    expect(selectionTierOf({ matchScore: 80, fitTier: 'weak', fitCategory: 'Irrelevant' })).toBe('strong')
+    expect(selectionTierOf({ matchScore: 60, fitTier: 'strong', fitCategory: 'Excellent' })).toBe('possible')
+    expect(selectionTierOf({ matchScore: 90, applyRecommendation: 'Skip' })).toBe('weak')
+    expect(listGroupOf({ matchScore: 80, matchLabel: 'x', fitCategory: 'Irrelevant' })).toBe('strong')
+    expect(listGroupOf({ matchScore: 80, matchLabel: 'x', ...blocked })).toBe('blocked')
+    expect(listGroupOf({ matchScore: 3, matchLabel: 'Not read', readStatus: 'not_read' })).toBe('notRead')
+  })
+})
+
+describe('the fit chip', () => {
+  const cell = (r) => renderToStaticMarkup(createElement(FitTier, { job: r }))
+
+  it('shows "Fit N", Stale when stale, Blocked for a blocked ad, and never a P3 category', () => {
+    expect(cell(row('a', 82, { fitCategory: 'Excellent' }))).toContain('Fit 82')
+    expect(cell(row('a', 82, { fitCategory: 'Excellent' }))).not.toContain('Excellent')
+    expect(cell(row('a', 82, { jobopsCurrent: false }))).toContain('Stale')
+    expect(cell(row('a', 82, blocked))).toContain('Blocked')
+  })
+
+  it('a score wins over "Not read": job-ops scores an ad the reading has not read', () => {
+    const html = cell(row('a', 75, { matchLabel: 'Not read', readStatus: 'not_read' }))
+    expect(html).toContain('Fit 75')
+    expect(html).not.toContain('Not read<')
   })
 })

@@ -29,6 +29,9 @@ export const DEFAULT_FILTERS = {
   // once the range has been edited; state saved by the three-field panel is read by `salaryModeOf`.
   salaryMode: 'untouched',
   salaryIncludeUnknown: true,
+  // The Active list's fit view (owner decision 2026-12-01): 'recommended' (job-ops score at or above Settings minFitScore, not Blocked) or 'all'.
+  // Only a view: the other ads stay in Active, nothing is hidden for good or deleted. All (the list mode) never applies it.
+  fitView: 'recommended',
 }
 
 export function getDefaultJobsState() {

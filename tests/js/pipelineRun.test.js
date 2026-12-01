@@ -9,10 +9,12 @@ describe('full pipeline', () => {
       discovery: { deduped: 393, providerCounts: { jobspy: 300, greenhouse: 93, lever: 0 } },
       enrichment: { enrichedShare: 0.91 },
       scoring: { jobs: 393, priority: { P1: 143, P2: 83 }, hardCapped: 100 },
-    }, 393, [{ jobId: 'a', matchScore: 80, fitTier: 'strong' }, { jobId: 'b', matchScore: 60, fitTier: 'possible' }, { jobId: 'c', matchScore: 75, fitTier: 'strong', blockedBy: [{ kind: 'language', text: 'x' }] }])
+    }, 393, [{ jobId: 'a', matchScore: 80, jobopsScore: 80 }, { jobId: 'b', matchScore: 60, jobopsScore: 60, fitTier: 'strong' }, { jobId: 'c', matchScore: 75, jobopsScore: 90, blockedBy: [{ kind: 'language', text: 'x' }] }, { jobId: 'd', fitCategory: 'Excellent' }], 70)
     expect(line).toContain('393 discovered (jobspy 300, greenhouse 93)')
     expect(line).toContain('91% read by the model')
-    expect(line).toContain('Strong fit 1 · Possible fit 1')
+    // the job-ops counts (owner decision 2026-12-01): the P3 tier and the blocked ad's score count for nothing
+    expect(line).toContain('Recommended 1 · below minimum 1 · not scored 1')
+    expect(line).not.toContain('Strong fit')
     expect(line).not.toContain('P1')
     expect(line).not.toContain('lever')
   })

@@ -271,20 +271,29 @@ describe('the default order is the job-ops score, then neutral: the old score ta
   })
 })
 
-describe('the list shows the tier, not the number', () => {
+describe('the list shows the job-ops fit chip, not the old score (owner decision 2026-12-01)', () => {
   const cell = (row) => renderToStaticMarkup(createElement(FitTier, { job: row }))
 
-  it('shows the tier label and neither the score nor the band name', () => {
-    const html = cell(job(1, { matchScore: 77, matchLabel: 'Strong' }))
-    expect(html).toContain('Strong fit')
+  it('shows "Fit N" from the job-ops score and neither the old score nor the band name or a P3 category', () => {
+    const html = cell(job(1, { matchScore: 77, matchLabel: 'Strong', jobopsScore: 82, jobopsCurrent: true, fitCategory: 'Excellent' }))
+    expect(html).toContain('Fit 82')
     expect(html).not.toContain('77')
     expect(html).not.toContain('>Strong<')
+    expect(html).not.toContain('Excellent')
+    expect(html).not.toContain('Stale')
   })
 
-  it('a table of rated ads carries no score digits or band chips', () => {
+  it('marks a stale answer, and an ad without a job-ops score is Not scored whatever its old score or P3 category', () => {
+    expect(cell(job(1, { jobopsScore: 70, jobopsCurrent: false }))).toContain('Stale')
+    const none = cell(job(2, { matchScore: 95, fitCategory: 'Excellent' }))
+    expect(none).toContain('Not scored')
+    expect(none).not.toContain('Excellent')
+  })
+
+  it('a table of rated ads carries no old score digits or band chips', () => {
     viewport(true)
-    const html = render([job(1, { matchScore: 77, matchLabel: 'Strong', priority: 'P1', applyRecommendation: 'Apply' })])
-    expect(html).toContain('Strong fit')
+    const html = render([job(1, { matchScore: 77, matchLabel: 'Strong', priority: 'P1', applyRecommendation: 'Apply', jobopsScore: 81 })])
+    expect(html).toContain('Fit 81')
     expect(html).not.toMatch(/>77</)
     expect(html).not.toContain('>P1<')
   })

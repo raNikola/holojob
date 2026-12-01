@@ -265,8 +265,9 @@ def feature_service_tier(feature: str | None = None, settings: dict | None = Non
 
 
 def fit_assessment_allowed(settings: dict | None = None) -> bool:
-    settings = load_settings() if settings is None else settings
-    return settings.get("allowFitAssessment") is True
+    """Always False: the P3 fit assessment is unplugged (owner decision 2026-12-01, job-ops replaces P3; no paid P3 call anywhere). The stored
+    allowFitAssessment is still accepted, so an older image's settings file and command keep working, but no code acts on it."""
+    return False
 
 
 def fit_service_tier(settings: dict | None = None) -> str:
@@ -1056,12 +1057,10 @@ def _loosening(old: dict, new: dict) -> list[str]:
         out.append(f"classification retries up: {old['classifyRetries']} -> {new['classifyRetries']} (an unusable class answer is asked for again that many times)")
     if new["allowEngineFill"] and not old["allowEngineFill"]:
         out.append("Re-scrape engine fill allowed: it sends the ad and a redacted evidence index built from your profile to the AI provider")
-    if new["allowFitAssessment"] and not old["allowFitAssessment"]:
-        out.append("Re-scrape fit assessment allowed: it sends the ad and a structured profile (no name, contacts, links, salary or locations) to the AI provider")
     if new["allowJobopsFit"] and not old["allowJobopsFit"]:
         out.append("job-ops fit score allowed: it sends the ad and your CV summary (incl. location, relocation and work mode; no name, contacts or links) to the AI provider")
     if new["fitStandardReask"] and not old["fitStandardReask"]:
-        out.append("fit assessment: a call flex cannot serve is asked once more at the standard tier (about twice the price), inside the run limit")
+        out.append("job-ops fit score: a call flex cannot serve is asked once more at the standard tier (about twice the price), inside the run limit")
     if new["estimatedOutputTokens"] < old["estimatedOutputTokens"]:
         out.append(f"estimated output tokens down: {old['estimatedOutputTokens']} -> {new['estimatedOutputTokens']} "
                    "(each call reserves less budget)")

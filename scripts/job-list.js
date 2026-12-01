@@ -44,6 +44,7 @@ import { BodyTooLargeError, MAX_JSON_BODY_BYTES, readJsonBody } from './read-bod
 import { ViewUnrecoverable, ensureViewCurrent, viewUnrecoverableAnswer } from './view-guard.js'
 import { overlayTracking } from '../src/modules/applications/trackingView.js'
 import { validWindowDays } from '../src/modules/jobs/allAds.js'
+import { validMinFitScore } from '../src/modules/jobs/fitTier.js'
 import { withServerState } from '../src/modules/jobs/jobStateClient.js'
 import { ExtraRowsError, applyExtraRows, checkExtraRows } from '../src/modules/jobs/extraRows.js'
 import { LIST_MODES, queryJobList } from '../src/modules/jobs/jobListQuery.js'
@@ -120,6 +121,7 @@ const wholeNumber = (text, name) => {
 export function parseListRequest(params) {
   if (params.has('limit')) throw new HttpError(400, 'limit is not a parameter: the page size is the Settings field jobsPageSize')
   if (params.has('activeWindowDays')) throw new HttpError(400, 'activeWindowDays is not a parameter: the Active period is the Settings field activeWindowDays')
+  if (params.has('minFitScore')) throw new HttpError(400, 'minFitScore is not a parameter: the recommended line is the Settings field minFitScore')
   const mode = params.get('mode')
   if (!LIST_MODES.includes(mode)) throw new HttpError(400, `mode must be one of ${LIST_MODES.join(', ')}`)
   const classes = (params.get('classes') ?? '').split(',').filter(Boolean)
@@ -143,6 +145,7 @@ export function parseListBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'the request body must be an object')
   if (Object.hasOwn(body, 'limit')) throw new HttpError(400, 'limit is not a parameter: the page size is the Settings field jobsPageSize')
   if (Object.hasOwn(body, 'activeWindowDays')) throw new HttpError(400, 'activeWindowDays is not a parameter: the Active period is the Settings field activeWindowDays')
+  if (Object.hasOwn(body, 'minFitScore')) throw new HttpError(400, 'minFitScore is not a parameter: the recommended line is the Settings field minFitScore')
   if (!LIST_MODES.includes(body.mode)) throw new HttpError(400, `mode must be one of ${LIST_MODES.join(', ')}`)
   const whole = (value, name) => {
     if (!Number.isInteger(value) || value < 0) throw new HttpError(400, `${name} must be a whole number, 0 or more`)
@@ -257,6 +260,9 @@ function windowDaysOf(settings) {
   return days
 }
 
+/** The recommended line, from Settings; null when it is not a whole number 0..100 (the list then shows every ad and says the view was not applied). */
+const minFitScoreOf = (settings) => validMinFitScore(settings?.minFitScore)
+
 /** The body of a POST. Over the limit it answers 413 itself, in words, and returns null: a list that would be cut short is never made. */
 async function readBody(req, res) {
   try {
@@ -278,7 +284,7 @@ async function readBody(req, res) {
 // --- the routes ----------------------------------------------------------------------------------------------------------------------------------
 
 /** The answer to a checked request over an index (the route, and the screen tests' stand-in server, use this one function). */
-export async function listAnswer(index, request, limit, now, activeWindowDays) {
+export async function listAnswer(index, request, limit, now, activeWindowDays, minFitScore = null) {
   const held = new Set(index.stored.map((row) => row.jobId))
   const result = queryJobList({
     stored: applyExtraRows(index.stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc,
@@ -286,13 +292,15 @@ export async function listAnswer(index, request, limit, now, activeWindowDays) {
     offset: request.ids || request.countsOnly ? 0 : request.offset, limit: request.ids || request.countsOnly ? 1 : limit, today: request.today ?? undefined, withIds: request.ids,
     withCounts: request.ids || request.countsOnly || request.offset === 0, // a "Show more" page (offset above 0) is rows only: the first page's counts stand
     activeWindowDays,
+    minFitScore,
   })
+  const fitView = result.fitView
   const extra = request.extraRows.length ? { extra: { sent: request.extraRows.length, notOnServer: request.extraRows.filter((row) => !held.has(row.jobId)).length } } : {}
-  if (request.countsOnly) return { ok: true, revision: index.revision, mode: request.mode, total: result.total, counts: result.counts, activeWindowDays, ...extra }
-  if (request.ids) return { ok: true, revision: index.revision, mode: request.mode, total: result.total, ids: result.ids, selectableIds: result.selectableIds, keys: result.keys, activeWindowDays, ...extra }
+  if (request.countsOnly) return { ok: true, revision: index.revision, mode: request.mode, total: result.total, counts: result.counts, activeWindowDays, fitView, ...extra }
+  if (request.ids) return { ok: true, revision: index.revision, mode: request.mode, total: result.total, ids: result.ids, selectableIds: result.selectableIds, keys: result.keys, activeWindowDays, fitView, ...extra }
   const next = request.offset + result.rows.length
   return {
-    ok: true, revision: index.revision, mode: request.mode, offset: request.offset, limit, activeWindowDays, total: result.total,
+    ok: true, revision: index.revision, mode: request.mode, offset: request.offset, limit, activeWindowDays, fitView, total: result.total,
     rows: result.rows.map(slimJob), nextOffset: next < result.total ? next : null, counts: result.counts, meta: index.meta, ...extra,
   }
 }
@@ -340,7 +348,7 @@ function contextAnswer(index) {
 }
 
 export async function handleJobsListRequest(req, res, url, {
-  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readPageSize = null, readWindowDays = null,
+  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readPageSize = null, readWindowDays = null, readMinFitScore = null,
   now = Date.now, demoMode = () => false,
 } = {}) {
   if (![LIST_ROUTE, AD_ROUTE, ROWS_ROUTE, CONTEXT_ROUTE].includes(url)) return false
@@ -377,12 +385,14 @@ export async function handleJobsListRequest(req, res, url, {
     const settings = async () => { gate ??= await gateSettings(); return gate }
     const limit = request.ids || request.countsOnly ? null : readPageSize ? await readPageSize() : pageSizeOf(await settings())
     const windowDays = readWindowDays ? await readWindowDays() : windowDaysOf(await settings())
+    // The recommended line is a view, not the list: when Settings cannot be read it is null, and the answer says the view was not applied.
+    const minFitScore = readMinFitScore ? await readMinFitScore() : await settings().then(minFitScoreOf, () => null)
     const index = await indexFor({ root, python, spawnFn, ensureView })
     if (request.revision !== null && request.revision !== index.revision) {
       send(res, 200, { ok: true, changed: true, revision: index.revision })
       return true
     }
-    send(res, 200, await listAnswer(index, request, limit, now(), windowDays))
+    send(res, 200, await listAnswer(index, request, limit, now(), windowDays, minFitScore))
   } catch (error) {
     if (error instanceof ViewUnrecoverable) send(res, 503, viewUnrecoverableAnswer(error))
     else if (error instanceof HttpError) send(res, error.status, { ok: false, error: error.message })

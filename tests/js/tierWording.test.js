@@ -1,4 +1,5 @@
-// Option A wording (owner decision 2026-11-21): counts are tier counts, and no label presents P1 as the best fit.
+// Counts (owner decision 2026-12-01): the cards count open ads by the job-ops fit score (recommended, below minimum, not scored, Blocked); no P1 / P2 / P3
+// count cards and no P3 tier names; no label presents P1 as the best fit.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -6,24 +7,25 @@ import BulkActionsBar from '../../src/components/jobs/BulkActionsBar.jsx'
 import JobDiscoverySummary from '../../src/components/jobs/JobDiscoverySummary.jsx'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
 import { describeRun } from '../../src/modules/jobs/pipelineSummary.js'
-import { withFit } from './setup/fitFixture.js'
 
-const ad = (jobId, matchScore, extra = {}) => withFit({ jobId, title: jobId, company: 'Acme', jobUrl: `https://x.example/${jobId}`, status: 'new', matchScore, ...extra })
+const ad = (jobId, matchScore, extra = {}) => ({ jobId, title: jobId, company: 'Acme', jobUrl: `https://x.example/${jobId}`, status: 'new', matchScore, ...extra })
 
-describe('tier counts replace the P1 / P2 / P3 count cards', () => {
+describe('fit counts replace the tier and P1 / P2 / P3 count cards', () => {
   const jobs = [
-    ad('a', 90, { priority: 'P1' }), ad('b', 72, { priority: 'P2' }), ad('c', 60, { priority: 'P2' }), ad('d', 45, { priority: 'P3' }),
-    ad('e', 88, { priority: 'Blocked', blockedBy: [{ kind: 'location', text: 'x' }] }), ad('f', 80, { isClosed: true }),
+    ad('a', 90, { priority: 'P1', jobopsScore: 85 }), ad('b', 72, { priority: 'P2', jobopsScore: 70 }), ad('c', 60, { priority: 'P2', jobopsScore: 50, fitCategory: 'Excellent' }),
+    ad('d', 45, { priority: 'P3' }), ad('e', 88, { priority: 'Blocked', blockedBy: [{ kind: 'location', text: 'x' }], jobopsScore: 99 }), ad('f', 80, { isClosed: true, jobopsScore: 90 }),
   ]
 
-  it('computeJobStats counts the open ads of each tier; blocked, closed and unscored ads are in none', () => {
-    const stats = computeJobStats(jobs)
-    expect([stats.strong, stats.possible, stats.weak]).toEqual([2, 1, 1])
+  it('computeJobStats counts the open ads in one bucket each, by the job-ops score against the minimum', () => {
+    const stats = computeJobStats(jobs, { minFitScore: 70 })
+    expect([stats.recommended, stats.belowMin, stats.notScored, stats.blocked]).toEqual([2, 1, 1, 1])
+    expect(stats.fitScored).toBe(3)
   })
 
-  it('the summary shows the tier names and no priority cards', () => {
-    const html = renderToStaticMarkup(createElement(JobDiscoverySummary, { stats: computeJobStats(jobs), meta: null }))
-    for (const label of ['Strong fit', 'Possible fit', 'Weak fit']) expect(html).toContain(label)
+  it('the summary shows the fit buckets and neither P3 tier names nor priority cards', () => {
+    const html = renderToStaticMarkup(createElement(JobDiscoverySummary, { stats: computeJobStats(jobs, { minFitScore: 70 }), meta: null }))
+    for (const label of ['Recommended', 'Below minimum', 'Not scored', 'Blocked']) expect(html).toContain(label)
+    for (const label of ['Excellent fit', 'Strong fit', 'Possible fit']) expect(html).not.toContain(label)
     expect(html).not.toMatch(/>P[123]</)
   })
 })

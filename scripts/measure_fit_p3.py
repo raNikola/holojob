@@ -248,9 +248,9 @@ def cmd_estimate(args) -> int:
 
 
 def cmd_run(args) -> int:
-    if not (args.confirm and args.max_usd):
-        print("a paid run needs --confirm and --max-usd", file=sys.stderr)
-        return 2
+    # P3 is retired (owner decision 2026-12-01: job-ops replaces P3; no paid P3 call anywhere). The stored replies stay; nothing is sent.
+    print("P3 is retired (owner decision 2026-12-01): no paid P3 run; nothing was sent", file=sys.stderr)
+    return 2
     import ai_gate
     from calibration import fit_p3
     from calibration.engine_sample import tokens_of

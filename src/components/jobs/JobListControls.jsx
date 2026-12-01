@@ -2,7 +2,40 @@
 const MODES = [{ id: 'active', label: 'Active' }, { id: 'all', label: 'History' }]
 
 /** The Active/All toggle, All's own filters. All of it is held by the screen in memory: nothing here is saved. */
-export default function JobListControls({ mode, onMode, options = [], classes, onClasses, recent, onRecent, windowDays = null }) {
+/**
+ * The fit view of Active (owner decision 2026-12-01): Recommended (job-ops score at or above Settings minFitScore, not Blocked) or All active, with
+ * the counts by fit. Nothing leaves Active: the other ads are one click away. Without the Settings minimum the list shows every ad and says so.
+ */
+export function FitViewToggle({ fit, onFitView }) {
+  if (!fit) return null
+  const c = fit.counts
+  const views = [
+    { id: 'recommended', label: `Recommended${c ? ` (${c.recommended})` : ''}` },
+    { id: 'all', label: `All active${c ? ` (${c.all})` : ''}` },
+  ]
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div role="group" aria-label="Which active jobs to show" className="inline-flex overflow-hidden rounded-lg border border-stone-300 dark:border-stone-700">
+        {views.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={fit.view === id} onClick={() => onFitView(id)}
+            className={`px-3 py-1.5 text-sm font-medium ${fit.view === id ? 'bg-teal-600 text-white' : 'bg-white text-stone-700 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {c && (
+        <span className="text-xs text-stone-600 dark:text-stone-400">
+          {fit.minFitScore !== null ? `Fit score ${fit.minFitScore}+: ${c.recommended}` : `Fit score: ${c.scored}`} · below minimum {c.belowMin} · not scored {c.notScored} · Blocked {c.blocked}
+        </span>
+      )}
+      {fit.view === 'recommended' && !fit.applied && (
+        <span className="text-xs text-amber-700 dark:text-amber-300">The minimum fit score could not be read from Settings, so every active ad is shown.</span>
+      )}
+    </div>
+  )
+}
+
+export default function JobListControls({ mode, onMode, options = [], classes, onClasses, recent, onRecent, windowDays = null, fit = null, onFitView = () => {} }) {
   const toggleClass = (value) => {
     const next = new Set(classes)
     if (!next.delete(value)) next.add(value)
@@ -24,6 +57,7 @@ export default function JobListControls({ mode, onMode, options = [], classes, o
             </button>
           ))}
         </div>
+        {mode === 'active' && <FitViewToggle fit={fit} onFitView={onFitView} />}
         {mode === 'all' && (
           <label className="flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
             <input type="checkbox" checked={recent} onChange={(e) => onRecent(e.target.checked)} className="rounded border-stone-300 text-teal-600" />

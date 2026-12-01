@@ -21,7 +21,7 @@ import JobListControls from './JobListControls'
 import { useDemoBootstrapContext } from '../demo/DemoBootstrapGate'
 import { composeJobList, stripDisplayFields } from '../../modules/jobs/allAds'
 import { isClosedAd } from '../../modules/jobs/jobHistory'
-import { tierCounts } from '../../modules/jobs/fitTier'
+import { fitBandCounts, validMinFitScore } from '../../modules/jobs/fitTier'
 import { useAllAds } from '../../modules/jobs/useAllAds'
 import { useServerList } from '../../modules/jobs/useServerList'
 import { fetchListCounts, listRows } from '../../modules/jobs/jobListClient'
@@ -31,8 +31,9 @@ import { isServerListActive } from '../../modules/jobs/serverListSwitch'
 import { dayOf } from '../../modules/jobs/jobDeadline'
 import { useTableSort } from '../ui/SortableTh'
 import { useActiveWindowDays } from '../../modules/jobs/useActiveWindowDays'
+import { useMinFitScore } from '../../modules/jobs/useMinFitScore'
 import { GATE_SETTINGS_SAVED_EVENT } from '../../modules/ai/gateClient'
-import { ALL_SEARCH_NOTE, EXPORT_NOTE, OFF_LIST_NOTE, applyAllControls, classOptions, filterComposed, listNotices, selectableIds } from '../../modules/jobs/jobListView'
+import { ALL_SEARCH_NOTE, EXPORT_NOTE, OFF_LIST_NOTE, applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, listNotices, selectableIds } from '../../modules/jobs/jobListView'
 import JobDetailDrawer from './JobDetailDrawer'
 import JobEmptyState from './JobEmptyState'
 import { appliedJobIds } from '../../modules/applications/appliedFilter'
@@ -100,8 +101,8 @@ async function importLatestRun({ serverList, setState, adopt = [] }) {
   if (!serverList) {
     const jobs = await loadLatestScoredJobs()
     setState((prev) => importJobsFromFile(jobs, prev))
-    const counts = tierCounts(jobs.jobs, (j) => !isClosedAd(j))
-    return { total: jobs.jobs?.length || 0, strong: counts.excellent + counts.strong }
+    const counts = fitBandCounts(jobs.jobs, null, (j) => !isClosedAd(j))
+    return { total: jobs.jobs?.length || 0, scored: counts.scored }
   }
   const stored = loadJobs().jobs
   const ids = [...new Set([...stored.map((job) => job.jobId), ...adopt.map((row) => row.jobId)])]
@@ -110,7 +111,7 @@ async function importLatestRun({ serverList, setState, adopt = [] }) {
   setState((prev) => applyWorkedRows({ ...prev, jobs: adoptRows(prev.jobs, adopt) }, got.answer))
   const counts = await fetchListCounts({ stored: adoptRows(stored, adopt) })
   if (!counts.ok) throw new Error(counts.message)
-  return { total: counts.counts.stats.total, strong: (counts.counts.stats.excellent ?? 0) + counts.counts.stats.strong }
+  return { total: counts.counts.stats.total, scored: counts.counts.stats.fitScored ?? 0 }
 }
 
 /** On load with the server's list: the rows the browser holds are brought up to date from the server. Nothing else is loaded. */
@@ -205,6 +206,7 @@ export default function JobDiscoveryScreen() {
   const serverOn = routeEnabled && isServerListActive()
   // The Active period is a Settings field. The server's list reads it on the server and says which it used; only the list the browser works out itself needs it here.
   const activeWindowDays = useActiveWindowDays({ enabled: !serverOn })
+  const localMinFitScore = useMinFitScore({ enabled: !serverOn })
   const allAds = useAllAds({ enabled: routeEnabled && !serverOn })
   const refetchAllAds = allAds.refetch
 
@@ -227,8 +229,8 @@ export default function JobDiscoveryScreen() {
   const pending = useMemo(() => pendingRows(state.jobs, jobState.doc).length, [state.jobs, jobState.doc])
   const localStats = useMemo(
     // The tracker cards count applications from the store, whether or not their ad still has a row.
-    () => ({ ...computeJobStats(viewJobs), ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings) }),
-    [viewJobs, applications.status, applications.store, applications.settings],
+    () => ({ ...computeJobStats(viewJobs, { minFitScore: localMinFitScore }), ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings) }),
+    [viewJobs, localMinFitScore, applications.status, applications.store, applications.settings],
   )
   const applicationStore = applications.status === 'ready' ? applications.store : null
   const appliedIds = useMemo(() => appliedJobIds(applicationStore), [applicationStore])
@@ -294,13 +296,25 @@ export default function JobDiscoveryScreen() {
   const baseRows = useMemo(() => (serverShown ? (serverRows ?? []) : (composedRows ?? listed)), [serverShown, serverRows, composedRows, listed])
   const sites = useMemo(() => (serverShown ? facets?.sites ?? [] : getUniqueSites(baseRows)), [serverShown, facets, baseRows])
   const providers = useMemo(() => (serverShown ? facets?.providers ?? [] : getUniqueProviders(baseRows)), [serverShown, facets, baseRows])
-  const filteredJobs = useMemo(() => {
-    if (serverShown) return serverRows ?? [] // the server has filtered and ordered them
+  // The fit view (owner decision 2026-12-01): Active shows the recommended ads (job-ops score at or above Settings minFitScore) unless the owner picks
+  // All active; All never applies it. The rows before the cut give the toggle's counts, so both numbers show.
+  const fitView = listMode === 'all' ? 'all' : (effectiveFilters.fitView ?? 'all')
+  const beforeFitView = useMemo(() => {
+    if (serverShown) return null // the server has filtered, cut and ordered them, and counted
     // All is the full list (its class filters find the ads the board no longer lists); only Active leaves them out by default.
-    if (useComposed) return filterComposed(shownRows, listMode === 'all' ? { ...effectiveFilters, showNotOnBoard: true } : effectiveFilters, { appliedJobIds: appliedIds })
+    if (useComposed) return filterComposed(shownRows, listMode === 'all' ? { ...effectiveFilters, showNotOnBoard: true, fitView: 'all' } : { ...effectiveFilters, fitView: 'all' }, { appliedJobIds: appliedIds })
     // Until the route answers, Active still leaves closed ads out. Demo mode and no API have no All list to find them in.
     return filterJobs(routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs, effectiveFilters, { appliedJobIds: appliedIds })
-  }, [serverShown, serverRows, useComposed, listMode, shownRows, viewJobs, effectiveFilters, appliedIds, routeEnabled])
+  }, [serverShown, useComposed, listMode, shownRows, viewJobs, effectiveFilters, appliedIds, routeEnabled])
+  const filteredJobs = useMemo(
+    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localMinFitScore)),
+    [serverShown, serverRows, beforeFitView, fitView, localMinFitScore],
+  )
+  const fitState = useMemo(() => {
+    if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, counts: serverList.counts?.fit ?? null }
+    const min = validMinFitScore(localMinFitScore)
+    return { view: fitView, applied: fitViewApplies(fitView, min), minFitScore: min, counts: { ...fitBandCounts(beforeFitView, min), shown: filteredJobs.length, all: beforeFitView.length } }
+  }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, beforeFitView, filteredJobs.length])
   // Ads the default list leaves out because the board no longer lists them (the notice says how many, and where to find them).
   const notOnBoardHidden = useMemo(
     () => (serverShown ? serverList.counts?.notOnBoardHidden ?? 0 : (useComposed && listMode === 'active' ? shownRows.filter((job) => hiddenAsNotOnBoard(job, effectiveFilters)).length : 0)),
@@ -333,12 +347,12 @@ export default function JobDiscoveryScreen() {
       return
     }
     try {
-      const { total, strong } = await importLatestRun({ serverList: serverOn, setState })
+      const { total, scored } = await importLatestRun({ serverList: serverOn, setState })
       if (serverOn) refreshList()
       const waiting = run.status === 'waiting' ? run.paid?.waiting : null
       setRunToast(waiting !== null && waiting !== undefined
-        ? { kind: 'warn', text: `Re-scrape finished, but ${waiting} ${waiting === 1 ? 'ad is' : 'ads are'} still waiting: a limit stopped the paid steps (${total} jobs, ${strong} Strong fit). The next Re-scrape continues; Activity says which limit.` }
-        : { kind: 'success', text: `Re-scrape done: ${total} jobs, ${strong} Strong fit.` })
+        ? { kind: 'warn', text: `Re-scrape finished, but ${waiting} ${waiting === 1 ? 'ad is' : 'ads are'} still waiting: a limit stopped the paid steps (${total} jobs, ${scored} with a fit score). The next Re-scrape continues; Activity says which limit.` }
+        : { kind: 'success', text: `Re-scrape done: ${total} jobs, ${scored} with a fit score.` })
     } catch (e) {
       setRunToast({ kind: 'error', text: `Re-scrape finished, but the new jobs could not be loaded: ${e.message}` })
     }
@@ -375,9 +389,9 @@ export default function JobDiscoveryScreen() {
     setRunToast(null)
     try {
       const run = await runScoring()
-      const { total, strong } = await importLatestRun({ serverList: serverOn, setState })
+      const { total, scored } = await importLatestRun({ serverList: serverOn, setState })
       refreshList()
-      const text = `Re-scored ${total} jobs, ${strong} Strong fit.`
+      const text = `Re-scored ${total} jobs, ${scored} with a fit score.`
       setRunToast(run?.keptSynced === false
         ? { kind: 'warn', text: `${text} Your kept and applied ads could not be registered for scoring, so some may be missing from this run. Check the server, then Re-score again.` }
         : { kind: 'success', text })
@@ -702,6 +716,8 @@ export default function JobDiscoveryScreen() {
                   recent={seenRecentlyOnly}
                   onRecent={setSeenRecentlyOnly}
                   windowDays={serverShown ? serverList.activeWindowDays : activeWindowDays}
+                  fit={fitState}
+                  onFitView={(view) => handleFilterChange({ fitView: view })}
                 />
               )}
 

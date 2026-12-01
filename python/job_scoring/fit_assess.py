@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""The fit assessment (P3, owner decisions 2026-11-30): per ad, one call that rates six criteria from closed lists with ad quotes; code maps the ratings to
+"""RETIRED as a paid step (owner decision 2026-12-01: job-ops replaces P3, python/job_scoring/jobops_fit.py). No code path sends a P3 call any more:
+`ai_gate.fit_assessment_allowed` is always False, so `main` sends nothing whatever Settings say, and Re-scrape has no fit step. What stays: the stored
+answers (data/cache/fit-assessments.json) and `stamp_quietly`, which stamps the old category for Job Details only ("Old P3 assessment"); it no longer
+gives a role class, a tier, an order, or a move to History.
+
+The fit assessment (P3, owner decisions 2026-11-30): per ad, one call that rates six criteria from closed lists with ad quotes; code maps the ratings to
 Excellent / Strong / Possible / Weak / Irrelevant (the frozen mapping of python/calibration/fit_p3.py). It runs after the neutral reading (two calls per ad:
 reading, then this) and replaces the separate role classification for the ads it answers.
 
@@ -161,13 +166,16 @@ def assess(row: dict, entry: dict, ctx: Context) -> tuple[dict, dict]:
 
 
 def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
-    """Stamp the fit fields on every row with a stored answer, BEFORE scoring (the scored row keeps them). A row without an answer carries none (the list shows
-    it as Not read). A stale answer (another profile or prompt) is stamped with fitCurrent false. Where the row has no Fit 3 class, P3's anchored function role
-    gives roleClass / roleName (`roleClassSource` "fit"). Returns counts."""
-    counts = {"current": 0, "stale": 0, "none": 0, "roleFromFit": 0}
+    """Stamp the fit fields on every row with a stored answer, BEFORE scoring (the scored row keeps them), for Job Details' old P3 value only. A row
+    without an answer carries none. A stale answer (another profile or prompt) is stamped with fitCurrent false. P3 no longer gives roleClass / roleName
+    (owner decision 2026-12-01: P3 influences nothing); a `roleClassSource` "fit" left from an earlier stamp is removed. Returns counts."""
+    counts = {"current": 0, "stale": 0, "none": 0}
     for row in rows:
         for key in FIT_FIELDS:
             row.pop(key, None)
+        if row.get("roleClassSource") == "fit":  # a class P3 gave before 2026-12-01: not a Fit 3 answer, so it goes
+            for key in ("roleClass", "roleName", "roleClassSource"):
+                row.pop(key, None)
         if not (row.get("description") or "").strip():
             counts["none"] += 1
             continue
@@ -182,9 +190,6 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
                     "fitQuotes": cat["quotes"][:3], "fitSecondOpinion": cat["secondOpinion"], "fitCurrent": current, "fitAssessedAt": entry.get("at"),
                     # for the Jobs list's default order (src/modules/jobs/listRanking.js, owner brief 2026-12-01): the core coverage code computed, and P3's function rating
                     "fitCoverage": {"value": cat["coverage"]["coverage"], **{k: cat["coverage"][k] for k in COVERAGE_COUNTS}}, "fitTrack": ratings["R"]})
-        if row.get("roleClass") not in ROLE_CLASSES and ratings["class"] in ROLE_CLASSES:
-            row["roleClass"], row["roleName"], row["roleClassSource"] = ratings["class"], ratings.get("function"), "fit"
-            counts["roleFromFit"] += 1
     return counts
 
 
@@ -474,7 +479,7 @@ def _main(args) -> int:
     try:
         settings = ai_gate.load_settings()
         if not ai_gate.fit_assessment_allowed(settings):
-            print("fit assessment: not allowed in Settings (it sends candidate data); nothing was sent")
+            print("fit assessment: P3 is retired (owner decision 2026-12-01, job-ops replaces it); nothing was sent")
             return _finish(args, empty(0, 0, run_budget.STOP_FIT_NOT_ALLOWED, {}))
         ctx = load_context(args.profile, args.intelligence)
         if ctx is None:

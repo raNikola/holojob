@@ -10,10 +10,11 @@
 // fixture, because the server cannot hold them (plan P5, Orphans).
 import { describe, expect, it } from 'vitest'
 import { composeJobList } from '../../src/modules/jobs/allAds.js'
-import { applyAllControls, classOptions, filterComposed } from '../../src/modules/jobs/jobListView.js'
+import { applyAllControls, classOptions, filterComposed, fitViewCut } from '../../src/modules/jobs/jobListView.js'
 import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
-import { tierCounts, tierIndexOf } from '../../src/modules/jobs/fitTier.js'
+import { fitBandCounts, validMinFitScore } from '../../src/modules/jobs/fitTier.js'
+import { fitScoreOf } from '../../src/modules/jobs/listRanking.js'
 import { DEFAULT_SORT, SORT_COLUMNS, blockedLast, closedLast, defaultOrder, neutralCompare, neutralOrder, orderDefault, orderRows } from '../../src/modules/jobs/jobTableModel.js'
 import { withServerState } from '../../src/modules/jobs/jobStateClient.js'
 import { JOB_STATUSES, hasUserData, importJobsFromFile, jobMatchKey } from '../../src/modules/jobs/jobStorage.js'
@@ -70,6 +71,8 @@ function fixture(seed, size = 70) {
       matchScore: score, matchLabel: score === null ? 'Not read' : 'Good', dataStatus: read ? 'ok' : 'not_read',
       priority: p.one(['P1', 'P2', 'P3', 'Reject']), applyRecommendation: p.one(['Apply', 'Maybe', 'Skip']),
       blockedBy: p.chance(0.1) ? ['no_sponsorship'] : [],
+      // the job-ops fit score (owner decision 2026-12-01): few values so ties happen, stale or current, or none
+      ...(p.chance(0.6) ? { jobopsScore: p.one([0, 40, 69, 70, 85, 100]), jobopsCurrent: p.chance(0.85) } : {}),
       eligibility: p.chance(0.5) ? { state: p.one(['authorized', 'needs_sponsorship', 'unknown']) } : undefined,
       datePosted: p.chance(0.7) ? iso(p.int(0, 40) * DAY) : null, firstSeen: iso(p.int(1, 60) * DAY),
       isClosed: p.chance(0.1), isAbsent: p.chance(0.08),
@@ -136,9 +139,11 @@ function screenFiltered(input, query) {
   const rows = overlayTracking(withServerState(query.mode === 'all' ? composed.all : composed.active, jobStateDoc), store, settings)
     .map((row) => (row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row))
   const shown = query.mode === 'all' ? applyAllControls(rows, { classes: new Set(query.classes), recent: query.recent, reference: NOW, windowDays: query.windowDays }) : rows
-  const effective = query.mode === 'all' ? { ...query.filters, showNotOnBoard: true } : query.filters
-  const filtered = filterComposed(shown, effective, { appliedJobIds: appliedJobIds(store) })
-  return { composed, rows, shown, effective, filtered, store, settings }
+  const effective = query.mode === 'all' ? { ...query.filters, showNotOnBoard: true, fitView: 'all' } : query.filters
+  // The fit view (owner decision 2026-12-01): the screen counts before the cut and cuts after, as JobDiscoveryScreen does.
+  const beforeFitView = filterComposed(shown, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) })
+  const filtered = fitViewCut(beforeFitView, effective.fitView, validMinFitScore(query.minFitScore))
+  return { composed, rows, shown, effective, beforeFitView, filtered, store, settings }
 }
 
 const refDefaultOrder = (rows) => closedLast(blockedLast(defaultOrder(rows)))
@@ -161,12 +166,14 @@ function randomQuery(p) {
   if (p.chance(0.1)) filters.matchLabel = 'Good'
   if (p.chance(0.15)) filters.roleClass = p.one(['target', 'adjacent', 'other'])
   if (p.chance(0.2)) Object.assign(filters, { salaryMode: 'set', salaryFrom: String(p.int(1, 4) * 1000), salaryTo: String(p.int(5, 9) * 1000), salaryIncludeUnknown: p.chance(0.5) })
+  if (p.chance(0.6)) filters.fitView = p.one(['recommended', 'all'])
   const mode = p.one(['active', 'all'])
   const sort = p.one([null, DEFAULT_SORT, { key: 'tier', dir: 'asc' }, ...Object.keys(SORT_COLUMNS).flatMap((key) => [{ key, dir: 'asc' }, { key, dir: 'desc' }])])
   return {
     mode, filters, sort, classes: mode === 'all' && p.chance(0.5) ? p.some(CLASSES, 0.4) : [], recent: mode === 'all' && p.chance(0.3),
     limit: p.one([1, 3, 10, 25, 100]),
     windowDays: p.one([1, 7, 14, 30, 365]), // the Settings period: an absent ad is in Active only within it
+    minFitScore: p.one([null, 0, 50, 70, 100]), // Settings minFitScore; null = not read (the view then cuts nothing)
   }
 }
 
@@ -202,7 +209,7 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     let offset = 0
     let first = null
     for (;;) {
-      const page = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, mode: query.mode, filters: query.filters, classes: query.classes, recent: query.recent, sort: query.sort, offset, limit: query.limit, today })
+      const page = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, minFitScore: query.minFitScore, mode: query.mode, filters: query.filters, classes: query.classes, recent: query.recent, sort: query.sort, offset, limit: query.limit, today })
       first ??= page
       expect(page.total).toBe(ref.filtered.length)
       expect(page.rows.length).toBeLessThanOrEqual(query.limit)
@@ -216,11 +223,11 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     if (ids.length) nonEmpty += 1
 
     // select-all across pages: the ids of every matching ad, in the same order; and a rows-only page is the same rows with no counts
-    const everyId = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, mode: query.mode, filters: query.filters, classes: query.classes, recent: query.recent, sort: query.sort, offset: 0, limit: 1, today, withIds: true })
+    const everyId = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, minFitScore: query.minFitScore, mode: query.mode, filters: query.filters, classes: query.classes, recent: query.recent, sort: query.sort, offset: 0, limit: 1, today, withIds: true })
     expect(everyId.ids).toEqual(ids)
     // a row only the server holds can be selected too (its status goes to the server's job state); a filtered-out ad is a link only
     expect(everyId.selectableIds).toEqual(full.filter((row) => !row.serverOnly || row.from !== 'filtered').map((row) => row.jobId))
-    const rowsOnly = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, mode: query.mode, filters: query.filters, classes: query.classes, recent: query.recent, sort: query.sort, offset: 0, limit: query.limit, today, withCounts: false })
+    const rowsOnly = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, minFitScore: query.minFitScore, mode: query.mode, filters: query.filters, classes: query.classes, recent: query.recent, sort: query.sort, offset: 0, limit: query.limit, today, withCounts: false })
     expect(rowsOnly.counts).toBeNull()
     expect(rowsOnly.rows.map((r) => r.jobId)).toEqual(first.rows.map((r) => r.jobId))
 
@@ -247,8 +254,11 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     // counts: the screen's, from the same rows
     const viewJobs = overlayTracking(withServerState(input.stored, input.jobStateDoc), ref.store, ref.settings)
     const counts = first.counts
-    expect(counts.stats).toEqual({ ...computeJobStats(viewJobs), ...trackerStats(ref.store, ref.settings) })
-    expect(counts.tiers).toEqual(tierCounts(ref.filtered))
+    const min = validMinFitScore(query.minFitScore)
+    expect(counts.stats).toEqual({ ...computeJobStats(viewJobs, { minFitScore: min }), ...trackerStats(ref.store, ref.settings) })
+    expect(counts.fit).toEqual({ ...fitBandCounts(ref.beforeFitView, min), shown: ref.filtered.length, all: ref.beforeFitView.length })
+    // the recommended view only cuts: every row it shows is in All active, and the counts add up
+    expect(ref.filtered.every((row) => ref.beforeFitView.includes(row))).toBe(true)
     expect(counts.classOptions).toEqual(query.mode === 'all' ? classOptions(ref.rows) : [])
     expect(counts.notOnBoardHidden).toBe(query.mode === 'active' ? ref.shown.filter((job) => hiddenAsNotOnBoard(job, ref.effective)).length : 0)
     expect(counts.copies).toEqual(ref.composed.copies)
@@ -323,11 +333,11 @@ describe('the server\'s query gives what the screen works out, on every page', (
 })
 
 describe('a picked column only changes the order of equal values, so the same ads come in the same order on a server and a browser', () => {
-  it('the tier column in its default direction is the default order inside each tier', () => {
+  it('the fit column in its default direction is the default order among equal scores', () => {
     const input = fixture(9)
     const ids = (sort) => queryJobList({ ...input, reference: NOW, activeWindowDays: WINDOW, mode: 'all', filters: {}, sort, offset: 0, limit: 1000 }).rows
     const tier = ids({ key: 'tier', dir: 'desc' })
-    const index = (row) => tierIndexOf(row)
+    const index = (row) => fitScoreOf(row)
     // rows of one tier come in the neutral order
     for (let i = 1; i < tier.length; i += 1) {
       if (index(tier[i - 1]) === index(tier[i]) && index(tier[i]) !== null) expect(neutralCompare(tier[i - 1], tier[i])).toBeLessThan(0)

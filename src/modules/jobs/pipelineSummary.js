@@ -1,8 +1,8 @@
-import { tierCounts } from './fitTier.js'
+import { fitBandCounts } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
 
 /** One line for the end of a full pipeline run, from the summary python/run_pipeline.py returns. */
-export function describeRun(summary, jobCount, scoredJobs = null) {
+export function describeRun(summary, jobCount, scoredJobs = null, minFitScore = null) {
   if (!summary) return `Pipeline complete: ${jobCount} jobs scored, resumes generated`
   const parts = [`${summary.discovery?.deduped ?? jobCount} discovered`]
   const providers = Object.entries(summary.discovery?.providerCounts || {}).filter(([, n]) => n > 0)
@@ -11,10 +11,13 @@ export function describeRun(summary, jobCount, scoredJobs = null) {
   const sc = summary.scoring
   if (sc) {
     parts.push(`${sc.jobs} scored`)
-    // Tier counts (owner decision 2026-11-21): P1 / P2 are score thresholds, not a proven better fit. Without the scored rows the line says nothing about them.
+    // The job-ops fit counts (owner decision 2026-12-01). Without the scored rows the line says nothing about them; without Settings minFitScore
+    // it gives the scored count only, never a recommended count on a guessed line.
     if (Array.isArray(scoredJobs)) {
-      const tiers = tierCounts(scoredJobs, (j) => !isClosedAd(j))
-      parts.push(`Excellent fit ${tiers.excellent} · Strong fit ${tiers.strong} · Possible fit ${tiers.possible}`)
+      const fit = fitBandCounts(scoredJobs, minFitScore, (j) => !isClosedAd(j))
+      parts.push(Number.isInteger(minFitScore)
+        ? `Recommended ${fit.recommended} · below minimum ${fit.belowMin} · not scored ${fit.notScored}`
+        : `Fit score on ${fit.scored} · not scored ${fit.notScored}`)
     }
     if (sc.hardCapped) parts.push(`${sc.hardCapped} capped by a hard rule`)
   }

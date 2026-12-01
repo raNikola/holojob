@@ -37,6 +37,16 @@ export async function loadActiveWindowDays() {
   }
 }
 
+/** Settings minFitScore (the recommended line, whole number 0..100), or null when it cannot be read: code supplies no number of its own. */
+export async function loadMinFitScore() {
+  try {
+    const value = (await loadGateUsage()).settings?.minFitScore
+    return Number.isInteger(value) && value >= 0 && value <= 100 ? value : null
+  } catch {
+    return null
+  }
+}
+
 export async function saveGateSettings(settings, confirm = false) {
   const result = await put('/api/ai/settings', { settings, confirm })
   if (result?.ok && typeof window !== 'undefined') window.dispatchEvent(new Event(GATE_SETTINGS_SAVED_EVENT))
@@ -67,7 +77,6 @@ export function settingsFromForm(form) {
     runLimitAds: count(form.runLimitAds),
     classifyRetries: required(form.classifyRetries),
     allowEngineFill: Boolean(form.allowEngineFill),
-    allowFitAssessment: Boolean(form.allowFitAssessment),
     fitServiceTier: form.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(form.fitStandardReask),
     allowJobopsFit: Boolean(form.allowJobopsFit),
@@ -99,7 +108,7 @@ export function formFromSettings(s) {
     currency: s.currency, dailyLimit: text(s.dailyLimit), monthlyLimit: text(s.monthlyLimit),
     maxCallsDaily: text(s.maxCallsDaily), maxCallsMonthly: text(s.maxCallsMonthly),
     runLimitUsd: text(s.runLimitUsd), runLimitAds: text(s.runLimitAds), classifyRetries: text(s.classifyRetries), allowEngineFill: Boolean(s.allowEngineFill),
-    allowFitAssessment: Boolean(s.allowFitAssessment), fitServiceTier: s.fitServiceTier === 'standard' ? 'standard' : 'flex',
+    fitServiceTier: s.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(s.fitStandardReask),
     allowJobopsFit: Boolean(s.allowJobopsFit), minFitScore: text(s.minFitScore),
     featureServiceTiers: s.featureServiceTiers || {}, readingServiceTier: s.featureServiceTiers?.enrichment || '',

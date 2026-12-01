@@ -4,12 +4,12 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import FitTier from '../../src/components/jobs/FitTier.jsx'
 import EngineShadowSection from '../../src/components/jobs/EngineShadowSection.jsx'
-import { manyUnknownMustsLabel, tierCounts, tierOf, unknownMustCounts } from '../../src/modules/jobs/fitTier.js'
+import { fitBandCounts, fitBandOf, manyUnknownMustsLabel, unknownMustCounts } from '../../src/modules/jobs/fitTier.js'
 import { QUOTE_NOT_VERIFIED_NOTE, quoteLoweredIds } from '../../src/modules/jobs/engineShadow.js'
 
 const must = (status, i = 0) => ({ id: `m${i}`, text: `t${i}`, importance: 'must', status, strength: 0, postingQuote: 'q' })
 const withMusts = (statuses, extra = {}) => ({
-  jobId: 'j', matchScore: 80, matchLabel: 'x', fitTier: 'strong',
+  jobId: 'j', matchScore: 80, matchLabel: 'x', jobopsScore: 80,
   engineShadow: { requirements: statuses.map((s, i) => must(s, i)), ...extra },
 })
 const unknowns = (n, total) => [...Array(n).fill('UNKNOWN'), ...Array(total - n).fill('MET')]
@@ -38,14 +38,14 @@ describe('many unknown musts label', () => {
     expect(manyUnknownMustsLabel({ matchScore: 80, engineShadow: { requirements: [{ ...must('UNKNOWN'), importance: 'preferred' }] } })).toBeNull()
   })
 
-  it('never changes the tier or the tier counts', () => {
-    const plain = [60, 70, 80, 40].map((s) => ({ jobId: `j${s}`, matchScore: s, matchLabel: 'x' }))
+  it('never changes the fit bucket or the counts', () => {
+    const plain = [60, 70, 80, 40].map((s) => ({ jobId: `j${s}`, matchScore: s, matchLabel: 'x', jobopsScore: s }))
     const labelled = plain.map((r) => ({ ...r, engineShadow: { requirements: [must('UNKNOWN')] } }))
-    expect(labelled.map(tierOf)).toEqual(plain.map(tierOf))
-    expect(tierCounts(labelled)).toEqual(tierCounts(plain))
+    expect(labelled.map((r) => fitBandOf(r, 70))).toEqual(plain.map((r) => fitBandOf(r, 70)))
+    expect(fitBandCounts(labelled, 70)).toEqual(fitBandCounts(plain, 70))
   })
 
-  it('shows on a Strong list row only when over the threshold', () => {
+  it('shows beside a scored row\'s chip only when over the threshold', () => {
     expect(renderToStaticMarkup(createElement(FitTier, { job: withMusts(unknowns(4, 9)) }))).toContain('4 of 9 musts unknown')
     expect(renderToStaticMarkup(createElement(FitTier, { job: withMusts(unknowns(1, 9)) }))).not.toContain('musts unknown')
   })

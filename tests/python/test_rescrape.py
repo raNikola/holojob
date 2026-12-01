@@ -650,9 +650,19 @@ def test_a_full_run_ends_ok_with_every_event_and_frees_the_lock(fake):
     assert saved["status"] == "ok" and saved["finishedAt"] and saved["trigger"] == "manual"
     assert [(s["name"], s["status"]) for s in saved["steps"]] == [("discovery", "ok"), ("classification", "ok"), ("reading", "ok"), ("reading", "ok"), ("classification", "ok"), ("reading", "ok"), ("scoring", "ok")]
     assert [s["name"] for s in saved["sources"]] == ["greenhouse"], "the record the step filled is the one finished"
-    # two skips, once each for the whole run: the fit assessment (not allowed in Settings, owner 2026-11-30) and the engine fill
-    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_start", "step_end"] * 2 + ["step_skipped"] * 2 + ["step_start", "step_end"] * 4 + ["run_end"]
+    # one skip for the whole run: the engine fill. There is no fit step (owner decision 2026-12-01: P3 retired; the job-ops score runs only when the owner runs it)
+    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_start", "step_end"] * 2 + ["step_skipped"] + ["step_start", "step_end"] * 4 + ["run_end"]
     assert lock_is_free()
+
+
+def test_rescrape_has_no_p3_or_job_ops_step():
+    """Owner decision 2026-12-01: no paid P3 call anywhere, and the job-ops fit score is never run automatically (no stale answer is re-asked by a run)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
+    import run_rescrape
+    steps = {name for _, names in run_rescrape.GROUP_PASSES for name in names} | set(run_rescrape.PAID_STEPS)
+    assert steps == {"classification", "reading", "engine"}
+    features = {feature for _, _, feature in run_rescrape.PAID_STEPS.values()}
+    assert "fit-assessment" not in features and "jobops-fit" not in features
 
 
 def test_a_second_start_exits_75_and_leaves_the_first_alone(fake):

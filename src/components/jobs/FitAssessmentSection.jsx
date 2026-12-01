@@ -59,8 +59,8 @@ export default function FitAssessmentSection({ job }) {
   return (
     <>
     <JobopsFitScore job={job} />
-    <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit assessment (P3, no longer orders the list)</h4>
+    <details className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
+      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-stone-500">Old P3 assessment (retired): {job.fitCategory}</summary>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge variant={VARIANT[job.fitCategory] || 'default'}>{job.fitCategory}</Badge>
         {job.fitCurrent === false && <span title="Your profile or the assessment prompt changed since this answer; the next Re-scrape asks again."><Badge variant="default">Stale</Badge></span>}
@@ -76,7 +76,7 @@ export default function FitAssessmentSection({ job }) {
           </ul>
         </div>
       )}
-    </div>
+    </details>
     </>
   )
 }

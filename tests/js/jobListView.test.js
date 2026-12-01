@@ -139,11 +139,11 @@ describe('badges and reasons per class', () => {
     expect(html).not.toContain('not shown')
   })
 
-  it('Not scored on a row with none, and an absent row with a stored score keeps its tier (not the number)', () => {
+  it('Not scored on a row with none, and an absent row with a stored job-ops score keeps its chip (not the old score)', () => {
     viewport(true)
-    const html = table([serverOnly('a', 'absent'), { ...route('b', 'absent'), matchScore: 77, matchLabel: 'Strong', fitTier: 'strong', status: 'new' }])
+    const html = table([serverOnly('a', 'absent'), { ...route('b', 'absent'), matchScore: 77, matchLabel: 'Strong', jobopsScore: 64, status: 'new' }])
     expect(html).toContain('Not scored')
-    expect(html).toContain('Strong fit')
+    expect(html).toContain('Fit 64')
     expect(html).not.toMatch(/>77</)
   })
 })

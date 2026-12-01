@@ -13,11 +13,11 @@
 //   6. the page is `offset` and `limit` of that order.
 // The counts come from the same rows, so they cannot disagree with the page.
 import { composeJobList, validWindowDays } from './allAds.js'
-import { applyAllControls, classOptions, filterComposed, rowKind, selectableIds } from './jobListView.js'
+import { applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, rowKind, selectableIds } from './jobListView.js'
 import { jobMatchKey } from './jobStorage.js'
 import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
-import { tierCounts } from './fitTier.js'
+import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
@@ -59,12 +59,15 @@ function selectableKeys(rows) {
  *                                         in another time zone would otherwise sort the deadline column differently near midnight. Default: `dayOf(reference)`.
  * @param {number} input.activeWindowDays the Settings period: how many days an ad the latest search did not return stays in Active after it was last seen (whole days, 1 to 365).
  *                                         Never a default here: the caller reads it from Settings, and without a valid one there is no list.
+ * @param {number|null} [input.minFitScore] Settings minFitScore (whole number 0..100): the recommended line. Null (Settings not read) shows every row and says so
+ *                                         (`fitView.applied` false); never a number here.
  * @param {boolean} [input.withCounts] default true. False leaves `counts` null and works none out: a "Show more" page needs the rows only, the first page's counts stand
  * @param {boolean} [input.withIds]        also return `ids` (every matching ad, in order) and `selectableIds` (those a bulk action can reach), for select-all across pages
  * @returns {{ rows: object[], total: number, offset: number, limit: number, counts: object, ids?: string[], selectableIds?: string[] }}
  */
 export function queryJobList({
   stored = [], server = null, applications = null, jobStateDoc = null, reference, mode, filters = {}, classes = [], recent = false, sort = null, offset, limit, today, withIds = false, withCounts = true, activeWindowDays,
+  minFitScore = null,
 }) {
   if (!LIST_MODES.includes(mode)) throw new TypeError(`queryJobList: mode must be one of ${LIST_MODES.join(', ')}`)
   if (!Number.isInteger(offset) || offset < 0) throw new TypeError('queryJobList: offset must be a whole number, 0 or more')
@@ -77,8 +80,11 @@ export function queryJobList({
   const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc })
   const base = overlayTracking(withServerState(mode === 'all' ? composed.all : composed.active, jobStateDoc), store, settings).map(shownRow)
   const shown = mode === 'all' ? applyAllControls(base, { classes: new Set(classes), recent, reference, windowDays: activeWindowDays }) : base
-  const effective = mode === 'all' ? { ...filters, showNotOnBoard: true } : filters
-  const filtered = filterComposed(shown, effective, { appliedJobIds: appliedJobIds(store) })
+  // The fit view applies to Active only; All shows every ad. The counts by fit come from the rows before the cut, so the toggle shows both numbers.
+  const min = validMinFitScore(minFitScore)
+  const effective = mode === 'all' ? { ...filters, showNotOnBoard: true, fitView: 'all' } : filters
+  const beforeFitView = filterComposed(shown, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) })
+  const filtered = fitViewCut(beforeFitView, effective.fitView, min)
   const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()))
 
   return {
@@ -87,11 +93,12 @@ export function queryJobList({
     offset,
     limit,
     activeWindowDays,
+    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, min), minFitScore: min },
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"
-      stats: { ...computeJobStats(overlayTracking(withServerState(stored, jobStateDoc), store, settings)), ...trackerStats(store, settings) },
-      tiers: tierCounts(filtered),
+      stats: { ...computeJobStats(overlayTracking(withServerState(stored, jobStateDoc), store, settings), { minFitScore: min }), ...trackerStats(store, settings) },
+      fit: { ...fitBandCounts(beforeFitView, min), shown: filtered.length, all: beforeFitView.length },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,
       copies: composed.copies,

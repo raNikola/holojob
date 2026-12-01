@@ -28,19 +28,19 @@ describe('the resume list', () => {
     expect(order(screen.container)).toEqual(['Co s-new-low', 'Co s-old-high', 'Co p', 'Co weak'])
   })
 
-  it('shows the tier chip and no score number; no Engine not run marker on a fit-placed row (2026-11-30)', async () => {
+  it('shows the job-ops fit chip and no old score number or P3 category (owner decision 2026-12-01)', async () => {
     screen = await mountScreen({
       file: FILE,
       props: { onNavigate() {} },
       stored: [
-        withResume('a', { matchScore: 87, matchLabel: 'Excellent', fitTier: 'strong', engineCoverage: { status: 'not_evaluated', reason: 'no_answer' } }),
-        withResume('b', { matchScore: 61, matchLabel: 'Good', fitTier: 'possible', engineCoverage: { status: 'answered' } }),
+        withResume('a', { matchScore: 87, matchLabel: 'Excellent', fitCategory: 'Excellent', jobopsScore: 74, engineCoverage: { status: 'not_evaluated', reason: 'no_answer' } }),
+        withResume('b', { matchScore: 61, matchLabel: 'Good', fitCategory: 'Possible', engineCoverage: { status: 'answered' } }),
       ],
     })
     const text = screen.text()
-    expect(text).toContain('Strong fit')
+    expect(text).toContain('Fit 74')
+    expect(text).toContain('Not scored')
     expect(text).not.toContain('Engine not run')
-    expect(text).toContain('Possible fit')
     expect(text).not.toMatch(/\b87\b|\b61\b/)
     expect(text).not.toContain('Excellent')
   })

@@ -1,6 +1,7 @@
 // What the Jobs screen does with the two lists of `allAds.js` (slice S5e3c): the class and 14-day filters of All, the row's badges and
 // what may be done with a row, and the notices. Pure, and nothing here writes anywhere. The controls behind it live in React state
 // only: they are not in `state.filters`, so changing one saves nothing.
+import { isRecommended, validMinFitScore } from './fitTier.js'
 import { classLabel, seenRecently } from './allAds.js'
 import { historyBadges } from './jobHistory.js'
 import { filterJobs } from './jobFilters.js'
@@ -41,8 +42,19 @@ export function applyAllControls(rows, { classes = new Set(), recent = false, re
  */
 export function filterComposed(rows, filters, options) {
   const open = filters?.hideNoLongerListed ? rows.filter((row) => (row.class ? row.class !== 'closed' : row.isClosed !== true)) : rows
-  return filterJobs(open, { ...filters, showOffList: true, hideNoLongerListed: false }, options)
+  const filtered = filterJobs(open, { ...filters, showOffList: true, hideNoLongerListed: false }, options)
+  return fitViewCut(filtered, filters?.fitView, options?.minFitScore)
 }
+
+/**
+ * The fit view (owner decision 2026-12-01): 'recommended' keeps the ads at or above Settings minFitScore that are not Blocked; anything else keeps
+ * every row. Without a valid minimum (Settings not read) nothing is cut, so no ad is dropped on a guessed line; `fitViewApplies` says whether it was.
+ */
+export function fitViewCut(rows, fitView, minFitScore) {
+  return fitViewApplies(fitView, minFitScore) ? rows.filter((row) => isRecommended(row, minFitScore)) : rows
+}
+
+export const fitViewApplies = (fitView, minFitScore) => fitView === 'recommended' && validMinFitScore(minFitScore) !== null
 
 /** What may be done with a row: `stored` as ever, `server` only looked at for now, `filtered` a link and Add job. */
 export function rowKind(row) {

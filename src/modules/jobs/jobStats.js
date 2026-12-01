@@ -3,7 +3,7 @@ import { isFollowUpDue } from './followUps.js'
 import { TERMINAL_STAGES } from './applicationTracking.js'
 import { isActionable } from './jobHistory.js'
 import { onListJobs } from './jobFilters.js'
-import { tierOf } from './fitTier.js'
+import { fitBandOf } from './fitTier.js'
 
 /** The Dashboard's count of jobs with a tailored resume, among current results. */
 export function countTailoredResumes(jobs) {
@@ -25,7 +25,8 @@ export function countTracking(stats, tracking) {
   if (isFollowUpDue(tracking)) stats.crmFollowUpsDue += 1
 }
 
-export function computeJobStats(jobs) {
+/** `minFitScore`: Settings minFitScore (the recommended line); without a valid one, scored ads are counted as `fitScored` only. */
+export function computeJobStats(jobs, { minFitScore = null } = {}) {
   const list = onListJobs(jobs)
   const stats = {
     total: list.length,
@@ -40,11 +41,12 @@ export function computeJobStats(jobs) {
     p1: 0,
     p2: 0,
     p3: 0,
-    excellent: 0,
-    strong: 0,
-    possible: 0,
-    weak: 0,
-    irrelevant: 0,
+    // The job-ops fit buckets of open ads (owner decision 2026-12-01; fitTier.js): every open ad counts in exactly one.
+    recommended: 0,
+    belowMin: 0,
+    notScored: 0,
+    blocked: 0,
+    fitScored: 0,
     avgScore: null,
     crmApplied: 0,
     crmInterviewing: 0,
@@ -73,9 +75,10 @@ export function computeJobStats(jobs) {
     if (open && job.priority === 'P1') stats.p1 += 1
     if (open && job.priority === 'P2') stats.p2 += 1
     if (job.priority === 'P3') stats.p3 += 1
-    // The tiers of the Jobs list (owner decision 2026-11-21): open ads only, as the list counts them; blocked and unscored ads are in none.
-    const tier = open ? tierOf(job) : null
-    if (tier) stats[tier] += 1
+    // The job-ops fit buckets (owner decision 2026-12-01): open ads only, as the list counts them.
+    const band = open ? fitBandOf(job, minFitScore) : null
+    if (band) stats[band] += 1
+    if (open && band !== 'blocked' && Number.isInteger(job.jobopsScore)) stats.fitScored += 1
 
     countTracking(stats, job.applicationTracking)
   }

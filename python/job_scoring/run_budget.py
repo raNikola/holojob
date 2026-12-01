@@ -192,18 +192,13 @@ def is_blocked(row: dict | None) -> bool:
     return bool(row) and (bool(row.get("blockedBy")) or row.get("applyRecommendation") == "Blocked")
 
 
-FIT_TIER_RANK = {"strong": 0, "possible": 1, "weak": 3}  # = fitTier.js since 2026-11-30: the stamped fit tier decides the list's tier
-
-
 def tier_rank(row: dict | None) -> int:
-    """0 Strong, 1 Possible, 2 not scored yet, 3 Weak, 4 Blocked; ordering only. A row with a fit answer takes its fit tier (as fitTier.js does); a row
-    without one is ordered by the old Fit Score (70+ / 55-69, Skip is Weak), which no longer decides a tier but still says which ads to assess first."""
+    """0 Strong, 1 Possible, 2 not scored yet, 3 Weak, 4 Blocked; ordering only, by the old Fit Score (70+ / 55-69, Skip is Weak), the rule from before
+    P3 (owner decision 2026-12-01: P3 no longer influences which ads the paid steps take first; `fitTier` is not read)."""
     if row is None:
         return 2
     if is_blocked(row):
         return 4
-    if row.get("fitTier") in FIT_TIER_RANK:
-        return FIT_TIER_RANK[row["fitTier"]]
     score = row.get("matchScore")
     if not isinstance(score, (int, float)) or isinstance(score, bool):
         return 2

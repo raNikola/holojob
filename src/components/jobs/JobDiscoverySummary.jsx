@@ -25,10 +25,10 @@ export default function JobDiscoverySummary({ stats, meta }) {
           <StatCard label="Scored" value={stats.scored} accent="border-violet-200 bg-violet-50/50 dark:border-violet-900 dark:bg-violet-950/30" />
           <StatCard label="Avg Score" value={stats.avgScore ?? '—'} accent="border-violet-200 bg-violet-50/50 dark:border-violet-900 dark:bg-violet-950/30" />
           <StatCard label="Apply" value={stats.apply} accent="border-green-200 bg-green-50/50 dark:border-green-900 dark:bg-green-950/30" />
-          <StatCard label="Excellent fit" value={stats.excellent} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
-          <StatCard label="Strong fit" value={stats.strong} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
-          <StatCard label="Possible fit" value={stats.possible} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
-          <StatCard label="Weak fit" value={stats.weak} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
+          <StatCard label="Recommended" value={stats.recommended} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
+          <StatCard label="Below minimum" value={stats.belowMin} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
+          <StatCard label="Not scored" value={stats.notScored} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
+          <StatCard label="Blocked" value={stats.blocked} accent="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30" />
         </div>
       )}
 
