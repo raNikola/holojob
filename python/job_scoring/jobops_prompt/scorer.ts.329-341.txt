@@ -1,0 +1,13 @@
+  const { score, reason } = result.data;
+
+  // Validate we got a reasonable response
+  if (typeof score !== "number" || Number.isNaN(score)) {
+    logger.warn("Invalid score in AI response", {
+      jobId: job.id,
+    });
+    throw new ScoringUnavailableError(
+      "AI returned invalid scoring data (no numeric score in the response)",
+    );
+  }
+
+  const clampedScore = Math.min(100, Math.max(0, Math.round(score)));

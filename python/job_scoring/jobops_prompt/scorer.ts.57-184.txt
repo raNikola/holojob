@@ -1,0 +1,128 @@
+const SCORING_SCHEMA: JsonSchemaDefinition = {
+  name: "job_suitability_score",
+  schema: {
+    type: "object",
+    properties: {
+      score: {
+        type: "integer",
+        minimum: 0,
+        maximum: 100,
+        description: "Suitability score from 0 to 100",
+      },
+      reason: {
+        type: "string",
+        description: "Brief 1-2 sentence explanation of the score",
+      },
+      jobBrief: {
+        type: "object",
+        properties: {
+          role_summary: {
+            type: "string",
+            description: "One sentence summarizing what the person would do",
+          },
+          they_want: {
+            type: "array",
+            maxItems: 6,
+            items: { type: "string" },
+          },
+          specifics: {
+            type: "array",
+            maxItems: 18,
+            items: {
+              type: "string",
+              description: "A concise highlight of at most 4 words",
+            },
+          },
+          company_offers: {
+            type: "array",
+            maxItems: 5,
+            items: { type: "string" },
+          },
+          practical_details: {
+            type: "array",
+            maxItems: 8,
+            items: { type: "string" },
+          },
+          missing_or_unclear: {
+            type: "array",
+            maxItems: 5,
+            items: { type: "string" },
+          },
+          repeated_signals: {
+            type: "array",
+            maxItems: 5,
+            items: { type: "string" },
+          },
+        },
+        required: [
+          "role_summary",
+          "they_want",
+          "specifics",
+          "company_offers",
+          "practical_details",
+          "missing_or_unclear",
+          "repeated_signals",
+        ],
+        additionalProperties: false,
+      },
+      jobPatches: {
+        type: "array",
+        maxItems: PATCHABLE_JOB_FIELDS.length,
+        items: {
+          type: "object",
+          properties: {
+            field: { type: "string", enum: [...PATCHABLE_JOB_FIELDS] },
+            value: {
+              anyOf: [
+                { type: "string" },
+                { type: "number" },
+                { type: "boolean" },
+              ],
+            },
+            confidence: {
+              type: "string",
+              enum: ["high", "medium", "low"],
+            },
+            evidence: { type: "string" },
+          },
+          required: ["field", "value", "confidence", "evidence"],
+          additionalProperties: false,
+        },
+      },
+      jobWarnings: {
+        type: "array",
+        maxItems: 10,
+        items: { type: "string" },
+      },
+    },
+    required: ["score", "reason", "jobBrief", "jobPatches", "jobWarnings"],
+    additionalProperties: false,
+  },
+};
+
+const SCORING_OUTPUT_INSTRUCTIONS = `
+Perform these tasks in one response:
+1. JOB FACT REVIEW (candidate-independent): compare JOB DATA with the original listing. Use only those sources, never the candidate profile. Propose a patch only for a missing or clearly incorrect whitelisted field with an exact supporting listing excerpt. Do not guess, infer from general knowledge, estimate, annualise compensation, or paraphrase/invent evidence. Use high confidence for clear corrections; medium may only fill missing values; omit ambiguous corrections. Candidate evaluation must use the proposed corrected facts.
+2. JOB BRIEF: use only stated job information, remain neutral, remove employer fluff, never judge candidate fit, and use "Not stated" for missing practical details. Write specifics (Highlights) as concise phrases of at most 4 words each. Preserve negations, numbers, and essential qualifiers; omit a highlight if it cannot be shortened accurately.
+3. CANDIDATE EVALUATION: score the candidate against the listing, corrected facts, and scoring instructions.
+
+Patchable fields: ${PATCHABLE_JOB_FIELDS.join(", ")}.
+Value conventions: salaryInterval is hourly|daily|weekly|monthly|yearly; salary amounts and vacancyCount are numbers without annualisation; salaryCurrency is a 3-letter code; isRemote is boolean; workFromHomeType is remote|hybrid|onsite; all other patch values are strings. Return only changed fields. Put unsupported distinctions or explicit contradictions that cannot be represented safely in jobWarnings.
+
+Respond with ONLY valid JSON in this exact shape:
+{
+  "score": <integer 0-100>,
+  "reason": "<1-2 sentence explanation>",
+  "jobBrief": {
+    "role_summary": "<one sentence describing what the person would do>",
+    "they_want": ["<up to 6 stated requirements>"],
+    "specifics": ["<up to 18 concrete tools, responsibilities, domain or working-pattern details; at most 4 words per item>"],
+    "company_offers": ["<up to 5 concrete offerings>"],
+    "practical_details": ["<up to 8 key-value details such as Salary: Not stated>"],
+    "missing_or_unclear": ["<up to 5 important missing details>"],
+    "repeated_signals": ["<up to 5 repeated themes>"]
+  },
+  "jobPatches": [{"field":"<whitelisted field>","value":<string|number|boolean>,"confidence":"high|medium|low","evidence":"<exact listing excerpt>"}],
+  "jobWarnings": ["<unrepresentable or contradictory stated fact>"]
+}
+No markdown, code fences, or text outside the JSON.`.trim();

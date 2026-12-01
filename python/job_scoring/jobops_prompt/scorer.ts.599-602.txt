@@ -1,0 +1,4 @@
+function sanitizeBasics(value: unknown): ProfileRecord {
+  if (!isRecord(value)) return {};
+  return pickDefined(value, ["label", "headline", "summary", "location"]);
+}

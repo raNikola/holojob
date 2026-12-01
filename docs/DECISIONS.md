@@ -2892,3 +2892,14 @@ Owner decision: approach P3 without the labelled comparison (entry above). What 
   - how the non-recommended ads are reached (built as proposed);
   - which ads the paid reading and engine fill take first (old Fit Score now; the alternative is the job-ops score);
   - whether to copy job-ops' prompt into the repo with its frozen hash, so the step need not read `~/holojob-eval`. job-ops has no licence file. Proposed, not built.
+
+## job-ops prompt copied into the repo (2026-12-01, owner decision; built on list-cleanup, not deployed)
+
+- **Decisions (owner):** Recommended / All active accepted; the reading and engine fill keep the old Fit Score priority; paid processing approved within the agreed budget; the job-ops scoring prompt is copied into the repo so the step no longer depends on `~/holojob-eval` and can run in the container.
+- **Built:** `python/job_scoring/jobops_prompt/` holds the seven source ranges the frozen hash covers, byte for byte, one file each, plus `manifest.json` and `PROVENANCE.md` (source, lines, date, the frozen hash, and that job-ops has no licence file). `jobops_fit` builds the prompt only from this copy (`copied_lines`, passed to `adapters.jobops_request(read=...)`). Every paid run recomputes the benchmark's source hash over the copy (`prompt_problem`); a missing, changed or re-ranged copy sends nothing (`not_sent`). The benchmark itself still reads the clone.
+- **Checked:**
+  - The copy's hash is the frozen `50d71880...`.
+  - A request built from the copy equals the benchmark's request byte for byte (test).
+  - With the clone unreachable (`HOLOJOB_BENCH_DIR` set to a missing path), the step still builds its requests.
+  - The import dry run on the real files still matches 64 of 64.
+  - The benchmark still matches its freeze, and all 64 replies of each solution are still found.

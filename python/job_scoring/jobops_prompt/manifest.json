@@ -1,0 +1,55 @@
+{
+ "candidate": "job-ops",
+ "extracts": [
+  {
+   "source": "job-ops/shared/src/prompt-template-definitions.ts",
+   "first": 108,
+   "last": 123,
+   "file": "prompt-template-definitions.ts.108-123.txt",
+   "sha256": "3079d2cf82912ac41ca4ebca57ccf55ff7b09b8e9e84170838e1c769eb3fc520"
+  },
+  {
+   "source": "job-ops/orchestrator/src/server/services/scorer.ts",
+   "first": 57,
+   "last": 184,
+   "file": "scorer.ts.57-184.txt",
+   "sha256": "921524075bdcc462a04a93b79d78888f115f52e6a21db7510c16bcdcb67e8c15"
+  },
+  {
+   "source": "job-ops/orchestrator/src/server/services/scorer.ts",
+   "first": 329,
+   "last": 341,
+   "file": "scorer.ts.329-341.txt",
+   "sha256": "565d4241df651f9172e0f63c29cad6162d15b7ffc064cdd87d8363741f4da2f2"
+  },
+  {
+   "source": "job-ops/orchestrator/src/server/services/scorer.ts",
+   "first": 484,
+   "last": 511,
+   "file": "scorer.ts.484-511.txt",
+   "sha256": "39797090aeb33da927e34ecbae9e2271a5ee9cc22f3a076c13bd20f2cf7a1b25"
+  },
+  {
+   "source": "job-ops/orchestrator/src/server/services/job-fact-patches.ts",
+   "first": 5,
+   "last": 25,
+   "file": "job-fact-patches.ts.5-25.txt",
+   "sha256": "22b49efe33440d4177853f20ce3154c9aa09dbeb45448c6ba2c7c0d0ef4b1f7c"
+  },
+  {
+   "source": "job-ops/orchestrator/src/server/services/llm/utils/json.ts",
+   "first": 3,
+   "last": 31,
+   "file": "json.ts.3-31.txt",
+   "sha256": "e5b0969de02c854dc75cf7e702d4c367d9bb467d975ba9c937168cafd2ebae4b"
+  },
+  {
+   "source": "job-ops/orchestrator/src/server/services/scorer.ts",
+   "first": 599,
+   "last": 602,
+   "file": "scorer.ts.599-602.txt",
+   "sha256": "096b5c029f6111ce2e1774154ed4b5716fd0a9a575b56a59474d3c4ea149197b"
+  }
+ ],
+ "sourceHash": "50d718803986dc1bc58e7379ffd74dcf6632119a2b5eba87f4cafe6e6ae5600a"
+}

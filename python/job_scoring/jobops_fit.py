@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The job-ops fit score (owner decision 2026-12-01): job-ops replaces P3 as the basis of the Jobs list's order. Per ad, ONE call with job-ops' original
-scoring prompt, unchanged (read at run time from the read-only benchmark clone and checked against the frozen hash; never copied), on the stored ad text
+scoring prompt, unchanged (a verbatim copy in jobops_prompt/, checked against the frozen hash on every paid run; PROVENANCE.md), on the stored ad text
 (no re-reading) and the CV summary with the location line, the same input as the benchmark run (python/calibration/bench_fit/inputs.py). The score is
 job-ops' own (clamp(round(score))); the model's number orders the list (owner-decided exception to "the model marks facts", scoring.md). Chosen by the
 pre-registered benchmark: AUC 0.953 vs P3 coverage 0.700 on 64 owner labels (python/calibration/bench_fit/PREREG.md).
@@ -15,7 +15,7 @@ prompt or model change makes the answer stale: it is still stamped (marked stale
 
 Limits are stop points (standing rule 1): --max-usd / --max-ads, else Settings runLimitUsd / runLimitAds. Off until Settings allowJobopsFit is on (it sends
 candidate data). Tier: Settings fitServiceTier, with fitStandardReask a call flex cannot serve is asked once more at standard inside the same limit. 3
-failures in a row, the AI gate, the daily or monthly budget, a missing or changed clone stop the step; it says how many ads wait.
+failures in a row, the AI gate, the daily or monthly budget, a missing or changed prompt copy stop the step; it says how many ads wait.
 
 What is sent (privacy-inventory.md, "job-ops fit score"): the ad (title, company, location, description; redacted) and the CV summary with the location
 line; never name, contacts, links, notes, scores. Every outgoing prompt is scanned (fail closed); an ad whose raw text holds the owner's identifier is
@@ -48,7 +48,7 @@ KEEP_BACKUPS = 3
 CONSECUTIVE_FAILURES_STOP = 3
 CANDIDATE = "job-ops"
 # The production prompt identity, pinned (owner 2026-12-01: the prompt and input of the benchmark run). A later benchmark adapter change does not move it;
-# the paid run refuses when the clone's extract no longer has this hash.
+# the paid run refuses when the repo's copy (jobops_prompt/) no longer has this hash.
 SOURCE_HASH = "50d718803986dc1bc58e7379ffd74dcf6632119a2b5eba87f4cafe6e6ae5600a"
 ADAPTER_VERSION = 3
 FIELDS = ("jobopsScore", "jobopsReason", "jobopsCurrent", "jobopsAt")
@@ -193,20 +193,52 @@ def stamp_quietly(rows: list[dict], intelligence: dict, profile: dict | None = N
         return None
 
 
-# --- the prompt (read from the clone, checked) ----------------------------------------------------------------------------------------------------
-def clone_problem() -> str | None:
-    """None when the clone holds the frozen job-ops extract; else why the paid run must not send."""
+# --- the prompt (the repo's copy, checked) --------------------------------------------------------------------------------------------------------
+# job-ops' original scoring prompt, copied verbatim into jobops_prompt/ (owner decision 2026-12-01: the step must not depend on ~/holojob-eval and must run
+# in the container). The copy holds exactly the source lines the frozen hash covers (bench_fit.adapters.SOURCES["job-ops"]); PROVENANCE.md says where
+# they came from. Every paid run recomputes the hash over the copy with the benchmark's own formula and sends nothing when it differs from SOURCE_HASH.
+PROMPT_DIR = HERE / "jobops_prompt"
+
+
+def _manifest() -> dict:
+    return json.loads((PROMPT_DIR / "manifest.json").read_text(encoding="utf-8"))
+
+
+def copied_lines(rel: str, first: int, last: int) -> list[str]:
+    """Lines `first`..`last` (1-based, inclusive) of source file `rel`, from the copied extract that holds them."""
+    for extract in _manifest()["extracts"]:
+        if extract["source"] == rel and extract["first"] <= first and last <= extract["last"]:
+            lines = (PROMPT_DIR / extract["file"]).read_text(encoding="utf-8").split("\n")
+            return lines[first - extract["first"]:last - extract["first"] + 1]
+    raise KeyError(f"{rel}:{first}-{last} is not in the copied job-ops prompt")
+
+
+def copied_hash() -> str:
+    """The benchmark's source hash (bench_fit.adapters.source_hashes) computed over the copy."""
+    h = hashlib.sha256()
+    for extract in _manifest()["extracts"]:
+        rel, a, b = extract["source"], extract["first"], extract["last"]
+        h.update(f"{rel}:{a}-{b}\n".encode())
+        h.update("\n".join(copied_lines(rel, a, b)).encode("utf-8"))
+    return h.hexdigest()
+
+
+def prompt_problem() -> str | None:
+    """None when the repo's copy is the frozen job-ops prompt; else why the paid run must not send."""
     from calibration.bench_fit import adapters
     try:
-        found = adapters.source_hashes()[CANDIDATE]
-    except OSError:
-        return f"the job-ops benchmark clone is not readable under {adapters.BENCH}"
-    return None if found == SOURCE_HASH else "the job-ops prompt in the benchmark clone differs from the frozen one"
+        copied = [(e["source"], e["first"], e["last"]) for e in _manifest()["extracts"]]
+        found = copied_hash()
+    except (OSError, ValueError, KeyError):
+        return f"the job-ops prompt copy under {PROMPT_DIR.name}/ is missing or unreadable"
+    if copied != [tuple(x) for x in adapters.SOURCES[CANDIDATE]]:
+        return "the job-ops prompt copy does not hold the frozen source ranges"
+    return None if found == SOURCE_HASH else "the job-ops prompt copy differs from the frozen one"
 
 
 def request_for(ctx: Context, row: dict) -> dict:
     from calibration.bench_fit import adapters
-    return adapters.jobops_request(ctx.cv, ctx.ad(row))
+    return adapters.jobops_request(ctx.cv, ctx.ad(row), read=copied_lines)
 
 
 def score_of(text: str):
@@ -540,7 +572,7 @@ def _main(args) -> int:
                 refused.append(str(row.get("jobId")))
                 continue
             send.append((key, row))
-        problem = clone_problem()
+        problem = prompt_problem()
         if problem is None:
             for key, row in send:
                 requests[key] = request_for(ctx, row)

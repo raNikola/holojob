@@ -127,7 +127,7 @@ def test_nothing_is_sent_while_the_settings_switch_is_off(tmp_path, monkeypatch)
     monkeypatch.setattr(pipeline_lock, "acquire", lambda: Lock())
     monkeypatch.setattr(ai_selection, "read", lambda: {"selection": {"provider": "openai", "model": "gpt-6-luna"}})
     monkeypatch.setattr(ai_gate, "load_settings", lambda: {**ai_gate.DEFAULT_SETTINGS, "allowJobopsFit": False, "runLimitUsd": 1.0, "runLimitAds": 10})
-    monkeypatch.setattr(jf, "clone_problem", lambda: None)
+    monkeypatch.setattr(jf, "prompt_problem", lambda: None)
     monkeypatch.setattr(jf, "request_for", lambda c, r: {"system": None, "user": "prompt", "schema": None})
     monkeypatch.setattr(jf, "write_run_record", lambda fields: None)
     monkeypatch.setattr(llm_client, "complete_chat", lambda *a, **k: pytest.fail("a call was made"))
@@ -148,3 +148,29 @@ def test_min_fit_score_and_the_switch_in_settings():
     assert any("job-ops" in x for x in ai_gate._loosening(old, {**old, "allowJobopsFit": True}))   # turning it on needs the confirm
     assert ai_gate._loosening(old, {**old, "minFitScore": 40}) == []                             # the line is no spend loosening
     assert ai_gate.min_fit_score({"minFitScore": 300}) == 70 and ai_gate.min_fit_score({"minFitScore": 65}) == 65
+
+
+# --- the repo's copy of the job-ops prompt (owner decision 2026-12-01: no dependency on ~/holojob-eval) -------------------------------------------
+def test_the_prompt_copy_is_the_frozen_one():
+    assert jf.copied_hash() == jf.SOURCE_HASH
+    assert jf.prompt_problem() is None
+
+
+@pytest.mark.skipif(not (adapters.BENCH / "job-ops").is_dir(), reason="benchmark clone not on this machine")
+def test_a_request_from_the_copy_is_byte_identical_to_the_benchmarks():
+    c = ctx()
+    for r in (row("a1"), row("b2", location="", company="Beta d.o.o.")):
+        assert adapters.jobops_request(c.cv, c.ad(r), read=jf.copied_lines) == adapters.jobops_request(c.cv, c.ad(r))
+
+
+def test_a_changed_copy_stops_the_paid_run(tmp_path, monkeypatch):
+    import shutil
+    copy = tmp_path / "jobops_prompt"
+    shutil.copytree(jf.PROMPT_DIR, copy)
+    monkeypatch.setattr(jf, "PROMPT_DIR", copy)
+    assert jf.prompt_problem() is None
+    target = copy / "scorer.ts.57-184.txt"
+    target.write_text(target.read_text(encoding="utf-8").replace("0-100", "0-10", 1), encoding="utf-8")
+    assert "differs" in jf.prompt_problem()
+    (copy / "manifest.json").unlink()
+    assert "missing" in jf.prompt_problem()

@@ -1,0 +1,28 @@
+function buildScoringPrompt(
+  job: Job,
+  profile: Record<string, unknown>,
+  preferences: ScoringPreferences,
+): string {
+  const jobDescription = stripHtmlTags(job.jobDescription ?? "") || null;
+  const jobJson = JSON.stringify({
+    ...Object.fromEntries(
+      Object.entries(job).filter(
+        ([key]) => !NON_SOURCE_JOB_FIELDS.has(key as keyof Job),
+      ),
+    ),
+    jobDescription,
+  });
+
+  return `${renderPromptTemplate(preferences.promptTemplate, {
+    profileJson: JSON.stringify(profile),
+    jobTitle: job.title,
+    employer: job.employer,
+    location: job.location || "Not specified",
+    salary: job.salary || "Not specified",
+    degreeRequired: job.degreeRequired || "Not specified",
+    disciplines: job.disciplines || "Not specified",
+    jobDescription: jobDescription || "No description available",
+    scoringInstructionsText: preferences.instructions
+      ? preferences.instructions
+      : "No additional custom scoring instructions.",
+  })}\n\nJOB DATA (JSON):\n${jobJson}\n\n${SCORING_OUTPUT_INSTRUCTIONS}`;

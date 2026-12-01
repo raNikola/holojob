@@ -76,9 +76,10 @@ def source_hashes() -> dict[str, str]:
     return out
 
 
-def _ts_literal(rel: str, first: int, last: int, opener: str, closer: str) -> str:
-    """The body of a TS template literal: the text after `opener` on line `first` up to `closer` on line `last`."""
-    lines = _lines(rel, first, last)
+def _ts_literal(rel: str, first: int, last: int, opener: str, closer: str, read=None) -> str:
+    """The body of a TS template literal: the text after `opener` on line `first` up to `closer` on line `last`. `read(rel, first, last)` gives the
+    lines (default: the read-only clone; production passes the copy in python/job_scoring/jobops_prompt/)."""
+    lines = (read or _lines)(rel, first, last)
     head = lines[0]
     assert opener in head, (rel, first)
     lines[0] = head[head.index(opener) + len(opener):]
@@ -101,16 +102,17 @@ def _py_constant(rel: str, name: str) -> str:
 JOBOPS_SCHEMA_FIELDS_FILE = "job-ops/orchestrator/src/server/services/job-fact-patches.ts"
 
 
-def _jobops_parts() -> tuple[str, str, list[str]]:
-    template = _ts_literal("job-ops/shared/src/prompt-template-definitions.ts", 108, 123, "defaultTemplate: `", "`.trim(),").strip()
-    fields = re.findall(r'"(\w+)"', "\n".join(_lines(JOBOPS_SCHEMA_FIELDS_FILE, 6, 24)))
+def _jobops_parts(read=None) -> tuple[str, str, list[str]]:
+    read = read or _lines
+    template = _ts_literal("job-ops/shared/src/prompt-template-definitions.ts", 108, 123, "defaultTemplate: `", "`.trim(),", read).strip()
+    fields = re.findall(r'"(\w+)"', "\n".join(read(JOBOPS_SCHEMA_FIELDS_FILE, 6, 24)))
     instr = _ts_literal_with_subst("job-ops/orchestrator/src/server/services/scorer.ts", 159, 184, "SCORING_OUTPUT_INSTRUCTIONS = `", "`.trim();",
-                                   {'${PATCHABLE_JOB_FIELDS.join(", ")}': ", ".join(fields)}).strip()
+                                   {'${PATCHABLE_JOB_FIELDS.join(", ")}': ", ".join(fields)}, read).strip()
     return template, instr, fields
 
 
-def _ts_literal_with_subst(rel, first, last, opener, closer, subst: dict[str, str]) -> str:
-    lines = _lines(rel, first, last)
+def _ts_literal_with_subst(rel, first, last, opener, closer, subst: dict[str, str], read=None) -> str:
+    lines = (read or _lines)(rel, first, last)
     lines[0] = lines[0][lines[0].index(opener) + len(opener):]
     assert lines[-1].endswith(closer)
     lines[-1] = lines[-1][: -len(closer)]
@@ -155,8 +157,9 @@ def _js_json(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def jobops_request(cv: dict, ad: dict) -> dict:
-    template, instr, fields = _jobops_parts()
+def jobops_request(cv: dict, ad: dict, read=None) -> dict:
+    """`read`: where the source lines come from (default the clone; production: the checked copy, jobops_fit.copied_lines)."""
+    template, instr, fields = _jobops_parts(read)
     # sanitizeProfileForPrompt (scorer.ts:514-596): the canonical CV text sits in basics.summary; every section it builds is present, empty.
     basics = {"summary": cv["text"], **({"location": cv["location"]} if cv.get("location") else {})}  # basics.location: the candidate-location slot
     profile = {"basics": basics, **{k: [] for k in ("skills", "experience", "projects", "education", "languages", "awards",
