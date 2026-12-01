@@ -767,6 +767,7 @@ export default function JobDiscoveryScreen() {
                   onSort: onTableSort,
                   onShowMore: serverList.more,
                   hasScores: Boolean(facets?.hasScores),
+                  hasProvider: (facets?.providers?.length ?? 0) > 0,
                 } : null}
               />
             </div>

@@ -219,6 +219,8 @@ def test_flex_served_records_flex_tokens_and_cost(api):
     merged = ai_gate._calls(ai_gate.read_ledger())[-1]
     assert merged["serviceTierActual"] == "flex" and merged["cachedInputTokens"] == 80_000
     assert ai_gate.totals()["today"]["cost"] == pytest.approx(0.0314)  # the budget uses the tier-correct cost
+    t = ai_gate.totals()  # spend today by module adds up to today's spend (the Settings table reads it)
+    assert sum(b["cost"] for b in t["todayByFeature"].values()) == pytest.approx(t["today"]["cost"])
 
 
 @pytest.mark.parametrize("reported", [None, "priority", "fast"])

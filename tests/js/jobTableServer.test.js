@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const viewport = (matches) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }))
 const job = (n, extra = {}) => ({ jobId: `j${n}`, title: `Ad ${n}`, company: 'Acme', location: 'Remote', jobUrl: `https://x.example/${n}`, provider: 'jobspy', status: 'new', ...extra })
-const serverProps = (extra = {}) => ({ total: 3, pageSize: 100, loadingMore: false, sort: null, onSort() {}, onShowMore() {}, hasScores: true, ...extra })
+const serverProps = (extra = {}) => ({ total: 3, pageSize: 100, loadingMore: false, sort: null, onSort() {}, onShowMore() {}, hasScores: true, hasProvider: true, ...extra })
 const render = (jobs, server, props = {}) => renderToStaticMarkup(createElement(JobTable, { jobs, server, onStatusChange() {}, onJobSelect() {}, onToggleSelect() {}, onToggleSelectAll() {}, ...props }))
 const at = (html, text) => html.indexOf(text)
 
@@ -57,6 +57,7 @@ describe('the table on the server\'s list', () => {
     const scored = [job(1, { matchScore: 80, matchLabel: 'Strong', dataStatus: 'ok' })]
     expect(render(scored, serverProps({ total: 1, hasScores: false }))).not.toContain('Fit tier')
     expect(render([job(1)], serverProps({ total: 1, hasScores: true }))).toContain('Fit tier')
+    expect(render([job(1)], serverProps({ total: 1, hasProvider: false }))).not.toContain('>Provider<')
   })
 
   it('a selection reaching rows not loaded yet is said, and the select-all box is for the whole filtered list', () => {

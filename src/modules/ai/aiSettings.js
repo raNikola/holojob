@@ -53,13 +53,13 @@ export function formFromSelection(selection) {
 }
 
 /** What the form sends: only the fields the server stores. A base URL only for ollama, which has no credential. */
-export function selectionFromForm(form) {
+export function selectionFromForm(form, { withTier = true } = {}) {
   return {
     provider: form.provider,
     model: form.model,
     temperature: form.temperature,
     maxTokens: form.maxTokens,
-    serviceTier: form.serviceTier === 'flex' ? 'flex' : 'standard',
+    ...(withTier ? { serviceTier: form.serviceTier === 'flex' ? 'flex' : 'standard' } : {}), // the default tier has its own save (Paid steps); the provider save leaves it
     baseUrl: form.provider === 'ollama' ? form.baseUrl || '' : '',
     features: Object.fromEntries(FEATURE_KEYS.map((k) => [k, form.features?.[k] !== false])),
   }

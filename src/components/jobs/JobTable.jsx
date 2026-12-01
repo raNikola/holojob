@@ -10,6 +10,7 @@ import { JOB_STATUSES } from '../../modules/jobs/jobStorage'
 import { hasMatchScores } from '../../modules/jobs/matchScore'
 import { groupHeading } from '../../modules/jobs/listRanking'
 import { displayLocation } from '../../modules/jobs/locationDisplay'
+import { getJobProvider } from '../../modules/jobs/jobFilters'
 import { historyBadges } from '../../modules/jobs/jobHistory'
 import { repostBadge } from '../../modules/jobs/adDerived'
 import { APPROXIMATE_SALARY_NOTE, approximateMonthlyEur, salaryBadges, statedSalary } from '../../modules/jobs/jobSalary'
@@ -106,6 +107,12 @@ function ApplyBy({ job, today }) {
   return <span title={status.note}><Badge variant={status.variant}>{status.label}</Badge></span>
 }
 
+function ProviderBadge({ job }) {
+  const provider = getJobProvider(job)
+  if (!provider) return <span>—</span>
+  return <span className="rounded bg-stone-50 px-1.5 py-0.5 text-[11px] text-stone-500 dark:bg-stone-900 dark:text-stone-500">{provider}</span>
+}
+
 const ACTION_ICON = {
   new: { Icon: CircleDot, label: 'Mark as new' },
   saved: { Icon: Bookmark, label: 'Save' },
@@ -191,6 +198,7 @@ function JobCard({
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-stone-600 dark:text-stone-400">
         <div><dt className="font-medium text-stone-500">Location</dt><dd><LocationText job={job} /><AuthorizationBadge job={job} /></dd></div>
+        <div><dt className="font-medium text-stone-500">Provider</dt><dd><ProviderBadge job={job} /></dd></div>
         <div><dt className="font-medium text-stone-500">Salary</dt><dd><SalaryText job={job} /></dd></div>
         <div><dt className="font-medium text-stone-500">Apply by</dt><dd><ApplyBy job={job} today={today} /></dd></div>
       </dl>
@@ -236,7 +244,7 @@ export default function JobTable({
 }) {
   // `server` is the list as the server pages it (src/modules/jobs/serverList.js): the rows arrive in the server's order, the sort and Show more are asked of the
   // server, and the table sorts, cuts and counts nothing itself. Without it (demo data, no API) the table works from the whole list it is given, as ever.
-  // server = { total, pageSize, loadingMore, sort, onSort, onShowMore, hasScores }
+  // server = { total, pageSize, loadingMore, sort, onSort, onShowMore, hasScores, hasProvider }
   const [ownSort, ownOnSort] = useTableSort(DEFAULT_SORT, SORT_COLUMNS)
   const sort = server ? (server.sort ?? DEFAULT_SORT) : ownSort
   const onSort = server ? server.onSort : ownOnSort
@@ -253,6 +261,7 @@ export default function JobTable({
   const visibleJobs = jobs // every row it is given: with the server's list the server pages, without it (demo data, no API) the list is small
   const headingAt = (index) => (sort === DEFAULT_SORT ? groupHeading(visibleJobs, index) : null)
   const showScores = server ? server.hasScores : hasMatchScores(jobs)
+  const showProvider = server ? server.hasProvider : jobs.some((j) => getJobProvider(j))
   const selectable = useMemo(() => selectableIds(jobs, triage), [jobs, triage])
   const allSelected = useMemo(() => everySelected(selectedJobIds, selectable), [selectedJobIds, selectable])
   const notShown = useMemo(() => {
@@ -300,6 +309,7 @@ export default function JobTable({
               <SortableTh label="Location" sortKey="location" sort={sort} onSort={onSort} className="px-3 py-2" />
               <SortableTh label="Salary" sortKey="salary" sort={sort} onSort={onSort} className="px-3 py-2" />
               <SortableTh label="Apply by" sortKey="deadline" sort={sort} onSort={onSort} className="whitespace-nowrap px-3 py-2" />
+              {showProvider && <SortableTh label="Provider" sortKey="provider" sort={sort} onSort={onSort} className="px-3 py-2" />}
               <SortableTh label="Status" sortKey="status" sort={sort} onSort={onSort} className="px-3 py-2" />
               <th className="px-3 py-2">Actions</th>
             </tr>
@@ -343,6 +353,7 @@ export default function JobTable({
                 </td>
                 <td className="max-w-[11rem] px-3 py-2 align-top text-stone-600 dark:text-stone-400"><SalaryText job={job} /></td>
                 <td className="whitespace-nowrap px-3 py-2 align-top text-stone-600 dark:text-stone-400"><ApplyBy job={job} today={today} /></td>
+                {showProvider && <td className="px-3 py-2 align-top"><ProviderBadge job={job} /></td>}
                 <td className="px-3 py-2 align-top"><StatusBadge status={job.status} historyOnly={rowKind(job) === 'server' && !triage} /></td>
                 <td className="px-3 py-2 align-top" onClick={(e) => e.stopPropagation()}>
                   {rowKind(job) === 'filtered' ? <FilteredRowActions job={job} onAddFromRow={onAddFromRow} /> : <JobActions job={job} onStatusChange={onStatusChange} onApply={onApply} triage={triage} />}

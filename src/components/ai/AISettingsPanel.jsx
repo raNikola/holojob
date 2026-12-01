@@ -6,11 +6,9 @@ import Input from '../ui/Input'
 import Alert from '../ui/Alert'
 import AIProviderSelector from './AIProviderSelector'
 import AIModelSelector from './AIModelSelector'
-import AIServiceTierSelector from './AIServiceTierSelector'
 import AIFeatureToggles from './AIFeatureToggles'
 import AIHealthStatus from './AIHealthStatus'
-import AIUsageDashboard from './AIUsageDashboard'
-import AIBudgetPanel from './AIBudgetPanel'
+import AIBudgetPanel, { ModelsAndPricesCard } from './AIBudgetPanel'
 import {
   formFromSelection, migrateAiSettingsToServer, readLegacyAiSettings, selectionFromForm,
 } from '../../modules/ai/aiSettings'
@@ -18,7 +16,6 @@ import { fetchAiSelection, putAiSelection } from '../../modules/ai/aiSelectionCl
 import { fetchSecretsStatus } from '../../modules/ai/secretsClient'
 import { KEYLESS_PROVIDERS } from '../../modules/ai/aiProviderRegistry'
 import { clearAiCache } from '../../modules/ai/aiResponseCache'
-import { clearAiUsage } from '../../modules/ai/aiUsageTracker'
 
 export default function AISettingsPanel() {
   const [settings, setSettings] = useState(() => formFromSelection(null))
@@ -53,7 +50,7 @@ export default function AISettingsPanel() {
 
   const save = async (confirm) => {
     setBusy(true)
-    const saved = await putAiSelection(selectionFromForm(settings), { confirm })
+    const saved = await putAiSelection(selectionFromForm(settings, { withTier: false }), { confirm })
     setBusy(false)
     setResult(saved)
     if (saved.ok) refresh()
@@ -85,7 +82,7 @@ export default function AISettingsPanel() {
     <div className="space-y-6">
       <AIBudgetPanel />
 
-      <Card title="AI Provider" description="The provider and its settings are stored on the server, in one file that the browser features and the Python pipeline both read. Nothing is stored in this browser.">
+      <Card title="AI Provider" action={<AIHealthStatus />} description="The provider and its settings are stored on the server, in one file that the browser features and the Python pipeline both read. Nothing is stored in this browser.">
         <div className="space-y-4">
           {loadError && <Alert variant="error" title="AI settings">{loadError}</Alert>}
           {server?.error && <Alert variant="error" title="AI settings file">{server.error}. Calls are refused until it is fixed or saved again here.</Alert>}
@@ -131,7 +128,6 @@ export default function AISettingsPanel() {
 
           <AIProviderSelector settings={settings} onChange={setSettings} providers={providers} nodeProviders={nodeProviders} />
           <AIModelSelector settings={settings} onChange={setSettings} />
-          <AIServiceTierSelector settings={settings} onChange={setSettings} />
           {settings.provider && !KEYLESS_PROVIDERS.has(settings.provider) && (
             <p className="text-sm text-stone-600 dark:text-stone-400">
               API key: {keyEntry?.set ? `set on the server (…${keyEntry.last4})` : 'not set'}. It is entered and replaced in
@@ -165,6 +161,7 @@ export default function AISettingsPanel() {
               onChange={(e) => setSettings({ ...settings, maxTokens: parseInt(e.target.value, 10) || 2000 })}
             />
           </div>
+          <p className="text-xs text-stone-500">The service tier (Standard or Flex) is set with the paid steps above, in one place.</p>
           <Button onClick={() => save(false)} disabled={busy || !settings.provider || !settings.model}>Save AI settings</Button>
           {result?.ok && <p className="text-xs text-teal-700 dark:text-teal-300">Settings saved.</p>}
           {result?.errors && <Alert variant="error" title="Not saved">{result.errors.join('; ')}</Alert>}
@@ -177,20 +174,18 @@ export default function AISettingsPanel() {
         </div>
       </Card>
 
-      <Card title="Provider health">
-        <AIHealthStatus />
-      </Card>
+      <ModelsAndPricesCard />
 
       <Card title="Feature toggles">
-        <AIFeatureToggles settings={settings} onChange={setSettings} />
-        <p className="mt-2 text-xs text-stone-500">Toggles are saved with the button above.</p>
-      </Card>
-
-      <Card title="Usage & cost (this browser)">
-        <AIUsageDashboard />
-        <div className="mt-3 flex gap-2">
-          <Button variant="secondary" onClick={() => clearAiCache()}>Clear cache</Button>
-          <Button variant="ghost" onClick={() => clearAiUsage()}>Clear browser usage log</Button>
+        <details>
+          <summary className="cursor-pointer text-sm text-teal-700 dark:text-teal-300">Show the nine browser AI features</summary>
+          <div className="mt-3">
+            <AIFeatureToggles settings={settings} onChange={setSettings} />
+            <p className="mt-2 text-xs text-stone-500">Toggles are saved with the AI Provider button above.</p>
+          </div>
+        </details>
+        <div className="mt-3">
+          <Button variant="ghost" onClick={() => clearAiCache()}>Clear browser AI cache</Button>
         </div>
       </Card>
     </div>

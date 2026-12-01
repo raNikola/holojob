@@ -5,7 +5,7 @@ import { ensureApiAvailable } from '../../utils/apiAvailability'
 
 export default function AIModelSelector({ settings, onChange }) {
   const { provider, baseUrl } = settings
-  const [models, setModels] = useState([settings.model])
+  const [models, setModels] = useState([])
 
   useEffect(() => {
     let cancelled = false
@@ -23,7 +23,8 @@ export default function AIModelSelector({ settings, onChange }) {
       label="Model"
       value={settings.model}
       onChange={(model) => onChange({ ...settings, model })}
-      options={models.length ? models : [settings.model]}
+      // The model the server holds is always an option, whatever the provider's list says (it may not list it): else the select shows "Select..." for a model that runs.
+      options={[...new Set([settings.model, ...models].filter(Boolean))]}
     />
   )
 }

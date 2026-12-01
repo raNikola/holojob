@@ -108,7 +108,9 @@ export function settingsFromForm(form) {
     fitServiceTier: form.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(form.fitStandardReask),
     allowJobopsFit: Boolean(form.allowJobopsFit),
-    featureServiceTiers: withFeatureTier(form.featureServiceTiers, 'enrichment', form.readingServiceTier),
+    // One tier per step that has its own (reading, role classification, engine fill); '' removes it, and the default tier of the AI Provider applies.
+    featureServiceTiers: withFeatureTier(withFeatureTier(withFeatureTier(form.featureServiceTiers, 'enrichment', form.readingServiceTier),
+      'fit3-classify', form.classificationServiceTier), 'evidence-matcher', form.engineServiceTier),
     jobsPageSize: required(form.jobsPageSize),
     activeWindowDays: required(form.activeWindowDays),
     estimatedOutputTokens: num(form.estimatedOutputTokens),
@@ -139,6 +141,7 @@ export function formFromSettings(s) {
     fitStandardReask: Boolean(s.fitStandardReask),
     allowJobopsFit: Boolean(s.allowJobopsFit),
     featureServiceTiers: s.featureServiceTiers || {}, readingServiceTier: s.featureServiceTiers?.enrichment || '',
+    classificationServiceTier: s.featureServiceTiers?.['fit3-classify'] || '', engineServiceTier: s.featureServiceTiers?.['evidence-matcher'] || '',
     jobsPageSize: text(s.jobsPageSize),
     activeWindowDays: text(s.activeWindowDays),
     estimatedOutputTokens: text(s.estimatedOutputTokens), timezone: s.timezone,

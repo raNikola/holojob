@@ -557,7 +557,7 @@ def totals(now: datetime | None = None, settings: dict | None = None) -> dict:
     local_now = _now(now).astimezone(zone)
     day_key, month_key = local_now.date().isoformat(), local_now.strftime("%Y-%m")
     out = {"day": day_key, "month": month_key, "today": _bucket(), "thisMonth": _bucket(),
-           "byProvider": {}, "byFeature": {}}
+           "byProvider": {}, "byFeature": {}, "todayByFeature": {}}
     for row in _calls(read_ledger()):
         try:
             when = datetime.fromisoformat(row["ts"]).astimezone(zone)
@@ -565,7 +565,10 @@ def totals(now: datetime | None = None, settings: dict | None = None) -> dict:
             continue
         if when.strftime("%Y-%m") != month_key:
             continue
-        buckets = [out["thisMonth"]] + ([out["today"]] if when.date().isoformat() == day_key else [])
+        is_today = when.date().isoformat() == day_key
+        buckets = [out["thisMonth"]] + ([out["today"]] if is_today else [])
+        if is_today:  # spend today by module (read-side only; owner brief 2026-12-01)
+            buckets.append(out["todayByFeature"].setdefault(row.get("feature") or "unspecified", _bucket()))
         for key, name in (("byProvider", f"{row.get('provider')}/{row.get('model') or '-'}"),
                           ("byFeature", row.get("feature") or "unspecified")):
             buckets.append(out[key].setdefault(name, _bucket()))
