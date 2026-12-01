@@ -11,12 +11,13 @@
 
 import { fitScoreOf as oldFitScoreOf, isNotRead } from './matchScore.js'
 import { isClosedAd } from './jobHistory.js'
-import { fitScoreOf, isStaleFitScore } from './listRanking.js'
+import { fitScoreOf, isStaleFitScore, rankScoreOf } from './listRanking.js'
 
 export const BAND_RECOMMENDED = 'recommended'
 export const BAND_BELOW_MIN = 'belowMin'
 export const BAND_NOT_SCORED = 'notScored'
 export const BAND_BLOCKED = 'blocked'
+export const BAND_EXCLUDED = 'excludedClosed' // closed or expired, left out of Recommended by the ranking layer's setting
 export const FIT_BANDS = [
   { id: BAND_RECOMMENDED, label: 'Recommended' },
   { id: BAND_BELOW_MIN, label: 'Below minimum' },
@@ -29,25 +30,30 @@ export const isBlockedRow = (row) => (row?.blockedBy || []).length > 0 || row?.a
 /** Settings minFitScore when it is a whole number 0..100, else null (the caller then cannot tell recommended from below the minimum). */
 export const validMinFitScore = (value) => (Number.isInteger(value) && value >= 0 && value <= 100 ? value : null)
 
+/** The line of the recommended cut: Settings minFitScore, or (ranking layer, percentile) a score that need not be a whole number. Null when there is none. */
+export const validFitLine = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+
 /**
- * The bucket of a row: Blocked first, then by the job-ops score against `minFitScore`. Without a valid minimum a scored row has no bucket of its
- * own (null), so nothing is called recommended on a guessed line.
+ * The bucket of a row: Blocked first, then by the job-ops score (less the ranking layer's adjustments, `rankScoreOf`, when it is on) against `line`. Without a
+ * valid line a scored row has no bucket of its own (null), so nothing is called recommended on a guessed line. A closed or expired ad the ranking layer
+ * leaves out of Recommended (`rankExcluded`, a setting) is in its own bucket.
  */
-export function fitBandOf(row, minFitScore) {
+export function fitBandOf(row, line) {
   if (isBlockedRow(row)) return BAND_BLOCKED
-  const score = fitScoreOf(row)
+  const score = rankScoreOf(row)
   if (score === null) return BAND_NOT_SCORED
-  const min = validMinFitScore(minFitScore)
+  const min = validFitLine(line)
   if (min === null) return null
+  if (row?.rankExcluded === true) return BAND_EXCLUDED
   return score >= min ? BAND_RECOMMENDED : BAND_BELOW_MIN
 }
 
 /** Whether the row is in the recommended list: scored at or above the minimum, not Blocked, not closed. */
 export const isRecommended = (row, minFitScore) => !isClosedAd(row) && fitBandOf(row, minFitScore) === BAND_RECOMMENDED
 
-/** `{ recommended, belowMin, notScored, blocked, scored }` over `rows`; `include` leaves rows out (closed ads, by default). Every row counts once. */
+/** `{ recommended, belowMin, notScored, blocked, excludedClosed, scored }` over `rows`; `include` leaves rows out (closed ads, by default). Every row counts once. */
 export function fitBandCounts(rows, minFitScore, include = (row) => !isClosedAd(row)) {
-  const counts = { recommended: 0, belowMin: 0, notScored: 0, blocked: 0, scored: 0 }
+  const counts = { recommended: 0, belowMin: 0, notScored: 0, blocked: 0, excludedClosed: 0, scored: 0 }
   for (const row of rows || []) {
     if (!include(row)) continue
     const band = fitBandOf(row, minFitScore)

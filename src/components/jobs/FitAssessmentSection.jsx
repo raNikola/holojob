@@ -24,12 +24,13 @@ const SECOND_OPINION_TEXT = {
 }
 
 // Where the ad sits in the Jobs list's default order and why (listRanking.js, owner decision 2026-12-01); shown with or without a score.
-function RankBasis({ job }) {
-  return <p className="text-xs text-stone-500">List position: {rankBasis(job).text}</p>
+// `note` is the ranking layer's sentence naming every non-zero adjustment (owner brief 2026-12-01); empty while the layer takes nothing off this ad.
+function RankBasis({ job, note }) {
+  return <p className="text-xs text-stone-500">List position: {rankBasis(job, note).text}</p>
 }
 
 // The job-ops fit score and the model's reason (owner decision 2026-12-01).
-export function JobopsFitScore({ job }) {
+export function JobopsFitScore({ job, note = '' }) {
   const score = fitScoreOf(job)
   return (
     <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
@@ -46,19 +47,19 @@ export function JobopsFitScore({ job }) {
             {job.jobopsReason && <p className="text-sm text-stone-700 dark:text-stone-300">{job.jobopsReason}</p>}
           </>
         )}
-      <RankBasis job={job} />
+      <RankBasis job={job} note={note} />
     </div>
   )
 }
 
-export default function FitAssessmentSection({ job }) {
+export default function FitAssessmentSection({ job, rankingNote = '' }) {
   if (!job) return null
-  if (!job.fitCategory) return <JobopsFitScore job={job} />
+  if (!job.fitCategory) return <JobopsFitScore job={job} note={rankingNote} />
   const quotes = Array.isArray(job.fitQuotes) ? job.fitQuotes.filter((q) => typeof q === 'string' && q.trim()) : []
   const rule = job.fitRule ? RULE_TEXT[job.fitRule] ?? job.fitRule : null
   return (
     <>
-    <JobopsFitScore job={job} />
+    <JobopsFitScore job={job} note={rankingNote} />
     <details className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
       <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-stone-500">Old P3 assessment (retired): {job.fitCategory}</summary>
       <div className="flex flex-wrap items-center gap-2 text-sm">

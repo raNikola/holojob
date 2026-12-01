@@ -150,6 +150,24 @@ def test_min_fit_score_and_the_switch_in_settings():
     assert ai_gate.min_fit_score({"minFitScore": 300}) == 70 and ai_gate.min_fit_score({"minFitScore": 65}) == 65
 
 
+def test_the_ranking_layer_settings_default_to_no_change_and_are_validated():
+    """Owner brief 2026-12-01: weights 0, closed-ad switch off, no percentile: the list is as it was. None of them is a spend loosening."""
+    import ai_gate
+    d = ai_gate.DEFAULT_SETTINGS
+    assert [d[k] for k in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated")] == [0, 0, 0, 0]
+    assert d["rankExcludeClosed"] is False and d["recommendedPercentile"] is None
+    for key in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated"):
+        assert ai_gate.validate_settings({key: 2.5})[1] == [] and ai_gate.validate_settings({key: 0})[1] == []
+        for bad in (-1, 101, "3", True, float("nan")):
+            assert ai_gate.validate_settings({key: bad})[1], (key, bad)
+    assert ai_gate.validate_settings({"recommendedPercentile": None})[1] == [] and ai_gate.validate_settings({"recommendedPercentile": 20})[1] == []
+    for bad in (0, 101, 20.5, "20", True):
+        assert ai_gate.validate_settings({"recommendedPercentile": bad})[1], bad
+    assert ai_gate.validate_settings({"rankExcludeClosed": "yes"})[1]
+    old = ai_gate.public_settings(d)
+    assert ai_gate._loosening(old, {**old, "rankExcludeClosed": True, "rankWeightAdAge": 5, "recommendedPercentile": 10}) == []
+
+
 # --- the repo's copy of the job-ops prompt (owner decision 2026-12-01: no dependency on ~/holojob-eval) -------------------------------------------
 def test_the_prompt_copy_is_the_frozen_one():
     assert jf.copied_hash() == jf.SOURCE_HASH

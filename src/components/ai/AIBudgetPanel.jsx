@@ -247,7 +247,7 @@ export default function AIBudgetPanel() {
                 onChange={(e) => setForm({ ...form, allowJobopsFit: e.target.checked })} />
               <span>
                 Allow the job-ops fit score (one call per ad with job-ops&apos; scoring prompt: the ad and your CV summary, incl. location, relocation and work
-                mode; never your name, e-mail, phone or links). Its score orders the Jobs list. It runs only when you run it (no Re-scrape step); the tier above and the run limits apply. Off by default; on needs a confirm.
+                mode; never your name, e-mail, phone or links). Its score orders the Jobs list. Re-scrape runs it for new ads and for Active ads with no answer yet (an answer that went stale is never re-paid by a run); the tier above and the run limits apply. Off by default; on needs a confirm.
               </span>
             </label>
             <label className="flex items-center gap-2 text-sm">
@@ -255,6 +255,32 @@ export default function AIBudgetPanel() {
               <input type="number" min="0" max="100" step="1" className="w-20 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
                 value={form.minFitScore} onChange={(e) => setForm({ ...form, minFitScore: e.target.value })} />
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <span>Or recommend the top N percent of the scored ads instead (1 to 100; empty = use the minimum above)</span>
+              <input type="number" min="1" max="100" step="1" className="w-20 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
+                value={form.recommendedPercentile} onChange={(e) => setForm({ ...form, recommendedPercentile: e.target.value })} />
+            </label>
+            <fieldset className="space-y-2 rounded border border-stone-200 p-2 dark:border-stone-700">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">List order adjustments (no model call; 0 = off)</legend>
+              <p className="text-xs text-stone-500">Points taken off the job-ops score for ordering and for the Recommended cut only. The score shown stays the job-ops score, and Job Details names every adjustment. Not calibrated.</p>
+              {[
+                ['rankWeightAdAge', 'per 30 days since the ad was first seen'],
+                ['rankWeightReposts', 'per repost of the ad'],
+                ['rankWeightAuthUnconfirmed', 'when work authorization is unconfirmed'],
+                ['rankWeightModeNotStated', 'when the ad does not state a work mode'],
+              ].map(([key, words]) => (
+                <label key={key} className="flex items-center gap-2 text-sm">
+                  <input type="number" min="0" max="100" step="0.5" className="w-20 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
+                    value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+                  <span>points {words}</span>
+                </label>
+              ))}
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={form.rankExcludeClosed}
+                  onChange={(e) => setForm({ ...form, rankExcludeClosed: e.target.checked })} />
+                <span>Leave closed and expired ads out of Recommended (Saved, applied and Keep ads stay as they are; All active still shows every ad)</span>
+              </label>
+            </fieldset>
           </div>
           <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
             <label className="flex items-start gap-2 text-sm">

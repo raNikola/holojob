@@ -45,6 +45,7 @@ import { ViewUnrecoverable, ensureViewCurrent, viewUnrecoverableAnswer } from '.
 import { overlayTracking } from '../src/modules/applications/trackingView.js'
 import { validWindowDays } from '../src/modules/jobs/allAds.js'
 import { validMinFitScore } from '../src/modules/jobs/fitTier.js'
+import { rankingConfigOf } from '../src/modules/jobs/rankingLayer.js'
 import { withServerState } from '../src/modules/jobs/jobStateClient.js'
 import { ExtraRowsError, applyExtraRows, checkExtraRows } from '../src/modules/jobs/extraRows.js'
 import { LIST_MODES, queryJobList } from '../src/modules/jobs/jobListQuery.js'
@@ -284,7 +285,7 @@ async function readBody(req, res) {
 // --- the routes ----------------------------------------------------------------------------------------------------------------------------------
 
 /** The answer to a checked request over an index (the route, and the screen tests' stand-in server, use this one function). */
-export async function listAnswer(index, request, limit, now, activeWindowDays, minFitScore = null) {
+export async function listAnswer(index, request, limit, now, activeWindowDays, minFitScore = null, ranking = null) {
   const held = new Set(index.stored.map((row) => row.jobId))
   const result = queryJobList({
     stored: applyExtraRows(index.stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc,
@@ -292,7 +293,7 @@ export async function listAnswer(index, request, limit, now, activeWindowDays, m
     offset: request.ids || request.countsOnly ? 0 : request.offset, limit: request.ids || request.countsOnly ? 1 : limit, today: request.today ?? undefined, withIds: request.ids,
     withCounts: request.ids || request.countsOnly || request.offset === 0, // a "Show more" page (offset above 0) is rows only: the first page's counts stand
     activeWindowDays,
-    minFitScore,
+    minFitScore, ranking,
   })
   const fitView = result.fitView
   const extra = request.extraRows.length ? { extra: { sent: request.extraRows.length, notOnServer: request.extraRows.filter((row) => !held.has(row.jobId)).length } } : {}
@@ -387,12 +388,14 @@ export async function handleJobsListRequest(req, res, url, {
     const windowDays = readWindowDays ? await readWindowDays() : windowDaysOf(await settings())
     // The recommended line is a view, not the list: when Settings cannot be read it is null, and the answer says the view was not applied.
     const minFitScore = readMinFitScore ? await readMinFitScore() : await settings().then(minFitScoreOf, () => null)
+    // The ranking layer's settings (weights, closed exclusion, percentile): all off when Settings cannot be read, so the list is then the plain one.
+    const ranking = await settings().then(rankingConfigOf, () => null)
     const index = await indexFor({ root, python, spawnFn, ensureView })
     if (request.revision !== null && request.revision !== index.revision) {
       send(res, 200, { ok: true, changed: true, revision: index.revision })
       return true
     }
-    send(res, 200, await listAnswer(index, request, limit, now(), windowDays, minFitScore))
+    send(res, 200, await listAnswer(index, request, limit, now(), windowDays, minFitScore, ranking))
   } catch (error) {
     if (error instanceof ViewUnrecoverable) send(res, 503, viewUnrecoverableAnswer(error))
     else if (error instanceof HttpError) send(res, error.status, { ok: false, error: error.message })

@@ -121,6 +121,17 @@ DEFAULT_SETTINGS = {
     # The job-ops score at or above which an ad counts as a fit worth applying to (whole number 0..100). A starting value, NOT calibrated (owner
     # 2026-12-01); how the list marks the line is an open owner decision. Not a spend loosening: no confirm. The one place the default is written.
     "minFitScore": 70,
+    # The ranking layer above the job-ops score (owner brief 2026-12-01; src/modules/jobs/rankingLayer.js; deterministic, no model call). It changes only the
+    # Jobs list's order and the Recommended cut, never the displayed score. Every default leaves the behaviour unchanged. The weights are points taken off the
+    # score for each unit of a signal (own proposal, not calibrated): ad age per 30 days since the ad was first seen, reposts per repost, work authorization
+    # Unconfirmed, work mode not stated. `rankExcludeClosed`: closed / expired ads (not Saved, applied or Keep) leave Recommended. `recommendedPercentile`:
+    # null = off; a whole number 1..100 makes the Recommended cut the top N percent of the scored ads instead of minFitScore.
+    "rankWeightAdAge": 0,
+    "rankWeightReposts": 0,
+    "rankWeightAuthUnconfirmed": 0,
+    "rankWeightModeNotStated": 0,
+    "rankExcludeClosed": False,
+    "recommendedPercentile": None,
     # How many ads the Jobs list loads at a time ("Show more" loads the next ones; whole number, 1..MAX_JOBS_PAGE_SIZE; owner decision 2026-11-24, the server
     # pages the list). Not a spend loosening, so saving it needs no confirm. The one place the default is written.
     "jobsPageSize": 100,
@@ -1023,6 +1034,15 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
             errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}, or null to remove it")
     if "minFitScore" in candidate and not (_integer(candidate["minFitScore"]) and 0 <= candidate["minFitScore"] <= 100):
         errors.append("minFitScore must be a whole number from 0 to 100")
+    for key in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated"):
+        value = candidate.get(key, 0)
+        if key in candidate and not (isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and 0 <= value <= 100):
+            errors.append(f"{key} must be a number from 0 to 100 (points taken off the score)")
+    if "rankExcludeClosed" in candidate and not isinstance(candidate["rankExcludeClosed"], bool):
+        errors.append("rankExcludeClosed must be true or false")
+    if "recommendedPercentile" in candidate and candidate["recommendedPercentile"] is not None and not (
+            _integer(candidate["recommendedPercentile"]) and 1 <= candidate["recommendedPercentile"] <= 100):
+        errors.append("recommendedPercentile must be empty or a whole number from 1 to 100")
     if "fitServiceTier" in candidate and candidate["fitServiceTier"] not in SERVICE_TIERS:
         errors.append(f"fitServiceTier must be one of {', '.join(SERVICE_TIERS)}")
     if "estimatedOutputTokens" in candidate and not (

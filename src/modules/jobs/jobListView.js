@@ -1,7 +1,7 @@
 // What the Jobs screen does with the two lists of `allAds.js` (slice S5e3c): the class and 14-day filters of All, the row's badges and
 // what may be done with a row, and the notices. Pure, and nothing here writes anywhere. The controls behind it live in React state
 // only: they are not in `state.filters`, so changing one saves nothing.
-import { isRecommended, validMinFitScore } from './fitTier.js'
+import { isRecommended, validFitLine } from './fitTier.js'
 import { classLabel, seenRecently } from './allAds.js'
 import { historyBadges } from './jobHistory.js'
 import { filterJobs } from './jobFilters.js'
@@ -54,7 +54,7 @@ export function fitViewCut(rows, fitView, minFitScore) {
   return fitViewApplies(fitView, minFitScore) ? rows.filter((row) => isRecommended(row, minFitScore)) : rows
 }
 
-export const fitViewApplies = (fitView, minFitScore) => fitView === 'recommended' && validMinFitScore(minFitScore) !== null
+export const fitViewApplies = (fitView, line) => fitView === 'recommended' && validFitLine(line) !== null
 
 /** What may be done with a row: `stored` as ever, `server` only looked at for now, `filtered` a link and Add job. */
 export function rowKind(row) {

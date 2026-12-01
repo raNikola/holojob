@@ -22,6 +22,16 @@ export function fitScoreOf(row) {
   return Number.isInteger(value) && value >= 0 && value <= 100 ? value : null
 }
 
+/**
+ * The score the order and the Recommended cut use: the raw job-ops score less the ranking layer's adjustments (`rankScore`, stamped by
+ * `rankingLayer.applyRanking`; never stored), else the raw score. Null without a score. The score a row SHOWS is always the raw one (`fitScoreOf`).
+ */
+export function rankScoreOf(row) {
+  const raw = fitScoreOf(row)
+  if (raw === null) return null
+  return typeof row?.rankScore === 'number' && Number.isFinite(row.rankScore) ? row.rankScore : raw
+}
+
 /** Whether the row's job-ops score is from an older profile, CV, prompt or model (it is asked again by the next run). */
 export const isStaleFitScore = (row) => fitScoreOf(row) !== null && row?.jobopsCurrent === false
 
@@ -30,17 +40,20 @@ export const rankGroupOf = (row) => (fitScoreOf(row) === null ? RANK_NOT_SCORED 
 
 /** The two sort fields the default order takes from the ranking: the group index (0 first) and the score as a descending key in 0..1 (0 first). */
 export function rankKey(row) {
-  const score = fitScoreOf(row)
+  const score = rankScoreOf(row)
   return [RANK_INDEX[rankGroupOf(row)], score === null ? 1 : (100 - score) / 100]
 }
 
-/** Why the row sits where it does in the default order, for Job Details: { group, score, stale, text }. */
-export function rankBasis(row) {
+/**
+ * Why the row sits where it does in the default order, for Job Details: { group, score, stale, text }. `adjustmentNote` is the ranking layer's sentence
+ * (`rankingLayer.rankingNote`) naming every non-zero adjustment; empty when the layer takes nothing off this row, so the line is unchanged then.
+ */
+export function rankBasis(row, adjustmentNote = '') {
   const group = rankGroupOf(row)
   const score = fitScoreOf(row)
   const stale = isStaleFitScore(row)
   const text = group === RANK_SCORED
-    ? `Ranked by the job-ops fit score: ${score} of 100, highest first${stale ? ' (stale: from an older profile, CV, prompt or model; the next run asks again)' : ''}.`
+    ? `Ranked by the job-ops fit score: ${score} of 100, highest first${stale ? ' (stale: from an older profile, CV, prompt or model; the next run asks again)' : ''}.${adjustmentNote ? ` ${adjustmentNote}` : ''}`
     : 'Not scored: no job-ops fit score yet, so it sits below the scored ads.'
   return { group, score, stale, text }
 }

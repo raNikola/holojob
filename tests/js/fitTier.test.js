@@ -27,7 +27,8 @@ describe('fit buckets by the job-ops score', () => {
   })
 
   it('without a valid minimum nothing is called recommended on a guessed line', () => {
-    for (const bad of [null, undefined, -1, 101, 7.5, '70']) {
+    // Settings' own range check is validMinFitScore (job-list, jobListQuery, useMinFitScore); the line itself may be a percentile's fractional score (ranking layer)
+    for (const bad of [null, undefined, NaN, Infinity, '70']) {
       expect(fitBandOf(row('a', 95), bad)).toBeNull()
       expect(isRecommended(row('a', 95), bad)).toBe(false)
     }
@@ -36,7 +37,7 @@ describe('fit buckets by the job-ops score', () => {
   it('the counts put every open ad in exactly one bucket and add up', () => {
     const rows = [row('a', 90), row('b', 70), row('c', 40), row('d', undefined), row('e', 99, blocked), row('f', 95, { isClosed: true }), row('g', 80, { jobopsCurrent: false })]
     const counts = fitBandCounts(rows, 70)
-    expect(counts).toEqual({ recommended: 3, belowMin: 1, notScored: 1, blocked: 1, scored: 4 })
+    expect(counts).toEqual({ recommended: 3, belowMin: 1, notScored: 1, blocked: 1, excludedClosed: 0, scored: 4 })
     const open = rows.filter((r) => !r.isClosed).length
     expect(counts.recommended + counts.belowMin + counts.notScored + counts.blocked).toBe(open)
   })

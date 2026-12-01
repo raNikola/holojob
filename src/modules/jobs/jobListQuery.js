@@ -18,6 +18,7 @@ import { jobMatchKey } from './jobStorage.js'
 import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
+import { applyRanking } from './rankingLayer.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
@@ -61,13 +62,14 @@ function selectableKeys(rows) {
  *                                         Never a default here: the caller reads it from Settings, and without a valid one there is no list.
  * @param {number|null} [input.minFitScore] Settings minFitScore (whole number 0..100): the recommended line. Null (Settings not read) shows every row and says so
  *                                         (`fitView.applied` false); never a number here.
+ * @param {object|null} [input.ranking]   the ranking layer's settings (`rankingLayer.rankingConfigOf`): weights, closed exclusion, percentile cut. Null or all-off changes nothing
  * @param {boolean} [input.withCounts] default true. False leaves `counts` null and works none out: a "Show more" page needs the rows only, the first page's counts stand
  * @param {boolean} [input.withIds]        also return `ids` (every matching ad, in order) and `selectableIds` (those a bulk action can reach), for select-all across pages
  * @returns {{ rows: object[], total: number, offset: number, limit: number, counts: object, ids?: string[], selectableIds?: string[] }}
  */
 export function queryJobList({
   stored = [], server = null, applications = null, jobStateDoc = null, reference, mode, filters = {}, classes = [], recent = false, sort = null, offset, limit, today, withIds = false, withCounts = true, activeWindowDays,
-  minFitScore = null,
+  minFitScore = null, ranking = null,
 }) {
   if (!LIST_MODES.includes(mode)) throw new TypeError(`queryJobList: mode must be one of ${LIST_MODES.join(', ')}`)
   if (!Number.isInteger(offset) || offset < 0) throw new TypeError('queryJobList: offset must be a whole number, 0 or more')
@@ -83,8 +85,11 @@ export function queryJobList({
   // The fit view applies to Active only; All shows every ad. The counts by fit come from the rows before the cut, so the toggle shows both numbers.
   const min = validMinFitScore(minFitScore)
   const effective = mode === 'all' ? { ...filters, showNotOnBoard: true, fitView: 'all' } : filters
-  const beforeFitView = filterComposed(shown, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) })
-  const filtered = fitViewCut(beforeFitView, effective.fitView, min)
+  // The ranking layer (owner brief 2026-12-01) lays adjusted scores over the rows and may replace the cut by a percentile; off, it returns the same rows and `min`.
+  const layer = applyRanking(filterComposed(shown, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) }), ranking, { reference, minFitScore: min })
+  const beforeFitView = layer.rows
+  const line = layer.line
+  const filtered = fitViewCut(beforeFitView, effective.fitView, line)
   const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()))
 
   return {
@@ -93,12 +98,12 @@ export function queryJobList({
     offset,
     limit,
     activeWindowDays,
-    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, min), minFitScore: min },
+    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, line), minFitScore: min, line, percentile: layer.percentile },
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"
       stats: { ...computeJobStats(overlayTracking(withServerState(stored, jobStateDoc), store, settings), { minFitScore: min }), ...trackerStats(store, settings) },
-      fit: { ...fitBandCounts(beforeFitView, min), shown: filtered.length, all: beforeFitView.length },
+      fit: { ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,
       copies: composed.copies,

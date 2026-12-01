@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import Badge from '../ui/Badge'
 import FitScore from './FitScore'
@@ -11,6 +12,8 @@ import { hasMatchScores, isInsufficientData, isNotRead } from '../../modules/job
 import { getJobProvider } from '../../modules/jobs/jobFilters'
 import { isCapReason, workModeStateOf, WORK_MODE_NOT_STATED } from '../../modules/jobs/workAuthorization'
 import { splitMissingSkills } from '../../modules/jobs/missingSkills'
+import { rankingNote } from '../../modules/jobs/rankingLayer'
+import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import AuthorizationBadge from './AuthorizationBadge'
 import JobDescription from './JobDescription'
 import { formatSeen, historyBadges } from '../../modules/jobs/jobHistory'
@@ -96,6 +99,10 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
   const provider = getJobProvider(job)
   const workMode = workModeStateOf(job)
   const { unmatchedRequirements, unnamedSkills } = splitMissingSkills(job)
+  // The ranking layer's adjustments (Settings), named in the List position line; the displayed score stays the raw job-ops score.
+  const ranking = useRankingSettings()
+  const [openedAt] = useState(() => Date.now()) // the ad's age is read at the moment the page opened
+  const adjustmentNote = rankingNote(job, ranking, openedAt, derived?.repostCount ?? job.repostCount)
   const showAiTabs = (showScores || job.keptByUser === true) && includeAiTools
   const documents = showScores && includeTailor
     ? <JobTailorActions job={job} apiAvailable={apiAvailable} onJobUpdated={onJobUpdated} />
@@ -169,7 +176,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
           {/* One score (owner decision 2026-12-01): the job-ops fit score, its reason and the list position come first. The old Fit Score, its priority and
               apply chips, the role class and the P3 value are not in the header: the old number and breakdown are collapsed below, the P3 value is collapsed in
               FitAssessmentSection. */}
-          <FitAssessmentSection job={job} />
+          <FitAssessmentSection job={job} rankingNote={adjustmentNote} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {manyUnknownMustsLabel(job) && <Badge variant="default">{manyUnknownMustsLabel(job)}</Badge>}
             {adNotReadLabel(job) && <Badge variant="default">{adNotReadLabel(job)}</Badge>}

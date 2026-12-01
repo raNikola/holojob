@@ -25,7 +25,7 @@ export function FitViewToggle({ fit, onFitView }) {
       </div>
       {c && (
         <span className="text-xs text-stone-600 dark:text-stone-400">
-          {fit.minFitScore !== null ? `Fit score ${fit.minFitScore}+: ${c.recommended}` : `Fit score: ${c.scored}`} · below minimum {c.belowMin} · not scored {c.notScored} · Blocked {c.blocked}
+          {fit.percentile ? `Top ${fit.percentile.percent}% of ${fit.percentile.scored} scored (score ${fit.line}+): ${c.recommended}` : fit.minFitScore !== null ? `Fit score ${fit.minFitScore}+: ${c.recommended}` : `Fit score: ${c.scored}`} · below minimum {c.belowMin} · not scored {c.notScored} · Blocked {c.blocked}{c.excludedClosed > 0 ? ` · closed or expired, left out ${c.excludedClosed}` : ''}
         </span>
       )}
       {fit.view === 'recommended' && !fit.applied && (

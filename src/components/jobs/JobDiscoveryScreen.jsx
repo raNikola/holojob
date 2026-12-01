@@ -32,6 +32,8 @@ import { dayOf } from '../../modules/jobs/jobDeadline'
 import { useTableSort } from '../ui/SortableTh'
 import { useActiveWindowDays } from '../../modules/jobs/useActiveWindowDays'
 import { useMinFitScore } from '../../modules/jobs/useMinFitScore'
+import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
+import { applyRanking } from '../../modules/jobs/rankingLayer'
 import { GATE_SETTINGS_SAVED_EVENT } from '../../modules/ai/gateClient'
 import { ALL_SEARCH_NOTE, EXPORT_NOTE, OFF_LIST_NOTE, applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, listNotices, selectableIds } from '../../modules/jobs/jobListView'
 import JobDetailDrawer from './JobDetailDrawer'
@@ -207,6 +209,7 @@ export default function JobDiscoveryScreen() {
   // The Active period is a Settings field. The server's list reads it on the server and says which it used; only the list the browser works out itself needs it here.
   const activeWindowDays = useActiveWindowDays({ enabled: !serverOn })
   const localMinFitScore = useMinFitScore({ enabled: !serverOn })
+  const localRanking = useRankingSettings({ enabled: !serverOn }) // the ranking layer (owner brief 2026-12-01); the server's list reads it on the server
   const allAds = useAllAds({ enabled: routeEnabled && !serverOn })
   const refetchAllAds = allAds.refetch
 
@@ -299,22 +302,29 @@ export default function JobDiscoveryScreen() {
   // The fit view (owner decision 2026-12-01): Active shows the recommended ads (job-ops score at or above Settings minFitScore) unless the owner picks
   // All active; All never applies it. The rows before the cut give the toggle's counts, so both numbers show.
   const fitView = listMode === 'all' ? 'all' : (effectiveFilters.fitView ?? 'all')
-  const beforeFitView = useMemo(() => {
+  const unrankedRows = useMemo(() => {
     if (serverShown) return null // the server has filtered, cut and ordered them, and counted
     // All is the full list (its class filters find the ads the board no longer lists); only Active leaves them out by default.
     if (useComposed) return filterComposed(shownRows, listMode === 'all' ? { ...effectiveFilters, showNotOnBoard: true, fitView: 'all' } : { ...effectiveFilters, fitView: 'all' }, { appliedJobIds: appliedIds })
     // Until the route answers, Active still leaves closed ads out. Demo mode and no API have no All list to find them in.
     return filterJobs(routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs, effectiveFilters, { appliedJobIds: appliedIds })
   }, [serverShown, useComposed, listMode, shownRows, viewJobs, effectiveFilters, appliedIds, routeEnabled])
+  // The ranking layer's adjusted scores and cut line, laid over the rows as the server's list does (`queryJobList`); off, the same rows and Settings minFitScore.
+  const layer = useMemo(
+    () => (unrankedRows ? applyRanking(unrankedRows, localRanking, { reference, minFitScore: validMinFitScore(localMinFitScore) }) : null),
+    [unrankedRows, localRanking, reference, localMinFitScore],
+  )
+  const beforeFitView = layer ? layer.rows : null
+  const localLine = layer ? layer.line : null
   const filteredJobs = useMemo(
-    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localMinFitScore)),
-    [serverShown, serverRows, beforeFitView, fitView, localMinFitScore],
+    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localLine)),
+    [serverShown, serverRows, beforeFitView, fitView, localLine],
   )
   const fitState = useMemo(() => {
-    if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, counts: serverList.counts?.fit ?? null }
+    if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, line: serverList.fitView?.line ?? null, percentile: serverList.fitView?.percentile ?? null, counts: serverList.counts?.fit ?? null }
     const min = validMinFitScore(localMinFitScore)
-    return { view: fitView, applied: fitViewApplies(fitView, min), minFitScore: min, counts: { ...fitBandCounts(beforeFitView, min), shown: filteredJobs.length, all: beforeFitView.length } }
-  }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, beforeFitView, filteredJobs.length])
+    return { view: fitView, applied: fitViewApplies(fitView, localLine), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length } }
+  }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, localLine, layer, beforeFitView, filteredJobs.length])
   // Ads the default list leaves out because the board no longer lists them (the notice says how many, and where to find them).
   const notOnBoardHidden = useMemo(
     () => (serverShown ? serverList.counts?.notOnBoardHidden ?? 0 : (useComposed && listMode === 'active' ? shownRows.filter((job) => hiddenAsNotOnBoard(job, effectiveFilters)).length : 0)),
