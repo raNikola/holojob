@@ -21,7 +21,7 @@ describe('the P3 category decides nothing', () => {
     expect(listGroupOf(local('a', { fitCategory: 'Excellent', matchScore: 40, matchLabel: 'x' }))).toBe('weak')
     expect(listGroupOf(local('b', { fitCategory: 'Irrelevant', matchScore: 80, matchLabel: 'x' }))).toBe('strong')
     const counts = fitBandCounts([local('a', { fitCategory: 'Excellent' }), local('b', { fitCategory: 'Irrelevant', jobopsScore: 90 })], 70)
-    expect(counts).toEqual({ recommended: 1, belowMin: 0, notScored: 1, blocked: 0, scored: 1 })
+    expect(counts).toEqual({ recommended: 1, belowMin: 0, notScored: 1, blocked: 0, excludedClosed: 0, scored: 1 })
   })
 })
 

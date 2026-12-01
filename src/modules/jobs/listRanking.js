@@ -29,7 +29,8 @@ export function fitScoreOf(row) {
 export function rankScoreOf(row) {
   const raw = fitScoreOf(row)
   if (raw === null) return null
-  return typeof row?.rankScore === 'number' && Number.isFinite(row.rankScore) ? row.rankScore : raw
+  // Only a stamp the layer made (it always stamps `rankAdjustments` with it): a stray `rankScore` alone is no adjustment.
+  return Array.isArray(row?.rankAdjustments) && typeof row?.rankScore === 'number' && Number.isFinite(row.rankScore) ? row.rankScore : raw
 }
 
 /** Whether the row's job-ops score is from an older profile, CV, prompt or model (it is asked again by the next run). */

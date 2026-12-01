@@ -10,7 +10,7 @@ import JobAIToolsPanel, { AiToolsSection } from '../ai/JobAIToolsPanel'
 import RelatedContactsPanel from '../outreach/RelatedContactsPanel'
 import { hasMatchScores, isInsufficientData, isNotRead } from '../../modules/jobs/matchScore'
 import { getJobProvider } from '../../modules/jobs/jobFilters'
-import { isCapReason, workModeStateOf, WORK_MODE_NOT_STATED } from '../../modules/jobs/workAuthorization'
+import { isCapReason, workModeStateOf, WORK_MODE_NOT_STATED, WORK_MODE_UNKNOWN } from '../../modules/jobs/workAuthorization'
 import { splitMissingSkills } from '../../modules/jobs/missingSkills'
 import { rankingNote } from '../../modules/jobs/rankingLayer'
 import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
@@ -27,7 +27,7 @@ import { jobStatusLabel } from '../../modules/jobs/manualJob'
 import EngineShadowSection, { EngineShadowBadge } from './EngineShadowSection'
 import { LABELS_NOTE, labelChips, repostBadge, textCheckChip, useAdDerived } from '../../modules/jobs/adDerived'
 
-const WORK_MODE_WORDS = { remote: 'Yes', hybrid: 'Hybrid', onsite: 'Onsite, not remote', [WORK_MODE_NOT_STATED]: 'Not stated' }
+const WORK_MODE_WORDS = { remote: 'Yes', hybrid: 'Hybrid', onsite: 'Onsite, not remote', [WORK_MODE_NOT_STATED]: 'Not stated', [WORK_MODE_UNKNOWN]: '—' }
 
 const DIMENSION_LABELS = {
   roleMatch: 'Role',
@@ -98,7 +98,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
   const positiveReasons = (job.reasons || []).filter((r) => !r.startsWith('Red flag:') && !isLimit(r) && !isFitReason(r))
   const provider = getJobProvider(job)
   const workMode = workModeStateOf(job)
-  const { unmatchedRequirements, unnamedSkills } = splitMissingSkills(job)
+  const { unmatchedRequirements, unnamedSkills, unsplit } = splitMissingSkills(job)
   // The ranking layer's adjustments (Settings), named in the List position line; the displayed score stays the raw job-ops score.
   const ranking = useRankingSettings()
   const [openedAt] = useState(() => Date.now()) // the ad's age is read at the moment the page opened
@@ -119,7 +119,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
         <div><dt className="text-xs text-stone-500">Provider</dt><dd>{provider || '—'}</dd></div>
         <div>
           <dt className="text-xs text-stone-500">Remote</dt>
-          <dd title={workMode === WORK_MODE_NOT_STATED ? 'Neither the board nor the ad says whether the job is remote, hybrid or onsite.' : undefined}>{WORK_MODE_WORDS[workMode] ?? workMode}</dd>
+          <dd title={workMode === WORK_MODE_NOT_STATED ? 'Neither the board nor the ad says whether the job is remote, hybrid or onsite.' : workMode === WORK_MODE_UNKNOWN ? "The ad's read is not loaded in this view: open the full details." : undefined}>{WORK_MODE_WORDS[workMode] ?? workMode}</dd>
         </div>
         <div><dt className="text-xs text-stone-500">Status</dt><dd><Badge>{jobStatusLabel(job.status)}</Badge></dd></div>
         {job.salaryMonthlyEur && (
@@ -192,6 +192,13 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
               <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Ad requirements with no word match in your profile</h4>
               <SkillChips skills={unmatchedRequirements} variant="missing" />
               <p className="mt-1 text-xs text-stone-500">These are written in the ad. The check compares words only, so a requirement you meet in other words is listed too; it is not a verdict.</p>
+            </div>
+          )}
+          {unsplit.length > 0 && (
+            <div>
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Not matched to your profile</h4>
+              <SkillChips skills={unsplit} variant="missing" />
+              <p className="mt-1 text-xs text-stone-500">Word overlap only, not a verdict. Open the full details to see which are requirements written in the ad and which are your own keywords the ad does not name.</p>
             </div>
           )}
           {unnamedSkills.length > 0 && (

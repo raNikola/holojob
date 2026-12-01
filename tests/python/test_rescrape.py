@@ -901,7 +901,7 @@ def test_engine_fill_follows_each_group_and_the_scratch_scoring_is_made_only_whe
     assert saved["status"] == "ok"
 
 
-def test_the_job_ops_step_runs_for_new_ads_then_the_backlog_under_the_shared_budget(fake, tmp_path):
+def test_the_job_ops_step_runs_for_new_ads_under_the_shared_budget_and_never_guesses_the_backlog(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10, allowJobopsFit=True)
     plan = {"reading:new": {"ids": ["n1"], "each": 0.1}, "jobops:new": {"ids": ["n1", "n2"], "each": 0.01, "waiting": 3, "stopped": "run_ads"},
             }

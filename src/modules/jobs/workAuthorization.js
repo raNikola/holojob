@@ -74,6 +74,7 @@ export function clearRemoteText(description) {
 }
 
 export const WORK_MODE_NOT_STATED = 'not_stated'
+export const WORK_MODE_UNKNOWN = 'unknown' // the ad's read (`llmFacts`) is not on this row (the list's quick view carries none): nothing can be said
 
 /**
  * The work mode the data or the ad actually states: 'remote', 'hybrid', 'onsite', or 'not_stated'. The board's `isRemote` is false by default, so false is no
@@ -84,7 +85,9 @@ export function workModeStateOf(job) {
   if (job?.isRemote === true || clearRemoteText(job?.description)) return 'remote'
   const mode = workModeOf(job)
   if (mode === 'remote' || mode === 'hybrid' || mode === 'onsite') return mode
-  return mode ? mode : WORK_MODE_NOT_STATED
+  if (mode) return mode
+  const readOnRow = job?.llmFacts !== undefined || job?.aiEnrichment === 'missing' // an unread ad has no extracted mode to be missing
+  return readOnRow ? WORK_MODE_NOT_STATED : WORK_MODE_UNKNOWN
 }
 
 // A remote ad that names no country, or names the world, Europe or Serbia, can be done from Serbia. "EU" does not: Serbia is not in it.
@@ -110,7 +113,9 @@ function feasibilityOf(job) {
     return { code: 'onsite_needs_authorization', why: `Remote, but limited to ${allowed.join(', ')}, which does not include Serbia.` }
   }
   // The ad and the board do not say whether it is remote: nothing here shows an office job (owner decision 2026-12-01).
-  if (workModeStateOf(job) === WORK_MODE_NOT_STATED) return { code: 'work_mode_not_stated', why: 'The ad does not state a work mode, so whether a work permit is needed is not clear.' }
+  const stated = workModeStateOf(job)
+  if (stated === WORK_MODE_UNKNOWN) return null // no claim either way without the ad's read
+  if (stated === WORK_MODE_NOT_STATED) return { code: 'work_mode_not_stated', why: 'The ad does not state a work mode, so whether a work permit is needed is not clear.' }
   return { code: 'onsite_needs_authorization', why: 'Not remote: an office job outside Serbia needs a work permit the ad does not promise.' }
 }
 

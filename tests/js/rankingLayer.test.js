@@ -7,6 +7,7 @@ import { fitBandCounts, fitBandOf, isRecommended } from '../../src/modules/jobs/
 import { fitViewCut } from '../../src/modules/jobs/jobListView.js'
 import { orderRows } from '../../src/modules/jobs/jobTableModel.js'
 import { queryJobList } from '../../src/modules/jobs/jobListQuery.js'
+import { stripDisplayFields } from '../../src/modules/jobs/allAds.js'
 
 const NOW = Date.parse('2026-12-01T12:00:00Z')
 const daysAgo = (n) => new Date(NOW - n * 86400000).toISOString()
@@ -67,10 +68,12 @@ describe('the adjustments change order and the cut, never the displayed score', 
   it('work mode not stated is a signal of its own', () => {
     const config = on({ rankWeightModeNotStated: 5 })
     const stated = row('s', 80, { isRemote: true })
-    const unstated = row('u', 80)
-    const { rows: out } = applyRanking([stated, unstated], config, { reference: NOW, minFitScore: 70 })
+    const unstated = row('u', 80, { llmFacts: { workMode: 'unclear' } }) // the ad was read and states none
+    const notLoaded = row('n', 80) // no read on this row: nothing can be said, so nothing is taken off
+    const { rows: out } = applyRanking([stated, unstated, notLoaded], config, { reference: NOW, minFitScore: 70 })
     expect(rankScoreOf(out[0])).toBe(80)
     expect(rankScoreOf(out[1])).toBe(75)
+    expect(rankScoreOf(out[2])).toBe(80)
   })
 
   it('an ad without a score gets nothing and stays Not scored', () => {
@@ -118,5 +121,16 @@ describe('the percentile cut (an alternative next to minFitScore)', () => {
     expect(result.total).toBe(3)
     expect(result.fitView.line).toBe(85)
     expect(result.counts.fit.all).toBe(10)
+  })
+})
+
+describe('the layer never reaches a stored record', () => {
+  it('a row it stamped carries no rank field once the display-only fields are stripped (the save paths strip them)', () => {
+    const { rows } = applyRanking([row('a', 80, { repostCount: 2 })], on({ rankWeightReposts: 5, rankExcludeClosed: true }), { reference: NOW, minFitScore: 70 })
+    expect(rows[0].rankScore).toBe(70)
+    const saved = stripDisplayFields({ ...rows[0], rankExcluded: true })
+    expect(Object.keys(saved).filter((key) => key.startsWith('rank'))).toEqual([])
+    // and a stray value alone cannot move a row: `rankScoreOf` trusts only a stamp the layer made
+    expect(rankScoreOf({ ...saved, rankScore: 1 })).toBe(80)
   })
 })

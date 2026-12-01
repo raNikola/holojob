@@ -14,7 +14,9 @@ import { loadSettings as loadApplicationSettings, loadStore } from './applicatio
 import { loadState } from './job-state-store.js'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
-import { rankingConfigOf, signalsOf, isExpiredUnprotected } from '../src/modules/jobs/rankingLayer.js'
+import { rankingConfigOf, signalsOf, isExpiredUnprotected, adjustmentsOf } from '../src/modules/jobs/rankingLayer.js'
+import { splitMissingSkills } from '../src/modules/jobs/missingSkills.js'
+import { workModeStateOf } from '../src/modules/jobs/workAuthorization.js'
 import { fitScoreOf } from '../src/modules/jobs/listRanking.js'
 import { isClosedAd } from '../src/modules/jobs/jobHistory.js'
 
@@ -141,4 +143,50 @@ const scenarios = [
   scenario('percentile top 50%', { recommendedPercentile: 50 }),
 ]
 
-console.log(JSON.stringify({ minFitScore, baseline: { recommended: baseIds.length, countsFit: baseAll.counts.fit }, prevalence, closedStates, scenarios }, null, 1))
+// Checks that the labels of Job Details are true on today's data (counts only).
+const storedRows = input.stored
+const withMissing = storedRows.filter((r) => Array.isArray(r.missingSkills) && r.missingSkills.length)
+const split = withMissing.map((r) => splitMissingSkills(r))
+const missingCheck = {
+  storedRows: storedRows.length,
+  withMissingSkills: withMissing.length,
+  withoutLlmFacts: withMissing.filter((r) => r.llmFacts === undefined).length,
+  withFactsButNoMustHaves: withMissing.filter((r) => r.llmFacts !== undefined && !(r.llmFacts?.mustHaves || []).length).length,
+  entriesRequirementsHalf: split.reduce((n, x) => n + x.unmatchedRequirements.length, 0),
+  entriesKeywordHalf: split.reduce((n, x) => n + x.unnamedSkills.length, 0),
+  entriesUnsplit: split.reduce((n, x) => n + x.unsplit.length, 0),
+}
+const modeCounts = {}
+const modeSource = { boardMode: 0, adReadMode: 0, isRemoteTrue: 0, descriptionWording: 0 }
+for (const r of storedRows) {
+  const state = workModeStateOf(r)
+  modeCounts[state] = (modeCounts[state] ?? 0) + 1
+  if (state === 'onsite' || state === 'hybrid') {
+    const board = String(r.workMode ?? '').toLowerCase()
+    if (board && board !== 'unclear' && board !== 'unknown') modeSource.boardMode += 1
+    else modeSource.adReadMode += 1
+  }
+  if (state === 'remote') {
+    if (r.isRemote === true) modeSource.isRemoteTrue += 1
+    else modeSource.descriptionWording += 1
+  }
+}
+const boardModes = {}
+for (const r of storedRows) boardModes[String(r.workMode ?? '(none)')] = (boardModes[String(r.workMode ?? '(none)')] ?? 0) + 1
+// List position parity: Job Details recomputes from the stored row; the list's stamped adjustments came from the composed row.
+const ones = rankingConfigOf({ rankWeightAdAge: 1, rankWeightReposts: 1, rankWeightAuthUnconfirmed: 1, rankWeightModeNotStated: 1 })
+const withOnes = ask(ones, 'recommended')
+const storedById = new Map(storedRows.map((r) => [r.jobId, r]))
+let compared = 0
+let differs = 0
+for (const r of withOnes.rows) {
+  const stored = storedById.get(r.jobId)
+  if (!stored) continue
+  compared += 1
+  const a = (r.rankAdjustments ?? []).reduce((n, x) => n + x.points, 0)
+  const b = adjustmentsOf(stored, ones, NOW, r.repostCount).reduce((n, x) => n + x.points, 0)
+  if (Math.abs(a - b) > 0.05) differs += 1
+}
+const checks = { missingCheck, workMode: { states: modeCounts, source: modeSource, boardWorkModeValues: boardModes }, listPositionParity: { recommendedCompared: compared, differs, recommendedRowsNotInStored: withOnes.rows.length - compared } }
+
+console.log(JSON.stringify({ checks, minFitScore, baseline: { recommended: baseIds.length, countsFit: baseAll.counts.fit }, prevalence, closedStates, scenarios }, null, 1))

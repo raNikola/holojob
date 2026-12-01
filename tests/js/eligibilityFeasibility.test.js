@@ -50,9 +50,11 @@ describe('eligibility sub-state inside Unconfirmed (owner decision 2026-11-18, d
 
   it('a requirement written in the ad is never listed as "not in the ad"; the keyword half is told apart from it', () => {
     const job = { missingSkills: ['Shipped LLM features', 'Kubernetes', 'Stakeholder management'], llmFacts: { mustHaves: ['Shipped LLM features', 'Stakeholder management'] } }
-    expect(splitMissingSkills(job)).toEqual({ unmatchedRequirements: ['Shipped LLM features', 'Stakeholder management'], unnamedSkills: ['Kubernetes'] })
-    expect(splitMissingSkills({ missingSkills: ['A'] })).toEqual({ unmatchedRequirements: [], unnamedSkills: ['A'] })
-    expect(splitMissingSkills({})).toEqual({ unmatchedRequirements: [], unnamedSkills: [] })
+    expect(splitMissingSkills(job)).toEqual({ unmatchedRequirements: ['Shipped LLM features', 'Stakeholder management'], unnamedSkills: ['Kubernetes'], unsplit: [] })
+    expect(splitMissingSkills({ missingSkills: ['A'], llmFacts: {} })).toEqual({ unmatchedRequirements: [], unnamedSkills: ['A'], unsplit: [] })
+    // an ad that was read but whose read is not on this row (the list's quick view) cannot be split: nothing is guessed
+    expect(splitMissingSkills({ missingSkills: ['A', 'B'] })).toEqual({ unmatchedRequirements: [], unnamedSkills: [], unsplit: ['A', 'B'] })
+    expect(splitMissingSkills({ missingSkills: ['A'], aiEnrichment: 'missing' }).unnamedSkills).toEqual(['A'])
   })
 
   it('the board work mode wins over the extracted one, as in the Location dimension', () => {
