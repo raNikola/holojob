@@ -53,10 +53,19 @@ Excluded, with the reason:
   The slots are job-ops `basics.location` (`sanitizeBasics`, `scorer.ts:599-602`) and jobapply's profile-text header `Location` line
   (`profile.py:180-194`; the header's Name / Email / Phone / Links lines are never sent). CareerPulse and jobsync have no such slot:
   CareerPulse's declared focus is titles, seniority, summary and skills only (`matcher.py:150-176`, location is only in its rubric, `:79`), and
-  jobsync's resume converter has only per-job experience locations (`resumeText.ts:46`). Both therefore judge remote fit without knowing where
-  the candidate is or wants to work. The leak scan is unchanged.
+  jobsync's resume converter has only per-job experience locations (`resumeText.ts:46`). **Owner 2026-12-01 (adapter version 3):** the same
+  string is also a section of the shared CV text ("Location and work preferences"), so every candidate sees it, CareerPulse and jobsync included;
+  the two slots stay filled. No prompt is edited. The leak scan is unchanged.
 
 ## Ads (frozen in freeze.json: ids and labels only)
+
+**Owner 2026-12-01: every valid label** (`measure_bench_fit.label_sources`, re-frozen before any call). An id is a positive when any source gives it an
+APPLY label or it was applied, and a negative when any source gives it a rejected or skip label. Sources: applications and job-state statuses,
+holdout-v2 csv, holdout-v1 ratings, fit-compare-labelled, dev44 / dev45 graded labels (3 = apply level, 0-1 = negative, 2 excluded, the
+fit-compare mapping), w5-labels apply / fitSkip, exp-b-vs-p3 frozen labels. An id with both labels is dropped. Maybe, saved, kept, voided, graded 2
+and expectation lists never label an ad alone. **Frozen N = 64: 17 positive, 47 negative** (1 id labelled both ways dropped, 1 ad without text
+dropped, 0 duplicates, 0 scan hits). P3 coverage on these 64: AUC 0.700. The rule below is the earlier one, kept for the record:
+
 
 `eval_list_ranking.labels()`:
 - Positives: applied ads (an application, or status applied_manually), holdout-v2 "apply" verdicts, and fit-compare labels at APPLY level.
@@ -65,16 +74,16 @@ Excluded, with the reason:
 
 An id labelled both ways is dropped. Ads are then deduplicated by a hash of the normalised title + description, keeping the smallest id; if the
 same text carries both labels, every copy is dropped. Ads without text are dropped, and so is any ad whose request hits the privacy scan.
-**Frozen N = 60: 16 positive, 44 negative** (1 id dropped as labelled both ways; 0 duplicates, 0 without text, 0 scan hits).
+(earlier freeze: N = 60, 16 positive, 44 negative; replaced by the N = 64 freeze above.)
 
-## Measures (`metrics.py`), on the same 60 ads for every candidate and for P3
+## Measures (`metrics.py`), on the same 64 ads for every candidate and for P3
 
 - **AUC** of positives over negatives, ties 0.5. Its **95% interval** is a stratified bootstrap (each class resampled with replacement, 2000
   resamples, seed 20261201, 2.5th / 97.5th percentiles).
-- **Rank percentile of each ad** among the other 59 labelled ads: the share ranked below it, ties 0.5, 1 = top. Median and mean over the positives.
-- **Precision at the top 20%:** k = ceil(0.2 × 60) = 12 top-scored ads. An ad tied at the cut counts at its expected value under a random tie order.
+- **Rank percentile of each ad** among the other labelled ads (63): the share ranked below it, ties 0.5, 1 = top. Median and mean over the positives.
+- **Precision at the top 20%:** k = ceil(0.2 × 64) = 13 top-scored ads. An ad tied at the cut counts at its expected value under a random tie order.
 - **Score distribution:** a diagnostic only, never part of the rule.
-- **Missing or invalid reply:** takes the candidate's lowest answered score, and the count is reported. More than 10% missing (over 6 ads) marks
+- **Missing or invalid reply:** takes the candidate's lowest answered score, and the count is reported. More than 10% missing (over 6 of 64) marks
   the candidate *insufficient*: it cannot win.
 - **P3 coverage baseline:** the stored P3 core coverage (`fit_p3.coverage`, the production mapping). An ad without coverage ranks below every ad
   with coverage. The AUC on the covered ads alone is reported as a diagnostic.
@@ -85,7 +94,7 @@ A candidate passes when ALL hold:
 1. AUC ≥ 0.75;
 2. the lower bound of its 95% interval is > 0.5;
 3. the median percentile of the positives is ≥ 0.60 (in the top 40%);
-4. its AUC is strictly higher than P3 coverage's AUC on the same 60 ads.
+4. its AUC is strictly higher than P3 coverage's AUC on the same 64 ads.
 
 If several pass, the higher AUC wins. If none passes, the report says so and names the next candidate or approach.
 

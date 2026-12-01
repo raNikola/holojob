@@ -59,11 +59,8 @@ def build_cv() -> tuple[dict, dict]:
             flat.extend(names)
     if roles:
         sections["Target roles"] = roles
-    red = {k: [redact_cv_text(x, identity[0], identity[1])[0] for x in v] for k, v in sections.items()}
-    flat = [redact_cv_text(x, identity[0], identity[1])[0] for x in flat]
-    text = fit_b.render_summary(red)
-    # The candidate-location slot (job-ops basics.location, jobapply's header Location line), filled from the profile settings (owner
-    # 2026-12-01): location, relocation, work mode. The same string for every candidate that has such a slot; CareerPulse and jobsync have none.
+    # The candidate location from the profile settings (owner 2026-12-01): location, relocation, work mode. One string: it fills the
+    # candidate-location slots (job-ops basics.location, jobapply's header Location line) and, as its own CV section, reaches every candidate.
     basic = profile.get("basicProfile") or {}
     parts = [fit_b._plain(basic.get("location"))]
     if fit_b._plain(basic.get("relocation")):
@@ -71,6 +68,11 @@ def build_cv() -> tuple[dict, dict]:
     if fit_b._plain(basic.get("remotePreference")):
         parts.append(f"work mode: {fit_b._plain(basic.get('remotePreference'))}")
     location = redact_cv_text(" · ".join(p for p in parts if p), identity[0], identity[1])[0]
+    if location:
+        sections["Location and work preferences"] = [location]
+    red = {k: [redact_cv_text(x, identity[0], identity[1])[0] for x in v] for k, v in sections.items()}
+    flat = [redact_cv_text(x, identity[0], identity[1])[0] for x in flat]
+    text = fit_b.render_summary(red)
     focus = {"job_titles": flat, "seniority": (red.get("Seniority") or [""])[0], "summary": (red.get("Summary") or [""])[0], "key_skills": red.get("Skills") or []}
     skills = red.get("Skills") or []
     blob = json.dumps({"text": text, "focus": focus, "skills": skills, "location": location}, ensure_ascii=False, sort_keys=True)
@@ -95,12 +97,61 @@ def ad_of(row: dict, identity) -> dict:
     return out
 
 
+E_DIR = Path.home() / "holojob-eval"
+_ID = re.compile(r"[0-9a-f]{16}")
+
+
+def label_sources() -> dict[str, dict[str, str]]:
+    """{source: {id: class}} over every owner label and signal (owner 2026-12-01: every valid label). Class pos = an APPLY label or applied;
+    neg = rejected or skip; anything else (maybe, saved, kept, voided, graded below apply, expectation lists) is excluded. Graded 0-3 labels
+    use the fit-compare mapping: 3 = apply level, 0-1 = negative, 2 = excluded."""
+    import csv
+    from collections import defaultdict
+    import analyze_fit_mapping as afm
+    g = afm.controls()
+    D = mfb.REAL_DATA
+    out: dict[str, dict[str, str]] = defaultdict(dict)
+    for key, name, cls in (("applied", "applied (applications + status applied_manually)", "pos"), ("appliedVoided", "applied, voided", "voided"),
+                           ("rejected", "rejected status", "neg"), ("saved", "saved status", "saved"), ("kept", "kept (keep flag + rescored_kept)", "kept")):
+        for i in g.get(key, ()):
+            out[name][i] = cls
+    with open(E_DIR / "holdout-v2-owner-confirmed-2026-11-21.csv", encoding="utf-8", newline="") as fh:
+        for rec in csv.DictReader(fh):
+            if _ID.fullmatch(rec.get("id") or ""):
+                v = rec["fit verdict"].strip().lower()
+                out["holdout-v2 (owner-confirmed csv)"][rec["id"]] = {"apply": "pos", "skip": "neg"}.get(v, v or "blank")
+    for line in (E_DIR / "holdout-ratings-v1-2026-11-17.md").read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 3 and _ID.fullmatch(cells[2]):
+            out["holdout-v1 (ratings md)"][cells[2]] = {"apply": "pos", "skip": "neg"}.get(cells[1].lower(), cells[1].lower() or "blank")
+    fc = json.loads((D / "analytics" / "experiments" / "fit-compare-labelled" / "ids.json").read_text(encoding="utf-8"))["labels"]
+    for i, lab in fc.items():
+        out["fit-compare-labelled"][i] = "pos" if lab["applyLevel"] else ("neg" if lab["polarity"] == "neg" else "gradedNotApply")
+    grade = lambda o: "pos" if o == 3 else ("neg" if o in (0, 1) else "gradedNotApply")  # noqa: E731
+    es = json.loads((D / "calibration" / "stage-a" / "eval-set.json").read_text(encoding="utf-8"))["ads"]
+    for i in json.loads((E_DIR / "dev44-ids.json").read_text(encoding="utf-8")):
+        out["dev44 (eval-set overall 0-3)"][i] = grade(es[i]["overall"]) if i in es else "blank"
+    for i, lab in json.loads((D / "calibration" / "stage-a" / "ran-labels.json").read_text(encoding="utf-8"))["labels"].items():
+        out["dev45 / stage-a ran-labels (overall 0-3)"][i] = grade(lab["overall"])
+    w5 = json.loads((E_DIR / "w5-labels.json").read_text(encoding="utf-8"))
+    for key, cls in (("apply", "pos"), ("fitSkip", "neg"), ("expectTarget", "expectation"), ("expectOther", "expectation")):
+        for i in w5.get(key, []):
+            out["w5-labels"][i] = cls
+    for i, v in json.loads((E_DIR / "exp-b-vs-p3" / "labels-frozen.json").read_text(encoding="utf-8"))["labels"].items():
+        out["exp-b-vs-p3 labels-frozen"][i] = v
+    return dict(out)
+
+
 def ad_set() -> dict:
-    """The labelled ads: owner labels and signals (eval_list_ranking.labels: positives applied + APPLY verdicts; negatives rejected + skip
-    verdicts, with or without an eligibility barrier, + fit-compare negatives; maybe / saved / kept excluded; an id in both dropped), then
-    duplicates by normalised title + description: one text, one ad (the smallest id); a text labelled both ways is dropped."""
-    import eval_list_ranking as elr
-    pos, neg, extra = elr.labels()
+    """The labelled ads (owner 2026-12-01: every valid label): an id is pos when any source gives it an APPLY label or it was applied, neg
+    when any source gives it rejected / skip; an id that is both is dropped; maybe / saved / kept / voided / graded-2 alone never label.
+    Then ads without text are dropped and duplicates by normalised title + description: one text, one ad (the smallest id); a text
+    labelled both ways is dropped."""
+    src = label_sources()
+    pos = {i for s in src.values() for i, c in s.items() if c == "pos"}
+    neg = {i for s in src.values() for i, c in s.items() if c == "neg"}
+    extra = {"inBoth": len(pos & neg)}
+    pos, neg = pos - neg, neg - pos
     rows = mfb.load_ads(sorted(pos | neg))
     no_text = sorted(i for i in pos | neg if i not in rows or not (rows[i].get("description") or "").strip())
     groups: dict[str, list[str]] = {}
@@ -118,7 +169,8 @@ def ad_set() -> dict:
             continue
         keep[ids[0]] = labels.pop()
         dup_dropped += len(ids) - 1
-    return {"labels": keep, "rows": rows, "counts": {"posLabelled": len(pos), "negLabelled": len(neg), "idInBothDropped": extra["inBoth"],
+    return {"labels": keep, "rows": rows, "counts": {"sources": {k: len(v) for k, v in src.items()}, "posLabelled": len(pos), "negLabelled": len(neg),
+                                                     "idInBothDropped": extra["inBoth"],
                                                      "withoutText": len(no_text), "duplicateTextDropped": dup_dropped,
                                                      "conflictingTextDropped": len(conflict_dropped)}}
 

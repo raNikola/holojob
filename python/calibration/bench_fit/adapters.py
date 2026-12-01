@@ -18,7 +18,7 @@ import os
 import re
 from pathlib import Path
 
-ADAPTER_VERSION = 2  # 2: the candidate-location slots of job-ops and jobapply are filled (owner 2026-12-01)
+ADAPTER_VERSION = 3  # 2: candidate-location slots filled; 3: the same location line also in the shared CV text (owner 2026-12-01)
 FEATURE = "bench-fit-experiment"
 BENCH = Path(os.environ.get("HOLOJOB_BENCH_DIR") or Path.home() / "holojob-eval" / "benchmarks")
 CANDIDATES = ("job-ops", "careerpulse", "jobsync", "jobapply")
