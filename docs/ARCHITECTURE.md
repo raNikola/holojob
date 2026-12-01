@@ -237,6 +237,8 @@ a limit is a stop point shown as "Stopped: ..., N ads waiting (job-ops fit score
 and its spend are in the run record (`paid.groups.<group>.jobops`) and in Activity. A SIGTERM (cancel) lets the calls in flight finish, stores them and
 starts no new one. The step writes no Activity record of its own.
 
+**A changed CV text does not make a Re-scrape re-pay anything.** The CV hash is part of every answer key (`jobops_fit.answer_key`, `prompt_hash`). After a profile change `stamp()` finds no current answer for any ad, so it stamps the newest stored answer of the same jobId as stale (score kept, `jobopsCurrent` false, "Stale" on screen), and `plan(rescrape=True)` skips every ad that has any stored answer under its jobId (`staleKept`). Only the owner's own run of `jobops_fit.py` asks them again.
+
 The scoring pass before engine fill exists because the engine plans from a scored list; it keeps the three `-pre-rescore` backups of
 `scored_jobs.json` unused until the real scoring. The paid steps run as passes over three priority groups: this run's new ads, then
 existing Strong / Possible ads classified before the run, then the older backlog (`run_rescrape.intake`, `run_budget.in_group`).

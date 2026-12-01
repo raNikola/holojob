@@ -130,7 +130,7 @@ DEFAULT_SETTINGS = {
     "rankWeightReposts": 0,
     "rankWeightAuthUnconfirmed": 0,
     "rankWeightModeNotStated": 0,
-    "rankExcludeClosed": False,
+    "rankExcludeClosed": True,  # owner decision 2026-12-01: closed and expired ads leave Recommended; Saved, applied and Keep ads stay
     "recommendedPercentile": None,
     # How many ads the Jobs list loads at a time ("Show more" loads the next ones; whole number, 1..MAX_JOBS_PAGE_SIZE; owner decision 2026-11-24, the server
     # pages the list). Not a spend loosening, so saving it needs no confirm. The one place the default is written.

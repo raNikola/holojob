@@ -155,7 +155,7 @@ def test_the_ranking_layer_settings_default_to_no_change_and_are_validated():
     import ai_gate
     d = ai_gate.DEFAULT_SETTINGS
     assert [d[k] for k in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated")] == [0, 0, 0, 0]
-    assert d["rankExcludeClosed"] is False and d["recommendedPercentile"] is None
+    assert d["rankExcludeClosed"] is True and d["recommendedPercentile"] is None  # on by default (owner 2026-12-01); it removes nothing on today's data
     for key in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated"):
         assert ai_gate.validate_settings({key: 2.5})[1] == [] and ai_gate.validate_settings({key: 0})[1] == []
         for bad in (-1, 101, "3", True, float("nan")):
@@ -240,3 +240,26 @@ def test_a_rescrape_step_writes_no_activity_record_and_a_cancel_stops_new_calls(
     result = jf.run([("k", row())], {"k": {"system": None, "user": "p", "schema": None}}, ctx(), PROFILE, None, "openai", "gpt-6-luna", tier="flex", reask=False,
                     complete=lambda *a, **k: pytest.fail("no call starts after a cancel"))
     assert result["calls"] == 0 and result["entries"] == {} and result["waiting"] == 1, "the ad is counted as waiting, nothing was sent"
+
+
+def test_a_changed_cv_text_makes_every_stored_answer_stale_never_a_rescrape_candidate():
+    """The owner will add the current role's domain and the Holojob project to the profile: every stored answer then keeps its score, shows Stale, and a Re-scrape
+    does not ask it again (only the owner's own run of jobops_fit.py does). Decided by `stamp` (current only under the same CV hash, prompt hash and model;
+    else the newest answer of the same jobId is stamped stale) and by `plan(rescrape=True)` (any stored answer of the jobId is no candidate)."""
+    old = ctx()
+    ad = row("a1")
+    entries = {old.key(ad): {"score": 77, "reason": "r", "jobId": "a1", "at": "2026-12-01T10:00:00+00:00", "rawHash": jf.raw_hash(ad), "model": MODEL,
+                             "cvSha": old.cv["sha256"], "promptHash": jf.prompt_hash(old.cv["sha256"])}}
+    before = [dict(ad)]
+    assert jf.stamp(before, old, entries) == {"current": 1, "stale": 0, "none": 0} and before[0]["jobopsCurrent"] is True
+    changed_profile = json.loads(json.dumps(PROFILE))
+    changed_profile["resume"]["parsedData"]["skills"].append("Logistics SaaS")  # a CV text change
+    new = jf.Context(changed_profile, INTEL, MODEL)
+    assert new.cv["sha256"] != old.cv["sha256"]
+    after = [dict(ad)]
+    assert jf.stamp(after, new, entries) == {"current": 0, "stale": 1, "none": 0}
+    assert after[0]["jobopsScore"] == 77 and after[0]["jobopsCurrent"] is False, "the score stays, marked stale"
+    owner_run = jf.plan([ad], entries, new, None)
+    assert [r["jobId"] for _, r in owner_run["todo"]] == ["a1"], "the owner's own run asks it again"
+    rescrape = jf.plan([ad], entries, new, None, rescrape=True, group="backlog", run_start=RUN_START)
+    assert rescrape["todo"] == [] and rescrape["staleKept"] == 1, "a Re-scrape never re-pays it"

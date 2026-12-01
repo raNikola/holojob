@@ -33,7 +33,7 @@ import { useTableSort } from '../ui/SortableTh'
 import { useActiveWindowDays } from '../../modules/jobs/useActiveWindowDays'
 import { useMinFitScore } from '../../modules/jobs/useMinFitScore'
 import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
-import { applyRanking } from '../../modules/jobs/rankingLayer'
+import { applyRanking, stampRanking } from '../../modules/jobs/rankingLayer'
 import { GATE_SETTINGS_SAVED_EVENT } from '../../modules/ai/gateClient'
 import { ALL_SEARCH_NOTE, EXPORT_NOTE, OFF_LIST_NOTE, applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, listNotices, selectableIds } from '../../modules/jobs/jobListView'
 import JobDetailDrawer from './JobDetailDrawer'
@@ -230,11 +230,6 @@ export default function JobDiscoveryScreen() {
   )
   // Browser rows the server does not hold yet stay visible here, and this says so until they are imported (Settings).
   const pending = useMemo(() => pendingRows(state.jobs, jobState.doc).length, [state.jobs, jobState.doc])
-  const localStats = useMemo(
-    // The tracker cards count applications from the store, whether or not their ad still has a row.
-    () => ({ ...computeJobStats(viewJobs, { minFitScore: localMinFitScore }), ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings) }),
-    [viewJobs, localMinFitScore, applications.status, applications.store, applications.settings],
-  )
   const applicationStore = applications.status === 'ready' ? applications.store : null
   const appliedIds = useMemo(() => appliedJobIds(applicationStore), [applicationStore])
   // What is stored, as ever: Export and the numbers elsewhere keep reading it.
@@ -254,7 +249,6 @@ export default function JobDiscoveryScreen() {
   const serverShown = serverOn && (serverList.status === 'ready' || serverList.status === 'loading')
   const serverRows = useMemo(() => (serverShown ? listRows(serverList.rows, state.jobs) : null), [serverShown, serverList.rows, state.jobs])
   const facets = serverShown ? serverList.counts?.facets ?? null : null
-  const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
   const refreshList = useCallback(() => (serverOn ? serverList.refresh() : refetchAllAds()), [serverOn, serverList.refresh, refetchAllAds]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The page size and the Active period are Settings: saving them changes the list, so it is read again where it stands.
@@ -316,6 +310,13 @@ export default function JobDiscoveryScreen() {
   )
   const beforeFitView = layer ? layer.rows : null
   const localLine = layer ? layer.line : null
+  // The stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01).
+  const localStats = useMemo(
+    // The tracker cards count applications from the store, whether or not their ad still has a row.
+    () => ({ ...computeJobStats(stampRanking(viewJobs, localRanking, reference), { minFitScore: localLine }), ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings) }),
+    [viewJobs, localLine, localRanking, reference, applications.status, applications.store, applications.settings],
+  )
+  const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
   const filteredJobs = useMemo(
     () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localLine)),
     [serverShown, serverRows, beforeFitView, fitView, localLine],

@@ -574,7 +574,8 @@ step = "reading" if "--manual" in argv else "engine" if "--jobs" in argv else "j
 group = argv[argv.index("--group") + 1] if "--group" in argv else None
 counted = json.loads(Path(argv[argv.index("--counted-ids") + 1]).read_text()) if "--counted-ids" in argv else None
 with (marks / "paid-args.jsonl").open("a") as out:
-    out.write(json.dumps({{"step": step, "group": group, "argv": argv, "trigger": os.environ.get("HOLOJOB_AI_TRIGGER"), "counted": counted}}) + "\\n")
+    active = json.loads(Path(argv[argv.index("--active-json") + 1]).read_text()) if "--active-json" in argv else None
+    out.write(json.dumps({{"step": step, "group": group, "argv": argv, "trigger": os.environ.get("HOLOJOB_AI_TRIGGER"), "counted": counted, "active": active}}) + "\\n")
 if os.environ.get("FAKE_PAID_SILENT"):
     sys.exit(0)
 spec = json.loads(os.environ.get("FAKE_PAID", "{{}}")).get(step + ":" + str(group), {{}})
@@ -601,6 +602,11 @@ run_rescrape.CLASSIFY = {classify!r}
 run_rescrape.ENRICH = {paid!r}
 run_rescrape.ENGINE = {paid!r}
 run_rescrape.JOBOPS = {paid!r}
+import json, os
+if os.environ.get("FAKE_ACTIVE"):  # a fixture for the Active list the screen's own function would build (node is not on the test machine); nothing of data/ is read
+    import backlog_rows
+    backlog_rows.active_rows = lambda root, runner=None: json.loads(os.environ["FAKE_ACTIVE"])
+    backlog_rows.select = lambda *a, **k: []
 sys.exit(run_rescrape.main(sys.argv[1:]))
 """
 
@@ -921,6 +927,30 @@ def test_the_job_ops_step_runs_for_new_ads_under_the_shared_budget_and_never_gue
     assert saved["paid"]["groups"]["backlog"]["jobops"]["stopped"] == "not_sent"
     assert "Stopped: ads-per-run limit, 3 ads waiting (job-ops fit score, new ads)" in [i["message"] for i in saved["issues"]]
     assert round(saved["paid"]["spentUsd"], 4) == 0.12, "its spend is in the run's total, measured from the ledger"
+    assert saved["status"] == "waiting" and (fake.marks / "scoring-done").exists()
+
+
+def test_the_job_ops_backlog_pass_runs_with_the_active_list_and_is_skipped_without_one(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10, allowJobopsFit=True)
+    active = [{"id": "b1", "group": "strong", "historyState": None, "protectedAd": False, "worked": False, "manualEntry": False, "filtered": False, "closed": False}]
+    plan = {"jobops:backlog": {"ids": ["b1"], "each": 0.01}}
+    assert fake.start(FAKE_PAID=json.dumps(plan), FAKE_ACTIVE=json.dumps(active)).wait(30) == 0
+    names = order(fake)
+    assert names.index(("jobops", "new")) < names.index(("jobops", "backlog")), "new ads first, then the Active backlog"
+    backlog = call(fake, "jobops", "backlog")
+    assert backlog["active"] == active, "the step is handed the Active list the orchestrator built, not a guess"
+    assert "scored-for-engine.json" in flag(backlog, "--scored") and "--rescrape" in backlog["argv"]
+    saved = on_disk(RUN_ID)
+    assert saved["paid"]["groups"]["backlog"]["jobops"]["done"] == 1 and saved["paid"]["groups"]["backlog"]["jobops"]["stopped"] is None
+
+
+def test_the_job_ops_backlog_pass_without_an_active_list_sends_nothing_and_says_not_sent(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10, allowJobopsFit=True)
+    assert fake.start().wait(30) == 0  # no FAKE_ACTIVE: the Active list cannot be built here (no node)
+    assert ("jobops", "backlog") not in order(fake) and ("jobops", "new") in order(fake)
+    saved = on_disk(RUN_ID)
+    assert saved["paid"]["groups"]["backlog"]["jobops"]["stopped"] == "not_sent"
+    assert any("job-ops fit score, backlog" in i["message"] for i in saved["issues"]), "never a silent skip"
     assert saved["status"] == "waiting" and (fake.marks / "scoring-done").exists()
 
 

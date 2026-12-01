@@ -96,9 +96,9 @@ export function percentileLine(scores, percent) {
  * `line`, the cut Recommended uses (minFitScore, or the percentile's score). With the layer off it returns the SAME rows and minFitScore, untouched.
  * The percentile is taken over the open, scored, not Blocked ads of `rows` after the adjustments (an open decision of the owner: on the raw score instead).
  */
-export function applyRanking(rows, config, { reference, minFitScore }) {
-  if (!isRankingOn(config)) return { rows, line: minFitScore, percentile: null }
-  const stamped = rows.map((row) => {
+export function stampRanking(rows, config, reference) {
+  if (!isRankingOn(config)) return rows
+  return rows.map((row) => {
     if (fitScoreOf(row) === null) return row
     const adjustments = adjustmentsOf(row, config, reference)
     const points = adjustments.reduce((sum, a) => sum + a.points, 0)
@@ -106,6 +106,11 @@ export function applyRanking(rows, config, { reference, minFitScore }) {
     if (config.excludeClosed && isExpiredUnprotected(row)) next.rankExcluded = true
     return next
   })
+}
+
+export function applyRanking(rows, config, { reference, minFitScore }) {
+  if (!isRankingOn(config)) return { rows, line: minFitScore, percentile: null }
+  const stamped = stampRanking(rows, config, reference)
   if (config.percentile === null) return { rows: stamped, line: minFitScore, percentile: null }
   const blocked = (row) => (row?.blockedBy || []).length > 0 || row?.applyRecommendation === 'Blocked'
   const population = stamped.filter((row) => fitScoreOf(row) !== null && !blocked(row) && !isClosedAd(row) && row.rankExcluded !== true)

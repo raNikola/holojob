@@ -18,7 +18,7 @@ import { jobMatchKey } from './jobStorage.js'
 import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
-import { applyRanking } from './rankingLayer.js'
+import { applyRanking, stampRanking } from './rankingLayer.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
@@ -102,7 +102,8 @@ export function queryJobList({
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"
-      stats: { ...computeJobStats(overlayTracking(withServerState(stored, jobStateDoc), store, settings), { minFitScore: min }), ...trackerStats(store, settings) },
+      // the stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01)
+      stats: { ...computeJobStats(stampRanking(overlayTracking(withServerState(stored, jobStateDoc), store, settings), ranking, reference), { minFitScore: line }), ...trackerStats(store, settings) },
       fit: { ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,

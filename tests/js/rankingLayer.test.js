@@ -114,6 +114,16 @@ describe('the percentile cut (an alternative next to minFitScore)', () => {
     expect(fitViewCut(layer.rows, 'recommended', layer.line).map((r) => r.jobId)).toEqual(['r7', 'r8', 'r9'])
   })
 
+  it('the stats cards use the same adjusted scores and the same cut as the Recommended list', () => {
+    const stored = Array.from({ length: 10 }, (_, i) => row(`r${i}`, 50 + i * 5, { repostCount: i === 9 ? 3 : 0 }))
+    const ranking = on({ rankWeightReposts: 10, recommendedPercentile: 30 })
+    const result = queryJobList({ stored, server: null, applications: null, jobStateDoc: null, reference: NOW, mode: 'active', filters: { fitView: 'all' }, offset: 0, limit: 50, activeWindowDays: 14, minFitScore: 70, ranking })
+    const fit = result.counts.fit
+    const { recommended, belowMin, excludedClosed } = result.counts.stats
+    expect({ recommended, belowMin, excludedClosed }).toEqual({ recommended: fit.recommended, belowMin: fit.belowMin, excludedClosed: fit.excludedClosed })
+    expect(fit.recommended).toBeGreaterThan(0)
+  })
+
   it('the query counts, the cut rows and the toggle agree', () => {
     const stored = Array.from({ length: 10 }, (_, i) => row(`r${i}`, 50 + i * 5))
     const result = queryJobList({ stored, server: null, applications: null, jobStateDoc: null, reference: NOW, mode: 'active', filters: { fitView: 'recommended' }, offset: 0, limit: 50, activeWindowDays: 14, minFitScore: 70, ranking: on({ recommendedPercentile: 30 }) })

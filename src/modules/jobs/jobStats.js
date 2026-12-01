@@ -44,6 +44,7 @@ export function computeJobStats(jobs, { minFitScore = null } = {}) {
     // The job-ops fit buckets of open ads (owner decision 2026-12-01; fitTier.js): every open ad counts in exactly one.
     recommended: 0,
     belowMin: 0,
+    excludedClosed: 0,
     notScored: 0,
     blocked: 0,
     fitScored: 0,
