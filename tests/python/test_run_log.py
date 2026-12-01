@@ -684,7 +684,7 @@ def test_every_registered_provider_is_covered_here():
     from providers.provider_registry import PROVIDER_CLASSES
 
     assert set(PROVIDER_CLASSES) == {"jobspy", "greenhouse", "lever", "ashby", "wellfound", "remoteok", "yc", "wwr",
-                                     "infostud", "workable", "joberty"}
+                                     "infostud", "workable", "joberty", "stapply"}  # stapply: test_stapply_provider.py (a failed query is a fixed code, never the exception text)
 
 
 # --- the file ------------------------------------------------------------------------------------
