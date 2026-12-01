@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { filterJobs } from '../../src/modules/jobs/jobFilters.js'
 import { eligibilityBadges, isBlockedByVisa, isCapReason } from '../../src/modules/jobs/workAuthorization.js'
 import { fitScoreOf, isInsufficientData, isNotRead } from '../../src/modules/jobs/matchScore.js'
-import { notReadFirst } from '../../src/modules/jobs/jobTableModel.js'
 
 const withState = (state) => ({ jobId: state, status: 'new', eligibility: { state, reason: 'why' } })
 
@@ -48,8 +47,4 @@ describe('Not read ads', () => {
     expect(isNotRead(rated('a', 60))).toBe(false)
   })
 
-  it('form a group of their own in the default order instead of sorting to the bottom', () => {
-    const rows = [rated('a', 80), rated('b', 60), notRead, { ...notRead, jobId: 'n2' }]
-    expect(notReadFirst(rows).map((r) => r.jobId)).toEqual(['n', 'n2', 'a', 'b'])
-  })
 })

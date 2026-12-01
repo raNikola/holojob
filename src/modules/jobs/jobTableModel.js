@@ -4,8 +4,8 @@
 // and no list change can reset by accident. A row's status changing rebuilds the list but keeps the key.
 
 import { isClosedAd } from './jobHistory.js'
-import { isNotRead } from './matchScore.js'
 import { TIERS, tierIndexOf } from './fitTier.js'
+import { rankKey } from './listRanking.js'
 import { isRemoteFeasible } from './workAuthorization.js'
 import { getJobProvider } from './jobFilters.js'
 import { deadlineSortValue } from './jobDeadline.js'
@@ -27,7 +27,7 @@ export function postedTimeOf(row) {
 /**
  * The neutral order inside a group (owner decision 2026-11-21, option A): the ads that can be taken from Serbia as they stand first
  * (`isRemoteFeasible`, eligibility, owner decision 2026-11-18), then newest first (`datePosted`, else `firstSeen`; no readable date after
- * dated ones), then jobId. The Fit Score takes no part in it: no ordering inside a tier is proven (experiment B, docs/DECISIONS.md).
+ * dated ones), then jobId. Since 2026-12-01 it breaks the ties of the ranking (`listRanking.js`); the Fit Score takes no part in it.
  */
 const descTime = (x, y) => (x === y ? 0 : x === null ? 1 : y === null ? -1 : y - x)
 export const neutralCompare = (a, b) => Number(isRemoteFeasible(b)) - Number(isRemoteFeasible(a)) || descTime(postedTimeOf(a), postedTimeOf(b)) || byId(a, b)
@@ -39,34 +39,30 @@ export const neutralOrder = (rows) => rows
   .map((entry) => entry.row)
 
 /**
- * The default order (owner decision 2026-11-21, replaces 2026-11-18): by tier (`fitTier.js`: Strong, Possible, Weak fit), then the neutral
- * order. Rows in no tier (no Fit Score, blocked) go last. It only orders: no score, tier or verdict changes. Only the default sort uses
- * this: a sort the owner picked is left as it is.
+ * The ranking part of the default order (owner brief 2026-12-01, replaces the tier order of 2026-11-21): the rank group of `listRanking.js`
+ * (assessed ads, then a different career track, then ads without coverage), the core coverage highest first, then the neutral order. It only
+ * orders: no score, category or verdict changes. Only the default sort uses this: a sort the owner picked is left as it is.
  */
 export function defaultOrder(rows) {
-  const tier = (row) => tierIndexOf(row)
-  return [...rows].sort((a, b) => {
-    const ta = tier(a)
-    const tb = tier(b)
-    if (ta !== tb) return ta === null ? 1 : tb === null ? -1 : ta - tb
-    return neutralCompare(a, b)
-  })
+  return rows.map((row) => ({ row, key: rankKey(row) }))
+    .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || neutralCompare(a.row, b.row))
+    .map((entry) => entry.row)
 }
 
 /**
- * The default order as ONE sort key (owner decision 2026-11-21 plus the three group rules of the table): not-read ads first, then open before closed,
- * then unblocked before blocked, then the tier (a row in no tier last), then the neutral order (remote-feasible first, newest first, jobId). It is
- * exactly `notReadFirst(closedLast(blockedLast(defaultOrder(rows))))` as one comparison, so a server can sort and page by it. The key, in order:
- * `[notRead, closed, blocked, tierIndex, notRemoteFeasible, postedTime, jobId]`, each 0/1 flag with 0 first, `tierIndex` null last (3), and
- * `postedTime` null last. Pure; the Jobs screen and the server both use it.
+ * The default order as ONE sort key: open before closed, then unblocked before blocked, then the ranking (`listRanking.rankKey`: rank group,
+ * coverage descending), then the neutral order (remote-feasible first, newest first, jobId). It is exactly `closedLast(blockedLast(defaultOrder(rows)))`
+ * as one comparison, so a server can sort and page by it. The key, in order: `[closed, blocked, rankGroup, 1 - coverage, notRemoteFeasible,
+ * postedTime, jobId]`, each 0/1 flag with 0 first, `1 - coverage` 1 without coverage, and `postedTime` null last. Pure; the Jobs screen and the
+ * server both use it.
  */
 export function defaultSortKey(row) {
-  const tier = tierIndexOf(row)
+  const [group, coverage] = rankKey(row)
   return [
-    isNotRead(row) ? 0 : 1,
     isClosedAd(row) ? 1 : 0,
     (row?.blockedBy || []).length > 0 ? 1 : 0,
-    tier === null ? 3 : tier,
+    group,
+    coverage,
     isRemoteFeasible(row) ? 0 : 1,
     postedTimeOf(row),
     row?.jobId,
@@ -78,14 +74,13 @@ export const compareDefault = (a, b) => compareDefaultKeys(defaultSortKey(a), de
 
 /** The order of two keys made by `defaultSortKey`. */
 function compareDefaultKeys(ka, kb) {
-  for (let i = 0; i < 4; i += 1) if (ka[i] !== kb[i]) return ka[i] - kb[i]
-  if (ka[4] !== kb[4]) return ka[4] - kb[4]
+  for (let i = 0; i < 5; i += 1) if (ka[i] !== kb[i]) return ka[i] - kb[i]
   if (ka[5] !== kb[5]) return ka[5] === null ? 1 : kb[5] === null ? -1 : kb[5] - ka[5] // newest first, no date after dated ones
   return ka[6] === kb[6] ? 0 : String(ka[6]) < String(kb[6]) ? -1 : 1
 }
 
 /**
- * Rows in the default order. A key takes the tier, the eligibility and the dates of a row (tens of microseconds), and a sort compares each row many times, so the key is
+ * Rows in the default order. A key takes the ranking, the eligibility and the dates of a row (tens of microseconds), and a sort compares each row many times, so the key is
  * made ONCE per row and the rows are sorted by their keys: the same order, and on a list of thousands of ads (a server list with the absent search-source ads scored) 4 s
  * became a few tens of milliseconds.
  */
@@ -121,14 +116,6 @@ export function orderRows(rows, sort, today) {
 /** Open ads before closed ones, each group in the order given. Only for the default sort: a sort the owner picked is left as it is. */
 export function closedLast(rows) {
   return [...rows.filter((row) => !isClosedAd(row)), ...rows.filter(isClosedAd)]
-}
-
-/**
- * Not-read ads (no description, so no Fit Score) as their own group ahead of the rated ones, each group in the order given.
- * Only for the default sort. They are not sorted to the bottom as if they were the lowest score: they have none.
- */
-export function notReadFirst(rows) {
-  return [...rows.filter(isNotRead), ...rows.filter((row) => !isNotRead(row))]
 }
 
 /** Ads with a blocking fact (`blockedBy`, python/job_scoring/blocking.py) after the others, each group in the order given. Only for the default sort; nothing is hidden. */

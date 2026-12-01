@@ -14,15 +14,15 @@ afterEach(async () => { await screen?.unmount(); screen = null })
 const order = (container) => [...container.querySelectorAll('p.font-medium')].map((p) => p.textContent)
 
 describe('the resume list', () => {
-  it('orders by tier, then newest, then ad id: a higher score does not lift an ad inside its tier', async () => {
+  it('orders by the list ranking (coverage): a higher score does not lift an ad', async () => {
     screen = await mountScreen({
       file: FILE,
       props: { onNavigate() {} },
       stored: [
         withResume('weak', { matchScore: 30, fitTier: 'weak', datePosted: '2026-11-09' }),
-        withResume('s-old-high', { matchScore: 99, fitTier: 'strong', datePosted: '2026-10-01' }),
-        withResume('s-new-low', { matchScore: 71, fitTier: 'strong', datePosted: '2026-11-08' }),
-        withResume('p', { matchScore: 60, fitTier: 'possible', datePosted: '2026-11-01' }),
+        withResume('s-old-high', { matchScore: 99, fitTier: 'strong', fitCoverage: { value: 0.5 }, datePosted: '2026-10-01' }),
+        withResume('s-new-low', { matchScore: 71, fitTier: 'strong', fitCoverage: { value: 0.9 }, datePosted: '2026-11-08' }),
+        withResume('p', { matchScore: 60, fitTier: 'possible', fitCoverage: { value: 0.3 }, datePosted: '2026-11-01' }),
       ],
     })
     expect(order(screen.container)).toEqual(['Co s-new-low', 'Co s-old-high', 'Co p', 'Co weak'])

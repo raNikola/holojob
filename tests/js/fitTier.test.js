@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import FitTier from '../../src/components/jobs/FitTier.jsx'
-import { TIER_POSSIBLE, TIER_STRONG, TIER_WEAK, groupHeading, isProvisionalTier, listGroupOf, tierCounts, tierOf } from '../../src/modules/jobs/fitTier.js'
+import { TIER_POSSIBLE, TIER_STRONG, TIER_WEAK, isProvisionalTier, listGroupOf, tierCounts, tierOf } from '../../src/modules/jobs/fitTier.js'
 import { defaultOrder } from '../../src/modules/jobs/jobTableModel.js'
 
 // A row as scoring writes it; `fitTier` stands for the fit answer this placement needs (the order and heading tests below are about groups, not the rule).
@@ -33,22 +33,6 @@ describe('tier assignment', () => {
   it('an ad with no text is in no tier', () => {
     expect(tierOf(row('a', undefined))).toBeNull()
     expect(listGroupOf(row('a', 3, { matchLabel: 'Not read', readStatus: 'not_read' }))).toBe('notRead')
-  })
-})
-
-describe('groups and headings in the default order', () => {
-  it('a blocked ad sits in its own group after every tier, never under a tier heading', () => {
-    const rows = [row('blocked', 99, { blockedBy: [{ kind: 'location', text: 'x' }] }), row('weak', 10), row('strong', 80)]
-    const ordered = defaultOrder(rows).map((r) => listGroupOf(r))
-    expect(ordered).toEqual([TIER_STRONG, TIER_WEAK, 'blocked'])
-  })
-
-  it('shows a heading only where a group starts, and says the group is not ranked', () => {
-    const rows = [row('s1', 90), row('s2', 80), row('p', 60)]
-    expect(groupHeading(rows, 0)).toContain('Strong fit')
-    expect(groupHeading(rows, 0)).toContain('Not ranked by fit')
-    expect(groupHeading(rows, 1)).toBeNull()
-    expect(groupHeading(rows, 2)).toContain('Possible fit')
   })
 })
 

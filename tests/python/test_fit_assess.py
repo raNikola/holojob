@@ -211,6 +211,22 @@ def test_the_stamp_gives_the_tier_and_marks_a_stale_answer():
     assert counts["current"] == 1 and counts["stale"] == 1 and counts["none"] == 1
 
 
+def test_the_stamp_carries_the_code_computed_coverage_and_track_the_list_ranks_by():
+    from calibration import fit_p3
+    c = ctx()
+    target, other = row("tg", description=AD + " Cov."), row("ot", description=AD + " Trk.")
+    entries = {fit_assess.ad_key(target): {"reply": reply(), "profileSha": c.block["sha256"], "promptVersion": c.version},
+               fit_assess.ad_key(other): {"reply": reply(role=OTHER), "profileSha": c.block["sha256"], "promptVersion": c.version}}
+    fit_assess.stamp([target, other], c, entries)
+    ratings, _ = fit_assess.assess(target, entries[fit_assess.ad_key(target)], c)
+    expected = fit_p3.coverage(ratings["C"])
+    assert target["fitCoverage"]["value"] == expected["coverage"] and target["fitCoverage"]["core"] == expected["core"]
+    assert target["fitTrack"] == "core" and other["fitTrack"] == "different"
+    # an answer that is gone leaves no coverage behind
+    fit_assess.stamp([target], c, {})
+    assert "fitCoverage" not in target and "fitTrack" not in target
+
+
 def test_irrelevant_needs_the_stored_classifier_to_agree():
     c = ctx()
     agree, alone = row("ag", description=AD + " A.", roleClass="other"), row("al", description=AD + " B.")

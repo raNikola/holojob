@@ -51,14 +51,14 @@ describe('Irrelevant leaves Active for History', () => {
 })
 
 describe('Job Details: the fit assessment', () => {
-  it('shows the category, the reason, the rule and the quotes, and says the category is not ranked inside', () => {
+  it('shows the category, the reason, the rule and the quotes, and where the ad sits in the list', () => {
     const html = renderToStaticMarkup(createElement(FitAssessmentSection, { job: {
       fitCategory: 'Possible', fitReason: 'weak_overlap', fitRule: null, fitQuotes: ['Own the product roadmap'], fitCurrent: false } }))
     expect(html).toContain('Possible')
     expect(html).toContain('Weak overlap')
     expect(html).toContain('Own the product roadmap')
     expect(html).toContain('Stale')
-    expect(html).toContain('not ranked inside a category')
+    expect(html).toContain('List position')
   })
 
   it('names the Weak rule that fired', () => {
@@ -66,8 +66,10 @@ describe('Job Details: the fit assessment', () => {
     expect(html).toContain('W5 conflict with professional interests')
   })
 
-  it('shows nothing for an ad without an answer', () => {
-    expect(renderToStaticMarkup(createElement(FitAssessmentSection, { job: { matchScore: 80 } }))).toBe('')
+  it('shows no category for an ad without an answer, only where it sits in the list', () => {
+    const html = renderToStaticMarkup(createElement(FitAssessmentSection, { job: { matchScore: 80 } }))
+    expect(html).not.toContain('Rule:')
+    expect(html).toContain('List position')
   })
 })
 

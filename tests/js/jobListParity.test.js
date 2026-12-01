@@ -14,7 +14,7 @@ import { applyAllControls, classOptions, filterComposed } from '../../src/module
 import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
 import { tierCounts, tierIndexOf } from '../../src/modules/jobs/fitTier.js'
-import { DEFAULT_SORT, SORT_COLUMNS, blockedLast, closedLast, defaultOrder, neutralCompare, neutralOrder, notReadFirst, orderDefault, orderRows } from '../../src/modules/jobs/jobTableModel.js'
+import { DEFAULT_SORT, SORT_COLUMNS, blockedLast, closedLast, defaultOrder, neutralCompare, neutralOrder, orderDefault, orderRows } from '../../src/modules/jobs/jobTableModel.js'
 import { withServerState } from '../../src/modules/jobs/jobStateClient.js'
 import { JOB_STATUSES, hasUserData, importJobsFromFile, jobMatchKey } from '../../src/modules/jobs/jobStorage.js'
 import { applyExtraRows, selectExtraRows } from '../../src/modules/jobs/extraRows.js'
@@ -141,7 +141,7 @@ function screenFiltered(input, query) {
   return { composed, rows, shown, effective, filtered, store, settings }
 }
 
-const refDefaultOrder = (rows) => notReadFirst(closedLast(blockedLast(defaultOrder(rows))))
+const refDefaultOrder = (rows) => closedLast(blockedLast(defaultOrder(rows)))
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 function randomQuery(p) {
@@ -171,11 +171,13 @@ function randomQuery(p) {
 }
 
 describe('the default sort key is the table\'s default order, as one comparison', () => {
-  it.each([1, 2, 3, 4, 5, 6])('seed %i: orderDefault equals notReadFirst(closedLast(blockedLast(defaultOrder(rows))))', (seed) => {
+  it.each([1, 2, 3, 4, 5, 6])('seed %i: orderDefault equals closedLast(blockedLast(defaultOrder(rows)))', (seed) => {
     const { stored, server } = fixture(seed * 101, 120)
     // route rows add closed rows and rows with no score; shuffle so the arrival order is not the answer
     const rand = rng(seed)
     const rows = [...stored, ...server.map((r) => ({ ...r, blockedBy: rand() < 0.1 ? ['x'] : [], isClosed: r.class === 'closed', matchScore: rand() < 0.5 ? Math.floor(rand() * 100) : null }))]
+      // a fit answer with a coverage (few values, so ties happen), a different track, or none
+      .map((row) => (rand() < 0.6 ? { ...row, fitCategory: 'Strong', fitCoverage: { value: [0, 0.5, 0.75, 1][Math.floor(rand() * 4)] }, roleClass: rand() < 0.15 ? 'other' : row.roleClass } : row))
       .map((row) => ({ row, k: rand() })).sort((a, b) => a.k - b.k).map((x) => x.row)
     const ids = (list) => list.map((r) => r.jobId)
     expect(ids(orderDefault(rows))).toEqual(ids(refDefaultOrder(rows)))

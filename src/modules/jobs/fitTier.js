@@ -35,8 +35,8 @@ export const TIERS = [
   { id: TIER_IRRELEVANT, label: 'Irrelevant' },
 ]
 
-/** Shown in a category heading: the order inside a category is not a ranking by fit. */
-export const TIER_ORDER_NOTE = 'Not ranked by fit; remote-feasible from Serbia first, then newest'
+/** How the default order uses the category since 2026-12-01 (`listRanking.js`): a badge, not the order. */
+export const TIER_ORDER_NOTE = 'The list is ranked by core-requirement coverage, not by category'
 
 const INDEX = Object.fromEntries(TIERS.map((tier, i) => [tier.id, i]))
 
@@ -68,7 +68,7 @@ export const tierLabelOf = (row) => TIERS[tierIndexOf(row)]?.label ?? null
 
 /**
  * The group a row sits in under the default order, which is also the heading above it: not read, closed, blocked, one of the tiers,
- * or not scored. The default order puts those groups in this sequence (`notReadFirst`, `closedLast`, `blockedLast`).
+ * or not scored. Used by the backlog pass and measurements; the list's own headings and order are `listRanking.js` (2026-12-01).
  */
 export function listGroupOf(row) {
   if (isNotRead(row)) return 'notRead'
@@ -76,21 +76,6 @@ export function listGroupOf(row) {
   if (isBlockedRow(row)) return 'blocked'
   // No fit answer yet (owner decision 2026-11-30): the existing Not read group, never a tier from the old score.
   return tierOf(row) ?? 'notRead'
-}
-
-const GROUP_HEADING = {
-  notRead: 'Not read: no fit assessment yet, or the description is empty or unreadable',
-  closed: 'Closed or no longer on the board',
-  blocked: 'Blocked: a hard rule fails (work authorization, location, language or an explicit barrier)',
-  unscored: 'Not scored',
-  ...Object.fromEntries(TIERS.map((tier) => [tier.id, `${tier.label} (${TIER_ORDER_NOTE})`])),
-}
-
-/** The heading above row `index` in the default order: the group's heading where the group starts, else null. */
-export function groupHeading(rows, index) {
-  const group = listGroupOf(rows[index])
-  if (index > 0 && listGroupOf(rows[index - 1]) === group) return null
-  return GROUP_HEADING[group]
 }
 
 /**

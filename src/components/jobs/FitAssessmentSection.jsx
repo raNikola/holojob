@@ -1,5 +1,5 @@
 import Badge from '../ui/Badge'
-import { TIER_ORDER_NOTE } from '../../modules/jobs/fitTier'
+import { rankBasis } from '../../modules/jobs/listRanking'
 
 // The fit assessment of one ad (owner decision 2026-11-30): the category the list shows, why, the rule that decided it and the ad's own words
 // behind it. Stamped by python/job_scoring/fit_assess.py from the stored answer; nothing here is computed or sent.
@@ -21,8 +21,21 @@ const SECOND_OPINION_TEXT = {
   disagrees: 'The assessment reads a different career track, but the role classifier does not agree, so the ad stays Possible.',
 }
 
+// Where the ad sits in the Jobs list's default order and why (listRanking.js, owner brief 2026-12-01); shown with or without a fit answer.
+function RankBasis({ job }) {
+  return <p className="text-xs text-stone-500">List position: {rankBasis(job).text}</p>
+}
+
 export default function FitAssessmentSection({ job }) {
-  if (!job?.fitCategory) return null
+  if (!job) return null
+  if (!job.fitCategory) {
+    return (
+      <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit assessment</h4>
+        <RankBasis job={job} />
+      </div>
+    )
+  }
   const quotes = Array.isArray(job.fitQuotes) ? job.fitQuotes.filter((q) => typeof q === 'string' && q.trim()) : []
   const rule = job.fitRule ? RULE_TEXT[job.fitRule] ?? job.fitRule : null
   return (
@@ -43,7 +56,7 @@ export default function FitAssessmentSection({ job }) {
           </ul>
         </div>
       )}
-      <p className="text-xs text-stone-500">Ads are not ranked inside a category ({TIER_ORDER_NOTE}).</p>
+      <RankBasis job={job} />
     </div>
   )
 }

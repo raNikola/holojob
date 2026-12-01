@@ -63,7 +63,7 @@ describe('paging: the whole list is sorted, then a batch is taken', () => {
   it('a row that sorts first is in the first batch wherever it sits in the list', () => {
     viewport(true)
     const jobs = list(3500)
-    jobs[3200] = job(3200, { matchScore: 80, title: 'The best ad' })
+    jobs[3200] = job(3200, { matchScore: 80, fitCoverage: { value: 1 }, title: 'The best ad' })
     const html = render(jobs)
     expect(html).toContain('The best ad')
     expect(html.indexOf('The best ad')).toBeLessThan(html.indexOf('Ad 0<'))
@@ -236,15 +236,15 @@ describe('closed ads and the sort', () => {
 describe('the Apply by column', () => {
   const reference = new Date(2026, 10, 8, 12).getTime()
 
-  it('the default sort is the fit tier', () => {
+  it('the default sort is the ranking, not the deadline', () => {
     viewport(true)
-    const html = render([job(1, { matchScore: 40, applyDeadline: '2026-11-08', title: 'Urgent low' }), job(2, { matchScore: 90, title: 'No date high' })], { reference })
+    const html = render([job(1, { matchScore: 40, fitCoverage: { value: 0.2 }, applyDeadline: '2026-11-08', title: 'Urgent low' }), job(2, { matchScore: 90, fitCoverage: { value: 0.9 }, title: 'No date high' })], { reference })
     expect(html.indexOf('No date high')).toBeLessThan(html.indexOf('Urgent low'))
   })
 
 })
 
-describe('inside a tier the default order is neutral: the score takes no part', () => {
+describe('the default order is coverage, then neutral: the score takes no part', () => {
   const ids = (rows) => defaultOrder(rows).map((row) => row.jobId)
 
   it('orders rows of one tier by date, then jobId, whatever their Fit Score or score before caps', () => {
@@ -257,14 +257,14 @@ describe('inside a tier the default order is neutral: the score takes no part', 
     expect(ids(rows)).toEqual(['jc', 'ja', 'jb', 'jd'])
   })
 
-  it('never lifts a lower tier over a higher one, and keeps unscored rows last', () => {
-    const rows = [job(1, { matchScore: 54, datePosted: '2026-11-09' }), job(2, { matchScore: undefined }), job(3, { matchScore: 55, datePosted: '2020-01-01' })]
+  it('never lifts an ad without coverage over an assessed one, whatever its score or date', () => {
+    const rows = [job(1, { matchScore: 90, datePosted: '2026-11-09' }), job(2, { matchScore: undefined }), job(3, { matchScore: 40, fitCoverage: { value: 0.3 }, datePosted: '2020-01-01' })]
     expect(ids(rows)).toEqual(['j3', 'j1', 'j2'])
   })
 
-  it('a sort by the tier column breaks ties in the same neutral order', () => {
+  it('the default sort breaks coverage ties in the neutral order', () => {
     viewport(true)
-    const rows = [job('b', { matchScore: 60, datePosted: '2026-11-01' }), job('a', { matchScore: 69, datePosted: '2026-11-02' }), job('c', { matchScore: 80 })]
+    const rows = [job('b', { matchScore: 60, fitCoverage: { value: 0.6 }, datePosted: '2026-11-01' }), job('a', { matchScore: 69, fitCoverage: { value: 0.6 }, datePosted: '2026-11-02' }), job('c', { matchScore: 80, fitCoverage: { value: 0.9 } })]
     const html = render(rows)
     expect(html.indexOf('Ad c<')).toBeLessThan(html.indexOf('Ad a<'))
     expect(html.indexOf('Ad a<')).toBeLessThan(html.indexOf('Ad b<'))

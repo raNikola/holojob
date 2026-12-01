@@ -19,8 +19,8 @@ const at = (html, text) => html.indexOf(text)
 describe('the table on the server\'s list', () => {
   it('keeps the order the server gave, even where the table\'s own default order would put them differently', () => {
     viewport(true)
-    const weak = job(1, { title: 'Weak ad', matchScore: 30, matchLabel: 'Weak', fitTier: 'weak', priority: 'P3', dataStatus: 'ok' })
-    const strong = job(2, { title: 'Strong ad', matchScore: 90, matchLabel: 'Strong', fitTier: 'strong', priority: 'P1', dataStatus: 'ok' })
+    const weak = job(1, { title: 'Weak ad', matchScore: 30, matchLabel: 'Weak', fitTier: 'weak', fitCoverage: { value: 0.2 }, priority: 'P3', dataStatus: 'ok' })
+    const strong = job(2, { title: 'Strong ad', matchScore: 90, matchLabel: 'Strong', fitTier: 'strong', fitCoverage: { value: 0.9 }, priority: 'P1', dataStatus: 'ok' })
     // the local default order is Strong before Weak; the server's rows are given Weak first, and that is what is shown
     const html = render([weak, strong], serverProps({ total: 2 }))
     expect(at(html, 'Weak ad')).toBeLessThan(at(html, 'Strong ad'))

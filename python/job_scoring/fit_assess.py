@@ -51,7 +51,8 @@ FILE_MODE = 0o600
 KEEP_BACKUPS = 3
 CONSECUTIVE_FAILURES_STOP = 3
 ROLE_CLASSES = ("target", "adjacent", "other")
-FIT_FIELDS = ("fitCategory", "fitTier", "fitReason", "fitRule", "fitQuotes", "fitSecondOpinion", "fitCurrent", "fitAssessedAt")
+FIT_FIELDS = ("fitCategory", "fitTier", "fitReason", "fitRule", "fitQuotes", "fitSecondOpinion", "fitCurrent", "fitAssessedAt", "fitCoverage", "fitTrack")
+COVERAGE_COUNTS = ("core", "resolved", "shown", "transferable", "contradicted", "missing", "unclear")
 TIER_OF = {"Excellent": "strong", "Strong": "strong", "Possible": "possible", "Weak": "weak", "Irrelevant": "weak"}
 
 
@@ -178,7 +179,9 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
         current = is_current(entry, ctx.block["sha256"], ctx.version)
         counts["current" if current else "stale"] += 1
         row.update({"fitCategory": cat["category"], "fitTier": TIER_OF[cat["category"]], "fitReason": cat["reason"], "fitRule": cat["rule"],
-                    "fitQuotes": cat["quotes"][:3], "fitSecondOpinion": cat["secondOpinion"], "fitCurrent": current, "fitAssessedAt": entry.get("at")})
+                    "fitQuotes": cat["quotes"][:3], "fitSecondOpinion": cat["secondOpinion"], "fitCurrent": current, "fitAssessedAt": entry.get("at"),
+                    # for the Jobs list's default order (src/modules/jobs/listRanking.js, owner brief 2026-12-01): the core coverage code computed, and P3's function rating
+                    "fitCoverage": {"value": cat["coverage"]["coverage"], **{k: cat["coverage"][k] for k in COVERAGE_COUNTS}}, "fitTrack": ratings["R"]})
         if row.get("roleClass") not in ROLE_CLASSES and ratings["class"] in ROLE_CLASSES:
             row["roleClass"], row["roleName"], row["roleClassSource"] = ratings["class"], ratings.get("function"), "fit"
             counts["roleFromFit"] += 1
