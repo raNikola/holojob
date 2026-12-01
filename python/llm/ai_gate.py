@@ -114,6 +114,13 @@ DEFAULT_SETTINGS = {
     "featureServiceTiers": {},
     "fitServiceTier": "flex",
     "fitStandardReask": False,
+    # The job-ops fit score (owner decision 2026-12-01; python/job_scoring/jobops_fit.py): one call per ad with job-ops' original scoring prompt, the ad and
+    # the CV summary (candidate data incl. the location line; never name, contacts or links). Off until the owner turns it on (a loosening: the confirm).
+    # It uses the fit assessment's tier settings above (fitServiceTier, fitStandardReask) and the run limits (runLimitUsd, runLimitAds).
+    "allowJobopsFit": False,
+    # The job-ops score at or above which an ad counts as a fit worth applying to (whole number 0..100). A starting value, NOT calibrated (owner
+    # 2026-12-01); how the list marks the line is an open owner decision. Not a spend loosening: no confirm. The one place the default is written.
+    "minFitScore": 70,
     # How many ads the Jobs list loads at a time ("Show more" loads the next ones; whole number, 1..MAX_JOBS_PAGE_SIZE; owner decision 2026-11-24, the server
     # pages the list). Not a spend loosening, so saving it needs no confirm. The one place the default is written.
     "jobsPageSize": 100,
@@ -267,6 +274,18 @@ def fit_service_tier(settings: dict | None = None) -> str:
     settings = load_settings() if settings is None else settings
     value = settings.get("fitServiceTier")
     return value if value in SERVICE_TIERS else DEFAULT_SETTINGS["fitServiceTier"]
+
+
+def jobops_fit_allowed(settings: dict | None = None) -> bool:
+    settings = load_settings() if settings is None else settings
+    return settings.get("allowJobopsFit") is True
+
+
+def min_fit_score(settings: dict | None = None) -> int:
+    """Settings minFitScore, or the default when the stored value is not a whole number 0..100."""
+    settings = load_settings() if settings is None else settings
+    value = settings.get("minFitScore")
+    return value if _integer(value) and 0 <= value <= 100 else DEFAULT_SETTINGS["minFitScore"]
 
 
 def fit_standard_reask(settings: dict | None = None) -> bool:
@@ -993,7 +1012,7 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
         errors.append(f"classifyRetries must be a whole number from 0 to {MAX_CLASSIFY_RETRIES}")
     if "allowEngineFill" in candidate and not isinstance(candidate["allowEngineFill"], bool):
         errors.append("allowEngineFill must be true or false")
-    for key in ("allowFitAssessment", "fitStandardReask"):
+    for key in ("allowFitAssessment", "fitStandardReask", "allowJobopsFit"):
         if key in candidate and not isinstance(candidate[key], bool):
             errors.append(f"{key} must be true or false")
     if "featureServiceTiers" in candidate:
@@ -1001,6 +1020,8 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
         # null removes that feature's own tier (then the selection's tier applies); a feature not named keeps its stored tier.
         if not isinstance(tiers, dict) or any(k not in FEATURE_TIER_FEATURES or (v is not None and v not in SERVICE_TIERS) for k, v in tiers.items()):
             errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}, or null to remove it")
+    if "minFitScore" in candidate and not (_integer(candidate["minFitScore"]) and 0 <= candidate["minFitScore"] <= 100):
+        errors.append("minFitScore must be a whole number from 0 to 100")
     if "fitServiceTier" in candidate and candidate["fitServiceTier"] not in SERVICE_TIERS:
         errors.append(f"fitServiceTier must be one of {', '.join(SERVICE_TIERS)}")
     if "estimatedOutputTokens" in candidate and not (
@@ -1037,6 +1058,8 @@ def _loosening(old: dict, new: dict) -> list[str]:
         out.append("Re-scrape engine fill allowed: it sends the ad and a redacted evidence index built from your profile to the AI provider")
     if new["allowFitAssessment"] and not old["allowFitAssessment"]:
         out.append("Re-scrape fit assessment allowed: it sends the ad and a structured profile (no name, contacts, links, salary or locations) to the AI provider")
+    if new["allowJobopsFit"] and not old["allowJobopsFit"]:
+        out.append("job-ops fit score allowed: it sends the ad and your CV summary (incl. location, relocation and work mode; no name, contacts or links) to the AI provider")
     if new["fitStandardReask"] and not old["fitStandardReask"]:
         out.append("fit assessment: a call flex cannot serve is asked once more at the standard tier (about twice the price), inside the run limit")
     if new["estimatedOutputTokens"] < old["estimatedOutputTokens"]:

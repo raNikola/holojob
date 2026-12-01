@@ -39,9 +39,9 @@ export const neutralOrder = (rows) => rows
   .map((entry) => entry.row)
 
 /**
- * The ranking part of the default order (owner brief 2026-12-01, replaces the tier order of 2026-11-21): the rank group of `listRanking.js`
- * (assessed ads, then a different career track, then ads without coverage), the core coverage highest first, then the neutral order. It only
- * orders: no score, category or verdict changes. Only the default sort uses this: a sort the owner picked is left as it is.
+ * The ranking part of the default order (owner decision 2026-12-01, replaces P3's coverage order): the rank group of `listRanking.js`
+ * (ads with a job-ops fit score, then ads without one), the score highest first, then the neutral order. It only orders: no score, category or
+ * verdict changes. Only the default sort uses this: a sort the owner picked is left as it is.
  */
 export function defaultOrder(rows) {
   return rows.map((row) => ({ row, key: rankKey(row) }))
@@ -51,18 +51,18 @@ export function defaultOrder(rows) {
 
 /**
  * The default order as ONE sort key: open before closed, then unblocked before blocked, then the ranking (`listRanking.rankKey`: rank group,
- * coverage descending), then the neutral order (remote-feasible first, newest first, jobId). It is exactly `closedLast(blockedLast(defaultOrder(rows)))`
- * as one comparison, so a server can sort and page by it. The key, in order: `[closed, blocked, rankGroup, 1 - coverage, notRemoteFeasible,
- * postedTime, jobId]`, each 0/1 flag with 0 first, `1 - coverage` 1 without coverage, and `postedTime` null last. Pure; the Jobs screen and the
+ * job-ops score descending), then the neutral order (remote-feasible first, newest first, jobId). It is exactly `closedLast(blockedLast(defaultOrder(rows)))`
+ * as one comparison, so a server can sort and page by it. The key, in order: `[closed, blocked, rankGroup, (100 - score) / 100, notRemoteFeasible,
+ * postedTime, jobId]`, each 0/1 flag with 0 first, the score key 1 without a score, and `postedTime` null last. Pure; the Jobs screen and the
  * server both use it.
  */
 export function defaultSortKey(row) {
-  const [group, coverage] = rankKey(row)
+  const [group, scoreKey] = rankKey(row)
   return [
     isClosedAd(row) ? 1 : 0,
     (row?.blockedBy || []).length > 0 ? 1 : 0,
     group,
-    coverage,
+    scoreKey,
     isRemoteFeasible(row) ? 0 : 1,
     postedTimeOf(row),
     row?.jobId,

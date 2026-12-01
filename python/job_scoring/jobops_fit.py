@@ -1,0 +1,581 @@
+#!/usr/bin/env python3
+"""The job-ops fit score (owner decision 2026-12-01): job-ops replaces P3 as the basis of the Jobs list's order. Per ad, ONE call with job-ops' original
+scoring prompt, unchanged (read at run time from the read-only benchmark clone and checked against the frozen hash; never copied), on the stored ad text
+(no re-reading) and the CV summary with the location line, the same input as the benchmark run (python/calibration/bench_fit/inputs.py). The score is
+job-ops' own (clamp(round(score))); the model's number orders the list (owner-decided exception to "the model marks facts", scoring.md). Chosen by the
+pre-registered benchmark: AUC 0.953 vs P3 coverage 0.700 on 64 owner labels (python/calibration/bench_fit/PREREG.md).
+
+    python python/job_scoring/jobops_fit.py --active-json ACTIVE.json                     # estimate: counts, tokens, USD; sends nothing
+    python python/job_scoring/jobops_fit.py --active-json ACTIVE.json --confirm           # the paid run; limits from Settings (runLimitUsd, runLimitAds)
+    python python/job_scoring/jobops_fit.py --import-bench FILE [--apply]                 # reuse the paid benchmark replies whose key matches exactly; no call
+
+Which ads: the scored list's open ads (in the Active list when --active-json is given), with ad text, not Blocked, without a CURRENT answer. Current = an
+answer stored under the same key: ad text hash + prompt hash (frozen job-ops source and adapter version, and the CV-text hash) + model. A profile, CV,
+prompt or model change makes the answer stale: it is still stamped (marked stale) and asked again by the next run.
+
+Limits are stop points (standing rule 1): --max-usd / --max-ads, else Settings runLimitUsd / runLimitAds. Off until Settings allowJobopsFit is on (it sends
+candidate data). Tier: Settings fitServiceTier, with fitStandardReask a call flex cannot serve is asked once more at standard inside the same limit. 3
+failures in a row, the AI gate, the daily or monthly budget, a missing or changed clone stop the step; it says how many ads wait.
+
+What is sent (privacy-inventory.md, "job-ops fit score"): the ad (title, company, location, description; redacted) and the CV summary with the location
+line; never name, contacts, links, notes, scores. Every outgoing prompt is scanned (fail closed); an ad whose raw text holds the owner's identifier is
+refused. Raw replies: data/cache/jobops-fit.json (600, last 3 copies). Scoring stamps from the store (`stamp_quietly`), never calls a model.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+for sub in ("cv_analysis", "llm", "job_scoring", "job_discovery"):
+    sys.path.insert(0, str(ROOT / "python" / sub))
+sys.path.append(str(ROOT / "python"))
+
+FEATURE = "jobops-fit"
+STORE_NAME = "jobops-fit.json"
+FILE_MODE = 0o600
+KEEP_BACKUPS = 3
+CONSECUTIVE_FAILURES_STOP = 3
+CANDIDATE = "job-ops"
+# The production prompt identity, pinned (owner 2026-12-01: the prompt and input of the benchmark run). A later benchmark adapter change does not move it;
+# the paid run refuses when the clone's extract no longer has this hash.
+SOURCE_HASH = "50d718803986dc1bc58e7379ffd74dcf6632119a2b5eba87f4cafe6e6ae5600a"
+ADAPTER_VERSION = 3
+FIELDS = ("jobopsScore", "jobopsReason", "jobopsCurrent", "jobopsAt")
+STOP_JOBOPS_NOT_ALLOWED = "jobops_not_allowed"
+
+
+# --- keys and store ----------------------------------------------------------------------------------------------------------------------------------
+def store_path() -> Path:
+    """Beside fit-assessments.json and the engine cache."""
+    from match_engine import shadow
+    return shadow.CACHE_PATH.with_name(STORE_NAME)
+
+
+def prompt_hash(cv_sha: str) -> str:
+    """The benchmark's prompt hash (bench_fit.adapters.prompt_hash) at the pinned source hash and adapter version."""
+    return hashlib.sha256(f"{CANDIDATE}|{SOURCE_HASH}|{ADAPTER_VERSION}|{cv_sha}".encode()).hexdigest()[:32]
+
+
+def answer_key(ad_hash: str, cv_sha: str, model_key: str) -> str:
+    """ad hash + prompt hash (incl. the CV-text hash) + model: the benchmark's reply key, so a paid benchmark reply is found under the same key."""
+    return hashlib.sha256(f"{CANDIDATE}|{ad_hash}|{prompt_hash(cv_sha)}|{model_key}".encode()).hexdigest()[:32]
+
+
+def read_store(path: Path) -> dict:
+    """{key: entry}. Missing = empty; an unreadable file raises so that nothing is ever written over it."""
+    if not path.exists():
+        return {}
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or not isinstance(doc.get("entries") or {}, dict):
+        raise ValueError(f"{path.name} has an unknown shape")
+    return doc.get("entries") or {}
+
+
+def merge_into_store(path: Path, new_entries: dict) -> int:
+    """Add or replace entries: atomic, mode 600, the last few copies kept first."""
+    from atomic_write import make_private_dirs, write_text_atomic
+    if not new_entries:
+        return 0
+    entries = read_store(path)
+    make_private_dirs(path.parent)
+    if path.exists():
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        write_text_atomic(path.with_name(f"{path.name}.bak-{stamp}"), path.read_text(encoding="utf-8"), FILE_MODE)
+        for old in sorted(path.parent.glob(f"{path.name}.bak-*"))[:-KEEP_BACKUPS]:
+            old.unlink(missing_ok=True)
+    entries.update(new_entries)
+    write_text_atomic(path, json.dumps({"version": 1, "entries": entries}, ensure_ascii=False), FILE_MODE)
+    return len(new_entries)
+
+
+def model_key_of(selection: dict | None) -> str | None:
+    selection = selection or {}
+    return f"{selection['provider']}/{selection['model']}" if selection.get("provider") and selection.get("model") else None
+
+
+# --- what scoring stamps -----------------------------------------------------------------------------------------------------------------------------
+class Context:
+    """The CV text (built locally, never printed), its hash, the identity for the ad redaction, and the model the answers must be from to be current."""
+
+    def __init__(self, profile: dict, intelligence: dict, model_key: str | None):
+        from calibration.bench_fit import inputs
+        from redact import identity_of
+        self.identity = identity_of(profile)
+        self.cv = inputs.build_cv(profile, intelligence)
+        self.model_key = model_key
+
+    def ad(self, row: dict) -> dict:
+        from calibration.bench_fit import inputs
+        return inputs.ad_of(row, self.identity)
+
+    def key(self, row: dict) -> str | None:
+        return answer_key(self.ad(row)["hash"], self.cv["sha256"], self.model_key) if self.model_key else None
+
+
+def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
+    """Stamp jobopsScore / jobopsReason / jobopsCurrent / jobopsAt on every row with a stored answer, BEFORE scoring. A current answer (same key) wins; else
+    the newest answer stored for the same jobId is stamped as stale (jobopsCurrent false). A row without one carries none (the list shows it unscored)."""
+    by_job: dict[str, dict] = {}
+    for entry in entries.values():
+        if isinstance(entry, dict) and isinstance(entry.get("score"), int) and entry.get("jobId"):
+            prev = by_job.get(entry["jobId"])
+            if prev is None or str(entry.get("at") or "") > str(prev.get("at") or ""):
+                by_job[entry["jobId"]] = entry
+    counts = {"current": 0, "stale": 0, "none": 0}
+    for row in rows:
+        for key in FIELDS:
+            row.pop(key, None)
+        if not (row.get("description") or "").strip():
+            counts["none"] += 1
+            continue
+        entry = entries.get(ctx.key(row)) if ctx.model_key else None
+        current = isinstance(entry, dict) and isinstance(entry.get("score"), int)
+        if not current:
+            entry = by_job.get(str(row.get("jobId")))
+        if not isinstance(entry, dict):
+            counts["none"] += 1
+            continue
+        counts["current" if current else "stale"] += 1
+        row.update({"jobopsScore": entry["score"], "jobopsReason": entry.get("reason") or "", "jobopsCurrent": current, "jobopsAt": entry.get("at")})
+    return counts
+
+
+PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
+
+
+def stamp_quietly(rows: list[dict], intelligence: dict, profile: dict | None = None) -> dict | None:
+    """The stamp for every scoring path, before scoring. Local: no model call. Nothing is read when the store does not exist; a missing profile, a
+    profile the leak check refuses or an unreadable store stamps nothing (said on stderr) and never stops scoring."""
+    path = store_path()
+    if not path.exists():
+        return None
+    try:
+        import ai_selection
+        if profile is None and PROFILE_PATH.exists():
+            profile = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
+        if not profile:
+            return None
+        try:
+            model_key = model_key_of(ai_selection.read()["selection"])
+        except Exception:  # noqa: BLE001  no selection: every answer is stamped as stale
+            model_key = None
+        counts = stamp(rows, Context(profile, intelligence or {}, model_key), read_store(path))
+        print(f"job-ops fit: {counts}", file=sys.stderr)
+        return counts
+    except Exception as exc:  # noqa: BLE001
+        print(f"job-ops fit: not stamped ({type(exc).__name__}); scoring goes on without the job-ops score", file=sys.stderr)
+        return None
+
+
+# --- the prompt (read from the clone, checked) ----------------------------------------------------------------------------------------------------
+def clone_problem() -> str | None:
+    """None when the clone holds the frozen job-ops extract; else why the paid run must not send."""
+    from calibration.bench_fit import adapters
+    try:
+        found = adapters.source_hashes()[CANDIDATE]
+    except OSError:
+        return f"the job-ops benchmark clone is not readable under {adapters.BENCH}"
+    return None if found == SOURCE_HASH else "the job-ops prompt in the benchmark clone differs from the frozen one"
+
+
+def request_for(ctx: Context, row: dict) -> dict:
+    from calibration.bench_fit import adapters
+    return adapters.jobops_request(ctx.cv, ctx.ad(row))
+
+
+def score_of(text: str):
+    from calibration.bench_fit import adapters
+    return adapters.jobops_score(text)
+
+
+def reason_of(text: str) -> str:
+    """job-ops' `reason` (1-2 sentences), read like its parser reads the score; empty when absent."""
+    import re
+    cand = re.sub(r"```", "", re.sub(r"```(?:json|JSON)?\s*", "", text)).strip()
+    a, b = cand.find("{"), cand.rfind("}")
+    try:
+        reason = json.loads(cand[a:b + 1] if a != -1 and b > a else cand).get("reason")
+    except (ValueError, AttributeError):
+        return ""
+    return reason.strip()[:600] if isinstance(reason, str) else ""
+
+
+# --- which ads ---------------------------------------------------------------------------------------------------------------------------------------
+def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | None) -> dict:
+    """todo: [(key, row)] one per key, without a current answer. Counted apart: current, closed, Blocked, no text, outside Active."""
+    out = {"todo": [], "current": 0, "stale": 0, "closed": 0, "blocked": 0, "noText": 0, "notActive": 0}
+    seen: set[str] = set()
+    stored_jobs = {e.get("jobId") for e in entries.values() if isinstance(e, dict)}
+    for row in rows:
+        job_id = str(row.get("jobId"))
+        if active_ids is not None and job_id not in active_ids:
+            out["notActive"] += 1
+            continue
+        if row.get("isClosed"):
+            out["closed"] += 1
+            continue
+        if row.get("blockedBy") or row.get("applyRecommendation") == "Blocked":
+            out["blocked"] += 1
+            continue
+        if not (row.get("description") or "").strip():
+            out["noText"] += 1
+            continue
+        key = ctx.key(row)
+        if key in entries:
+            out["current"] += 1
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        out["stale"] += 1 if job_id in stored_jobs else 0
+        out["todo"].append((key, row))
+    return out
+
+
+# --- the paid run ------------------------------------------------------------------------------------------------------------------------------------
+def guard_for(cap: float, provider: str, model: str):
+    import enrich_jobs
+
+    class Guard(enrich_jobs.SpendGuard):
+        """SpendGuard counts `enrichment`; this run's calls are the job-ops fit score's."""
+
+        def spent(self) -> float:
+            import ai_gate
+            rows = ai_gate.read_ledger()
+            started = {r.get("id") for r in rows if r.get("type") == "call" and r.get("feature") == FEATURE
+                       and r.get("decision") == "allowed" and datetime.fromisoformat(r["ts"]) >= self.started_at}
+            return sum(float(r.get("cost") or 0) for r in rows if r.get("type") == "result" and r.get("id") in started)
+
+    base = enrich_jobs.make_guard(cap, provider, model)  # priced at the Settings tier's rates: the worst case of a standard re-ask is covered
+    return Guard(base.cap, base.price, base.max_output)
+
+
+def run(send: list[tuple[str, dict]], requests: dict[str, dict], ctx: Context, profile: dict, guard, provider: str, model: str, *, tier: str,
+        reask: bool, workers: int = 4, complete=None) -> dict:
+    """One gated call per ad. Returns {"entries", "failed", "stopped", "waiting", "calls", "flexUnavailable", "reasked", "reaskedOk"}."""
+    from calibration.prelabel import owner_leaks
+    from llm_client import FlexUnavailable, GuardrailRefused, complete_chat
+    complete = complete or complete_chat
+    import ai_gate
+    lock, stop = threading.Lock(), threading.Event()
+    state = {"entries": {}, "failed": {}, "failedKeys": set(), "stopped": None, "calls": 0, "flexUnavailable": 0, "reasked": 0, "reaskedOk": 0,
+             "consecutive": 0}
+
+    def call(key: str, job_id: str, use_tier: str) -> str:
+        r = requests[key]
+        text = (r["system"] or "") + r["user"]
+        if owner_leaks(text, profile):  # last check on the very text that leaves
+            raise GuardrailRefused("privacy scan hit on an outgoing request")
+        worst = guard.reserve(text)
+        try:
+            with ai_gate.context(feature=FEATURE, job_id=job_id):
+                return complete(r["user"], system=r["system"], schema=r["schema"], model=model, provider=provider, service_tier=use_tier)
+        finally:
+            guard.release(worst)
+
+    def fail(kind: str, key: str) -> None:
+        with lock:
+            state["failed"][kind] = state["failed"].get(kind, 0) + 1
+            state["failedKeys"].add(key)
+            state["consecutive"] += 1
+            if state["consecutive"] >= CONSECUTIVE_FAILURES_STOP and not state["stopped"]:
+                state["stopped"] = f"stopped: {state['consecutive']} calls in a row failed"
+                stop.set()
+
+    def one(item: tuple[str, dict]) -> None:
+        key, row = item
+        if stop.is_set():
+            return
+        job_id = str(row.get("jobId") or "")
+        try:
+            with lock:
+                state["calls"] += 1
+            try:
+                text = call(key, job_id, tier)
+            except FlexUnavailable:
+                with lock:
+                    state["flexUnavailable"] += 1
+                if not reask:
+                    fail("FlexUnavailable", key)
+                    return
+                with lock:
+                    state["reasked"] += 1
+                    state["calls"] += 1
+                text = call(key, job_id, "standard")
+                with lock:
+                    state["reaskedOk"] += 1
+        except GuardrailRefused as exc:
+            with lock:
+                state["calls"] -= 1
+                if "privacy" in str(exc):
+                    state["failed"]["privacyRefused"] = state["failed"].get("privacyRefused", 0) + 1
+                    state["failedKeys"].add(key)
+                    return
+                if not state["stopped"]:
+                    state["stopped"] = f"stopped: {exc}"  # the cap or a gate limit: a stop point
+                stop.set()
+            return
+        except Exception as exc:  # a provider or reply failure is counted; the ad keeps no answer and is asked next time
+            fail(type(exc).__name__, key)
+            return
+        score = score_of(text)
+        if score is None:
+            fail("InvalidReply", key)
+            return
+        ad = ctx.ad(row)
+        with lock:
+            state["consecutive"] = 0
+            state["entries"][key] = {"score": score, "reason": reason_of(text), "text": text, "model": ctx.model_key, "tier": tier,
+                                     "at": datetime.now(timezone.utc).isoformat(), "jobId": job_id, "adHash": ad["hash"],
+                                     "cvSha": ctx.cv["sha256"], "promptHash": prompt_hash(ctx.cv["sha256"]), "source": "run"}
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        list(pool.map(one, send))
+    waiting = sum(1 for key, _ in send if key not in state["entries"] and key not in state["failedKeys"])
+    return {"entries": state["entries"], "failed": state["failed"], "stopped": state["stopped"], "waiting": waiting, "calls": state["calls"],
+            "flexUnavailable": state["flexUnavailable"], "reasked": state["reasked"], "reaskedOk": state["reaskedOk"]}
+
+
+# --- import of the paid benchmark replies ------------------------------------------------------------------------------------------------------------
+def import_bench(replies: dict, rows_by_id: dict[str, dict], ctx: Context) -> tuple[dict, dict]:
+    """(entries to add, counts): a benchmark reply is taken only when its own key equals the production key computed now for the same ad (same ad
+    text, CV text, prompt and model) and its prompt hash is the pinned one. No model call."""
+    counts = {"replies": 0, "matched": 0, "noRow": 0, "keyDiffers": 0, "promptDiffers": 0, "invalid": 0}
+    out = {}
+    for key, reply in replies.items():
+        counts["replies"] += 1
+        row = rows_by_id.get(str(reply.get("adId")))
+        if row is None:
+            counts["noRow"] += 1
+            continue
+        if reply.get("promptHash") != prompt_hash(ctx.cv["sha256"]):
+            counts["promptDiffers"] += 1
+            continue
+        if ctx.key(row) != key or reply.get("model") != ctx.model_key:
+            counts["keyDiffers"] += 1
+            continue
+        score = score_of(reply.get("text") or "")
+        if score is None:
+            counts["invalid"] += 1
+            continue
+        counts["matched"] += 1
+        out[key] = {"score": score, "reason": reason_of(reply["text"]), "text": reply["text"], "model": reply["model"], "tier": "standard",
+                    "at": reply.get("at"), "jobId": str(reply["adId"]), "adHash": reply.get("adHash"), "cvSha": ctx.cv["sha256"],
+                    "promptHash": reply["promptHash"], "source": "benchmark"}
+    return out, counts
+
+
+# --- main -------------------------------------------------------------------------------------------------------------------------------------------
+def summary(**fields) -> str:
+    import run_budget
+    return run_budget.summary_line("jobops-fit", **fields)
+
+
+def empty(candidates: int, waiting: int, stopped: str | None, counts: dict) -> dict:
+    return {"candidates": candidates, "scored": 0, "failed": 0, "privacyRefused": 0, "waiting": waiting, "stopped": stopped,
+            "stale": counts.get("stale", 0), "current": counts.get("current", 0), "flexUnavailable": 0, "reasked": 0, "reaskedOk": 0, "spentUsd": 0.0}
+
+
+def write_run_record(fields: dict) -> None:
+    try:
+        import run_log
+        record = run_log.new_record(secrets.token_hex(6), "manual")
+        record["orchestrator"] = "jobops-fit"
+        record["jobopsFit"] = fields
+        record["status"] = "partial" if fields["stopped"] or fields["failed"] or fields["waiting"] else "ok"
+        record["finishedAt"] = run_log.now_iso()
+        if fields["stopped"]:
+            run_log.add_issue(record, "warning", f"job-ops fit score stopped ({fields['stopped']}); {fields['waiting']} ads wait.")
+        run_log.save(record)
+    except Exception as exc:  # noqa: BLE001
+        print(f"run record not written: {type(exc).__name__}", file=sys.stderr)
+
+
+def scored_rows(path: Path) -> list[dict]:
+    doc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"jobs": []}
+    return [r for r in (doc.get("jobs") if isinstance(doc, dict) else doc) or [] if isinstance(r, dict) and r.get("jobId") is not None]
+
+
+def active_ids_of(path: Path | None) -> set[str] | None:
+    """The open Active ads from `scripts/list-active-groups.js --detail` (closed group left out), or None without the file (every open scored ad)."""
+    if path is None:
+        return None
+    return {str(x["id"]) for x in json.loads(path.read_text(encoding="utf-8")) if x.get("group") != "closed"}
+
+
+def main(argv=None) -> int:
+    import run_budget
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--scored", type=Path, default=ROOT / "data" / "jobs" / "scored_jobs.json", help="the scored list: the ads and their Blocked / closed state")
+    ap.add_argument("--profile", type=Path, default=PROFILE_PATH)
+    ap.add_argument("--intelligence", type=Path, default=ROOT / "data" / "intelligence" / "candidate-intelligence.json")
+    ap.add_argument("--active-json", type=Path, default=None, help="`scripts/list-active-groups.js --detail` output: only its open ads are candidates")
+    ap.add_argument("--store", type=Path, default=None, help="the answer store (default data/cache/jobops-fit.json)")
+    ap.add_argument("--max-usd", type=float, default=None, help="the run's hard stop in US dollars (omitted: Settings runLimitUsd; 0 = used up)")
+    ap.add_argument("--max-ads", type=int, default=None, help="at most this many distinct ads (omitted: Settings runLimitAds; 0 = used up)")
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--confirm", action="store_true", help="make the paid calls (without it: estimate only)")
+    ap.add_argument("--import-bench", type=Path, default=None, help="the benchmark's replies-job-ops.json: import the replies whose key matches (no call)")
+    ap.add_argument("--apply", action="store_true", help="with --import-bench: write the matching replies into the store (without it: a dry run)")
+    args = ap.parse_args(argv)
+    if (args.max_usd is not None and args.max_usd < 0) or (args.max_ads is not None and args.max_ads < 0):
+        print("--max-usd and --max-ads must not be negative", file=sys.stderr)
+        return 2
+    try:
+        return _main(args)
+    except Exception as exc:  # noqa: BLE001  the cause is named, not hidden
+        print(f"job-ops fit: skipped, {type(exc).__name__}: {str(exc)[:160]}")
+        print(summary(**empty(0, 0, run_budget.STOP_NOT_SENT, {})))
+        return 0
+
+
+def _finish(fields: dict) -> int:
+    write_run_record(fields)
+    print(summary(**fields))
+    return 0
+
+
+def _context(args) -> tuple[Context | None, dict | None, dict]:
+    import ai_selection
+    if not (args.profile.exists() and args.intelligence.exists()):
+        return None, None, {}
+    profile = json.loads(args.profile.read_text(encoding="utf-8"))
+    intelligence = json.loads(args.intelligence.read_text(encoding="utf-8"))
+    selection = ai_selection.read()["selection"] or {}
+    return Context(profile, intelligence, model_key_of(selection)), profile, selection
+
+
+def _import(args, ctx: Context) -> int:
+    path = args.store or store_path()
+    bench = json.loads(args.import_bench.read_text(encoding="utf-8"))
+    rows = {str(r["jobId"]): r for r in scored_rows(args.scored)}
+    # As the benchmark read its ads (measure_fit_b.load_ads): the scored list first, then the job history ledger (read only) for an ad no longer in it.
+    missing = {str(r.get("adId")) for r in (bench.get("replies") or {}).values()} - set(rows)
+    if missing:
+        import job_history
+        ledger = job_history.load(job_history.ledger_path(args.scored.with_name("discovered_jobs.json")), read_only=True).get("jobs") or {}
+        for i in missing:
+            entry = ledger.get(i)
+            if isinstance(entry, dict) and isinstance(entry.get("job"), dict):
+                rows[i] = {**entry["job"], "jobId": i}
+    entries, counts = import_bench(bench.get("replies") or {}, rows, ctx)
+    existing = read_store(path)
+    counts["alreadyStored"] = sum(1 for k in entries if k in existing)
+    if args.apply:
+        counts["written"] = merge_into_store(path, {k: v for k, v in entries.items() if k not in existing})
+    print(json.dumps({"import": counts, "store": str(path), "applied": bool(args.apply)}))
+    if not args.apply:
+        print("dry run: nothing written. Add --apply to write the matching replies.")
+    return 0
+
+
+def _main(args) -> int:
+    import ai_gate
+    import pipeline_lock
+    import run_budget
+    from calibration.prelabel import owner_in_text
+    from llm_client import preflight
+    ctx, profile, selection = _context(args)
+    if ctx is None:
+        print("job-ops fit: skipped, no profile or intelligence on disk; nothing was sent")
+        return 0 if args.import_bench else _finish(empty(0, 0, run_budget.STOP_NOT_SENT, {}))
+    if ctx.model_key is None:
+        print("job-ops fit: no AI model selected in Settings; nothing was sent")
+        return 0 if args.import_bench else _finish(empty(0, 0, run_budget.STOP_NOT_SENT, {}))
+    if args.import_bench:
+        return _import(args, ctx)
+    lock = pipeline_lock.acquire()
+    if lock is None:
+        print(pipeline_lock.BUSY_MESSAGE, file=sys.stderr)
+        return pipeline_lock.EXIT_LOCKED
+    try:
+        settings = ai_gate.load_settings()
+        path = args.store or store_path()
+        entries = read_store(path)
+        rows = scored_rows(args.scored)
+        groups = plan(rows, entries, ctx, active_ids_of(args.active_json))
+        print(f"job-ops fit: {len(groups['todo'])} ads without a current answer ({groups['stale']} stale); current {groups['current']}; "
+              f"Blocked {groups['blocked']}; closed {groups['closed']}; no text {groups['noText']}; outside Active {groups['notActive']}")
+        if not groups["todo"]:
+            print(summary(**empty(0, 0, None, groups)))
+            return 0
+        allowed = ai_gate.jobops_fit_allowed(settings)
+        limits = run_budget.resolve_limits(args.max_usd, args.max_ads, settings)
+        todo = groups["todo"]
+        if not limits.stop:
+            selected, over_limit = run_budget.trim([str(r.get("jobId")) for _, r in todo], limits.ads, set())
+            chosen = set(selected)
+            todo = [item for item in todo if str(item[1].get("jobId")) in chosen]
+        else:
+            over_limit = []
+        refused, send, requests = [], [], {}
+        for key, row in todo:
+            if owner_in_text(f"{row.get('title') or ''}\n{row.get('description') or ''}", profile):
+                refused.append(str(row.get("jobId")))
+                continue
+            send.append((key, row))
+        problem = clone_problem()
+        if problem is None:
+            for key, row in send:
+                requests[key] = request_for(ctx, row)
+        provider, model = selection.get("provider"), selection.get("model")
+        tier, reask = ai_gate.fit_service_tier(settings), ai_gate.fit_standard_reask(settings)
+        price = ai_gate.classify(provider, model, selection.get("baseUrl") or None, tier="standard")
+        chars = sum(len((r["system"] or "") + r["user"]) for r in requests.values())
+        known = price.get("priceKnown")
+        worst = round((chars / 3.0 * price["inputPerMTok"] + len(requests) * 8000 * price["outputPerMTok"]) / 1e6, 4) if known and requests else None
+        print(f"model {ctx.model_key}, tier {tier}{' (one standard re-ask)' if reask else ''}; {len(send)} to send, privacy refused {len(refused)}, "
+              f"over the ads limit {len(over_limit)}; worst case at standard ${worst}"
+              + (f" against ${limits.usd:.2f}" if not limits.stop else f"; run limit: {limits.stop}"))
+        if problem:
+            print(f"job-ops fit: {problem}; nothing can be sent")
+        if not args.confirm:
+            print("nothing sent (estimate). The paid run needs --confirm.")
+            return 0
+        if not allowed:
+            print("job-ops fit: not allowed in Settings (allowJobopsFit; it sends candidate data); nothing was sent")
+            return _finish(empty(len(groups["todo"]), len(groups["todo"]), STOP_JOBOPS_NOT_ALLOWED, groups))
+        if limits.stop:
+            print("job-ops fit: run limit not set in Settings; nothing was sent" if limits.stop == run_budget.STOP_UNSET
+                  else f"job-ops fit: stopped, {limits.stop}; nothing was sent")
+            return _finish(empty(len(groups["todo"]), len(groups["todo"]), limits.stop, groups))
+        if problem or not known or not send:
+            return _finish({**empty(len(groups["todo"]), len(groups["todo"]) if (problem or not known) else len(over_limit),
+                                    run_budget.STOP_NOT_SENT if (problem or not known) else None, groups), "privacyRefused": len(refused)})
+        os.environ.setdefault(ai_gate.TRIGGER_ENV, ai_gate.MANUAL)
+        guard = guard_for(limits.usd, provider, model)
+        with ai_gate.context(feature=FEATURE):
+            decision = preflight(max(len((r["system"] or "") + r["user"]) for r in requests.values()), provider, model, service_tier=tier)
+        if not decision.allowed:
+            ai_gate.record_refused(decision, skipped=len(send))
+            result = {"entries": {}, "failed": {}, "stopped": f"stopped: AI gate refused: {decision.reason}", "waiting": len(send), "calls": 0,
+                      "flexUnavailable": 0, "reasked": 0, "reaskedOk": 0}
+        else:
+            result = run(send, requests, ctx, profile, guard, provider, model, tier=tier, reask=reask, workers=args.workers)
+        added = merge_into_store(path, result["entries"])  # whatever was paid for is kept, also after a stop
+        failed_n = sum(result["failed"].values()) - result["failed"].get("privacyRefused", 0)
+        waiting = result["waiting"] + len(over_limit)
+        stopped = run_budget.stop_code(result["stopped"]) or (run_budget.STOP_RUN_ADS if over_limit else None)
+        fields = {"candidates": len(groups["todo"]), "scored": added, "failed": failed_n,
+                  "privacyRefused": len(refused) + result["failed"].get("privacyRefused", 0), "waiting": max(0, waiting), "stopped": stopped,
+                  "stale": groups["stale"], "current": groups["current"], "flexUnavailable": result["flexUnavailable"], "reasked": result["reasked"],
+                  "reaskedOk": result["reaskedOk"], "spentUsd": round(guard.spent(), 4)}
+        print("answers are in jobops-fit.json; run Re-score to apply them" + (f"; {fields['waiting']} ads wait ({stopped})" if fields["waiting"] else ""))
+        return _finish(fields)
+    finally:
+        lock.release()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

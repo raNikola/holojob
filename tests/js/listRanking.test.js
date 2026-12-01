@@ -1,71 +1,72 @@
-// The Jobs list's default order (owner brief 2026-12-01): assessed ads by core coverage, a different track after them, ads without coverage
-// below the assessed ones, Blocked and closed last. Invariants only; the category never decides the order.
+// The Jobs list's default order (owner decision 2026-12-01): ads by the job-ops fit score, highest first, ads without a score below the scored ones,
+// Blocked and closed last. Invariants only; neither the P3 category nor its coverage decides the order any more.
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SORT, orderRows } from '../../src/modules/jobs/jobTableModel.js'
-import { RANK_DIFFERENT_TRACK, RANK_NOT_ASSESSED, RANK_RANKED, coverageOf, defaultGroupOf, groupHeading, rankBasis, rankGroupOf } from '../../src/modules/jobs/listRanking.js'
+import { RANK_NOT_SCORED, RANK_SCORED, defaultGroupOf, fitScoreOf, groupHeading, isStaleFitScore, rankBasis, rankGroupOf } from '../../src/modules/jobs/listRanking.js'
 
-const assessed = (jobId, value, extra = {}) => ({ jobId, fitCategory: 'Strong', fitCoverage: { value, core: 4, resolved: 4, shown: 3, transferable: 0, contradicted: 1, missing: 0, unclear: 0 }, ...extra })
+const scored = (jobId, score, extra = {}) => ({ jobId, jobopsScore: score, jobopsCurrent: true, ...extra })
 const ids = (rows) => rows.map((r) => r.jobId)
 const order = (rows) => ids(orderRows(rows, DEFAULT_SORT, '2026-12-01'))
 
 describe('default order of the Jobs list', () => {
-  it('puts higher coverage first whatever the category says', () => {
-    const rows = [assessed('excellent-low', 0.4, { fitCategory: 'Excellent' }), assessed('possible-high', 0.9, { fitCategory: 'Possible' }), assessed('mid', 0.6)]
+  it('puts a higher job-ops score first whatever the P3 category or coverage says', () => {
+    const rows = [
+      scored('excellent-low', 40, { fitCategory: 'Excellent', fitCoverage: { value: 1 } }),
+      scored('possible-high', 90, { fitCategory: 'Possible', fitCoverage: { value: 0.1 } }),
+      scored('mid', 60),
+    ]
     expect(order(rows)).toEqual(['possible-high', 'mid', 'excellent-low'])
   })
 
-  it('ranks assessed ads, then a different track, then ads without coverage, then Blocked, then closed', () => {
+  it('ranks scored ads, then ads without a score, then Blocked, then closed', () => {
     const rows = [
-      assessed('closed', 1, { isClosed: true }),
-      assessed('blocked', 1, { blockedBy: [{ kind: 'language' }] }),
+      scored('closed', 100, { isClosed: true }),
+      scored('blocked', 100, { blockedBy: [{ kind: 'language' }] }),
       { jobId: 'not-read', matchLabel: 'Not read', readStatus: 'not_read' },
-      { jobId: 'no-answer', matchScore: 95 },
-      assessed('other-role', 1, { roleClass: 'other' }),
-      assessed('p3-different', 1, { fitTrack: 'different' }),
-      assessed('low', 0.1),
+      { jobId: 'old-score-only', matchScore: 95, fitCategory: 'Excellent', fitCoverage: { value: 1 } },
+      scored('other-role', 10, { roleClass: 'other' }),
+      scored('low', 5),
     ]
     const got = order(rows)
-    expect(got.slice(0, 1)).toEqual(['low'])
-    expect(new Set(got.slice(1, 3))).toEqual(new Set(['other-role', 'p3-different']))
-    expect(new Set(got.slice(3, 5))).toEqual(new Set(['not-read', 'no-answer']))
-    expect(got.slice(5)).toEqual(['blocked', 'closed'])
+    expect(got.slice(0, 2)).toEqual(['other-role', 'low'])
+    expect(new Set(got.slice(2, 4))).toEqual(new Set(['not-read', 'old-score-only']))
+    expect(got.slice(4)).toEqual(['blocked', 'closed'])
   })
 
-  it('breaks a coverage tie by the neutral order (remote-feasible from Serbia first, then newest)', () => {
-    const rows = [
-      assessed('old', 0.5, { datePosted: '2026-11-01' }),
-      assessed('new', 0.5, { datePosted: '2026-11-20' }),
-      assessed('feasible', 0.5, { datePosted: '2026-10-01', eligibility: { state: 'authorized' } }),
-    ]
-    expect(order(rows)).toEqual(['feasible', 'new', 'old'])
+  it('a stale answer keeps its place by score and is marked stale', () => {
+    const rows = [scored('current-60', 60), scored('stale-80', 80, { jobopsCurrent: false })]
+    expect(order(rows)).toEqual(['stale-80', 'current-60'])
+    expect(isStaleFitScore(rows[1])).toBe(true)
+    expect(isStaleFitScore(rows[0])).toBe(false)
+    expect(rankBasis(rows[1]).text).toMatch(/stale/)
   })
 
   it('only orders: every ad stays in the list, none is added or dropped', () => {
-    const rows = [assessed('a', 0.2), { jobId: 'b' }, assessed('c', 0.8, { blockedBy: [{ kind: 'location' }] }), assessed('d', 0.5, { roleClass: 'other' })]
+    const rows = [scored('a', 20), { jobId: 'b' }, scored('c', 80, { blockedBy: [{ kind: 'location' }] }), scored('d', 50, { roleClass: 'other' })]
     expect(order(rows).sort()).toEqual(['a', 'b', 'c', 'd'])
   })
 })
 
-describe('coverage and rank group', () => {
-  it('reads coverage only from a fit answer with a value in 0..1', () => {
-    expect(coverageOf(assessed('a', 0.5))).toBe(0.5)
-    expect(coverageOf({ fitCoverage: { value: 0.5 } })).toBeNull() // no fit answer
-    expect(coverageOf(assessed('a', null))).toBeNull() // no resolved core requirement
-    expect(coverageOf(assessed('a', 1.5))).toBeNull()
-    expect(coverageOf({ fitCategory: 'Strong' })).toBeNull() // stamped before the ranking
+describe('score and rank group', () => {
+  it('reads only a whole-number score in 0..100', () => {
+    expect(fitScoreOf(scored('a', 72))).toBe(72)
+    expect(fitScoreOf(scored('a', 0))).toBe(0)
+    expect(fitScoreOf(scored('a', 101))).toBeNull()
+    expect(fitScoreOf(scored('a', 7.5))).toBeNull()
+    expect(fitScoreOf({ matchScore: 90 })).toBeNull() // the old score is not the job-ops score
   })
 
-  it('an ad without coverage is not assessed, and says so on Job Details', () => {
-    expect(rankGroupOf({ fitCategory: 'Possible' })).toBe(RANK_NOT_ASSESSED)
-    expect(rankGroupOf(assessed('a', 0.7))).toBe(RANK_RANKED)
-    expect(rankGroupOf(assessed('a', 0.7, { roleClass: 'other' }))).toBe(RANK_DIFFERENT_TRACK)
-    expect(rankBasis({ jobId: 'x' })).toMatchObject({ group: RANK_NOT_ASSESSED, coverage: null })
-    expect(rankBasis(assessed('a', 0.75))).toMatchObject({ group: RANK_RANKED, coverage: 0.75, counts: { core: 4, shown: 3 } })
+  it('an ad without a score is not scored, and says so on Job Details', () => {
+    expect(rankGroupOf({ fitCategory: 'Strong' })).toBe(RANK_NOT_SCORED)
+    expect(rankGroupOf(scored('a', 70))).toBe(RANK_SCORED)
+    expect(rankBasis({ jobId: 'x' })).toMatchObject({ group: RANK_NOT_SCORED, score: null })
+    expect(rankBasis(scored('a', 75))).toMatchObject({ group: RANK_SCORED, score: 75, stale: false })
   })
 
-  it('a heading starts each group of the default order once', () => {
-    const rows = [assessed('a', 0.9), assessed('b', 0.5), { jobId: 'c' }, assessed('d', 1, { blockedBy: [{ kind: 'language' }] })]
-    expect(rows.map((r) => defaultGroupOf(r))).toEqual([RANK_RANKED, RANK_RANKED, RANK_NOT_ASSESSED, 'blocked'])
+  it('a heading starts each group of the default order once, and the unscored group is marked', () => {
+    const rows = [scored('a', 90), scored('b', 50), { jobId: 'c' }, scored('d', 100, { blockedBy: [{ kind: 'language' }] })]
+    expect(rows.map((r) => defaultGroupOf(r))).toEqual([RANK_SCORED, RANK_SCORED, RANK_NOT_SCORED, 'blocked'])
     expect(rows.map((_, i) => groupHeading(rows, i) !== null)).toEqual([true, false, true, true])
+    expect(groupHeading(rows, 2)).toMatch(/Not scored/)
   })
 })

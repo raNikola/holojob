@@ -1,0 +1,145 @@
+"""The job-ops fit score (owner decision 2026-12-01): keys, the import of paid benchmark replies, the stamp, privacy and the Settings switch.
+Synthetic data in temp dirs only; no model call, no data/ access."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+for sub in ("job_scoring", "llm", "cv_analysis"):
+    sys.path.insert(0, str(ROOT / "python" / sub))
+sys.path.append(str(ROOT / "python"))
+
+import jobops_fit as jf  # noqa: E402
+from calibration.bench_fit import adapters  # noqa: E402
+
+PROFILE = {"basicProfile": {"fullName": "Jovana Testic", "email": "jovana.testic@example.org", "phone": "+381 64 123 4567", "currentRole": "Product Manager",
+                            "experienceYears": 9, "location": "Nis, Serbia", "relocation": "abroad", "remotePreference": "remote"},
+           "resume": {"parsedData": {"summary": "Product manager for B2B platforms.", "skills": ["Roadmapping", "Discovery"], "links": ["https://jovana.example.org"],
+                                     "experienceDetail": [{"title": "Senior PM", "start": "2020", "end": "2025", "bullets": ["Shipped a billing platform."]}]}}}
+INTEL = {"candidateSummary": {"seniorityLevel": "senior"}, "roleStrategy": {"primaryTargetRoles": ["Senior Product Manager"]}}
+MODEL = "openai/gpt-6-luna"
+
+
+def row(job_id="a1", **extra):
+    """One ad per id: the key depends on the ad text, not the id (an identical text shares its answer)."""
+    return {"jobId": job_id, "title": "Senior Product Manager", "company": "Acme", "location": "Remote", "description": f"<p>Own the roadmap for billing ({job_id}).</p>",
+            "notes": "OWNER-NOTE-SECRET", "extraLinks": ["https://owner-only.example/x"], "sourceUrl": "https://owner-only.example/src", "matchScore": 77, **extra}
+
+
+def ctx(model=MODEL):
+    return jf.Context(PROFILE, INTEL, model)
+
+
+def test_the_production_key_is_the_paid_benchmark_reply_key_and_pinned_to_the_frozen_run():
+    freeze = json.loads((ROOT / "python" / "calibration" / "bench_fit" / "freeze.json").read_text(encoding="utf-8"))
+    assert jf.SOURCE_HASH == freeze["sourceHashes"]["job-ops"] and jf.ADAPTER_VERSION == freeze["adapterVersion"] and MODEL == freeze["model"]
+    c = ctx()
+    ad_hash, cv_sha = c.ad(row())["hash"], c.cv["sha256"]
+    bench_prompt = __import__("hashlib").sha256(f"job-ops|{freeze['sourceHashes']['job-ops']}|{freeze['adapterVersion']}|{cv_sha}".encode()).hexdigest()[:32]
+    assert jf.prompt_hash(cv_sha) == bench_prompt
+    assert jf.answer_key(ad_hash, cv_sha, MODEL) == adapters.reply_key("job-ops", ad_hash, bench_prompt, MODEL)
+    # every part of the key moves it: the ad text, the CV text, the model
+    assert c.key(row(description="Another ad")) != c.key(row())
+    assert jf.answer_key(ad_hash, "0" * 64, MODEL) != c.key(row())
+    assert ctx("openai/another").key(row()) != c.key(row())
+
+
+def test_the_import_takes_only_a_reply_whose_key_matches_exactly():
+    c = ctx()
+    good_key = c.key(row())
+    reply = {"adId": "a1", "promptHash": jf.prompt_hash(c.cv["sha256"]), "model": MODEL, "adHash": c.ad(row())["hash"], "at": "2026-12-01T10:00:00+00:00",
+             "text": json.dumps({"score": 84, "reason": "Strong PM match."})}
+    replies = {good_key: reply,
+               "0" * 32: {**reply},                                                  # a key that is not the production key for this ad
+               c.key(row("b1")): {**reply, "adId": "b1"},                            # the ad text changed since (b1's row below differs)
+               "1" * 32: {**reply, "adId": "gone"},                                   # no row any more
+               c.key(row("c1")): {**reply, "adId": "c1", "promptHash": "x" * 32}}     # another prompt or CV
+    rows = {"a1": row(), "b1": row("b1", description="A changed ad text"), "c1": row("c1")}
+    entries, counts = jf.import_bench(replies, rows, c)
+    assert list(entries) == [good_key]
+    assert entries[good_key]["score"] == 84 and entries[good_key]["reason"] == "Strong PM match." and entries[good_key]["source"] == "benchmark"
+    assert counts == {"replies": 5, "matched": 1, "noRow": 1, "keyDiffers": 2, "promptDiffers": 1, "invalid": 0}
+
+
+def test_the_stamp_marks_current_stale_and_none():
+    c = ctx()
+    entries = {c.key(row("cur")): {"score": 81, "reason": "fits", "jobId": "cur", "at": "2026-12-01T01:00:00+00:00"},
+               "old-key": {"score": 55, "reason": "older", "jobId": "stale", "at": "2026-11-01T01:00:00+00:00"}}
+    rows = [row("cur"), row("stale"), row("none"), row("notext", description="")]
+    counts = jf.stamp(rows, c, entries)
+    assert counts == {"current": 1, "stale": 1, "none": 2}
+    assert (rows[0]["jobopsScore"], rows[0]["jobopsCurrent"], rows[0]["jobopsReason"]) == (81, True, "fits")
+    assert (rows[1]["jobopsScore"], rows[1]["jobopsCurrent"]) == (55, False)
+    assert "jobopsScore" not in rows[2] and "jobopsScore" not in rows[3]
+    # a re-stamp drops a score whose answer is gone
+    assert jf.stamp(rows, c, {}) == {"current": 0, "stale": 0, "none": 4} and "jobopsScore" not in rows[0]
+
+
+def test_the_ad_and_cv_carry_no_owner_only_field_or_identifier():
+    from calibration.prelabel import owner_leaks
+    c = ctx()
+    ad = c.ad(row(description="Own the roadmap. Contact jovana.testic@example.org or Jovana Testic."))
+    assert set(ad) == {"title", "company", "location", "description", "truncated", "hash"}
+    blob = json.dumps([ad, c.cv["text"], c.cv["location"]], ensure_ascii=False)
+    for leaked in ("OWNER-NOTE-SECRET", "owner-only.example", "jovana.testic@example.org", "Jovana Testic", "123 4567", "jovana.example.org"):
+        assert leaked not in blob
+    assert "Nis, Serbia" in c.cv["text"] and "relocation: abroad" in c.cv["text"]  # the location line (owner 2026-12-01)
+    assert owner_leaks(blob, PROFILE) == []
+
+
+def test_a_request_that_fails_the_privacy_scan_is_never_sent():
+    sent = []
+
+    class Guard:
+        def reserve(self, text):
+            return 0.0
+
+        def release(self, worst):
+            pass
+
+    leaky = {"k": {"system": None, "user": "Profile of jovana.testic@example.org", "schema": None}}
+    result = jf.run([("k", row())], leaky, ctx(), PROFILE, Guard(), "openai", "gpt-6-luna", tier="standard", reask=False,
+                    complete=lambda *a, **k: sent.append(1) or "{}")
+    assert sent == [] and result["entries"] == {} and result["failed"] == {"privacyRefused": 1}
+
+
+def test_nothing_is_sent_while_the_settings_switch_is_off(tmp_path, monkeypatch):
+    import ai_gate
+    import ai_selection
+    import llm_client
+    import pipeline_lock
+    (tmp_path / "scored.json").write_text(json.dumps({"jobs": [row()]}), encoding="utf-8")
+    (tmp_path / "profile.json").write_text(json.dumps(PROFILE), encoding="utf-8")
+    (tmp_path / "intel.json").write_text(json.dumps(INTEL), encoding="utf-8")
+
+    class Lock:
+        def release(self):
+            pass
+
+    monkeypatch.setattr(pipeline_lock, "acquire", lambda: Lock())
+    monkeypatch.setattr(ai_selection, "read", lambda: {"selection": {"provider": "openai", "model": "gpt-6-luna"}})
+    monkeypatch.setattr(ai_gate, "load_settings", lambda: {**ai_gate.DEFAULT_SETTINGS, "allowJobopsFit": False, "runLimitUsd": 1.0, "runLimitAds": 10})
+    monkeypatch.setattr(jf, "clone_problem", lambda: None)
+    monkeypatch.setattr(jf, "request_for", lambda c, r: {"system": None, "user": "prompt", "schema": None})
+    monkeypatch.setattr(jf, "write_run_record", lambda fields: None)
+    monkeypatch.setattr(llm_client, "complete_chat", lambda *a, **k: pytest.fail("a call was made"))
+    store = tmp_path / "store.json"
+    args = ["--scored", str(tmp_path / "scored.json"), "--profile", str(tmp_path / "profile.json"), "--intelligence", str(tmp_path / "intel.json"),
+            "--store", str(store), "--confirm"]
+    assert jf.main(args) == 0
+    assert not store.exists()
+
+
+def test_min_fit_score_and_the_switch_in_settings():
+    import ai_gate
+    assert ai_gate.DEFAULT_SETTINGS["minFitScore"] == 70 and ai_gate.DEFAULT_SETTINGS["allowJobopsFit"] is False
+    for bad in (-1, 101, 70.5, "70", True):
+        assert ai_gate.validate_settings({"minFitScore": bad})[1], bad
+    assert ai_gate.validate_settings({"minFitScore": 0})[1] == [] and ai_gate.validate_settings({"minFitScore": 100})[1] == []
+    old = ai_gate.public_settings(ai_gate.DEFAULT_SETTINGS)
+    assert any("job-ops" in x for x in ai_gate._loosening(old, {**old, "allowJobopsFit": True}))   # turning it on needs the confirm
+    assert ai_gate._loosening(old, {**old, "minFitScore": 40}) == []                             # the line is no spend loosening
+    assert ai_gate.min_fit_score({"minFitScore": 300}) == 70 and ai_gate.min_fit_score({"minFitScore": 65}) == 65

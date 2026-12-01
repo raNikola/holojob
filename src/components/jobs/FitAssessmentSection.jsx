@@ -1,8 +1,10 @@
 import Badge from '../ui/Badge'
-import { rankBasis } from '../../modules/jobs/listRanking'
+import { fitScoreOf, isStaleFitScore, rankBasis } from '../../modules/jobs/listRanking'
 
-// The fit assessment of one ad (owner decision 2026-11-30): the category the list shows, why, the rule that decided it and the ad's own words
-// behind it. Stamped by python/job_scoring/fit_assess.py from the stored answer; nothing here is computed or sent.
+// The fit of one ad. First the job-ops fit score (owner decision 2026-12-01: it orders the Jobs list): the score and the model's reason, stamped by
+// python/job_scoring/jobops_fit.py from the stored answer. Then the P3 fit assessment (owner decision 2026-11-30): the category badge, why, the rule
+// that decided it and the ad's own words behind it, stamped by python/job_scoring/fit_assess.py; it no longer orders the list. Nothing here is
+// computed or sent.
 const VARIANT = { Excellent: 'high', Strong: 'high', Possible: 'medium', Weak: 'low', Irrelevant: 'warn' }
 
 export const REASON_TEXT = {
@@ -21,26 +23,44 @@ const SECOND_OPINION_TEXT = {
   disagrees: 'The assessment reads a different career track, but the role classifier does not agree, so the ad stays Possible.',
 }
 
-// Where the ad sits in the Jobs list's default order and why (listRanking.js, owner brief 2026-12-01); shown with or without a fit answer.
+// Where the ad sits in the Jobs list's default order and why (listRanking.js, owner decision 2026-12-01); shown with or without a score.
 function RankBasis({ job }) {
   return <p className="text-xs text-stone-500">List position: {rankBasis(job).text}</p>
 }
 
+// The job-ops fit score and the model's reason (owner decision 2026-12-01).
+export function JobopsFitScore({ job }) {
+  const score = fitScoreOf(job)
+  return (
+    <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit score</h4>
+      {score === null
+        ? <p className="text-sm text-stone-700 dark:text-stone-300">Not scored yet: no job-ops fit score for this ad.</p>
+        : (
+          <>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-lg font-semibold text-stone-900 dark:text-stone-100">{score}</span>
+              <span className="text-stone-500">of 100 (job-ops fit score)</span>
+              {isStaleFitScore(job) && <span title="Your profile, CV text, the prompt or the model changed since this answer; the next job-ops run asks again."><Badge variant="default">Stale</Badge></span>}
+            </div>
+            {job.jobopsReason && <p className="text-sm text-stone-700 dark:text-stone-300">{job.jobopsReason}</p>}
+          </>
+        )}
+      <RankBasis job={job} />
+    </div>
+  )
+}
+
 export default function FitAssessmentSection({ job }) {
   if (!job) return null
-  if (!job.fitCategory) {
-    return (
-      <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit assessment</h4>
-        <RankBasis job={job} />
-      </div>
-    )
-  }
+  if (!job.fitCategory) return <JobopsFitScore job={job} />
   const quotes = Array.isArray(job.fitQuotes) ? job.fitQuotes.filter((q) => typeof q === 'string' && q.trim()) : []
   const rule = job.fitRule ? RULE_TEXT[job.fitRule] ?? job.fitRule : null
   return (
+    <>
+    <JobopsFitScore job={job} />
     <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit assessment</h4>
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Fit assessment (P3, no longer orders the list)</h4>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge variant={VARIANT[job.fitCategory] || 'default'}>{job.fitCategory}</Badge>
         {job.fitCurrent === false && <span title="Your profile or the assessment prompt changed since this answer; the next Re-scrape asks again."><Badge variant="default">Stale</Badge></span>}
@@ -56,7 +76,7 @@ export default function FitAssessmentSection({ job }) {
           </ul>
         </div>
       )}
-      <RankBasis job={job} />
     </div>
+    </>
   )
 }

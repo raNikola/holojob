@@ -553,15 +553,17 @@ def complete_chat(
     model: str | None = None,
     provider: str | None = None,
     usage_out: dict | None = None,
+    service_tier: str | None = None,
 ) -> str:
     """The reply text of one chat completion, unparsed: a system message when given, the user prompt, a JSON schema only
-    when given (no response_format otherwise). For evaluation adapters that must send a benchmark's prompt verbatim and
-    parse its reply with the benchmark's own parser. Same gate, ledger, tier and reasoning options as complete_json; the
-    measured tokens are copied into `usage_out` when given. HTTP providers only."""
+    when given (no response_format otherwise). For the benchmark adapters and the job-ops fit step, which send a benchmark's prompt
+    verbatim and parse its reply with the benchmark's own parser. Same gate, ledger, tier and reasoning options as complete_json
+    (`service_tier` overrides the tier for this call, as there; a flex 429 / 503 raises FlexUnavailable); the measured tokens are
+    copied into `usage_out` when given. HTTP providers only."""
     name, model, resolved, credential = _target(provider, model)
     if name == "claude-code":
         raise LlmRefused("complete_chat needs an HTTP provider")
-    tier = service_tier_for(name, ai_gate.feature_service_tier())
+    tier = service_tier_for(name, service_tier or ai_gate.feature_service_tier())
     sent = (system or "") + prompt
 
     def call(usage: dict) -> dict:

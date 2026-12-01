@@ -82,13 +82,13 @@ describe('eligibility sub-state inside Unconfirmed (owner decision 2026-11-18, d
   })
 })
 
-describe('default order: coverage, then remote-feasible, then newest (no score or tier change)', () => {
+describe('default order: job-ops score, then remote-feasible, then newest (no score or tier change)', () => {
   const row = (jobId, matchScore, extra = {}) => withFit({ jobId, matchScore, matchLabel: 'x', eligibility: { state: 'unknown' }, llmFacts: { workMode: 'onsite', remoteEligibility: [] }, ...extra })
   const remote = { isRemote: true, llmFacts: { workMode: 'remote', remoteEligibility: [] } }
   const ids = (rows) => defaultOrder(rows).map((r) => r.jobId)
 
-  it('higher coverage always stays above lower, whatever the date or feasibility', () => {
-    expect(ids([row('low-remote-new', 50, { ...remote, fitCoverage: { value: 0.2 }, datePosted: '2026-11-17' }), row('high-old', 72, { fitCoverage: { value: 0.8 }, datePosted: '2020-01-01' })])).toEqual(['high-old', 'low-remote-new'])
+  it('a higher job-ops score always stays above a lower one, whatever the date or feasibility', () => {
+    expect(ids([row('low-remote-new', 50, { ...remote, jobopsScore: 20, datePosted: '2026-11-17' }), row('high-old', 72, { jobopsScore: 80, datePosted: '2020-01-01' })])).toEqual(['high-old', 'low-remote-new'])
   })
 
   it('inside a tier, remote-feasible comes first, then newest first (datePosted, else firstSeen)', () => {

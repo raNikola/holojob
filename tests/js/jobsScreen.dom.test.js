@@ -40,7 +40,7 @@ const many = (count) => Array.from({ length: count }, (_, i) => storedJob(`j${St
   it('sorts the whole list, then shows a batch', async () => {
     stubList({ route: () => routeAnswer([]) })
     const jobs = many(350)
-    jobs[349] = { ...jobs[349], matchScore: 80, fitTier: 'strong', fitCoverage: { value: 1 }, title: 'The best ad' } // the only ad with coverage: it ranks first whatever its place in the list
+    jobs[349] = { ...jobs[349], matchScore: 80, fitTier: 'strong', jobopsScore: 100, title: 'The best ad' } // the only ad with a job-ops score: it ranks first whatever its place in the list
     screen = await mountList({ stored: jobs })
     expect(screen.rows()).toHaveLength(100)
     expect(screen.rows()[0].textContent).toContain('The best ad')

@@ -204,6 +204,22 @@
   {
    "file": "scripts/bench_fit_label_coverage.py",
    "code": "sys.path.insert(0, str(ROOT / \"scripts\"))"
+  },
+  {
+   "file": "python/job_scoring/jobops_fit.py",
+   "code": "sys.path.append(str(ROOT / \"python\"))"
+  },
+  {
+   "file": "python/job_scoring/jobops_fit.py",
+   "code": "sys.path.insert(0, str(ROOT / \"python\" / sub))"
+  },
+  {
+   "file": "tests/python/test_jobops_fit.py",
+   "code": "sys.path.append(str(ROOT / \"python\"))"
+  },
+  {
+   "file": "tests/python/test_jobops_fit.py",
+   "code": "sys.path.insert(0, str(ROOT / \"python\" / sub))"
   }
  ]
 }

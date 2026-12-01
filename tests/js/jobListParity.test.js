@@ -176,8 +176,8 @@ describe('the default sort key is the table\'s default order, as one comparison'
     // route rows add closed rows and rows with no score; shuffle so the arrival order is not the answer
     const rand = rng(seed)
     const rows = [...stored, ...server.map((r) => ({ ...r, blockedBy: rand() < 0.1 ? ['x'] : [], isClosed: r.class === 'closed', matchScore: rand() < 0.5 ? Math.floor(rand() * 100) : null }))]
-      // a fit answer with a coverage (few values, so ties happen), a different track, or none
-      .map((row) => (rand() < 0.6 ? { ...row, fitCategory: 'Strong', fitCoverage: { value: [0, 0.5, 0.75, 1][Math.floor(rand() * 4)] }, roleClass: rand() < 0.15 ? 'other' : row.roleClass } : row))
+      // a job-ops score (few values, so ties happen), stale or current, or none
+      .map((row) => (rand() < 0.6 ? { ...row, jobopsScore: [0, 50, 75, 100][Math.floor(rand() * 4)], jobopsCurrent: rand() < 0.85 } : row))
       .map((row) => ({ row, k: rand() })).sort((a, b) => a.k - b.k).map((x) => x.row)
     const ids = (list) => list.map((r) => r.jobId)
     expect(ids(orderDefault(rows))).toEqual(ids(refDefaultOrder(rows)))
