@@ -216,11 +216,15 @@ def cmd_estimate(args) -> int:
         keys = keys_for(c, frz, ads, f"{sel['provider']}/{sel['model']}")
         todo = [i for i in labels if keys[i] not in store]
         tin = [tokens_of(len((reqs[c][i]["system"] or "") + reqs[c][i]["user"])) for i in todo]
-        plan = sum(t * p["inputPerMTok"] / 1e6 + PLAN_OUT[c] * p["outputPerMTok"] / 1e6 for t in tin)
+        measured = [v["usage"]["output"] for k, v in store.items() if k in set(keys.values()) and isinstance(v["usage"].get("output"), int)]
+        plan_out = round(sum(measured) / len(measured)) if measured else PLAN_OUT[c]  # the stored replies' mean once there are any, else the p90
+        plan = sum(t * p["inputPerMTok"] / 1e6 + plan_out * p["outputPerMTok"] / 1e6 for t in tin)
         worst = sum(t * p["inputPerMTok"] / 1e6 + worst_out * p["outputPerMTok"] / 1e6 for t in tin)
         total_plan += plan
         total_worst += worst
         out["candidates"][c] = {"toAsk": len(todo), "cached": len(labels) - len(todo), "inputTokensMean": round(sum(tin) / len(tin)) if tin else 0,
+                                "plannedOutputTokens": plan_out, "plannedFrom": f"{len(measured)} measured replies" if measured else "ledger p90",
+                                "spentSoFarUsd": round(sum(v["usd"] for k, v in store.items() if k in set(keys.values())), 4),
                                 "plannedUsd": round(plan, 4), "plannedUsdPerAd": round(plan / len(todo), 5) if todo else 0,
                                 "worstCaseUsd": round(worst, 4), "suggestedMaxUsd": round(min(worst, plan * 1.5) + 0.005, 2)}
     totals = ai_gate.totals(None, ai_gate.load_settings())
@@ -259,6 +263,8 @@ def cmd_run(args) -> int:
     keys = keys_for(c, frz, ads, model_key)
     store = load_store(c)
     todo = [i for i in sorted(labels) if keys[i] not in store["replies"]]
+    if args.limit:
+        todo = todo[:args.limit]  # a trial: the first N unanswered ads in id order
     if not todo:
         print("nothing to ask: every reply is stored")
         return 0
@@ -370,7 +376,8 @@ def main(argv=None) -> int:
     run.add_argument("--candidate", required=True, choices=ad.CANDIDATES)
     run.add_argument("--max-usd", type=float, default=None)
     run.add_argument("--confirm", action="store_true")
-    run.add_argument("--workers", type=int, default=4)
+    run.add_argument("--workers", type=int, default=1)
+    run.add_argument("--limit", type=int, default=0, help="ask at most N ads (a trial run; the rest stays for a later run)")
     sub.add_parser("evaluate")
     args = ap.parse_args(argv)
     return {"freeze": cmd_freeze, "estimate": cmd_estimate, "run": cmd_run, "evaluate": cmd_evaluate}[args.cmd](args)
