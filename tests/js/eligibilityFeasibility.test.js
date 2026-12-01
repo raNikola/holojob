@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { clearRemoteText, eligibilityBadges, eligibilityFeasibility, isRemoteFeasible } from '../../src/modules/jobs/workAuthorization.js'
+import { clearRemoteText, eligibilityBadges, eligibilityFeasibility, isRemoteFeasible, workModeStateOf } from '../../src/modules/jobs/workAuthorization.js'
+import { splitMissingSkills } from '../../src/modules/jobs/missingSkills.js'
 import { defaultOrder, postedTimeOf } from '../../src/modules/jobs/jobTableModel.js'
 import { CLEAR_ALL_FILTERS, MORE_FILTER_KEYS, activeFilterChips, filterJobs, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
 import { getDefaultJobsState } from '../../src/modules/jobs/jobStorage.js'
@@ -33,7 +34,25 @@ describe('eligibility sub-state inside Unconfirmed (owner decision 2026-11-18, d
     expect(eligibilityFeasibility(unknown({ eligibility: { state: 'unknown', b2b: true, kind: 'b2b_exception' } }))).toBe('remote_feasible')
     expect(eligibilityFeasibility(unknown({}, { workMode: 'onsite' }))).toBe('onsite_needs_authorization')
     expect(eligibilityFeasibility(unknown({}, { workMode: 'hybrid' }))).toBe('onsite_needs_authorization')
-    expect(eligibilityFeasibility(unknown())).toBe('onsite_needs_authorization')
+    // an ad that states no work mode is not an office job: the board's default `isRemote: false` is no statement (owner decision 2026-12-01)
+    expect(eligibilityFeasibility(unknown())).toBe('work_mode_not_stated')
+    expect(isRemoteFeasible(unknown())).toBe(false)
+    expect(eligibilityBadges(unknown()).map((b) => b.label)).not.toContain('Onsite, authorization needed')
+  })
+
+  it('the work mode is "not stated" unless the board, the ad read or the ad text says one', () => {
+    expect(workModeStateOf(unknown({ isRemote: false }))).toBe('not_stated')
+    expect(workModeStateOf(unknown({ isRemote: true }))).toBe('remote')
+    expect(workModeStateOf(unknown({}, { workMode: 'hybrid' }))).toBe('hybrid')
+    expect(workModeStateOf(unknown({ workMode: 'on-site' }))).toBe('onsite')
+    expect(workModeStateOf(unknown({ description: 'This is a fully remote role.' }))).toBe('remote')
+  })
+
+  it('a requirement written in the ad is never listed as "not in the ad"; the keyword half is told apart from it', () => {
+    const job = { missingSkills: ['Shipped LLM features', 'Kubernetes', 'Stakeholder management'], llmFacts: { mustHaves: ['Shipped LLM features', 'Stakeholder management'] } }
+    expect(splitMissingSkills(job)).toEqual({ unmatchedRequirements: ['Shipped LLM features', 'Stakeholder management'], unnamedSkills: ['Kubernetes'] })
+    expect(splitMissingSkills({ missingSkills: ['A'] })).toEqual({ unmatchedRequirements: [], unnamedSkills: ['A'] })
+    expect(splitMissingSkills({})).toEqual({ unmatchedRequirements: [], unnamedSkills: [] })
   })
 
   it('the board work mode wins over the extracted one, as in the Location dimension', () => {
@@ -47,9 +66,9 @@ describe('eligibility sub-state inside Unconfirmed (owner decision 2026-11-18, d
     expect(eligibilityFeasibility(text('<p>100% remote</p>', { isRemote: false }))).toBe('remote_feasible')
     // the country restriction still applies to a remote ad
     expect(eligibilityFeasibility(text('We are fully remote', {}, { remoteEligibility: ['US'] }))).toBe('onsite_needs_authorization')
-    // a negation cancels it; plain "remote" is not clear text
+    // a negation cancels it; plain "remote" is not clear text, and an ad that says nothing else states no work mode (owner decision 2026-12-01)
     expect(eligibilityFeasibility(text('This is not a fully remote position', { workMode: 'onsite' }))).toBe('onsite_needs_authorization')
-    expect(eligibilityFeasibility(text('Remote work is possible two days a week'))).toBe('onsite_needs_authorization')
+    expect(eligibilityFeasibility(text('Remote work is possible two days a week'))).toBe('work_mode_not_stated')
     expect(clearRemoteText('We offer work from anywhere')).toBe('work from anywhere')
     // a benefit line or an allowance is not the job
     expect(clearRemoteText('For fully remote workers we provide extra support for their home office.')).toBeNull()
@@ -67,7 +86,7 @@ describe('eligibility sub-state inside Unconfirmed (owner decision 2026-11-18, d
 
   it('is shown as a badge after Unconfirmed, with the reason in the tooltip', () => {
     expect(sub(unknown({ isRemote: true }))).toEqual(['Unconfirmed', 'Remote-feasible'])
-    expect(sub(unknown())).toEqual(['Unconfirmed', 'Onsite, authorization needed'])
+    expect(sub(unknown())).toEqual(['Unconfirmed', 'Work mode not stated'])
     expect(sub({ jobId: 'a', eligibility: { state: 'authorized' } })).toEqual(['Authorized'])
     const badge = eligibilityBadges(unknown({}, { jobCountry: 'RS' })).find((b) => b.label === 'Remote-feasible')
     expect(badge.reason).toMatch(/Serbia/)

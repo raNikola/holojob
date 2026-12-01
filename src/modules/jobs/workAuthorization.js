@@ -73,6 +73,20 @@ export function clearRemoteText(description) {
   return null
 }
 
+export const WORK_MODE_NOT_STATED = 'not_stated'
+
+/**
+ * The work mode the data or the ad actually states: 'remote', 'hybrid', 'onsite', or 'not_stated'. The board's `isRemote` is false by default, so false is no
+ * statement; only a board work mode, the ad read's work mode (`llmFacts.workMode`, "unclear" is unknown), `isRemote === true` or clear remote wording in the ad
+ * text say anything. Display and list order only (owner decision 2026-12-01: an ad that does not say is shown "Not stated", never "Remote: No").
+ */
+export function workModeStateOf(job) {
+  if (job?.isRemote === true || clearRemoteText(job?.description)) return 'remote'
+  const mode = workModeOf(job)
+  if (mode === 'remote' || mode === 'hybrid' || mode === 'onsite') return mode
+  return mode ? mode : WORK_MODE_NOT_STATED
+}
+
 // A remote ad that names no country, or names the world, Europe or Serbia, can be done from Serbia. "EU" does not: Serbia is not in it.
 const REMOTE_OPEN = new Set(['WORLDWIDE', 'EUROPE', 'RS'])
 const SERBIA = 'RS'
@@ -95,6 +109,8 @@ function feasibilityOf(job) {
     if (allowed.some((c) => REMOTE_OPEN.has(c))) return { code: 'remote_feasible', why: `Remote, open to ${allowed.join(', ')}.` }
     return { code: 'onsite_needs_authorization', why: `Remote, but limited to ${allowed.join(', ')}, which does not include Serbia.` }
   }
+  // The ad and the board do not say whether it is remote: nothing here shows an office job (owner decision 2026-12-01).
+  if (workModeStateOf(job) === WORK_MODE_NOT_STATED) return { code: 'work_mode_not_stated', why: 'The ad does not state a work mode, so whether a work permit is needed is not clear.' }
   return { code: 'onsite_needs_authorization', why: 'Not remote: an office job outside Serbia needs a work permit the ad does not promise.' }
 }
 
@@ -103,6 +119,7 @@ export const eligibilityFeasibility = (job) => feasibilityOf(job)?.code ?? null
 const FEASIBILITY_BADGES = {
   remote_feasible: { label: 'Remote-feasible', variant: 'high' },
   onsite_needs_authorization: { label: 'Onsite, authorization needed', variant: 'warn' },
+  work_mode_not_stated: { label: 'Work mode not stated', variant: 'medium' },
 }
 
 /** For the list order: the ad can be taken from Serbia as it stands (authorized, sponsored, or an Unconfirmed ad that is remote-feasible). */

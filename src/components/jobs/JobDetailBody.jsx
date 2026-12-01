@@ -2,7 +2,6 @@ import { ExternalLink } from 'lucide-react'
 import Badge from '../ui/Badge'
 import FitScore from './FitScore'
 import KeptRescoreButton from './KeptRescoreButton'
-import { scoreRowChips } from '../../modules/jobs/fitScore'
 import { adNotReadLabel, manyUnknownMustsLabel } from '../../modules/jobs/fitTier'
 import JobTailorActions from './JobTailorActions'
 import ApplicationTrackerPanel from './ApplicationTrackerPanel'
@@ -10,9 +9,9 @@ import JobAIToolsPanel, { AiToolsSection } from '../ai/JobAIToolsPanel'
 import RelatedContactsPanel from '../outreach/RelatedContactsPanel'
 import { hasMatchScores, isInsufficientData, isNotRead } from '../../modules/jobs/matchScore'
 import { getJobProvider } from '../../modules/jobs/jobFilters'
-import { isCapReason } from '../../modules/jobs/workAuthorization'
+import { isCapReason, workModeStateOf, WORK_MODE_NOT_STATED } from '../../modules/jobs/workAuthorization'
+import { splitMissingSkills } from '../../modules/jobs/missingSkills'
 import AuthorizationBadge from './AuthorizationBadge'
-import RoleClassBadge from './RoleClassBadge'
 import JobDescription from './JobDescription'
 import { formatSeen, historyBadges } from '../../modules/jobs/jobHistory'
 import { formatMonthlyEur, salaryBadges } from '../../modules/jobs/jobSalary'
@@ -24,6 +23,8 @@ import EmployerRefreshBox from './EmployerRefreshBox'
 import { jobStatusLabel } from '../../modules/jobs/manualJob'
 import EngineShadowSection, { EngineShadowBadge } from './EngineShadowSection'
 import { LABELS_NOTE, labelChips, repostBadge, textCheckChip, useAdDerived } from '../../modules/jobs/adDerived'
+
+const WORK_MODE_WORDS = { remote: 'Yes', hybrid: 'Hybrid', onsite: 'Onsite, not remote', [WORK_MODE_NOT_STATED]: 'Not stated' }
 
 const DIMENSION_LABELS = {
   roleMatch: 'Role',
@@ -93,6 +94,8 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
   const limits = (job.reasons || []).filter(isLimit)
   const positiveReasons = (job.reasons || []).filter((r) => !r.startsWith('Red flag:') && !isLimit(r) && !isFitReason(r))
   const provider = getJobProvider(job)
+  const workMode = workModeStateOf(job)
+  const { unmatchedRequirements, unnamedSkills } = splitMissingSkills(job)
   const showAiTabs = (showScores || job.keptByUser === true) && includeAiTools
   const documents = showScores && includeTailor
     ? <JobTailorActions job={job} apiAvailable={apiAvailable} onJobUpdated={onJobUpdated} />
@@ -107,7 +110,10 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
           <AuthorizationBadge job={job} />
         </div>
         <div><dt className="text-xs text-stone-500">Provider</dt><dd>{provider || '—'}</dd></div>
-        <div><dt className="text-xs text-stone-500">Remote</dt><dd>{job.isRemote ? 'Yes' : 'No'}</dd></div>
+        <div>
+          <dt className="text-xs text-stone-500">Remote</dt>
+          <dd title={workMode === WORK_MODE_NOT_STATED ? 'Neither the board nor the ad says whether the job is remote, hybrid or onsite.' : undefined}>{WORK_MODE_WORDS[workMode] ?? workMode}</dd>
+        </div>
         <div><dt className="text-xs text-stone-500">Status</dt><dd><Badge>{jobStatusLabel(job.status)}</Badge></dd></div>
         {job.salaryMonthlyEur && (
           <div>
@@ -160,24 +166,34 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
 
       {showScores && (
         <>
+          {/* One score (owner decision 2026-12-01): the job-ops fit score, its reason and the list position come first. The old Fit Score, its priority and
+              apply chips, the role class and the P3 value are not in the header: the old number and breakdown are collapsed below, the P3 value is collapsed in
+              FitAssessmentSection. */}
+          <FitAssessmentSection job={job} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <FitScore score={job.matchScore} label={job.matchLabel} reasons={job.insufficientReasons} size="lg" />
-            <RoleClassBadge job={job} />
-            {scoreRowChips(job).map((c) => <Badge key={c.kind} variant={c.variant}>{c.text}</Badge>)}
             {manyUnknownMustsLabel(job) && <Badge variant="default">{manyUnknownMustsLabel(job)}</Badge>}
             {adNotReadLabel(job) && <Badge variant="default">{adNotReadLabel(job)}</Badge>}
             <EngineShadowBadge shadow={job.engineShadow} />
           </div>
           <ConfidenceNote job={job} />
-          <ScoreBreakdown breakdown={job.scoreBreakdown} />
           <div>
             <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Matched skills</h4>
             <SkillChips skills={job.matchedSkills} />
           </div>
-          <div>
-            <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Not mentioned in this ad</h4>
-            <SkillChips skills={job.missingSkills} variant="missing" />
-          </div>
+          {unmatchedRequirements.length > 0 && (
+            <div>
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Ad requirements with no word match in your profile</h4>
+              <SkillChips skills={unmatchedRequirements} variant="missing" />
+              <p className="mt-1 text-xs text-stone-500">These are written in the ad. The check compares words only, so a requirement you meet in other words is listed too; it is not a verdict.</p>
+            </div>
+          )}
+          {unnamedSkills.length > 0 && (
+            <div>
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Your key skills this ad does not name</h4>
+              <SkillChips skills={unnamedSkills} variant="missing" />
+              <p className="mt-1 text-xs text-stone-500">High-priority keywords from your profile that do not appear in the ad text.</p>
+            </div>
+          )}
           {limits.length > 0 && (
             <div>
               <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">Limits</h4>
@@ -186,17 +202,8 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
               </ul>
             </div>
           )}
-          <FitAssessmentSection job={job} />
           <FitJudgementSection fit={job.llmFit} />
           <EngineShadowSection shadow={job.engineShadow} />
-          {positiveReasons.length > 0 && (
-            <div>
-              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Why this scored well</h4>
-              <ul className="list-inside list-disc text-sm text-stone-700 dark:text-stone-300">
-                {positiveReasons.map((r) => <li key={r}>{r}</li>)}
-              </ul>
-            </div>
-          )}
           {job.redFlags?.length > 0 && (
             <div>
               <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-600">Red flags</h4>
@@ -205,6 +212,20 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
               </ul>
             </div>
           )}
+          <details className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-800" data-testid="old-score-breakdown">
+            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-stone-500">Old Fit Score breakdown (not used for ranking)</summary>
+            <p className="text-xs text-stone-500">The list is ranked by the job-ops fit score above. This is the earlier keyword-based score, kept for reference.</p>
+            <FitScore score={job.matchScore} label={job.matchLabel} reasons={job.insufficientReasons} size="lg" />
+            <ScoreBreakdown breakdown={job.scoreBreakdown} />
+            {positiveReasons.length > 0 && (
+              <div>
+                <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">What the old score counted</h4>
+                <ul className="list-inside list-disc text-sm text-stone-700 dark:text-stone-300">
+                  {positiveReasons.map((r) => <li key={r}>{r}</li>)}
+                </ul>
+              </div>
+            )}
+          </details>
         </>
       )}
 
