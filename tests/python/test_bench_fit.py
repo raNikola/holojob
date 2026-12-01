@@ -33,7 +33,7 @@ def test_an_ad_carries_public_fields_only_and_no_contact_or_owner_identifier():
 def test_no_request_of_any_candidate_holds_owner_only_fields_or_identifiers():
     from calibration.prelabel import owner_leaks
     from redact import identity_of
-    cv = {"text": "Current role:\n  Product Manager", "focus": {"job_titles": ["Product Manager"], "seniority": "senior", "summary": "s", "key_skills": ["a"]},
+    cv = {"text": "Current role:\n  Product Manager", "location": "Nis, Serbia · relocation: abroad · work mode: remote", "focus": {"job_titles": ["Product Manager"], "seniority": "senior", "summary": "s", "key_skills": ["a"]},
           "skills": ["a"]}
     a = mbf.ad_of(_row(), identity_of(OWNER))
     for c in ad.CANDIDATES:

@@ -1,8 +1,8 @@
 {
  "date": "2026-12-01",
- "adapterVersion": 1,
+ "adapterVersion": 2,
  "model": "openai/gpt-6-luna",
- "cvSha256": "fbaa7c272063ae3c27f2883c1d092804cdd80698b213ca8f2a8c240a31a08039",
+ "cvSha256": "4fa0a2fe850d60b7db1165644bbe689fc4cf3c3ecd4c22975ce9ac01358a115e",
  "cvCounts": {
   "chars": 7362,
   "sections": {
@@ -16,13 +16,14 @@
    "Target roles": 3
   },
   "targetRoles": 16,
-  "skills": 54
+  "skills": 54,
+  "locationSlotParts": 3
  },
  "sourceHashes": {
-  "job-ops": "000be646e8314bc811ed0cbc24163c39e6ea59e20ff79e409e54331f81a48a19",
+  "job-ops": "50d718803986dc1bc58e7379ffd74dcf6632119a2b5eba87f4cafe6e6ae5600a",
   "careerpulse": "917314bba01c06e948dcd0e57dc56ff7b10d9b4a123f38cd0737acd8c4be37d0",
   "jobsync": "752938b5ae4a3182f71e557401df32a034ad3cf5e6394af54f17415c53e2926a",
-  "jobapply": "af92076b2844f25933ae6203139268ffb72c4be679f2f5962eb64b8e88e1d2de"
+  "jobapply": "5c1491765464aea39e986a60af59a708f76f1727c9b185a17f8316735adacb29"
  },
  "sources": {
   "job-ops": [
@@ -31,7 +32,8 @@
    "job-ops/orchestrator/src/server/services/scorer.ts:329-341",
    "job-ops/orchestrator/src/server/services/scorer.ts:484-511",
    "job-ops/orchestrator/src/server/services/job-fact-patches.ts:5-25",
-   "job-ops/orchestrator/src/server/services/llm/utils/json.ts:3-31"
+   "job-ops/orchestrator/src/server/services/llm/utils/json.ts:3-31",
+   "job-ops/orchestrator/src/server/services/scorer.ts:599-602"
   ],
   "careerpulse": [
    "CareerPulse/app/matcher.py:9-93",
@@ -46,7 +48,8 @@
   ],
   "jobapply": [
    "jobapply/jobapply/agents/fit_scorer.py:12-34",
-   "jobapply/jobapply/models.py:134-140"
+   "jobapply/jobapply/models.py:134-140",
+   "jobapply/jobapply/profile.py:180-194"
   ]
  },
  "schemaSha256": {

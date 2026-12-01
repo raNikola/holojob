@@ -18,7 +18,7 @@ import os
 import re
 from pathlib import Path
 
-ADAPTER_VERSION = 1
+ADAPTER_VERSION = 2  # 2: the candidate-location slots of job-ops and jobapply are filled (owner 2026-12-01)
 FEATURE = "bench-fit-experiment"
 BENCH = Path(os.environ.get("HOLOJOB_BENCH_DIR") or Path.home() / "holojob-eval" / "benchmarks")
 CANDIDATES = ("job-ops", "careerpulse", "jobsync", "jobapply")
@@ -32,6 +32,7 @@ SOURCES: dict[str, list[tuple[str, int, int]]] = {
         ("job-ops/orchestrator/src/server/services/scorer.ts", 484, 511),  # buildScoringPrompt
         ("job-ops/orchestrator/src/server/services/job-fact-patches.ts", 5, 25),  # PATCHABLE_JOB_FIELDS
         ("job-ops/orchestrator/src/server/services/llm/utils/json.ts", 3, 31),    # parseJsonContent
+        ("job-ops/orchestrator/src/server/services/scorer.ts", 599, 602),  # sanitizeBasics: label, headline, summary, location
     ],
     "careerpulse": [
         ("CareerPulse/app/matcher.py", 9, 93),     # ROLE_TAXONOMY + SCORING_PROMPT
@@ -47,6 +48,7 @@ SOURCES: dict[str, list[tuple[str, int, int]]] = {
     "jobapply": [
         ("jobapply/jobapply/agents/fit_scorer.py", 12, 34),
         ("jobapply/jobapply/models.py", 134, 140),
+        ("jobapply/jobapply/profile.py", 180, 194),  # _render_header: the Location line of the profile text
     ],
 }
 
@@ -156,7 +158,8 @@ def _js_json(value) -> str:
 def jobops_request(cv: dict, ad: dict) -> dict:
     template, instr, fields = _jobops_parts()
     # sanitizeProfileForPrompt (scorer.ts:514-596): the canonical CV text sits in basics.summary; every section it builds is present, empty.
-    profile = {"basics": {"summary": cv["text"]}, **{k: [] for k in ("skills", "experience", "projects", "education", "languages", "awards",
+    basics = {"summary": cv["text"], **({"location": cv["location"]} if cv.get("location") else {})}  # basics.location: the candidate-location slot
+    profile = {"basics": basics, **{k: [] for k in ("skills", "experience", "projects", "education", "languages", "awards",
                                                                      "certifications", "publications", "volunteer", "interests")}}
     tokens = {"profileJson": _js_json(profile), "jobTitle": ad["title"], "employer": ad["company"], "location": ad["location"] or "Not specified",
               "salary": "Not specified", "degreeRequired": "Not specified", "disciplines": "Not specified",
@@ -336,7 +339,10 @@ JOBAPPLY_SCHEMA = {  # FitScore (models.py:134-140) as a json_schema response fo
 def jobapply_request(cv: dict, ad: dict) -> dict:
     system, pieces = _jobapply_parts()
     skills = cv["skills"]
-    values = [", ".join(skills) if skills else "(none)", ad["title"], ad["company"], ad["location"], (ad["description"] or "")[:12000], cv["text"][:16000]]
+    # profile_to_text (profile.py:276-296) opens with a Header section whose Location line is the candidate-location slot; its Name / Email /
+    # Phone / Links lines are never sent (privacy), so the header holds the Location line alone.
+    profile_text = (f"## Header\n- **Location:** {cv['location']}\n\n" if cv.get("location") else "") + cv["text"]
+    values = [", ".join(skills) if skills else "(none)", ad["title"], ad["company"], ad["location"], (ad["description"] or "")[:12000], profile_text[:16000]]
     user = pieces[0] + "".join(str(v) + p for v, p in zip(values, pieces[1:]))
     return {"system": system, "user": user, "schema": JOBAPPLY_SCHEMA}
 

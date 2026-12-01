@@ -48,8 +48,13 @@ Excluded, with the reason:
   Never sent: notes, extra links, source URL, any score or flag. Every rendered request passes `owner_leaks` at estimate time and again at call
   time, and fails closed.
 - **Fixed:** jobsync's `buildDateNote` is pinned to 2026-12-01, and job-ops' scoring instructions use the default (empty).
-- **Open (the solutions leave it to the user):** the candidate's location and remote preference are not sent. job-ops (15 points), CareerPulse
-  ("Culture & logistics", 20%) and jobsync (no location rubric) therefore judge location without knowing where the candidate is. P3 does not see it either.
+- **Candidate-location slot (owner 2026-12-01, adapter version 2, re-frozen before any call):** where an original prompt has a slot for the
+  candidate's location, it gets one string built from the profile settings: `basicProfile.location · relocation: <relocation> · work mode: <remotePreference>`.
+  The slots are job-ops `basics.location` (`sanitizeBasics`, `scorer.ts:599-602`) and jobapply's profile-text header `Location` line
+  (`profile.py:180-194`; the header's Name / Email / Phone / Links lines are never sent). CareerPulse and jobsync have no such slot:
+  CareerPulse's declared focus is titles, seniority, summary and skills only (`matcher.py:150-176`, location is only in its rubric, `:79`), and
+  jobsync's resume converter has only per-job experience locations (`resumeText.ts:46`). Both therefore judge remote fit without knowing where
+  the candidate is or wants to work. The leak scan is unchanged.
 
 ## Ads (frozen in freeze.json: ids and labels only)
 

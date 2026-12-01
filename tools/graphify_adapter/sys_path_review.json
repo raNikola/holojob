@@ -200,6 +200,10 @@
   {
    "file": "tests/python/test_bench_fit.py",
    "code": "sys.path.insert(0, str(Path(__file__).resolve().parents[2] / \"scripts\"))"
+  },
+  {
+   "file": "scripts/bench_fit_label_coverage.py",
+   "code": "sys.path.insert(0, str(ROOT / \"scripts\"))"
   }
  ]
 }

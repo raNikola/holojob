@@ -62,14 +62,24 @@ def build_cv() -> tuple[dict, dict]:
     red = {k: [redact_cv_text(x, identity[0], identity[1])[0] for x in v] for k, v in sections.items()}
     flat = [redact_cv_text(x, identity[0], identity[1])[0] for x in flat]
     text = fit_b.render_summary(red)
+    # The candidate-location slot (job-ops basics.location, jobapply's header Location line), filled from the profile settings (owner
+    # 2026-12-01): location, relocation, work mode. The same string for every candidate that has such a slot; CareerPulse and jobsync have none.
+    basic = profile.get("basicProfile") or {}
+    parts = [fit_b._plain(basic.get("location"))]
+    if fit_b._plain(basic.get("relocation")):
+        parts.append(f"relocation: {fit_b._plain(basic.get('relocation'))}")
+    if fit_b._plain(basic.get("remotePreference")):
+        parts.append(f"work mode: {fit_b._plain(basic.get('remotePreference'))}")
+    location = redact_cv_text(" · ".join(p for p in parts if p), identity[0], identity[1])[0]
     focus = {"job_titles": flat, "seniority": (red.get("Seniority") or [""])[0], "summary": (red.get("Summary") or [""])[0], "key_skills": red.get("Skills") or []}
     skills = red.get("Skills") or []
-    blob = json.dumps({"text": text, "focus": focus, "skills": skills}, ensure_ascii=False, sort_keys=True)
+    blob = json.dumps({"text": text, "focus": focus, "skills": skills, "location": location}, ensure_ascii=False, sort_keys=True)
     leaks = find_leaks(blob, identity[0], identity[1])
     if leaks:
         raise SystemExit("stopped: the CV text still holds " + ", ".join(leaks) + "; nothing is built")
-    cv = {"text": text, "focus": focus, "skills": skills, "sha256": hashlib.sha256(blob.encode("utf-8")).hexdigest(),
-          "counts": {"chars": len(text), "sections": {k: len(v) for k, v in red.items()}, "targetRoles": len(flat), "skills": len(skills)}}
+    cv = {"text": text, "focus": focus, "skills": skills, "location": location, "sha256": hashlib.sha256(blob.encode("utf-8")).hexdigest(),
+          "counts": {"chars": len(text), "sections": {k: len(v) for k, v in red.items()}, "targetRoles": len(flat), "skills": len(skills),
+                     "locationSlotParts": sum(1 for p in parts if p)}}
     return cv, profile
 
 
