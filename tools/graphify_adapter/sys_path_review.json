@@ -192,6 +192,14 @@
   {
    "file": "python/job_scoring/fit_assess.py",
    "code": "sys.path.insert(0, str(ROOT / \"python\" / sub))"
+  },
+  {
+   "file": "scripts/measure_bench_fit.py",
+   "code": "sys.path.insert(0, str(ROOT / \"scripts\"))"
+  },
+  {
+   "file": "tests/python/test_bench_fit.py",
+   "code": "sys.path.insert(0, str(Path(__file__).resolve().parents[2] / \"scripts\"))"
   }
  ]
 }
