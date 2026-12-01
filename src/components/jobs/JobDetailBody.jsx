@@ -114,7 +114,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
         <div>
           <dt className="text-xs text-stone-500">Location</dt>
           <dd>{job.location || '—'}</dd>
-          <AuthorizationBadge job={job} />
+          <AuthorizationBadge job={job} detail />
         </div>
         <div><dt className="text-xs text-stone-500">Provider</dt><dd>{provider || '—'}</dd></div>
         <div>

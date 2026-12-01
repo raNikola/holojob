@@ -203,7 +203,6 @@ describe('a kept row lasts', () => {
     stubList({ route: good, ledger: ledgerRow(), scored })
     await keepThenReload(() => stubList({ route: () => routeAnswer([routeRow('s1'), routeRow('abs', 'stale', { title: 'The absent ad', lastSeen: ago(90) })]), scored }))
     expect(absentRow()).toBeTruthy()
-    expect(screen.text()).toContain('Stale')
   })
 
   it('in today\'s list too, when the route fails', async () => {

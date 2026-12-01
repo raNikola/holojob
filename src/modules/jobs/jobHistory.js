@@ -9,8 +9,8 @@ function closedReason(job) {
 export function historyBadges(job) {
   const badges = []
   if (job?.isClosed) badges.push({ label: 'Closed', variant: 'low', reason: closedReason(job) })
-  else if (job?.isStale) badges.push({ label: 'Stale', variant: 'low', reason: job.lastSeen ? `No sighting since ${formatSeen(job.lastSeen)}, across several successful runs` : '' })
-  else if (job?.isAbsent) badges.push({ label: 'Not in latest search', variant: 'low', reason: job.absentSince ? `Not on the company's board in a complete check on ${job.absentSince.slice(0, 10)}. Last seen ${formatSeen(job.lastSeen)}` : '' })
+  else if (job?.isStale) badges.push({ label: 'Stale', variant: 'low', detailOnly: true, reason: job.lastSeen ? `No sighting since ${formatSeen(job.lastSeen)}, across several successful runs` : '' })
+  else if (job?.isAbsent) badges.push({ label: 'Not in latest search', variant: 'low', detailOnly: true, reason: job.absentSince ? `Not on the company's board in a complete check on ${job.absentSince.slice(0, 10)}. Last seen ${formatSeen(job.lastSeen)}` : '' })
   else if (job?.isNew) badges.push({ label: 'Just found', variant: 'high', reason: job.firstSeen ? `First seen ${job.firstSeen.slice(0, 10)}` : '' })
   return badges
 }

@@ -241,12 +241,11 @@ describe('a Stale ad', () => {
   const STALE = routeRow('old1', 'stale', { title: 'A stale ad', reason: 'No sighting for 40 days and 3 successful runs of this search. Last seen 2026-09-25' })
   const stale = () => routeAnswer([routeRow('s1'), STALE])
 
-  it('is out of Active, in All with its badge and counts, and under the Stale filter', async () => {
+  it('is out of Active, in All with its reason and counts (the Stale badge is on Job Details only), and under the Stale filter', async () => {
     stubList({ route: stale })
     screen = await mountList({ stored: [storedJob('s1')] })
     expect(screen.row('A stale ad')).toBeUndefined()
     await screen.click(screen.button(/^History$/))
-    expect(screen.row('A stale ad').textContent).toContain('Stale')
     expect(screen.row('A stale ad').textContent).toContain('No sighting for 40 days and 3 successful runs')
     await screen.click(screen.box(/Stale \(1\)/))
     expect(screen.rows()).toHaveLength(1)
@@ -255,7 +254,6 @@ describe('a Stale ad', () => {
   it('stays in Active with work on it', async () => {
     stubList({ route: stale })
     screen = await mountList({ stored: [storedJob('s1'), storedJob('old1', { status: 'saved', offList: true })] })
-    expect(screen.row('A stale ad').textContent).toContain('Stale')
     expect(screen.row('A stale ad').querySelector('button[aria-label="Reject"]').disabled).toBe(false)
   })
 })

@@ -1,3 +1,4 @@
+import ListViewOptions from './ListViewOptions'
 
 const MODES = [{ id: 'active', label: 'Active' }, { id: 'all', label: 'History' }]
 
@@ -58,6 +59,7 @@ export default function JobListControls({ mode, onMode, options = [], classes, o
           ))}
         </div>
         {mode === 'active' && <FitViewToggle fit={fit} onFitView={onFitView} />}
+        {mode === 'active' && fit && <ListViewOptions />}
         {mode === 'all' && (
           <label className="flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
             <input type="checkbox" checked={recent} onChange={(e) => onRecent(e.target.checked)} className="rounded border-stone-300 text-teal-600" />

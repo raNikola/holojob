@@ -84,13 +84,10 @@ describe('paging: the whole list is sorted, then a batch is taken', () => {
     expect(html).not.toContain('more</button>')
   })
 
-  it('the Provider column is judged on the whole list', () => {
+  it('the provider is not a list column any more: it is on Job Details only (owner 2026-12-01)', () => {
     viewport(true)
-    const jobs = list(150).map((j) => ({ ...j, provider: '', site: '' }))
-    jobs[149] = { ...jobs[149], blockedBy: [{ kind: 'language', text: 'needs German' }], provider: 'greenhouse', title: 'Last in the sort' }
-    const html = render(jobs)
-    expect(html).toContain('Last in the sort')
-    expect(html).toContain('Provider')
+    const jobs = list(3).map((j) => ({ ...j, provider: 'greenhouse' }))
+    expect(render(jobs)).not.toContain('>Provider<')
   })
 })
 

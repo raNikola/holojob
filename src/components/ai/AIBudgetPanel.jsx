@@ -190,34 +190,27 @@ export default function AIBudgetPanel() {
         <div className="space-y-4">
           {usage.settings.error && <Alert variant="error" title="Settings file unusable">{usage.settings.error}. Paid calls are refused until you save.</Alert>}
           {!usage.settingsFileExists && <p className="text-xs text-stone-500">No settings file yet: budget 0, automatic AI tasks off.</p>}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="Daily limit" type="number" min="0" step="any" value={form.dailyLimit} onChange={set('dailyLimit')} />
-            <Input label="Monthly limit" type="number" min="0" step="any" value={form.monthlyLimit} onChange={set('monthlyLimit')} />
-            <Input label="Max paid calls per day (empty = none)" type="number" min="0" step="1" value={form.maxCallsDaily} onChange={set('maxCallsDaily')} />
-            <Input label="Max paid calls per month (empty = none)" type="number" min="0" step="1" value={form.maxCallsMonthly} onChange={set('maxCallsMonthly')} />
-            <Input label="Re-scrape: spend limit per run (empty = not set, no paid step runs)" type="number" min="0" step="any" value={form.runLimitUsd} onChange={set('runLimitUsd')} />
-            <Input label="Re-scrape: ads per run (empty = not set, no paid step runs)" type="number" min="0" step="1" value={form.runLimitAds} onChange={set('runLimitAds')} />
-            <Input label="Re-scrape: asks again for an ad whose class answer anchored no class (retries, 0 to 5; after that it never asks again)" type="number" min="0" max="5" step="1" value={form.classifyRetries} onChange={set('classifyRetries')} />
-            <Input label="Jobs: ads loaded per page (1 to 1000)" type="number" min="1" max="1000" step="1" value={form.jobsPageSize} onChange={set('jobsPageSize')} />
-            <Input label="Jobs: Active list keeps an ad the latest search did not return for (days, 1 to 365)" type="number" min="1" max="365" step="1" value={form.activeWindowDays} onChange={set('activeWindowDays')} />
-            <Input label="Estimated output tokens per call" type="number" min="0" step="1" value={form.estimatedOutputTokens} onChange={set('estimatedOutputTokens')} />
-            <Input label="Currency" value={form.currency} onChange={set('currency')} />
-            <Input label="Timezone (IANA)" value={form.timezone} onChange={set('timezone')} placeholder="Europe/Belgrade" />
-          </div>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={form.automationEnabled}
-              onChange={(e) => setForm({ ...form, automationEnabled: e.target.checked })} />
-            <span>Automatic AI tasks (scheduled pipeline, enrichment without --manual). Off by default; on needs a confirm.</span>
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={form.allowEngineFill}
-              onChange={(e) => setForm({ ...form, allowEngineFill: e.target.checked })} />
-            <span>
-              Allow engine fill in Re-scrape (sends the ad and a redacted evidence index built from your profile, never your name, e-mail, phone or links, to the AI provider).
-              Off by default; on needs a confirm.
-            </span>
-          </label>
-          <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+          <fieldset className="space-y-3 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Spend limits</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="Daily limit" type="number" min="0" step="any" value={form.dailyLimit} onChange={set('dailyLimit')} />
+              <Input label="Monthly limit" type="number" min="0" step="any" value={form.monthlyLimit} onChange={set('monthlyLimit')} />
+              <Input label="Max paid calls per day (empty = none)" type="number" min="0" step="1" value={form.maxCallsDaily} onChange={set('maxCallsDaily')} />
+              <Input label="Max paid calls per month (empty = none)" type="number" min="0" step="1" value={form.maxCallsMonthly} onChange={set('maxCallsMonthly')} />
+              <Input label="Re-scrape: spend limit per run (empty = not set, no paid step runs)" type="number" min="0" step="any" value={form.runLimitUsd} onChange={set('runLimitUsd')} />
+              <Input label="Re-scrape: ads per run (empty = not set, no paid step runs)" type="number" min="0" step="1" value={form.runLimitAds} onChange={set('runLimitAds')} />
+              <Input label="Estimated output tokens per call" type="number" min="0" step="1" value={form.estimatedOutputTokens} onChange={set('estimatedOutputTokens')} />
+              <Input label="Currency" value={form.currency} onChange={set('currency')} />
+              <Input label="Timezone (day and month boundaries, IANA)" value={form.timezone} onChange={set('timezone')} placeholder="Europe/Belgrade" />
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Paid steps and service tiers</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={form.automationEnabled}
+                onChange={(e) => setForm({ ...form, automationEnabled: e.target.checked })} />
+              <span>Automatic AI tasks (scheduled pipeline, enrichment without --manual). Off by default; on needs a confirm.</span>
+            </label>
             <label className="flex items-center gap-2 text-sm">
               <span>Reading (ad facts): service tier</span>
               <select className="rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800" value={form.readingServiceTier}
@@ -228,7 +221,7 @@ export default function AIBudgetPanel() {
               </select>
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <span>Fit score (job-ops) service tier</span>
+              <span>Fit score (job-ops): service tier</span>
               <select className="rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800" value={form.fitServiceTier}
                 onChange={(e) => setForm({ ...form, fitServiceTier: e.target.value })}>
                 <option value="flex">Flex (half price, may be unavailable)</option>
@@ -242,47 +235,26 @@ export default function AIBudgetPanel() {
                 When flex cannot serve a job-ops fit call, ask it once more at the standard tier (about twice the price), inside the run limit. Off by default; on needs a confirm.
               </span>
             </label>
+            <Input label="Re-scrape: asks again for an ad whose class answer anchored no class (retries, 0 to 5; after that it never asks again)" type="number" min="0" max="5" step="1" value={form.classifyRetries} onChange={set('classifyRetries')} />
+          </fieldset>
+          <fieldset className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Privacy switches (what may leave this server)</legend>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={form.allowJobopsFit}
                 onChange={(e) => setForm({ ...form, allowJobopsFit: e.target.checked })} />
               <span>
-                Allow the job-ops fit score (one call per ad with job-ops&apos; scoring prompt: the ad and your CV summary, incl. location, relocation and work
-                mode; never your name, e-mail, phone or links). Its score orders the Jobs list. Re-scrape runs it for new ads and for Active ads with no answer yet (an answer that went stale is never re-paid by a run); the tier above and the run limits apply. Off by default; on needs a confirm.
+                Allow the job-ops fit score (one call per ad: the ad and your CV summary, incl. location, relocation and work mode; never your name, e-mail, phone or links).
+                Re-scrape runs it for new ads and for Active ads with no answer yet (an answer that went stale is never re-paid by a run); the tier above and the run limits apply. Its minimum score and list options are on the Jobs page. Off by default; on needs a confirm.
               </span>
             </label>
-            <label className="flex items-center gap-2 text-sm">
-              <span>Minimum fit score: the Recommended list (0 to 100; a starting value, not calibrated)</span>
-              <input type="number" min="0" max="100" step="1" className="w-20 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
-                value={form.minFitScore} onChange={(e) => setForm({ ...form, minFitScore: e.target.value })} />
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={form.allowEngineFill}
+                onChange={(e) => setForm({ ...form, allowEngineFill: e.target.checked })} />
+              <span>
+                Allow engine fill in Re-scrape (sends the ad and a redacted evidence index built from your profile, never your name, e-mail, phone or links, to the AI provider).
+                Off by default; on needs a confirm.
+              </span>
             </label>
-            <label className="flex items-center gap-2 text-sm">
-              <span>Or recommend the top N percent of the scored ads instead (1 to 100; empty = use the minimum above)</span>
-              <input type="number" min="1" max="100" step="1" className="w-20 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
-                value={form.recommendedPercentile} onChange={(e) => setForm({ ...form, recommendedPercentile: e.target.value })} />
-            </label>
-            <fieldset className="space-y-2 rounded border border-stone-200 p-2 dark:border-stone-700">
-              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">List order adjustments (no model call; 0 = off)</legend>
-              <p className="text-xs text-stone-500">Points taken off the job-ops score for ordering and for the Recommended cut only. The score shown stays the job-ops score, and Job Details names every adjustment. Not calibrated.</p>
-              {[
-                ['rankWeightAdAge', 'per 30 days since the ad was first seen'],
-                ['rankWeightReposts', 'per repost of the ad'],
-                ['rankWeightAuthUnconfirmed', 'when work authorization is unconfirmed'],
-                ['rankWeightModeNotStated', 'when the ad does not state a work mode'],
-              ].map(([key, words]) => (
-                <label key={key} className="flex items-center gap-2 text-sm">
-                  <input type="number" min="0" max="100" step="0.5" className="w-20 rounded border border-stone-300 px-2 py-1 dark:border-stone-600 dark:bg-stone-800"
-                    value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
-                  <span>points {words}</span>
-                </label>
-              ))}
-              <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={form.rankExcludeClosed}
-                  onChange={(e) => setForm({ ...form, rankExcludeClosed: e.target.checked })} />
-                <span>Leave closed and expired ads out of Recommended (Saved, applied and Keep ads stay as they are; All active still shows every ad)</span>
-              </label>
-            </fieldset>
-          </div>
-          <div className="space-y-2 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-1" checked={form.subscriptionEnabled}
                 onChange={(e) => setForm({ ...form, subscriptionEnabled: e.target.checked })} />
@@ -302,9 +274,16 @@ export default function AIBudgetPanel() {
             </label>
             <Input label="Max subscription calls per day" type="number" min="1" step="1" value={form.subscriptionMaxCallsDaily}
               onChange={set('subscriptionMaxCallsDaily')} />
-          </div>
+          </fieldset>
+          <fieldset className="space-y-3 rounded-lg border border-stone-200 p-3 dark:border-stone-700">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Jobs list size</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="Ads loaded per page (1 to 1000)" type="number" min="1" max="1000" step="1" value={form.jobsPageSize} onChange={set('jobsPageSize')} />
+              <Input label="Active list keeps an ad the latest search did not return for (days, 1 to 365)" type="number" min="1" max="365" step="1" value={form.activeWindowDays} onChange={set('activeWindowDays')} />
+            </div>
+          </fieldset>
           <p className="text-xs text-stone-500">
-            Limits are in {cur}. A paid call also needs a known price below. Raising a limit, removing a call cap or
+            The minimum fit score and the other list options are on the Jobs page. Limits are in {cur}. A paid call also needs a known price below. Raising a limit, removing a call cap or
             turning automation on asks you to confirm before it is saved; lowering never does.
           </p>
           <Button onClick={() => { setResult(null); save(false) }} disabled={busy}>Save AI budget</Button>

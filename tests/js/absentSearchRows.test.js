@@ -120,7 +120,7 @@ describe('on the screen', () => {
     for (const inside of ['Gone ad 0', 'Gone ad 1', 'Gone ad 2']) expect(screen.row(inside)).toBeTruthy()
     expect(screen.row('Gone ad 3')).toBeUndefined() // seen 16 days ago: outside the period
     expect(screen.row('Gone ad 4')).toBeUndefined()
-    expect(screen.row('Gone ad 0').textContent).toContain('Not in latest search')
+    expect(screen.row('Gone ad 0')).toBeTruthy() // the "Not in latest search" tag is on Job Details only (owner 2026-12-01); the row is still in All
     await screen.click(screen.button(/^History$/))
     await settle()
     for (let i = 0; i < 5; i += 1) expect(screen.row(`Gone ad ${i}`)).toBeTruthy()

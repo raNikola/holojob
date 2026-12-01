@@ -109,7 +109,9 @@ describe('badges and reasons per class', () => {
   ])('%s: the badge %s, and the route\'s reason on the row', (cls, label) => {
     viewport(true)
     const html = table([serverOnly('a', cls, { reason: `The reason of ${cls}` })])
-    expect(html).toContain(label)
+    // Owner decision 2026-12-01: "Not in latest search" and "Stale" are Job Details tags, no longer on the row (the badge data is unchanged).
+    if (cls === 'absent' || cls === 'stale') expect(html).not.toContain(`>${label}<`)
+    else expect(html).toContain(label)
     expect(html).toContain(`The reason of ${cls}`)
     expect(classBadges(route('a', cls))[0].label).toBe(label)
   })

@@ -41,6 +41,7 @@ export function repostBadge(row) {
   return {
     label: `Reposted ×${count}`,
     variant: 'derived',
+    detailOnly: true,
     reason: `${others} of this role: same company, same title words, same board, different link, within the repost window (Settings > Sources). Rows are not merged.`,
   }
 }

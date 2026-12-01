@@ -216,6 +216,10 @@ prints a Languages section on the CV, not the cover letter. A profile with no
 languages is not an error: the digest then says "(none stated)" and the CV has
 no such section.
 
+## List rows and list options (owner decision 2026-12-01)
+
+A list row shows only the badges that change a decision; a badge carries `detailOnly: true` when it lives on Job Details only (`rowBadgesOf` filters rows, `AuthorizationBadge detail` shows all). The list options (minimum fit score, top N percent, closed/expired switch, four order adjustments) are edited on the Jobs page (`ListViewOptions.jsx`) and stay in `data/ai/settings.json`, the one file the server's list (`scripts/job-list.js`) and the browser's list read; the Jobs page saves only those keys, and the Settings form never sends them. Details: DECISIONS "List cleanup".
+
 ## Re-scrape: the manual intake run
 
 `python/run_rescrape.py` (started by `scripts/run-rescrape.js`; one lock, one Activity record, cancellable) does the whole intake of new

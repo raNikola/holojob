@@ -47,6 +47,34 @@ export async function loadMinFitScore() {
   }
 }
 
+// The list-view options (owner decision 2026-12-01: they left Settings for the Jobs page). They stay in the one Settings file (data/ai/settings.json): the
+// server's list and the browser's own list both read them there, and a request parameter for them is refused. The Jobs page edits only these keys.
+export const LIST_OPTION_KEYS = ['minFitScore', 'recommendedPercentile', 'rankExcludeClosed', 'rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
+
+/** The list options as form text from the stored Settings object (an unset weight reads 0, an unset percentile reads empty). */
+export function listOptionsForm(s = {}) {
+  const text = (v) => (v == null ? '' : String(v))
+  return {
+    minFitScore: text(s.minFitScore), recommendedPercentile: text(s.recommendedPercentile), rankExcludeClosed: Boolean(s.rankExcludeClosed),
+    rankWeightAdAge: text(s.rankWeightAdAge ?? 0), rankWeightReposts: text(s.rankWeightReposts ?? 0),
+    rankWeightAuthUnconfirmed: text(s.rankWeightAuthUnconfirmed ?? 0), rankWeightModeNotStated: text(s.rankWeightModeNotStated ?? 0),
+  }
+}
+
+/** Only the list options, as the partial settings object to save: an empty percentile is null (off); an empty number is NaN, which the server refuses in words. */
+export function listOptionsPatch(form) {
+  const required = (v) => (String(v).trim() === '' ? NaN : Number(v))
+  return {
+    minFitScore: required(form.minFitScore),
+    recommendedPercentile: String(form.recommendedPercentile).trim() === '' ? null : Number(form.recommendedPercentile),
+    rankExcludeClosed: Boolean(form.rankExcludeClosed),
+    rankWeightAdAge: required(form.rankWeightAdAge),
+    rankWeightReposts: required(form.rankWeightReposts),
+    rankWeightAuthUnconfirmed: required(form.rankWeightAuthUnconfirmed),
+    rankWeightModeNotStated: required(form.rankWeightModeNotStated),
+  }
+}
+
 export async function saveGateSettings(settings, confirm = false) {
   const result = await put('/api/ai/settings', { settings, confirm })
   if (result?.ok && typeof window !== 'undefined') window.dispatchEvent(new Event(GATE_SETTINGS_SAVED_EVENT))
@@ -80,13 +108,6 @@ export function settingsFromForm(form) {
     fitServiceTier: form.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(form.fitStandardReask),
     allowJobopsFit: Boolean(form.allowJobopsFit),
-    minFitScore: required(form.minFitScore),
-    rankWeightAdAge: required(form.rankWeightAdAge),
-    rankWeightReposts: required(form.rankWeightReposts),
-    rankWeightAuthUnconfirmed: required(form.rankWeightAuthUnconfirmed),
-    rankWeightModeNotStated: required(form.rankWeightModeNotStated),
-    rankExcludeClosed: Boolean(form.rankExcludeClosed),
-    recommendedPercentile: count(form.recommendedPercentile), // empty = off (null)
     featureServiceTiers: withFeatureTier(form.featureServiceTiers, 'enrichment', form.readingServiceTier),
     jobsPageSize: required(form.jobsPageSize),
     activeWindowDays: required(form.activeWindowDays),
@@ -116,10 +137,7 @@ export function formFromSettings(s) {
     runLimitUsd: text(s.runLimitUsd), runLimitAds: text(s.runLimitAds), classifyRetries: text(s.classifyRetries), allowEngineFill: Boolean(s.allowEngineFill),
     fitServiceTier: s.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(s.fitStandardReask),
-    allowJobopsFit: Boolean(s.allowJobopsFit), minFitScore: text(s.minFitScore),
-    rankWeightAdAge: text(s.rankWeightAdAge ?? 0), rankWeightReposts: text(s.rankWeightReposts ?? 0),
-    rankWeightAuthUnconfirmed: text(s.rankWeightAuthUnconfirmed ?? 0), rankWeightModeNotStated: text(s.rankWeightModeNotStated ?? 0),
-    rankExcludeClosed: Boolean(s.rankExcludeClosed), recommendedPercentile: text(s.recommendedPercentile),
+    allowJobopsFit: Boolean(s.allowJobopsFit),
     featureServiceTiers: s.featureServiceTiers || {}, readingServiceTier: s.featureServiceTiers?.enrichment || '',
     jobsPageSize: text(s.jobsPageSize),
     activeWindowDays: text(s.activeWindowDays),

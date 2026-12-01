@@ -5,12 +5,16 @@ export const ELIGIBILITY_LABELS = {
   sponsorship_refused: 'Sponsorship refused',
   unknown: 'Unconfirmed',
 }
+// Badges that do not change a decision on a list row (owner decision 2026-12-01): they stay on Job Details, each with its reason, and leave the row.
+export const isDetailOnlyBadge = (badge) => badge?.detailOnly === true
+/** The badges a list row shows: every badge but the ones that live on Job Details only. */
+export const rowBadgesOf = (badges) => (badges || []).filter((badge) => !isDetailOnlyBadge(badge))
 const ELIGIBILITY_VARIANTS = { authorized: 'high', sponsorship_offered: 'high', sponsorship_refused: 'warn', unknown: 'medium' }
 
 /** Hide-needs-visa filter: the ads whose eligibility is "Sponsorship refused". */
 export const isBlockedByVisa = (job) => job?.eligibility?.state === 'sponsorship_refused'
 
-const READ_BADGES = { insufficient_evidence: { label: 'Insufficient evidence', variant: 'medium' } }
+const READ_BADGES = { insufficient_evidence: { label: 'Insufficient evidence', variant: 'medium', detailOnly: true } }
 
 /** Text badges for one row: eligibility, read status, and the location state. Each says why in its tooltip. */
 export function eligibilityBadges(job) {
@@ -19,10 +23,10 @@ export function eligibilityBadges(job) {
   if (blockers.length) out.push({ label: 'Blocked', variant: 'warn', reason: blockers.map((b) => b.text).join('. ') })
   // Step 2c: a required language the ad may ask for but that was not confirmed (no quote in the ad, or no declared language list). A flag, never Blocked.
   const unconfirmed = job?.languageState?.unconfirmed || []
-  if (unconfirmed.length) out.push({ label: 'Language unconfirmed', variant: 'medium', reason: unconfirmed.map((u) => u.language).join(', ') })
+  if (unconfirmed.length) out.push({ label: 'Language unconfirmed', variant: 'medium', detailOnly: true, reason: unconfirmed.map((u) => u.language).join(', ') })
   const eligibility = job?.eligibility
   if (eligibility?.state && ELIGIBILITY_LABELS[eligibility.state]) {
-    out.push({ label: ELIGIBILITY_LABELS[eligibility.state], variant: ELIGIBILITY_VARIANTS[eligibility.state], reason: eligibility.reason || '' })
+    out.push({ label: ELIGIBILITY_LABELS[eligibility.state], variant: ELIGIBILITY_VARIANTS[eligibility.state], reason: eligibility.reason || '', ...(eligibility.state === 'unknown' ? { detailOnly: true } : {}) })
   }
   const feasibility = feasibilityOf(job)
   if (feasibility) out.push({ ...FEASIBILITY_BADGES[feasibility.code], reason: feasibility.why })
@@ -32,7 +36,7 @@ export function eligibilityBadges(job) {
     out.push({ label: 'Outside your places', variant: 'warn', reason: job.workAuthorization.reason || '' })
   } else if (job?.workAuthorization?.location?.flag) {
     // Remote or open to a region, but the ad never says where you may live: a flag, not a cap.
-    out.push({ label: job.workAuthorization.location.flag, variant: 'medium', reason: job.workAuthorization.location.reason || '' })
+    out.push({ label: job.workAuthorization.location.flag, variant: 'medium', detailOnly: true, reason: job.workAuthorization.location.reason || '' })
   }
   return out
 }
@@ -124,7 +128,7 @@ export const eligibilityFeasibility = (job) => feasibilityOf(job)?.code ?? null
 const FEASIBILITY_BADGES = {
   remote_feasible: { label: 'Remote-feasible', variant: 'high' },
   onsite_needs_authorization: { label: 'Onsite, authorization needed', variant: 'warn' },
-  work_mode_not_stated: { label: 'Work mode not stated', variant: 'medium' },
+  work_mode_not_stated: { label: 'Work mode not stated', variant: 'medium', detailOnly: true },
 }
 
 /** For the list order: the ad can be taken from Serbia as it stands (authorized, sponsored, or an Unconfirmed ad that is remote-feasible). */
