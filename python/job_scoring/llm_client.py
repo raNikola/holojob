@@ -408,7 +408,10 @@ def service_tier_for(provider_name: str, explicit: str | None = None) -> str | N
 
 def _http_json(provider: Provider, prompt: str, schema: dict | None, model: str,
                usage: dict | None = None, credential: Credential | None = None,
-               service_tier: str | None = None) -> dict:
+               service_tier: str | None = None, *, system: str | None = None, raw: bool = False) -> dict:
+    """One chat completion. Default: one user message, a JSON response_format where the provider has one, the reply parsed
+    as JSON. `system` adds a system message before it; `raw` returns {"text": reply} unparsed and sends a response_format
+    only when `schema` is given (complete_chat, for evaluation adapters whose original prompt asks for plain text)."""
     import requests
 
     if not provider.base_url:
@@ -419,10 +422,11 @@ def _http_json(provider: Provider, prompt: str, schema: dict | None, model: str,
     key = credential.api_key if credential else None
     safe = secret_store.mask
 
-    body: dict = {"model": model, "messages": [{"role": "user", "content": prompt}]}
+    messages = ([{"role": "system", "content": system}] if system is not None else []) + [{"role": "user", "content": prompt}]
+    body: dict = {"model": model, "messages": messages}
     if schema and provider.json_mode == "schema":
         body["response_format"] = {"type": "json_schema", "json_schema": schema}
-    elif provider.json_mode in ("schema", "object"):
+    elif provider.json_mode in ("schema", "object") and not raw:
         body["response_format"] = {"type": "json_object"}
     if provider.name == "openai" and service_tier:
         if ai_gate.api_tier(service_tier) is None:
@@ -508,7 +512,7 @@ def _http_json(provider: Provider, prompt: str, schema: dict | None, model: str,
         content = (choice.get("message") or {}).get("content") or ""
         if not content.strip():
             raise LlmRefused(f"{provider.name} returned an empty message")
-        return _loose_json(content)
+        return {"text": content} if raw else _loose_json(content)
 
     raise LlmUnavailable(
         f"{provider.name} unreachable after {HTTP_RETRIES} tries: {last_error}"
@@ -539,6 +543,35 @@ def complete_json(
     tier = service_tier_for(name, service_tier or ai_gate.feature_service_tier())  # a caller's tier, else this feature's Settings tier, else the selection's
     return _gated(name, model, resolved.base_url, prompt,
                   lambda usage: _http_json(resolved, prompt, schema, model, usage, credential, tier), tier)
+
+
+def complete_chat(
+    prompt: str,
+    *,
+    system: str | None = None,
+    schema: dict | None = None,
+    model: str | None = None,
+    provider: str | None = None,
+    usage_out: dict | None = None,
+) -> str:
+    """The reply text of one chat completion, unparsed: a system message when given, the user prompt, a JSON schema only
+    when given (no response_format otherwise). For evaluation adapters that must send a benchmark's prompt verbatim and
+    parse its reply with the benchmark's own parser. Same gate, ledger, tier and reasoning options as complete_json; the
+    measured tokens are copied into `usage_out` when given. HTTP providers only."""
+    name, model, resolved, credential = _target(provider, model)
+    if name == "claude-code":
+        raise LlmRefused("complete_chat needs an HTTP provider")
+    tier = service_tier_for(name, ai_gate.feature_service_tier())
+    sent = (system or "") + prompt
+
+    def call(usage: dict) -> dict:
+        try:
+            return _http_json(resolved, prompt, schema, model, usage, credential, tier, system=system, raw=True)
+        finally:
+            if usage_out is not None:
+                usage_out.update(usage)
+
+    return _gated(name, model, resolved.base_url, sent, call, tier)["text"]
 
 
 def _target(provider: str | None, model: str | None) -> tuple[str, str, Provider | None, Credential | None]:

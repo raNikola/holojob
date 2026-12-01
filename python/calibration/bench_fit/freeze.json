@@ -1,0 +1,131 @@
+{
+ "date": "2026-12-01",
+ "adapterVersion": 1,
+ "model": "openai/gpt-6-luna",
+ "cvSha256": "fbaa7c272063ae3c27f2883c1d092804cdd80698b213ca8f2a8c240a31a08039",
+ "cvCounts": {
+  "chars": 7362,
+  "sections": {
+   "Current role": 1,
+   "Seniority": 1,
+   "Years of experience": 1,
+   "Summary": 1,
+   "Skills": 54,
+   "Certifications": 1,
+   "Experience": 4,
+   "Target roles": 3
+  },
+  "targetRoles": 16,
+  "skills": 54
+ },
+ "sourceHashes": {
+  "job-ops": "000be646e8314bc811ed0cbc24163c39e6ea59e20ff79e409e54331f81a48a19",
+  "careerpulse": "917314bba01c06e948dcd0e57dc56ff7b10d9b4a123f38cd0737acd8c4be37d0",
+  "jobsync": "752938b5ae4a3182f71e557401df32a034ad3cf5e6394af54f17415c53e2926a",
+  "jobapply": "af92076b2844f25933ae6203139268ffb72c4be679f2f5962eb64b8e88e1d2de"
+ },
+ "sources": {
+  "job-ops": [
+   "job-ops/shared/src/prompt-template-definitions.ts:108-123",
+   "job-ops/orchestrator/src/server/services/scorer.ts:57-184",
+   "job-ops/orchestrator/src/server/services/scorer.ts:329-341",
+   "job-ops/orchestrator/src/server/services/scorer.ts:484-511",
+   "job-ops/orchestrator/src/server/services/job-fact-patches.ts:5-25",
+   "job-ops/orchestrator/src/server/services/llm/utils/json.ts:3-31"
+  ],
+  "careerpulse": [
+   "CareerPulse/app/matcher.py:9-93",
+   "CareerPulse/app/matcher.py:150-195"
+  ],
+  "jobsync": [
+   "jobsync/src/lib/ai/prompts/automation-match/system.ts:9-35",
+   "jobsync/src/lib/ai/prompts/automation-match/user.ts:11-26",
+   "jobsync/src/lib/ai/prompts/dateNote.ts:9-14",
+   "jobsync/src/lib/scraper/automation-run/match.ts:43-57",
+   "jobsync/src/lib/ai/jobMatch/parse.ts:14-45"
+  ],
+  "jobapply": [
+   "jobapply/jobapply/agents/fit_scorer.py:12-34",
+   "jobapply/jobapply/models.py:134-140"
+  ]
+ },
+ "schemaSha256": {
+  "job-ops": "9a252bc40026b7d638e9ecb24d73e9ea3f8744eb93c6c967239b4c711542b056",
+  "jobapply": "80ea9701f4f0590085e8f2c843d4fa1f1a0a7c5cc95b5669e3e5c7764097b7ea"
+ },
+ "counts": {
+  "posLabelled": 16,
+  "negLabelled": 44,
+  "idInBothDropped": 1,
+  "withoutText": 0,
+  "duplicateTextDropped": 0,
+  "conflictingTextDropped": 0,
+  "leakDropped": 0,
+  "N": 60,
+  "pos": 16,
+  "neg": 44
+ },
+ "ads": {
+  "0d736a02f182f4bb": "neg",
+  "1f1e7b009edb3e5b": "neg",
+  "24f71a25e9635e0b": "pos",
+  "26b4b895096951fb": "pos",
+  "27181804da41613a": "neg",
+  "2fa17cc182518736": "neg",
+  "31778aaa40342b63": "neg",
+  "370b95eb817c0d31": "neg",
+  "375c069a42640b9f": "pos",
+  "3f34a6d8f65d09ad": "pos",
+  "4098b8495fd7ab3d": "neg",
+  "4b2b5b646710b564": "neg",
+  "4b95087d0ecf7c44": "neg",
+  "4dc3ad9ab2e0f8b8": "pos",
+  "5010b17448ed8bf9": "pos",
+  "533fc76af6b66bff": "neg",
+  "53650015d0297abb": "neg",
+  "565e61dbe1421ee5": "neg",
+  "6064ab547a56b156": "neg",
+  "6416d8125b95f110": "neg",
+  "664acae40131f612": "neg",
+  "6a71ed3007ab0951": "neg",
+  "6cc003a31116d374": "pos",
+  "73cdc8edf5f49cda": "neg",
+  "76894ed3a030faa5": "neg",
+  "80eb3b42415d0631": "neg",
+  "823edf25ae2def66": "pos",
+  "877fdea05dcc8402": "neg",
+  "8f172015daaa95d5": "neg",
+  "9967eaab850fda8f": "neg",
+  "99fd8a41ce4cfa46": "neg",
+  "9a3cc18d577335c6": "neg",
+  "9d5ee2382acb3645": "neg",
+  "a299d911cc0abe8f": "neg",
+  "ad49ada82f26f0ac": "neg",
+  "b10282f1a0aa573e": "neg",
+  "b2ec3f0b24e2fc06": "neg",
+  "b5744c9cdc6a5fa7": "pos",
+  "bced3da17bae7c99": "neg",
+  "bff2796e9357a8a9": "neg",
+  "c17b1ea7fc0d8ebd": "pos",
+  "c4a0cb953c0288e4": "neg",
+  "ca45c5eec4a989cf": "pos",
+  "ce8fde082b683d2c": "pos",
+  "d8dae3403f6ffee6": "neg",
+  "daed437b652435e6": "pos",
+  "dbd114082bee05d5": "neg",
+  "dd38679044035a25": "neg",
+  "e5bf73647145882a": "neg",
+  "e656e8ff1ef7452f": "neg",
+  "eab67da902f48fbf": "neg",
+  "eaf90020f3972fbf": "neg",
+  "ef0f1c1da4c66111": "neg",
+  "f52481be7b70cefe": "neg",
+  "fc412bbd9472dfd8": "neg",
+  "fc9534b999597e9a": "pos",
+  "fe31bb53957c7714": "neg",
+  "fe6d24bff6142220": "neg",
+  "manual-8700080f-0a72-4b4e-9650-ba35dd2bca54": "pos",
+  "manual-89c3a4ab-d46e-4f9b-977c-5c3904f2dc7b": "pos"
+ },
+ "adSetSha256": "d42a84ab9d9aa30bf8b5415a18250c9ed40f896fe00cd6916be0687f1e670b2a"
+}
