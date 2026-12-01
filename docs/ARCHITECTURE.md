@@ -222,22 +222,34 @@ no such section.
 ads in one manual run. It is a manual action: the gate trigger is `manual` on every step, so it does not depend on `automation.enabled`.
 
     discovery -> classification (ads with no Fit 3 role class, classify_new.py) -> reading (Target / Adjacent ads not yet read,
-    enrich_jobs.py, llmFacts) -> free scoring pass into a scratch file (scoring-prepare, never scored_jobs.json) -> engine fill
-    (engine_missing.py, only when Settings allow it) -> the real scoring (run_scoring.py)
+    enrich_jobs.py, llmFacts) -> free scoring pass into a scratch file (scoring-prepare, never scored_jobs.json) -> job-ops fit score
+    (jobops_fit.py --rescrape, only when Settings allowJobopsFit is on) -> engine fill (engine_missing.py, only when Settings allow it)
+    -> the real scoring (run_scoring.py)
+
+**The job-ops fit score is a Re-scrape step (owner decision 2026-12-01: job-ops is the single scoring path).** It runs in the `new` pass (this
+run's new ads) and in the `backlog` pass (the Active list's older ads), after reading, so Blocked is known, and before the engine fill and the real
+scoring. It asks only ads with NO stored answer at all; an ad whose text changed keeps its old score, shows "Stale" and is never re-paid by a run (the
+owner re-asks those with `jobops_fit.py`). It reads the scratch scoring (this run's new ads are not in `scored_jobs.json` yet); the backlog pass also reads
+the Active list the orchestrator built once (`--active-json`), and without that list the backlog pass is skipped with the stop code `not_sent`, never
+guessed. It is the same engine as the owner-run step (vendored prompt, frozen-hash check on every call run, leak scan, flex with one standard re-ask,
+store with backup); the prompt, its hash and the CV text are untouched. Its spend counts in the one run budget (`jobops-fit` is in `run_budget.FEATURES`),
+a limit is a stop point shown as "Stopped: ..., N ads waiting (job-ops fit score, ...)", `jobops_not_allowed` is the stop code of the switch, and the step
+and its spend are in the run record (`paid.groups.<group>.jobops`) and in Activity. A SIGTERM (cancel) lets the calls in flight finish, stores them and
+starts no new one. The step writes no Activity record of its own.
 
 The scoring pass before engine fill exists because the engine plans from a scored list; it keeps the three `-pre-rescore` backups of
-`scored_jobs.json` unused until the real scoring. The three paid steps run as passes over three priority groups: this run's new ads, then
+`scored_jobs.json` unused until the real scoring. The paid steps run as passes over three priority groups: this run's new ads, then
 existing Strong / Possible ads classified before the run, then the older backlog (`run_rescrape.intake`, `run_budget.in_group`).
 
 **Limits live in Settings > AI budget (`data/ai/settings.json`), none in code:** `runLimitUsd` and `runLimitAds` (distinct ads; one ad
 classified, read and engine-filled counts once), the daily and monthly limits, the call caps, and `allowEngineFill` (default off; turning it on
 is a loosening and needs the confirm). With no run limit set (null or 0) the paid steps send nothing and count what waits ("run limit not set
-in Settings"); engine fill is skipped. The orchestrator reads what the run really spent from the AI ledger (features `fit3-classify`,
-`enrichment`, `evidence-matcher`) and passes each step the remainder; the AI gate still decides every call
+in Settings"); engine fill and the job-ops step are skipped. The orchestrator reads what the run really spent from the AI ledger (features `fit3-classify`,
+`enrichment`, `evidence-matcher`, `jobops-fit`) and passes each step the remainder; the AI gate still decides every call
 (`python/job_scoring/run_budget.py`, `resolve_limits`; an omitted CLI flag is read from Settings).
 
 **A limit is a stop point, never a silent wait.** A paid step that stops exits 0 and prints one JSON summary line with a fixed stop code
-(`run_usd`, `run_ads`, `daily`, `monthly`, `call_cap`, `failures`, `unset`, `gate`, `engine_not_allowed`, `not_sent`, `no_report`); the next steps still
+(`run_usd`, `run_ads`, `daily`, `monthly`, `call_cap`, `failures`, `unset`, `gate`, `engine_not_allowed`, `jobops_not_allowed`, `not_sent`, `no_report`); the next steps still
 run and scoring always runs. The run status is `waiting`, shown as "Completed, N ads waiting"; `partial` is a failed source or a failed paid
 step. Activity shows "Stopped: <limit>, N ads waiting (<step>)" and the `paid` block of the record. Results are cached, so the next run continues
 without repeating a paid call.
