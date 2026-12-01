@@ -288,7 +288,7 @@ Decision record: DECISIONS.md, "LinkedIn engine JobDrop, deferred descriptions, 
 - **Deferred fetch:** `deferred_fetch.py` (`StoredText` reads the ledger once per run, `DetailFetcher` holds the cap, the 429 stop and the per-run memory) and `JobSpyProvider._deferred_filter`. The provider returns only ads that were read; `_Record.not_read` makes a search unresolved, so `completed_searches` and the window skip it.
 - **Stapply:** `providers/stapply_provider.py`: one DuckDB query (`run_query`), the moment rule (`ad_moment`), `LedgerKeys` (the importer's dedupe keys), the location and role filters, `_fill_descriptions`. State key `stapply|all` in `search_state.json`.
 - **Run record:** `ProviderOutcome.engine` -> `run_log._engine_block` -> `sources[].engine` (numbers and fixed words only) -> `runView.engineLines` -> `RunDetails.jsx`.
-- **Image:** `Dockerfile` creates `/app/.venv-jobdrop` after the main venv; `.venv-jobdrop` is in `.gitignore` and `.dockerignore`. A code-only build reuses the layer; a change to `requirements-jobdrop.txt` reruns it.
+- **Image:** `Dockerfile` builds `/app/.venv-jobdrop` in its own build stage (`jobdrop`, cached on `requirements-jobdrop.txt` alone) and copies it into the runtime image; `scripts/setup-job-discovery.sh` skips it inside the build (`HOLOJOB_SKIP_JOBDROP=1`) and still creates it for a non-container setup, so it is made once. `.venv-jobdrop` is in `.gitignore` and `.dockerignore`. A change to `requirements.txt` does not reinstall it, and the reverse. Checked in the built image: `.venv-jobdrop` imports `jobdrop` (curl-cffi 0.7.4, no `jobspy` by design), the main python imports `duckdb` and `jobspy` (curl-cffi 0.17).
 
 ## Tailoring spec: HOLOJOB_GENERATION_CONTEXT.md
 

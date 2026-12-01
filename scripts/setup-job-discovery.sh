@@ -15,11 +15,14 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-# The LinkedIn engine JobDrop has its own environment (see requirements-jobdrop.txt).
-if [ ! -d ".venv-jobdrop" ]; then
-  python3 -m venv .venv-jobdrop
+# The LinkedIn engine JobDrop has its own environment (see requirements-jobdrop.txt). The Dockerfile builds it in a stage of its own and
+# sets HOLOJOB_SKIP_JOBDROP=1 here, so it is created once.
+if [ -z "${HOLOJOB_SKIP_JOBDROP:-}" ]; then
+  if [ ! -d ".venv-jobdrop" ]; then
+    python3 -m venv .venv-jobdrop
+  fi
+  .venv-jobdrop/bin/pip install -r requirements-jobdrop.txt
 fi
-.venv-jobdrop/bin/pip install -r requirements-jobdrop.txt
 
 echo "Installing Playwright Chromium (for PDF resume export)..."
 playwright install chromium

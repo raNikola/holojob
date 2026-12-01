@@ -17,7 +17,7 @@ paths:
 - The image carries no tests (`tests/` is not copied, no `pytest`). Run the checks outside it, as in Tests below.
 - **Builds:** dependencies are layered before code, so a code-only `podman-compose build` takes about 10 s; pip and the
   Playwright browsers rerun only when `requirements.txt` or `scripts/setup-job-discovery.sh` changes; the JobDrop environment (`/app/.venv-jobdrop`, own pins in
-  `requirements-jobdrop.txt`, a separate layer because its curl-cffi pin clashes with JobSpy's) reruns only when that file changes. `.dockerignore`
+  `requirements-jobdrop.txt`, built in its own `jobdrop` stage because its curl-cffi pin clashes with JobSpy's, and skipped by the setup script in the build) reruns only when that file changes. `.dockerignore`
   allows only `data/examples` from `data/`. Never remove those lines.
 - **Deploy is an image rebuild from a tagged, pushed commit. Never hot-patch the running container** (no `podman cp`, no edits inside it; owner
   decision 2026-11-18): tag the running image as rollback, `env HOLOJOB_COMMIT=<sha> podman-compose build` (context = a clean export of the

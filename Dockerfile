@@ -13,7 +13,15 @@ ARG HOLOJOB_COMMIT=unknown
 ENV VITE_HOLOJOB_COMMIT=$HOLOJOB_COMMIT
 RUN npm run build
 
-# Stage 2: Runtime with Python + Node
+# Stage 2: the JobDrop environment (the LinkedIn engine). Its own stage, so the layer depends on requirements-jobdrop.txt alone: a change to
+# requirements.txt does not reinstall it and a change to it does not reinstall the main environment. JobDrop needs curl-cffi<0.8 and JobSpy
+# needs >=0.16.2, so the two cannot share a virtualenv. The path is the same in this stage and in the runtime image (venv scripts hold it).
+FROM python:3.12-slim-bookworm AS jobdrop
+WORKDIR /app
+COPY requirements-jobdrop.txt ./
+RUN python -m venv .venv-jobdrop && .venv-jobdrop/bin/pip install --no-cache-dir -r requirements-jobdrop.txt
+
+# Stage 3: Runtime with Python + Node
 FROM python:3.12-slim-bookworm
 WORKDIR /app
 
@@ -40,12 +48,11 @@ RUN npm install -g @anthropic-ai/claude-code && claude --version
 # or the setup script changes, not on a code edit.
 COPY requirements.txt ./
 COPY scripts/setup-job-discovery.sh ./scripts/
-RUN bash scripts/setup-job-discovery.sh
+RUN HOLOJOB_SKIP_JOBDROP=1 bash scripts/setup-job-discovery.sh
 
-# The LinkedIn engine JobDrop has its own environment: its curl-cffi pin (<0.8) cannot live beside JobSpy's (>=0.16.2). Holojob starts it as a
+# The JobDrop environment comes from its own stage above (the setup script skips it here, so it is created exactly once). Holojob starts it as a
 # subprocess (python/job_discovery/jobdrop_adapter.py); .venv-jobdrop is not on PATH.
-COPY requirements-jobdrop.txt ./
-RUN python -m venv .venv-jobdrop && .venv-jobdrop/bin/pip install --no-cache-dir -r requirements-jobdrop.txt
+COPY --from=jobdrop /app/.venv-jobdrop ./.venv-jobdrop
 
 # Put the venv first so bare `python` (e.g. `podman exec holojob python ...`)
 # sees the same dependencies as the app, which runs .venv/bin/python.
