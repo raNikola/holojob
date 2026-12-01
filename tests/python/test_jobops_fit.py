@@ -66,14 +66,19 @@ def test_the_import_takes_only_a_reply_whose_key_matches_exactly():
 
 def test_the_stamp_marks_current_stale_and_none():
     c = ctx()
-    entries = {c.key(row("cur")): {"score": 81, "reason": "fits", "jobId": "cur", "at": "2026-12-01T01:00:00+00:00"},
-               "old-key": {"score": 55, "reason": "older", "jobId": "stale", "at": "2026-11-01T01:00:00+00:00"}}
+    stored = {"cvSha": c.cv["sha256"], "promptHash": jf.prompt_hash(c.cv["sha256"]), "model": MODEL}  # how run() and the import store an answer
+    entries = {c.key(row("cur")): {"score": 81, "reason": "fits", "jobId": "cur", "at": "2026-12-01T01:00:00+00:00", "rawHash": jf.raw_hash(row("cur")), **stored},
+               "old-key": {"score": 55, "reason": "older", "jobId": "stale", "at": "2026-11-01T01:00:00+00:00", "rawHash": jf.raw_hash(row("stale")),
+                           **stored, "cvSha": "an-older-cv"}}
     rows = [row("cur"), row("stale"), row("none"), row("notext", description="")]
     counts = jf.stamp(rows, c, entries)
     assert counts == {"current": 1, "stale": 1, "none": 2}
     assert (rows[0]["jobopsScore"], rows[0]["jobopsCurrent"], rows[0]["jobopsReason"]) == (81, True, "fits")
     assert (rows[1]["jobopsScore"], rows[1]["jobopsCurrent"]) == (55, False)
     assert "jobopsScore" not in rows[2] and "jobopsScore" not in rows[3]
+    # another model makes the current answer stale (it is asked again)
+    rows2 = [row("cur")]
+    assert jf.stamp(rows2, ctx("openai/another"), entries) == {"current": 0, "stale": 1, "none": 0} and rows2[0]["jobopsCurrent"] is False
     # a re-stamp drops a score whose answer is gone
     assert jf.stamp(rows, c, {}) == {"current": 0, "stale": 0, "none": 4} and "jobopsScore" not in rows[0]
 

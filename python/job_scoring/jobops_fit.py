@@ -99,6 +99,13 @@ def merge_into_store(path: Path, new_entries: dict) -> int:
     return len(new_entries)
 
 
+def raw_hash(row: dict) -> str:
+    """A cheap hash of the row's raw ad fields (no redaction): the stamp's lookup. The answer key itself (`answer_key`) is computed from the redacted
+    ad when an answer is stored; an entry carries both, so scoring never redacts the whole corpus (that took ~30 s over 3800 rows)."""
+    parts = [str(row.get(k) or "") for k in ("title", "company", "location", "description")]
+    return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()[:32]
+
+
 def model_key_of(selection: dict | None) -> str | None:
     selection = selection or {}
     return f"{selection['provider']}/{selection['model']}" if selection.get("provider") and selection.get("model") else None
@@ -124,14 +131,22 @@ class Context:
 
 
 def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
-    """Stamp jobopsScore / jobopsReason / jobopsCurrent / jobopsAt on every row with a stored answer, BEFORE scoring. A current answer (same key) wins; else
-    the newest answer stored for the same jobId is stamped as stale (jobopsCurrent false). A row without one carries none (the list shows it unscored)."""
+    """Stamp jobopsScore / jobopsReason / jobopsCurrent / jobopsAt on every row with a stored answer, BEFORE scoring. Current = an answer stored for the same
+    raw ad text (`rawHash`) under today's CV hash, prompt hash and model; else the newest answer stored for the same jobId is stamped as stale
+    (jobopsCurrent false). A row without one carries none (the list shows it unscored). No redaction here: local and fast."""
     by_job: dict[str, dict] = {}
+    current_by_raw: dict[str, dict] = {}
+    want_prompt = prompt_hash(ctx.cv["sha256"])
     for entry in entries.values():
-        if isinstance(entry, dict) and isinstance(entry.get("score"), int) and entry.get("jobId"):
+        if not (isinstance(entry, dict) and isinstance(entry.get("score"), int)):
+            continue
+        if entry.get("jobId"):
             prev = by_job.get(entry["jobId"])
             if prev is None or str(entry.get("at") or "") > str(prev.get("at") or ""):
                 by_job[entry["jobId"]] = entry
+        if (ctx.model_key and entry.get("rawHash") and entry.get("model") == ctx.model_key and entry.get("cvSha") == ctx.cv["sha256"]
+                and entry.get("promptHash") == want_prompt):
+            current_by_raw[entry["rawHash"]] = entry
     counts = {"current": 0, "stale": 0, "none": 0}
     for row in rows:
         for key in FIELDS:
@@ -139,8 +154,8 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
         if not (row.get("description") or "").strip():
             counts["none"] += 1
             continue
-        entry = entries.get(ctx.key(row)) if ctx.model_key else None
-        current = isinstance(entry, dict) and isinstance(entry.get("score"), int)
+        entry = current_by_raw.get(raw_hash(row))
+        current = entry is not None
         if not current:
             entry = by_job.get(str(row.get("jobId")))
         if not isinstance(entry, dict):
@@ -337,7 +352,7 @@ def run(send: list[tuple[str, dict]], requests: dict[str, dict], ctx: Context, p
         with lock:
             state["consecutive"] = 0
             state["entries"][key] = {"score": score, "reason": reason_of(text), "text": text, "model": ctx.model_key, "tier": tier,
-                                     "at": datetime.now(timezone.utc).isoformat(), "jobId": job_id, "adHash": ad["hash"],
+                                     "at": datetime.now(timezone.utc).isoformat(), "jobId": job_id, "adHash": ad["hash"], "rawHash": raw_hash(row),
                                      "cvSha": ctx.cv["sha256"], "promptHash": prompt_hash(ctx.cv["sha256"]), "source": "run"}
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -371,7 +386,7 @@ def import_bench(replies: dict, rows_by_id: dict[str, dict], ctx: Context) -> tu
             continue
         counts["matched"] += 1
         out[key] = {"score": score, "reason": reason_of(reply["text"]), "text": reply["text"], "model": reply["model"], "tier": "standard",
-                    "at": reply.get("at"), "jobId": str(reply["adId"]), "adHash": reply.get("adHash"), "cvSha": ctx.cv["sha256"],
+                    "at": reply.get("at"), "jobId": str(reply["adId"]), "adHash": reply.get("adHash"), "rawHash": raw_hash(row), "cvSha": ctx.cv["sha256"],
                     "promptHash": reply["promptHash"], "source": "benchmark"}
     return out, counts
 
