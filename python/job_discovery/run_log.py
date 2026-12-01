@@ -149,6 +149,8 @@ def add_source(record: dict, name: str, outcome) -> None:
     if getattr(outcome, "searches", None):
         record["sources"][-1]["searches"] = [dict(row) for row in outcome.searches]
         record["sources"][-1]["searchStates"] = search_state_counts(outcome.searches)
+    if getattr(outcome, "engine", None):
+        record["sources"][-1]["engine"] = _engine_block(outcome.engine)
     if getattr(outcome, "harvested", None):
         record["sources"][-1]["harvested"] = {key: int(value) for key, value in outcome.harvested.items() if isinstance(value, int)}
     if error:
@@ -158,6 +160,22 @@ def add_source(record: dict, name: str, outcome) -> None:
     if outcome.kept == 0 and outcome.status not in ("failed", "skipped"):
         detail = f"read {outcome.read}, all filtered out" if outcome.read else "read 0"
         add_issue(record, "warning", f"0 ads kept ({detail}); nothing was closed for this source", name)
+
+
+def _engine_block(engine: dict) -> dict:
+    """The engine's numbers for the record: fixed words and counts, nothing else gets in (one nested level at most)."""
+    def clean(value):
+        if isinstance(value, bool) or isinstance(value, (int, float)):
+            return value
+        return str(value)[:40] if isinstance(value, str) else None
+
+    out: dict = {}
+    for key, value in engine.items():
+        if isinstance(value, dict):
+            out[key] = {k: clean(v) for k, v in value.items() if clean(v) is not None}
+        elif clean(value) is not None:
+            out[key] = clean(value)
+    return out
 
 
 def search_state_counts(searches: list[dict]) -> dict:

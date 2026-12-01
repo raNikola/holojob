@@ -15,6 +15,12 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
+# The LinkedIn engine JobDrop has its own environment (see requirements-jobdrop.txt).
+if [ ! -d ".venv-jobdrop" ]; then
+  python3 -m venv .venv-jobdrop
+fi
+.venv-jobdrop/bin/pip install -r requirements-jobdrop.txt
+
 echo "Installing Playwright Chromium (for PDF resume export)..."
 playwright install chromium
 

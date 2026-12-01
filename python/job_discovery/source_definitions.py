@@ -34,6 +34,7 @@ SOURCE_DEFINITIONS = {
         SourceDefinition("wwr"),
         SourceDefinition("infostud"),
         SourceDefinition("workable"),
+        SourceDefinition("stapply"),  # CC0 dataset, queried in place; on by default, its own switch in Settings > Sources
         # Undocumented API, terms restrict use (sections 7 and 8): only with the owner's consent.
         SourceDefinition("joberty", opt_in=True),
     )
@@ -42,12 +43,12 @@ SOURCE_DEFINITIONS = {
 PROVIDER_GROUPS = {
     "all": [
         "jobspy", "infostud", "greenhouse", "lever", "ashby", "wellfound",
-        "remoteok", "yc", "wwr",
+        "remoteok", "yc", "wwr", "stapply",
     ],
     "ats": ["greenhouse", "lever", "ashby"],
-    "remote": ["remoteok", "wwr", "workable", "jobspy"],
+    "remote": ["remoteok", "wwr", "workable", "jobspy", "stapply"],
     "startup": ["yc", "wellfound", "ashby"],
-    "serbia": ["jobspy", "infostud", "workable", "greenhouse", "lever", "ashby"],
+    "serbia": ["jobspy", "infostud", "workable", "greenhouse", "lever", "ashby", "stapply"],
 }
 
 STANDARD_GROUP = "serbia"

@@ -280,3 +280,29 @@ export function harvestedText(harvested) {
   const read = harvested.boards - harvested.failed
   return `Harvested boards: ${read} read${harvested.failed ? `, ${harvested.failed} failed` : ''}; they held ${harvested.read} postings and ${harvested.kept} passed the filters.`
 }
+
+const count = (value) => (Number.isFinite(value) ? value.toLocaleString() : '0')
+
+/** Lines about the engine behind a source (run record `engine`): the LinkedIn engine and its description fetch, or the Stapply query. [] when there is none. */
+export function engineLines(source) {
+  const engine = source?.engine
+  if (!engine) return []
+  if (engine.name === 'stapply') {
+    const d = engine.descriptions || {}
+    return [
+      `Stapply dataset: window ${count(engine.windowHours)} h (${engine.windowBasis === 'since_last' ? 'since the last complete run, with overlap' : 'no earlier complete run'}); ${count(engine.queried)} matched the title words and the places${engine.rowCapHit ? ` (row cap ${count(engine.rowCap)} reached)` : ''}.`,
+      `Of those: ${count(engine.knownInLedger)} already in the list (left alone), ${count(engine.placeDropped)} outside the places, ${count(engine.roleDropped)} dropped by the role filter, ${count(engine.noMoment)} with no usable date. Dates read: ${count(engine.postedAt)} from the posting date, ${count(engine.uuidMoment)} from the moment the dataset first saw the ad.`,
+      `Descriptions: ${count(d.missing)} ads had no text; ${count(d.attempted)} pages read (cap ${count(d.cap)}), ${count(d.fetched)} gave text.`,
+    ]
+  }
+  const lines = [`LinkedIn engine: ${engine.name === 'jobdrop' ? 'JobDrop' : 'JobSpy'}${engine.deferred ? ', descriptions read after the title filter' : ''}.`]
+  if (engine.name === 'jobdrop') {
+    lines.push(`Searches: ${count(engine.searchHttpAttempts)} HTTP requests; ${count(engine.searchAbsorbed429)} answers of 429 were retried by the library, ${count(engine.searchFinal429)} searches ended on a 429.`)
+  }
+  const d = engine.descriptions
+  if (d) {
+    lines.push(`Descriptions: ${count(d.attempted)} requested (cap ${count(d.cap)}), ${count(d.fetched)} gave text, ${count(d.noText)} gave none; ${count(d.httpAttempts)} HTTP requests, ${count(d.absorbed429)} answers of 429 retried, ${count(d.final429)} ended on a 429.`)
+    lines.push(`Not read: ${count(d.notAttemptedCap)} over the cap, ${count(d.notAttemptedStop)} after a stop${d.stopped ? ` (${d.stopped})` : ''}; ${count(d.searchesNotComplete)} searches not complete because of them. ${count(d.titleMissNoText)} title misses with no stored text were dropped without a request.`)
+  }
+  return lines
+}

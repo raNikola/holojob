@@ -1,6 +1,7 @@
 node_modules
 dist
 .venv
+.venv-jobdrop
 .git
 .env
 .env.local

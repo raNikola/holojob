@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS_PATH = Path(__file__).resolve().parent / "discovery_defaults.json"
 
-# key -> (kind, minimum, maximum) for numbers; "bool", "strlist" and "map" for the rest.
+# key -> (kind, minimum, maximum) for numbers; ("choice", names), "bool", "strlist" and "map" for the rest.
 _SCHEMA: dict[str, tuple] = {
     "resultsPerSearch": ("int", 1, 500),
     "defaultWindowHours": ("int", 1, 24 * 90),
@@ -29,6 +29,19 @@ _SCHEMA: dict[str, tuple] = {
     "locationSplits": ("map",),
     "locationSplitRegions": ("regionmap",),
     "termQualifiers": ("strlist",),
+    # LinkedIn engine (owner decision 2026-12-02): "jobdrop" (default, own virtualenv, subprocess) or "jobspy" (the rollback).
+    "linkedinEngine": ("choice", ("jobdrop", "jobspy")),
+    # Deferred description fetch (JobDrop engine only): search without descriptions, title filter, then one detail request per ad that
+    # passed and has no stored text. The cap, the pause and the stop are for those detail requests.
+    "deferDescriptions": ("bool",),
+    "maxDescriptionFetchesPerRun": ("int", 0, 5000),
+    "descriptionPauseSec": ("num", 0, 60),
+    "descriptionStopAfter429": ("int", 1, 50),
+    # Stapply dataset source (owner decision 2026-12-02): the row cap of one query, the query time limit, the bounded description fallback.
+    "stapplyMaxRows": ("int", 100, 50000),
+    "stapplyQueryTimeoutSec": ("num", 30, 3600),
+    "stapplyMaxDescriptionFetches": ("int", 0, 500),
+    "stapplyDescriptionPauseSec": ("num", 0, 60),
 }
 
 
@@ -48,6 +61,8 @@ def _valid(key: str, value):
         return spec[1] <= value <= spec[2]
     if kind == "bool":
         return isinstance(value, bool)
+    if kind == "choice":
+        return isinstance(value, str) and value in spec[1]
     if kind == "strlist":
         return isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value)
     if kind == "map":

@@ -4,7 +4,8 @@
  */
 
 export const BOARD_LABELS = {
-  jobspy: 'LinkedIn (JobSpy)',
+  jobspy: 'LinkedIn (JobDrop)',
+  stapply: 'Stapply dataset',
   infostud: 'Infostud',
   workable: 'Workable',
   greenhouse: 'Greenhouse',
@@ -18,6 +19,8 @@ export const BOARD_LABELS = {
 }
 
 export const BOARD_SUBTEXT = {
+  jobspy: 'LinkedIn search; the engine (JobDrop or JobSpy) is `linkedinEngine` in data/config/discovery.json',
+  stapply: 'Open dataset of ATS and board ads (CC0), read in place, only ads the list does not hold',
   joberty: 'Serbian IT board · Product Management',
 }
 

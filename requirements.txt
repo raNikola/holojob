@@ -3,6 +3,7 @@
 
 # Job discovery
 python-jobspy==1.4.0
+duckdb==2.0.1
 pandas==2.3.3
 numpy==1.26.3
 requests==2.34.2

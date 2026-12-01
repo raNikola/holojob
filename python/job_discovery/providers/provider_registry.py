@@ -13,6 +13,7 @@ from providers.yc_provider import YCProvider
 from providers.infostud_provider import InfostudProvider
 from providers.joberty_provider import JobertyProvider
 from providers.workable_provider import WorkableProvider
+from providers.stapply_provider import StapplyProvider
 from source_definitions import PROVIDER_GROUPS  # noqa: F401  (re-exported)
 
 PROVIDER_CLASSES = {
@@ -26,6 +27,7 @@ PROVIDER_CLASSES = {
     "wwr": WWRProvider,
     "infostud": InfostudProvider,
     "workable": WorkableProvider,
+    "stapply": StapplyProvider,
     "joberty": JobertyProvider,  # opt-in (source_definitions.py): in no group
 }
 

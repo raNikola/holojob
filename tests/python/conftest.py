@@ -39,6 +39,12 @@ if str(ROOT / "python") not in sys.path:
 
 
 @pytest.fixture(autouse=True)
+def _no_jobdrop_worker(monkeypatch):
+    """No test starts the JobDrop worker (it would search LinkedIn): the environment is "not found" unless a test points it at a fake."""
+    monkeypatch.setenv("HOLOJOB_JOBDROP_PYTHON", "/nonexistent/jobdrop-python")
+
+
+@pytest.fixture(autouse=True)
 def _requirement_frames_in_tmp(tmp_path, monkeypatch):
     """No test reads or writes the server's data/cache/requirement-frames.json."""
     import requirement_frames

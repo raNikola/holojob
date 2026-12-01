@@ -70,6 +70,8 @@ class ProviderOutcome:
     read_class: str | None = None
     # A search source (JobSpy): one row per search that ran, with its own state (search_split.STATES), window and split. Run record only.
     searches: list[dict] = field(default_factory=list)
+    # The LinkedIn engine's account of the run (engine name, real HTTP attempts, 429s, the deferred description fetch): numbers and fixed words only.
+    engine: dict | None = None
     # A board source: the harvested boards (board_harvest.py) of this run, {"boards", "failed", "read", "kept"}; None = none were read.
     harvested: dict | None = None
 

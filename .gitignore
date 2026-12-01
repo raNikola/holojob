@@ -14,6 +14,7 @@ dist-ssr
 
 # Python virtual environment
 .venv/
+.venv-jobdrop/
 __pycache__/
 *.py[cod]
 *.pyc

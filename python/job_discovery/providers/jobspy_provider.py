@@ -19,13 +19,15 @@ from pathlib import Path
 import pandas as pd
 
 import board_harvest
+import deferred_fetch
 import discovery_config
+import jobdrop_adapter
 import search_split
 import search_state
 from jobspy_adapter import fetch_jobs
 from normalize_jobs import _safe_str, normalize_jobs
 from providers.base_provider import JobProvider, _geography, dropped_ad, parts_outcome
-from providers.role_filter import assess_job
+from providers.role_filter import assess_job, role_decision
 from read_class import READ_INCOMPLETE
 
 logger = logging.getLogger(__name__)
@@ -84,13 +86,14 @@ class _Record:
     children: list[int] = field(default_factory=list)
     skipped_children: int = 0  # children the extra-search budget did not allow
     detail: str | None = None
+    not_read: int = 0  # ads the deferred fetch could not read (cap or 429 stop): not returned, so the search is not complete
 
 
 def _resolved(records: list[_Record], index: int) -> bool:
     """A search covered what its window holds: it was complete, or it was capped and every piece it was cut into was covered."""
     record = records[index]
     if record.state == search_split.COMPLETE:
-        return True
+        return record.not_read == 0
     if record.state == search_split.CAPPED and record.children and not record.skipped_children:
         return all(_resolved(records, child) for child in record.children)
     return False
@@ -106,6 +109,16 @@ class JobSpyProvider(JobProvider):
         self.root = ROOT
         # {base search key: start moment} of the base searches that were covered; run_discovery records them after the import.
         self.completed_searches: dict[str, str] = {}
+        self._fetch_fn = None  # the engine's search function for this run; None = the module's `fetch_jobs` (JobSpy)
+        self.engine_info: dict = {}
+
+    def _choose_engine(self, settings: dict) -> tuple[str, str | None]:
+        """("jobdrop" | "jobspy", a warning or None). JobDrop is the default; when its environment is not there the run falls back to
+        JobSpy and says so, instead of failing every search."""
+        wanted = settings.get("linkedinEngine", "jobspy")
+        if wanted == "jobdrop" and not jobdrop_adapter.available():
+            return "jobspy", "LinkedIn engine JobDrop is selected but its environment was not found (.venv-jobdrop); JobSpy was used for this run"
+        return wanted, None
 
     def fetch_jobs(
         self,
@@ -131,6 +144,15 @@ class JobSpyProvider(JobProvider):
         records: list[_Record] = []
         direct_urls: list[str] = []
         self.completed_searches = {}
+
+        engine, engine_warning = self._choose_engine(settings)
+        deferred = engine == "jobdrop" and bool(settings.get("deferDescriptions"))
+        stored, stored_warning = deferred_fetch.StoredText.load(self.root) if deferred else (deferred_fetch.StoredText(), None)
+        fetcher = deferred_fetch.DetailFetcher(settings, jobdrop_adapter.fetch_descriptions) if deferred else None
+        self._fetch_fn = (lambda *a, **kw: jobdrop_adapter.fetch_jobs(*a, descriptions=not deferred, **kw)) if engine == "jobdrop" else None
+        http = {"httpAttempts": 0, "absorbed429": 0, "final429": 0}
+        title_miss_no_text = 0
+        site_warnings.extend(w for w in (engine_warning, stored_warning) if w)
 
         queue: deque[_Search] = deque(_Search(term, location) for term in search_terms for location in locations)
         base_total = len(queue)
@@ -184,6 +206,8 @@ class JobSpyProvider(JobProvider):
             normalized: list[dict] = []
             external: list[str | None] = []
             dropped: list[dict] = []
+            for key in http:
+                http[key] += int(((getattr(df, "attrs", None) or {}).get("httpStats") or {}).get(key) or 0)
             if df is not None and not df.empty:
                 frames.append(df)
                 if "job_url_direct" in df.columns:
@@ -198,20 +222,26 @@ class JobSpyProvider(JobProvider):
             # engineers and SAP consultants. The same title filter the other providers use is applied here,
             # one search at a time, and the search is staged before the next one starts: this source takes
             # the better part of half an hour, and a stop keeps every search that had finished.
-            found = []
-            for job, ext in zip(normalized, external or [None] * len(normalized)):
-                # A title miss goes to the free-text check on the ad's own text (package 3); an empty text never drops it.
-                reason = assess_job(job, "", tuple(search_terms or ()))
-                if reason is None:
-                    found.append(job)
-                else:
-                    dropped.append(dropped_ad(job, reason, ext))
+            if deferred:
+                found, record.not_read, missed = self._deferred_filter(normalized, external, dropped, search_terms, stored, fetcher, direct_urls)
+                title_miss_no_text += missed
+            else:
+                found = []
+                for job, ext in zip(normalized, external or [None] * len(normalized)):
+                    # A title miss goes to the free-text check on the ad's own text (package 3); an empty text never drops it.
+                    reason = assess_job(job, "", tuple(search_terms or ()))
+                    if reason is None:
+                        found.append(job)
+                    else:
+                        dropped.append(dropped_ad(job, reason, ext))
             record.kept = len(found)
-            read_count += len(normalized)
+            read_here = len(normalized) - record.not_read
+            read_count += read_here
             relevant.extend(found)
+            staged_ids = {job["jobId"] for job in found}
             self.stage(
-                found, part=part, read=len(normalized),
-                external_ids={job["jobId"]: ext for job, ext in zip(normalized, external) if ext},
+                found, part=part, read=read_here,
+                external_ids={job["jobId"]: ext for job, ext in zip(normalized, external) if ext and job["jobId"] in staged_ids},
                 dropped=dropped,
             )
 
@@ -258,18 +288,23 @@ class JobSpyProvider(JobProvider):
             outcome.status = "partial"
             outcome.read_class = READ_INCOMPLETE
         outcome.searches = _rows(records)
+        outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records)
+        if deferred:
+            outcome.warnings.extend(_deferred_warnings(fetcher, records))
+        self.engine_info = outcome.engine
         self.last_outcome = outcome
         return relevant
 
     def _search(self, search: _Search, remote: bool, country: str, cap: int):
         """One request, repeated once after the configured pause when JobSpy reported an HTTP 429. (frame, None), or (None, error)."""
         retry_pause = float(discovery_config.load()[0]["rateLimitRetryPauseSec"])
+        fetch = self._fetch_fn or fetch_jobs
         try:
-            df = fetch_jobs(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
+            df = fetch(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
             if bool((getattr(df, "attrs", None) or {}).get("rateLimited")):
                 logger.warning("JobSpy: HTTP 429 for %r @ %r; one retry after %ss", search.term, search.location, retry_pause)
                 self.sleep(retry_pause)
-                again = fetch_jobs(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
+                again = fetch(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
                 again.attrs["retried"] = True
                 # Keep the answer that read more; the state follows the retry's own 429 flag only when the retry is the one kept.
                 if not bool(again.attrs.get("rateLimited")) or len(again) >= len(df):
@@ -279,6 +314,52 @@ class JobSpyProvider(JobProvider):
         except Exception as exc:
             logger.warning("JobSpy fetch failed for %r @ %r: %s", search.term, search.location, exc)
             return None, str(exc)
+
+    def _deferred_filter(self, normalized, external, dropped, terms, stored, fetcher, direct_urls):
+        """The two-phase filter of one search (deferred_fetch.py). Returns (kept ads, ads not read, title misses dropped for lack of text).
+        `dropped` is appended to. An ad that is not LinkedIn's, has no LinkedIn id, or is already in the ledger with text goes the old way."""
+        terms = tuple(terms or ())
+        found: list[dict] = []
+        pending: list[tuple[dict, str]] = []
+        title_miss = 0
+
+        def judge(job: dict, ext) -> None:
+            reason = assess_job(job, "", terms)
+            if reason is None:
+                found.append(job)
+            else:
+                dropped.append(dropped_ad(job, reason, ext))
+
+        for job, ext in zip(normalized, external or [None] * len(normalized)):
+            stored_text = stored.text(job["jobId"])
+            if stored_text:
+                job["description"] = stored_text  # the ledger's own text: the filter reads what it read before, and the ledger keeps it
+                judge(job, ext)
+            elif job.get("site") != "linkedin" or not (ext or "").startswith("li-") or stored.gave_up(job["jobId"]):
+                judge(job, ext)
+            else:
+                reason = role_decision(job["title"], "", terms, None)[0].reason  # the title alone: no text to check yet
+                if reason is None:
+                    pending.append((job, ext))
+                else:
+                    dropped.append(dropped_ad(job, reason, ext))
+                    title_miss += reason == "title_not_matched"
+        answered, not_attempted = fetcher.fetch([{"id": ext, "title": job["title"], "location": job["location"]} for job, ext in pending])
+        left = set(not_attempted)
+        not_read = 0
+        for job, ext in pending:
+            if ext in left:
+                not_read += 1
+                continue
+            result = answered.get(ext)
+            if result:
+                job["description"] = result["description"]
+                if result.get("isRemote"):
+                    job["isRemote"] = True
+                if isinstance(result.get("jobUrlDirect"), str):
+                    direct_urls.append(result["jobUrlDirect"])
+            judge(job, ext)
+        return found, not_read, title_miss
 
     @staticmethod
     def _cut(search: _Search, settings: dict) -> tuple[str | None, list[tuple[str, str]]]:
@@ -315,6 +396,35 @@ def _state_warnings(records: list[_Record], unresolved: list[int], extra_used: i
         out.append(f"{len(capped_open)} searches hit the results cap and were not fully covered: {reason}")
     if extra_used:
         out.append(f"{extra_used} narrower searches ran because a search hit the results cap")
+    return out
+
+
+def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss_no_text: int, records: list) -> dict:
+    """The run record's account of the LinkedIn engine: which one, how many real HTTP requests it made, how many 429s its retry adapter
+    absorbed and how many ended a request, and the deferred description fetch in numbers."""
+    summary: dict = {"name": engine, "deferred": deferred, "searchHttpAttempts": http["httpAttempts"], "searchAbsorbed429": http["absorbed429"],
+                     "searchFinal429": http["final429"]}
+    if fetcher is not None:
+        c = fetcher.counts
+        summary["descriptions"] = {
+            "cap": fetcher.cap, "attempted": c["attempted"], "fetched": c["fetched"], "noText": c["noText"],
+            "notAttemptedCap": c["notAttemptedCap"], "notAttemptedStop": c["notAttemptedStop"], "stopped": fetcher.stopped or "",
+            "httpAttempts": c["httpAttempts"], "absorbed429": c["absorbed429"], "final429": c["final429"],
+            "titleMissNoText": title_miss_no_text, "searchesNotComplete": sum(1 for r in records if r.not_read),
+        }
+    return summary
+
+
+def _deferred_warnings(fetcher, records: list) -> list[str]:
+    out: list[str] = []
+    c = fetcher.counts
+    if c["notAttemptedCap"]:
+        out.append(f"{c['notAttemptedCap']} ads passed the title filter but the description cap ({fetcher.cap} requests per run) was reached: they were not saved and their searches are not complete, so the next run reaches back for them")
+    if c["notAttemptedStop"]:
+        why = "LinkedIn answered 429 to the description requests" if fetcher.stopped == "429" else "the JobDrop worker could not run"
+        out.append(f"{c['notAttemptedStop']} ads passed the title filter but {why}: they were not saved and their searches are not complete, so the next run reaches back for them")
+    if c["noText"]:
+        out.append(f"{c['noText']} description requests gave no text: those ads were kept with an empty description and are retried by later scans")
     return out
 
 

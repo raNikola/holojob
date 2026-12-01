@@ -280,6 +280,16 @@ Decision record: DECISIONS.md, "Discovery reliability". The flow inside `python/
 - **Harvested boards:** `board_harvest.py` (slug from a board URL, public-API verify, merge after the curated list), `scripts/harvest_ats_boards.py`; `data/jobs/harvested_boards.json` (verified boards) and `data/jobs/board_candidates.json` (slugs from a search's direct URLs; JobSpy's LinkedIn scraper gives none). Greenhouse, Lever and Ashby read curated + harvested boards under the same source switch.
 - **Coverage:** `scripts/coverage_check.py` (read-only, `data/reports/`, git-ignored).
 
+## LinkedIn engine, deferred descriptions, the Stapply source (2026-12-02)
+
+Decision record: DECISIONS.md, "LinkedIn engine JobDrop, deferred descriptions, the Stapply source".
+
+- **Engine choice:** `JobSpyProvider._choose_engine` reads `linkedinEngine` (`jobdrop` default, `jobspy`). JobDrop runs in `.venv-jobdrop` (own `requirements-jobdrop.txt`, installed by the Dockerfile and `scripts/setup-job-discovery.sh`; `HOLOJOB_JOBDROP_PYTHON` points elsewhere) as a subprocess: `jobdrop_adapter.py` (same contract as `jobspy_adapter.fetch_jobs`: a frame whose `attrs` hold `rateLimited`, `sitesFailed`, `httpStats`) and `jobdrop_worker.py` (imports nothing from Holojob). The 429 retry, windows, states and splitting of the provider are the engine's own business only through those attrs.
+- **Deferred fetch:** `deferred_fetch.py` (`StoredText` reads the ledger once per run, `DetailFetcher` holds the cap, the 429 stop and the per-run memory) and `JobSpyProvider._deferred_filter`. The provider returns only ads that were read; `_Record.not_read` makes a search unresolved, so `completed_searches` and the window skip it.
+- **Stapply:** `providers/stapply_provider.py`: one DuckDB query (`run_query`), the moment rule (`ad_moment`), `LedgerKeys` (the importer's dedupe keys), the location and role filters, `_fill_descriptions`. State key `stapply|all` in `search_state.json`.
+- **Run record:** `ProviderOutcome.engine` -> `run_log._engine_block` -> `sources[].engine` (numbers and fixed words only) -> `runView.engineLines` -> `RunDetails.jsx`.
+- **Image:** `Dockerfile` creates `/app/.venv-jobdrop` after the main venv; `.venv-jobdrop` is in `.gitignore` and `.dockerignore`. A code-only build reuses the layer; a change to `requirements-jobdrop.txt` reruns it.
+
 ## Tailoring spec: HOLOJOB_GENERATION_CONTEXT.md
 
 `HOLOJOB_GENERATION_CONTEXT.md` (repo root) is the layout and content spec for the

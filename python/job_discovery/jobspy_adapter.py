@@ -229,6 +229,7 @@ def fetch_jobs(
     country: str = DEFAULT_COUNTRY,
     hours_old: int | None = None,
     results_wanted: int | None = None,
+    sites: list[str] | None = None,
 ) -> pd.DataFrame:
     """Fetch jobs for one search term and location. Never raises — returns empty DataFrame on total failure.
 
@@ -238,16 +239,16 @@ def fetch_jobs(
     watch = RateLimitWatch()
     logging.getLogger("jobspy").addHandler(watch)
     try:
-        df = _fetch(search_term, location, remote, country, hours_old, results_wanted)
+        df = _fetch(search_term, location, remote, country, hours_old, results_wanted, sites)
     finally:
         logging.getLogger("jobspy").removeHandler(watch)
     df.attrs["rateLimited"] = bool(watch.hit)
     return df
 
 
-def _fetch(search_term, location, remote, country, hours_old, results_wanted) -> pd.DataFrame:
+def _fetch(search_term, location, remote, country, hours_old, results_wanted, sites=None) -> pd.DataFrame:
     loc, is_remote = _resolve_location(location, remote, country)
-    sites = _sites_for_country(country)
+    sites = list(sites) if sites is not None else _sites_for_country(country)
     country_norm = normalize_country(country)
 
     logger.info(

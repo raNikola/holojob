@@ -42,6 +42,11 @@ COPY requirements.txt ./
 COPY scripts/setup-job-discovery.sh ./scripts/
 RUN bash scripts/setup-job-discovery.sh
 
+# The LinkedIn engine JobDrop has its own environment: its curl-cffi pin (<0.8) cannot live beside JobSpy's (>=0.16.2). Holojob starts it as a
+# subprocess (python/job_discovery/jobdrop_adapter.py); .venv-jobdrop is not on PATH.
+COPY requirements-jobdrop.txt ./
+RUN python -m venv .venv-jobdrop && .venv-jobdrop/bin/pip install --no-cache-dir -r requirements-jobdrop.txt
+
 # Put the venv first so bare `python` (e.g. `podman exec holojob python ...`)
 # sees the same dependencies as the app, which runs .venv/bin/python.
 ENV PATH="/app/.venv/bin:${PATH}"
