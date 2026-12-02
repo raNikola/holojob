@@ -27,6 +27,7 @@ _SCHEMA: dict[str, tuple] = {
     "splitByLocation": ("bool",),
     "splitByTerm": ("bool",),
     "locationSplits": ("map",),
+    "noSplitLocations": ("strlist",),
     "locationSplitRegions": ("regionmap",),
     "termQualifiers": ("strlist",),
     # LinkedIn engine (owner decision 2026-12-02): "jobdrop" (default, own virtualenv, subprocess) or "jobspy" (the rollback).

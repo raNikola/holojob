@@ -96,6 +96,17 @@ const WHOLE = [
   /^Cancelled\. The scrape had to be stopped hard: nothing was imported and no job changed\. Scoring was skipped\.$/,
   /^The cancel came after the import was committed, so the scrape counts as any run\. Scoring was skipped; Re-score runs it\.$/,
   /^board [\w.-]{1,60} answered with 0 ads; its open ads were kept$/,
+  // python jobspy_provider (_state_warnings, _deferred_warnings, the cap-split line) and stapply_provider: fixed texts with counts only. A text that names a
+  // search, a place or an exception ("narrower search <term> @ <place>: ...", "<part>: LinkedIn could not be read ...") is not here and stays withheld.
+  /^\d+ searches were rate limited \(HTTP 429\), one retry included: what they read is kept, they are not counted as complete$/,
+  /^\d+ searches hit the results cap and were not fully covered: (?:the extra-search budget \(\d+\) ran out|no narrower search is configured for them)$/,
+  /^\d+ searches hit the results cap and were kept whole on purpose \(no narrower search for their place\)$/,
+  /^\d+ narrower searches ran because a search hit the results cap$/,
+  /^\d+ capped searches got no narrower search because the extra-search budget \(\d+\) ran out$/,
+  /^\d+ ads passed the title filter but (?:the description cap \(\d+ requests per run\) was reached|LinkedIn answered 429 to the description requests|the JobDrop worker could not run): they were not saved and their searches are not complete, so the next run reaches back for them$/,
+  /^\d+ description requests gave no text: those ads were kept with an empty description and are retried by later scans$/,
+  /^the query reached its row cap \(\d+\): the newest ads were read, older ones in the window were not; raise stapplyMaxRows or shorten the window$/,
+  /^\d+ ads had no text in the dataset and none could be read from their page: kept with an empty description, retried by later scans$/,
   /^Ashby board [\w.-]{1,60}: paging field in the answer: \w+$/,
   /^\d+ ads left for the next run \(cap of \d+ details\)$/,
   /^No jobSpySearchTerms found in intelligence file\.$/,

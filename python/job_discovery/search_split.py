@@ -57,6 +57,12 @@ def _fold(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").strip().lower())
 
 
+def kept_whole(location: str, settings: dict) -> bool:
+    """True for a location the owner keeps from being cut at all, by place or by term (`noSplitLocations`): its capped search stays one search."""
+    key = _fold(location)
+    return any(_fold(name) == key for name in settings.get("noSplitLocations") or [])
+
+
 def location_children(location: str, settings: dict, geography_path: Path) -> list[str]:
     """The narrower locations a broad one is cut into, from the config; empty when the location has no split."""
     if not settings.get("splitByLocation"):

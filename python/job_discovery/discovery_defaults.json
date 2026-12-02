@@ -9,11 +9,8 @@
   "maxExtraSearchesPerRun": 40,
   "splitByLocation": true,
   "splitByTerm": true,
-  "locationSplits": {
-    "united states": [
-      "California", "New York", "Texas", "Washington", "Massachusetts", "Illinois", "Florida", "Colorado", "Georgia", "North Carolina"
-    ]
-  },
+  "locationSplits": {},
+  "noSplitLocations": ["united states"],
   "locationSplitRegions": {
     "europe": "EUROPE",
     "eu": "EU"

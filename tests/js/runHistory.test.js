@@ -357,6 +357,18 @@ describe('the allow-list', () => {
     })
   }
 
+  it('shows the count-only LinkedIn and Stapply warnings whole, and still withholds one that names a search or a place', () => {
+    for (const fixed of [
+      '22 searches hit the results cap and were not fully covered: the extra-search budget (40) ran out',
+      '40 narrower searches ran because a search hit the results cap',
+      '28 capped searches got no narrower search because the extra-search budget (40) ran out',
+      '2 description requests gave no text: those ads were kept with an empty description and are retried by later scans',
+      '11 searches hit the results cap and were kept whole on purpose (no narrower search for their place)',
+    ]) expect(message(fixed)).toBe(fixed)
+    expect(message('narrower search CANARY-TITLE @ CANARY-PLACE: LinkedIn could not be read')).toMatch(/^Message details withheld/)
+    expect(message('3 searches hit the results cap and were not fully covered: the extra-search budget (40) ran out; CANARY-TITLE')).toMatch(/^Message details withheld/)
+  })
+
   it('lets no canary through: ad text, title, link, contact, a secret, a field nobody listed', () => {
     seeded()
     const body = JSON.stringify(list().body)

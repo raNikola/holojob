@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[3]
 WATCH_LABEL = "watchlist"  # the location label of a watchlist search in its key, its record and the warnings
+KEPT_WHOLE = "kept whole by the owner's setting"  # the detail of a capped search the config keeps from being cut
 MAX_RECORDED_SEARCHES = 300  # the run record keeps this many search rows; the rest are counted, not listed
 
 
@@ -302,7 +303,7 @@ class JobSpyProvider(JobProvider):
                 by, children = self._cut(search, settings)
                 record.split_by = by
                 if not children:
-                    record.detail = "no narrower search is configured for it"
+                    record.detail = KEPT_WHOLE if search_split.kept_whole(search.location, settings) else "no narrower search is configured for it"
                 if children:
                     # Each group starts at its own point of the configured list (a fixed spread, golden ratio), so the terms do not all spend
                     # their pieces on the first countries of the list.
@@ -445,6 +446,8 @@ class JobSpyProvider(JobProvider):
         """The narrower searches for a capped one: its location first, then its term, never the same dimension twice."""
         if search.company_ids:
             return None, []  # a watchlist search is not cut: it has no location, and its terms are the owner's
+        if search_split.kept_whole(search.location, settings):
+            return None, []  # the owner keeps this location whole (`noSplitLocations`): no place and no term cut spends the extra-search budget on it
         if "location" not in search.done:
             places = search_split.location_children(search.location, settings, _geography_path())
             if places:
@@ -485,10 +488,17 @@ def _state_warnings(records: list[_Record], unresolved: list[int], extra_used: i
     if count(search_split.RATE_LIMITED):
         out.append(f"{count(search_split.RATE_LIMITED)} searches were rate limited (HTTP 429), one retry included: what they read is kept, they are not counted as complete")
     capped_open = [i for i in unresolved if records[i].state == search_split.CAPPED]
-    if capped_open:
-        skipped = sum(r.skipped_children for r in records)
-        reason = f"the extra-search budget ({extra_budget}) ran out" if skipped else "no narrower search is configured for them"
-        out.append(f"{len(capped_open)} searches hit the results cap and were not fully covered: {reason}")
+    # A capped search is open for one of three reasons, and each is said as what it is: the budget ran out before its pieces, it is kept whole
+    # on purpose (`noSplitLocations`), or nothing narrower is configured for it.
+    no_budget = [i for i in capped_open if records[i].skipped_children]
+    kept_whole = [i for i in capped_open if not records[i].skipped_children and records[i].detail == KEPT_WHOLE]
+    no_cut = [i for i in capped_open if not records[i].skipped_children and records[i].detail != KEPT_WHOLE]
+    if no_budget:
+        out.append(f"{len(no_budget)} searches hit the results cap and were not fully covered: the extra-search budget ({extra_budget}) ran out")
+    if kept_whole:
+        out.append(f"{len(kept_whole)} searches hit the results cap and were kept whole on purpose (no narrower search for their place)")
+    if no_cut:
+        out.append(f"{len(no_cut)} searches hit the results cap and were not fully covered: no narrower search is configured for them")
     if extra_used:
         out.append(f"{extra_used} narrower searches ran because a search hit the results cap")
     return out

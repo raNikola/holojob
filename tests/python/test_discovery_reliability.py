@@ -218,25 +218,41 @@ def shape_11_by_4(monkeypatch, tmp_path, budget):
     return provider, script
 
 
-def test_the_extra_budget_gives_every_capped_search_a_first_split_before_any_gets_a_second(monkeypatch, tmp_path):
+def test_the_extra_budget_goes_to_the_capped_europe_searches_and_none_to_the_kept_whole_united_states(monkeypatch, tmp_path):
     provider, script = shape_11_by_4(monkeypatch, tmp_path, 40)
     extras = script.calls[44:]
     assert len(script.calls) == 44 + 40, "the configured budget is spent, not raised"
     europe = set(europe_countries())
-    us_states = set(discovery_config.load()[0]["locationSplits"]["united states"])
-    parent_of = lambda call: (call["term"], "Europe" if call["location"] in europe else "United States")  # noqa: E731
-    assert all(call["location"] in europe | us_states for call in extras)
-    first_round = [parent_of(c) for c in extras[:22]]
-    assert len(set(first_round)) == 22 and {t for t, _ in first_round} == set(TERMS_11), "22 capped searches, 22 different ones before any is split again"
+    assert all(call["location"] in europe for call in extras), "no state, and no term cut of the United States, takes a share of the budget"
+    per_term = [sum(1 for c in extras if c["term"] == t) for t in TERMS_11]
+    assert min(per_term) >= 3 and max(per_term) - min(per_term) <= 1, "the freed budget is shared round-robin over the 11 Europe searches"
+    first_round = [c["term"] for c in extras[:11]]
+    assert set(first_round) == set(TERMS_11), "every capped Europe search is split once before any is split twice"
     assert len({c["location"] for c in extras if c["location"] in europe}) > 5, "the terms do not all spend their pieces on the same first countries"
     splits = provider.last_outcome.engine["capSplits"]
-    assert splits["splitCount"] == 22 and splits["noSplitCount"] == 0
+    assert splits["splitCount"] == 11 and splits["noSplitCount"] == 0
+    united_states = [r for r in provider.last_outcome.searches if r["location"] == "United States"]
+    assert len(united_states) == 11 and all(r["state"] == "capped" and "splitBy" not in r for r in united_states)
+    warnings = provider.last_outcome.warnings
+    assert any("11 searches hit the results cap and were kept whole on purpose" in w for w in warnings)
+    assert any("11 searches hit the results cap and were not fully covered: the extra-search budget (40) ran out" in w for w in warnings), "the Europe pieces the budget did not reach"
 
 
 def test_a_capped_search_the_budget_cannot_reach_is_named_as_not_split(monkeypatch, tmp_path):
-    provider, script = shape_11_by_4(monkeypatch, tmp_path, 10)
-    assert len(script.calls) == 44 + 10
+    provider, script = shape_11_by_4(monkeypatch, tmp_path, 5)
+    assert len(script.calls) == 44 + 5
     splits = provider.last_outcome.engine["capSplits"]
-    assert (splits["splitCount"], splits["noSplitCount"]) == (10, 12)
-    assert {s["location"] for s in splits["noSplit"]} <= {"Europe", "United States"}
-    assert any("12 capped searches got no narrower search" in w for w in provider.last_outcome.warnings)
+    assert (splits["splitCount"], splits["noSplitCount"]) == (5, 6)
+    assert {s["location"] for s in splits["noSplit"]} == {"Europe"}
+    warnings = provider.last_outcome.warnings
+    assert any("6 capped searches got no narrower search" in w for w in warnings)
+    assert any("11 searches hit the results cap and were not fully covered: the extra-search budget (5) ran out" in w for w in warnings)
+    assert any("11 searches hit the results cap and were kept whole on purpose" in w for w in warnings), "the United States searches are not blamed on the budget"
+
+
+def test_an_owner_who_empties_no_split_locations_gets_the_term_cut_of_the_united_states_back(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path, pauseBetweenSearchesSec=0, maxExtraSearchesPerRun=10, resultsPerSearch=5, noSplitLocations=[])
+    script = Script(lambda term, loc, nth: frame("c", 5) if loc == "United States" else frame("s", 1))
+    provider = provider_with(monkeypatch, script)
+    provider.fetch_jobs(["Term 0"], ["United States"], [], "Serbia")
+    assert len(script.calls) == 1 + 8, "the eight configured term qualifiers cut the capped United States search once the owner allows it"
