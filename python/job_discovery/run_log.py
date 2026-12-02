@@ -171,10 +171,14 @@ def _engine_block(engine: dict) -> dict:
             return value
         return str(value)[:40] if isinstance(value, str) else None
 
+    def rows(value):  # a short list of flat rows (the capped searches that were split or not): each field cleaned the same way
+        kept = [{k: clean(v) for k, v in row.items() if clean(v) is not None} for row in value[:60] if isinstance(row, dict)] if isinstance(value, list) else []
+        return kept or None
+
     out: dict = {}
     for key, value in engine.items():
         if isinstance(value, dict):
-            out[key] = {k: clean(v) for k, v in value.items() if clean(v) is not None}
+            out[key] = {k: (rows(v) if isinstance(v, list) else clean(v)) for k, v in value.items() if (rows(v) if isinstance(v, list) else clean(v)) is not None}
         elif clean(value) is not None:
             out[key] = clean(value)
     return out

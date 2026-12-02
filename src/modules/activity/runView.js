@@ -308,6 +308,12 @@ export function engineLines(source) {
     lines.push(`Searches: ${count(engine.searchHttpAttempts)} HTTP requests; ${count(engine.searchAbsorbed429)} answers of 429 were retried by the library, ${count(engine.searchFinal429)} searches ended on a 429.`)
   }
   if (engine.watchedCompanyIds) lines.push(`Watchlist: ${count(engine.watchedCompanyIds)} LinkedIn company ids searched once per search term (rows marked "watchlist" below).`)
+  const cs = engine.capSplits
+  if (cs && (cs.splitCount || cs.noSplitCount)) {
+    const named = (rows) => rows.slice(0, 6).map((r) => `${r.term} @ ${r.location}`).join('; ')
+    lines.push(`Capped searches split: ${count(cs.splitCount)}${cs.split?.length ? ` (${named(cs.split)}${cs.splitCount > 6 ? '; ...' : ''})` : ''}.`)
+    if (cs.noSplitCount) lines.push(`Capped searches with no split, the extra-search budget ran out: ${count(cs.noSplitCount)} (${named(cs.noSplit)}${cs.noSplitCount > 6 ? '; ...' : ''}).`)
+  }
   const d = engine.descriptions
   if (d) {
     lines.push(`Reading the ad text: ${FETCH_MODE_WORDS[d.mode] || 'after the title filter'}${d.regionalNoFetch ? `; ${count(d.regionalNoFetch)} ads the regional rules exclude were saved without a request${d.regionalInferred ? ` (${count(d.regionalInferred)} of them inferred from a US city location with no remote mark)` : ''}` : ''}.`)

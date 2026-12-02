@@ -200,3 +200,43 @@ def test_the_run_record_keeps_every_search_state_and_the_counts(monkeypatch, tmp
     assert source["searchStates"] == {"base": 3, "narrower": 0, "complete": 1, "capped": 1, "rate_limited": 1, "failed": 0, "roundCount": 0}
     assert {row["state"] for row in source["searches"]} == {"capped", "rate_limited", "complete"}
     assert source["status"] == "partial"
+
+
+
+# --- the extra-search budget is shared out, not spent on the first search term --------------------------------------------
+
+TERMS_11 = [f"Term {i}" for i in range(11)]
+LOCATIONS_4 = ["Serbia", "Europe", "United States", "Remote"]
+
+
+def shape_11_by_4(monkeypatch, tmp_path, budget):
+    """The shape of the 2026-12-02 run: 11 terms x 4 locations, Europe and United States capped for every term, the narrower pieces below the cap."""
+    set_config(monkeypatch, tmp_path, pauseBetweenSearchesSec=0, maxExtraSearchesPerRun=budget, resultsPerSearch=5)
+    script = Script(lambda term, loc, nth: frame("c", 5) if loc in ("Europe", "United States") else frame("s", 1))
+    provider = provider_with(monkeypatch, script)
+    provider.fetch_jobs(TERMS_11, LOCATIONS_4, [], "Serbia")
+    return provider, script
+
+
+def test_the_extra_budget_gives_every_capped_search_a_first_split_before_any_gets_a_second(monkeypatch, tmp_path):
+    provider, script = shape_11_by_4(monkeypatch, tmp_path, 40)
+    extras = script.calls[44:]
+    assert len(script.calls) == 44 + 40, "the configured budget is spent, not raised"
+    europe = set(europe_countries())
+    us_states = set(discovery_config.load()[0]["locationSplits"]["united states"])
+    parent_of = lambda call: (call["term"], "Europe" if call["location"] in europe else "United States")  # noqa: E731
+    assert all(call["location"] in europe | us_states for call in extras)
+    first_round = [parent_of(c) for c in extras[:22]]
+    assert len(set(first_round)) == 22 and {t for t, _ in first_round} == set(TERMS_11), "22 capped searches, 22 different ones before any is split again"
+    assert len({c["location"] for c in extras if c["location"] in europe}) > 5, "the terms do not all spend their pieces on the same first countries"
+    splits = provider.last_outcome.engine["capSplits"]
+    assert splits["splitCount"] == 22 and splits["noSplitCount"] == 0
+
+
+def test_a_capped_search_the_budget_cannot_reach_is_named_as_not_split(monkeypatch, tmp_path):
+    provider, script = shape_11_by_4(monkeypatch, tmp_path, 10)
+    assert len(script.calls) == 44 + 10
+    splits = provider.last_outcome.engine["capSplits"]
+    assert (splits["splitCount"], splits["noSplitCount"]) == (10, 12)
+    assert {s["location"] for s in splits["noSplit"]} <= {"Europe", "United States"}
+    assert any("12 capped searches got no narrower search" in w for w in provider.last_outcome.warnings)

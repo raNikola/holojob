@@ -198,14 +198,26 @@ class JobSpyProvider(JobProvider):
             queue.extend(_Search(term, WATCH_LABEL, company_ids=watch_ids) for term in search_terms)
         base_total = len(queue)
         ran_any = False
+        # The narrower searches of the capped ones wait here until every base search has run, then the extra-search budget is spent round-robin: one piece
+        # of each capped search in turn, the shallower cuts first, so each capped search gets a first split before any gets a second.
+        groups: list[dict] = []
+        group_count = 0
 
-        while queue:
-            search = queue.popleft()
+        while queue or groups:
+            if queue:
+                search = queue.popleft()
+            else:
+                if extra_used >= extra_budget:
+                    for group in groups:  # the budget is spent: what is left of every split is not run
+                        records[group["parent"]].skipped_children += len(group["pieces"])
+                    break
+                group = min(groups, key=lambda g: (g["depth"], g["served"], g["order"]))
+                search = group["pieces"].popleft()
+                group["served"] += 1
+                if not group["pieces"]:
+                    groups.remove(group)
             is_extra = search.parent is not None
             parent = records[search.parent] if is_extra else None
-            if is_extra and extra_used >= extra_budget:
-                parent.skipped_children += 1
-                continue
             if is_extra:
                 extra_used += 1
             if ran_any and pause > 0:
@@ -291,10 +303,15 @@ class JobSpyProvider(JobProvider):
                 record.split_by = by
                 if not children:
                     record.detail = "no narrower search is configured for it"
-                for child in reversed(children):  # depth first, in the configured order
-                    queue.appendleft(_Search(
+                if children:
+                    # Each group starts at its own point of the configured list (a fixed spread, golden ratio), so the terms do not all spend
+                    # their pieces on the first countries of the list.
+                    start = int(group_count * 0.6180339887 * len(children)) % len(children)
+                    pieces = deque(_Search(
                         child[0], child[1], parent=record.index, done=search.done | {by}, window=search.window, basis=search.basis,
-                    ))
+                    ) for child in children[start:] + children[:start])
+                    groups.append({"parent": record.index, "pieces": pieces, "depth": len(search.done) + 1, "served": 0, "order": group_count})
+                    group_count += 1
 
         self._last_raw_df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
         if direct_urls:
@@ -325,12 +342,16 @@ class JobSpyProvider(JobProvider):
                 outcome.warnings.append(f"narrower search {part}: {error}")
         outcome.warnings.extend(site_warnings)
         outcome.warnings.extend(_state_warnings(records, unresolved, extra_used, extra_budget))
+        cap_splits = _cap_splits(records)
+        if cap_splits["noSplit"]:
+            outcome.warnings.append(f"{cap_splits['noSplitCount']} capped searches got no narrower search because the extra-search budget ({extra_budget}) ran out")
         if unresolved and outcome.status == "ok":
             outcome.status = "partial"
             outcome.read_class = READ_INCOMPLETE
         outcome.searches = _rows(records)
         outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped, self.fetch_mode, self.regional_inferred)
         outcome.engine["watchedCompanyIds"] = len(watch_ids)
+        outcome.engine["capSplits"] = cap_splits
         if deferred:
             outcome.warnings.extend(_deferred_warnings(fetcher, records))
         self.engine_info = outcome.engine
@@ -441,6 +462,20 @@ class JobSpyProvider(JobProvider):
 
 def _geography_path() -> Path:
     return Path(_geography.GEOGRAPHY_PATH)
+
+
+def _cap_splits(records: list[_Record]) -> dict:
+    """Which capped searches were split (at least one narrower search ran) and which got none because the extra-search budget ran out."""
+    split, none = [], []
+    for record in records:
+        if not record.split_by or not (record.children or record.skipped_children):
+            continue
+        label = {"term": record.search.term[:80], "location": record.search.location[:80]}
+        if record.children:
+            split.append({**label, "ran": len(record.children), "of": len(record.children) + record.skipped_children})
+        else:
+            none.append(label)
+    return {"split": split[:MAX_RECORDED_SEARCHES], "noSplit": none[:MAX_RECORDED_SEARCHES], "splitCount": len(split), "noSplitCount": len(none)}
 
 
 def _state_warnings(records: list[_Record], unresolved: list[int], extra_used: int, extra_budget: int) -> list[str]:
