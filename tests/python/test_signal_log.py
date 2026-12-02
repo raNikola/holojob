@@ -74,3 +74,20 @@ def test_wilson_interval_and_the_chi_square_p_value_are_right_on_known_values():
     assert abs(low - 0.2366) < 0.001 and abs(high - 0.7634) < 0.001
     assert abs(report._gammainc_upper(1.0, 1.0) - math.exp(-1)) < 1e-9
     assert abs(report.chi_square({"a": report.Counter(x=10, y=10), "b": report.Counter(x=10, y=10)})[2] - 1.0) < 1e-9
+
+
+def test_an_undo_is_recorded_with_the_original_fields_and_cancels_the_latest_matching_event(tmp_path):
+    seed(tmp_path)
+    signal_log.record(tmp_path, [{"type": "saved", "jobId": "adA"}, {"type": "undo", "undoes": "saved", "jobId": "adA"}, {"type": "undo", "jobId": "adA"}, {"type": "undo", "undoes": "keep", "jobId": "adA"}])
+    first, undo = signal_log.read_events(signal_log.signals_path(tmp_path))
+    assert undo["type"] == "undo" and undo["undoes"] == "saved"
+    assert {k: undo[k] for k in ("company", "title", "provider", "region", "fit")} == {k: first[k] for k in ("company", "title", "provider", "region", "fit")}, "same fields as the original"
+    standing, cancelled, orphans = signal_log.cancel_undone([first, undo, {"type": "undo", "undoes": "rejected", "jobId": "adA"}, {"type": "saved", "jobId": "adA"}])
+    assert (len(standing), cancelled, orphans) == (1, 1, 1), "the second saved stands; an undo with no original is counted apart"
+
+
+def test_the_report_counts_an_undone_signal_neither_for_nor_against_and_says_how_many():
+    rows = events([("saved", "Acme", "Product Manager", "ashby", "europe", 80), ("rejected", "Beta", "Sales", "linkedin", "us", 30)])
+    undo = {**rows[0], "type": "undo", "undoes": "saved"}
+    text = report.render(rows + [undo], 3)
+    assert "1 signals were undone" in text and "1 events on 1 ads: 0 applied, 0 saved, 1 rejected" in text

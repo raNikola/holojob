@@ -1,11 +1,12 @@
 """User signals (owner brief 2026-12-02): what the owner did with an ad, as one line per event, for a later read-only report. Nothing here changes a rank.
 
     data/analytics/user-signals.jsonl   one JSON object per line:
-        { "v": 1, "at", "type": "applied" | "saved" | "rejected", "jobId", "company", "title", "provider", "site", "region", "country", "fit", "fitAt" }
+        { "v": 1, "at", "type": "applied" | "saved" | "rejected" | "undo", "undoes"?, "jobId", "company", "title", "provider", "site", "region", "country", "fit", "fitAt" }
 
-Only transitions INTO Saved or Rejected and a created application are events. Keep is a protection, not a signal, and is never recorded; setting an ad back to
-"new" records nothing (a recorded Saved stays: it was a real act); the one-off import of a browser's statuses records nothing (it is a move of old state, not a
-new act). The server fills the ad's company, title, source, region and fit from its own stores at the moment of the event; the browser sends only an id.
+Only transitions INTO Saved or Rejected and a created application are events. Keep is a protection, not a signal, and is never recorded. Setting an ad back to
+"new" after Saved or Rejected records an `undo` event: the same fields as an original event (filled from the stores at that moment) plus `undoes`, the label it
+takes back. Nothing is rewritten: the original line stays, and `cancel_undone` pairs each undo with the latest earlier, still-standing event of the same ad and
+label, so a reader counts neither of them. The one-off import of a browser's statuses records nothing (it is a move of old state, not a new act). The server fills the ad's company, title, source, region and fit from its own stores at the moment of the event; the browser sends only an id.
 `fit` is the newest stored job-ops answer for the ad (data/cache/jobops-fit.json), `fitAt` when it was given: the number the owner could have seen. No model call.
 
 Private: data/analytics is a private folder (700), the file is 600, and nothing in it is sent anywhere (it is not in any payload of .claude/rules/privacy-inventory.md).
@@ -24,7 +25,8 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 ROOT = _HERE.parents[1]
-TYPES = ("applied", "saved", "rejected")
+LABELS = ("applied", "saved", "rejected")
+TYPES = (*LABELS, "undo")
 VERSION = 1
 
 
@@ -89,7 +91,7 @@ def build(event: dict, ad: dict | None, fit: tuple[int, str | None] | None, rule
     countries = _regional.job_countries(ad) if ad else []
     country = countries[0] if countries else None
     return {
-        "v": VERSION, "at": at, "type": event["type"], "jobId": event["jobId"],
+        "v": VERSION, "at": at, "type": event["type"], **({"undoes": event["undoes"]} if event["type"] == "undo" else {}), "jobId": event["jobId"],
         "company": _clip((ad or {}).get("company")), "title": _clip((ad or {}).get("title")),
         "provider": _clip((ad or {}).get("provider"), 40), "site": _clip((ad or {}).get("site"), 40),
         "region": _regional.region_of(country, rules) if country else "unknown", "country": country,
@@ -99,7 +101,8 @@ def build(event: dict, ad: dict | None, fit: tuple[int, str | None] | None, rule
 
 def record(root: Path, events: list, now: str | None = None) -> dict:
     """Append one line per valid event. Returns {"written", "skipped"}. Never raises for a bad event: it is skipped and counted."""
-    clean = [e for e in events if isinstance(e, dict) and e.get("type") in TYPES and isinstance(e.get("jobId"), str) and 0 < len(e["jobId"]) <= 64]
+    clean = [e for e in events if isinstance(e, dict) and e.get("type") in TYPES and isinstance(e.get("jobId"), str) and 0 < len(e["jobId"]) <= 64
+             and (e["type"] != "undo" or e.get("undoes") in LABELS)]
     if not clean:
         return {"written": 0, "skipped": len(events)}
     ids = {e["jobId"] for e in clean}
@@ -137,8 +140,27 @@ def read_events(path: Path) -> list[dict]:
     return out
 
 
+def cancel_undone(events: list[dict]) -> tuple[list[dict], int, int]:
+    """(standing events, cancelled pairs, undos with nothing to cancel). Events are in file order. An undo takes back the latest earlier standing event
+    of the same ad and label; neither of the pair is counted. An undo with no such event (the original predates the log) is counted apart and changes nothing."""
+    standing: list[dict] = []
+    cancelled = orphans = 0
+    for event in events:
+        if event.get("type") != "undo":
+            standing.append(event)
+            continue
+        for i in range(len(standing) - 1, -1, -1):
+            if standing[i].get("jobId") == event.get("jobId") and standing[i].get("type") == event.get("undoes"):
+                del standing[i]
+                cancelled += 1
+                break
+        else:
+            orphans += 1
+    return standing, cancelled, orphans
+
+
 def main(argv: list[str]) -> int:
-    """`record --root DIR`, events as {"events": [{type, jobId, at?}]} on stdin; prints one JSON object. Exit 0 always: a signal is never worth a failure."""
+    """`record --root DIR`, events as {"events": [{type, jobId, undoes?, at?}]} on stdin; prints one JSON object. Exit 0 always: a signal is never worth a failure."""
     root = Path(argv[argv.index("--root") + 1]) if "--root" in argv else ROOT
     try:
         body = json.loads(sys.stdin.read() or "{}")

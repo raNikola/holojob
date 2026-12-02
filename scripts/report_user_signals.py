@@ -116,6 +116,10 @@ def groups_of(events: list[dict], dimension: str) -> dict[str, Counter]:
 
 def render(events: list[dict], min_group: int) -> str:
     lines: list[str] = []
+    events, cancelled, orphans = signal_log.cancel_undone(events)
+    if cancelled or orphans:
+        lines.append(f"{cancelled} signals were undone (set back to new) and are not counted for or against"
+                     + (f"; {orphans} undo events had no earlier event to cancel and are ignored" if orphans else ""))
     by_type = Counter(e["type"] for e in events)
     ads = len({e.get("jobId") for e in events})
     lines.append(f"{len(events)} events on {ads} ads: " + ", ".join(f"{by_type[t]} {t}" for t in ("applied", "saved", "rejected")))
