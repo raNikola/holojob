@@ -1,3 +1,4 @@
+import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import Badge from '../ui/Badge'
@@ -116,7 +117,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
           <dd>{job.location || '—'}</dd>
           <AuthorizationBadge job={job} detail />
         </div>
-        <div><dt className="text-xs text-stone-500">Provider</dt><dd>{provider || '—'}</dd></div>
+        <div><dt className="text-xs text-stone-500">Provider</dt><dd>{sourceLabel(provider) || '—'}</dd></div>
         <div>
           <dt className="text-xs text-stone-500">Remote</dt>
           <dd title={workMode === WORK_MODE_NOT_STATED ? 'Neither the board nor the ad says whether the job is remote, hybrid or onsite.' : workMode === WORK_MODE_UNKNOWN ? "The ad's read is not loaded in this view: open the full details." : undefined}>{WORK_MODE_WORDS[workMode] ?? workMode}</dd>

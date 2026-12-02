@@ -1,3 +1,4 @@
+import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import { useState } from 'react'
 import Badge from '../ui/Badge'
 import Card from '../ui/Card'
@@ -58,7 +59,7 @@ export default function LiveRunPanel({ run: listed, fetchFn, onFinished, onNotic
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.name} className="border-t border-stone-200 dark:border-stone-800">
-                    <th scope="row" className="py-1 pr-3 text-left font-medium">{row.name}</th>
+                    <th scope="row" className="py-1 pr-3 text-left font-medium">{sourceLabel(row.name)}</th>
                     <td className="py-1 pr-3">{row.reading ? <Badge variant="derived">{row.state}</Badge> : row.state}</td>
                     <td className="py-1 pr-3 tabular-nums">{row.returned}</td>
                     <td className="py-1 tabular-nums">{row.collected}</td>

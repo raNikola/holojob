@@ -1,3 +1,4 @@
+import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import Input from '../ui/Input'
@@ -202,7 +203,7 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
                 labelExtra={tip('provider', 'Provider')}
                 selected={normalizeMultiFilter(filters.provider)}
                 onChange={(v) => onChange({ provider: v })}
-                options={providers}
+                options={providers.map((value) => ({ value, label: sourceLabel(value) }))}
                 placeholder="All providers"
               />
             </div>

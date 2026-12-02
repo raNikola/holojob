@@ -3,6 +3,7 @@
 // Each state remembers the key it was made under, and a state from another key reads as the starting one, so a reset needs no effect
 // and no list change can reset by accident. A row's status changing rebuilds the list but keeps the key.
 
+import { sourceLabel } from '../sources/sourceLabel.js'
 import { isClosedAd } from './jobHistory.js'
 import { fitScoreOf, rankKey } from './listRanking.js'
 import { isRemoteFeasible } from './workAuthorization.js'
@@ -94,7 +95,7 @@ export const SORT_COLUMNS = {
   location: { type: 'text', value: (j) => j.location },
   salary: { type: 'number', value: (j) => j.salaryMonthlyEur?.max },
   deadline: { type: 'number', firstDir: 'asc', value: () => null }, // needs the date: filled in by `orderRows`
-  provider: { type: 'text', value: (j) => getJobProvider(j) },
+  provider: { type: 'text', value: (j) => sourceLabel(getJobProvider(j)) },
   status: { type: 'text', value: (j) => j.status || 'new' },
 }
 

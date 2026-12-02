@@ -58,6 +58,8 @@ IMPORTED = "imported.json"
 CANCELLED = "cancelled.json"
 KEEP_IMPORTED = 3
 RUN_ID = re.compile(r"^[0-9A-Za-z]{1,32}$")
+# The name an owner-facing warning shows for a source; file names and every key keep the stored name (jobspy is the provider value of LinkedIn).
+DISPLAY_NAMES = {"jobspy": "LinkedIn"}
 SOURCE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 EXAMPLES_KEPT = 5  # invalid ads named in a footer; the count is always complete
 
@@ -421,7 +423,7 @@ class StagingRun:
             self.dir / f"{name}.jsonl", {**self._header, "source": name, "startedAt": _now()}, discard_log=self.discards
         )
         if writer.failed:
-            self.warnings.append(f"Staging for {name} is off ({writer.failed}).")
+            self.warnings.append(f"Staging for {DISPLAY_NAMES.get(name, name)} is off ({writer.failed}).")
         self.writers.append(writer)
         return writer
 

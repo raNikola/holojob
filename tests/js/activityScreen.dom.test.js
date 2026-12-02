@@ -237,12 +237,12 @@ describe('Details', () => {
     const screen = await mount(fakeFetch(api([richRun()])))
     await screen.openAll()
     const rows = Object.fromEntries([...screen.rows()[0].querySelectorAll('tbody tr')].map((tr) => [tr.querySelector('th').textContent, tr.textContent]))
-    expect(Object.keys(rows)).toEqual(['jobspy', 'infostud', 'joberty', 'greenhouse'])
-    expect(rows.jobspy).toContain('427') // 1001 returned - 574 collected
-    expect(rows.jobspy).toContain("Title didn't match: 400, Location didn't match: 22, Country didn't match: 3 and 1 more")
-    expect(rows.jobspy).toContain('Proven')
-    expect(rows.jobspy).toContain(table.proven.text)
-    expect(rows.jobspy).toContain('2 min 30 s')
+    expect(Object.keys(rows)).toEqual(['LinkedIn', 'infostud', 'joberty', 'greenhouse'])
+    expect(rows.LinkedIn).toContain('427') // 1001 returned - 574 collected
+    expect(rows.LinkedIn).toContain("Title didn't match: 400, Location didn't match: 22, Country didn't match: 3 and 1 more")
+    expect(rows.LinkedIn).toContain('Proven')
+    expect(rows.LinkedIn).toContain(table.proven.text)
+    expect(rows.LinkedIn).toContain('2 min 30 s')
     expect(rows.infostud).toContain('Failed')
     expect(rows.infostud).toContain('Not proven')
     expect(rows.infostud).toContain(table.source_failed.text)

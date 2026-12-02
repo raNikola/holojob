@@ -4,7 +4,7 @@
  */
 
 export const BOARD_LABELS = {
-  jobspy: 'LinkedIn (JobDrop)',
+  jobspy: 'LinkedIn',
   stapply: 'Stapply dataset',
   infostud: 'Infostud',
   workable: 'Workable',

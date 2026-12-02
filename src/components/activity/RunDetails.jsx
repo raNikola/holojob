@@ -1,3 +1,4 @@
+import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import Badge from '../ui/Badge'
 import {
   NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SOURCE_NEW_NOTE, SOURCE_STATUS_TONES, completeReadText, filterReasonText, formatDuration, formatTime, ledgerText, proofView, savedText,
@@ -73,7 +74,7 @@ function SearchDetails({ source }) {
   const rows = source.searches ?? []
   return (
     <div className="mt-2 text-xs" data-testid="search-details">
-      <p className="font-medium">{source.name}</p>
+      <p className="font-medium">{sourceLabel(source.name)}</p>
       {states && <p>{states}</p>}
       {harvested && <p>{harvested}</p>}
       {watched && <p>{watched}</p>}
@@ -116,7 +117,7 @@ function SourceRow({ source }) {
   const completeRead = completeReadText(source.completeRead)
   return (
     <tr className="border-t border-stone-200 align-top dark:border-stone-800">
-      <th scope="row" className="py-2 pr-3 text-left font-medium">{source.name}</th>
+      <th scope="row" className="py-2 pr-3 text-left font-medium">{sourceLabel(source.name)}</th>
       <td className="py-2 pr-3"><Badge variant={SOURCE_STATUS_TONES[source.status] ?? 'low'}>{sourceStatusLabel(source.status)}</Badge></td>
       <td className="py-2 pr-3 tabular-nums">{show(source.returned)}</td>
       <td className="py-2 pr-3">
@@ -197,7 +198,7 @@ export default function RunDetails({ run }) {
               {run.issues.map((issue, index) => (
                 <li key={index} className="flex gap-2">
                   <Badge variant={issue.level === 'error' ? 'warn' : 'medium'}>{issue.level === 'error' ? 'Error' : 'Warning'}</Badge>
-                  <span>{issue.source ? `${issue.source}: ` : ''}{issue.message}</span>
+                  <span>{issue.source ? `${sourceLabel(issue.source)}: ` : ''}{issue.message}</span>
                 </li>
               ))}
             </ul>

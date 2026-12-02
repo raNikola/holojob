@@ -1,4 +1,5 @@
 // The background Re-scrape in the browser: start it, read its status. The run lives on the server; this only follows it.
+import { sourceLabel } from '../sources/sourceLabel.js'
 import { syncManualJobs } from './manualScoring.js'
 
 /** Starts a run on the server. Hand-entered jobs go over first, so this run scores them. Throws with the server's reason. */
@@ -53,11 +54,11 @@ export function eventText(event) {
     case 'cancel_kill': return `${step} did not stop in time and was ended`
     case 'scrape_stopped': return 'Scraping stopped'
     case 'cancelled': return event.saved ? `Cancelled: ${event.saved} collected ads saved` : 'Cancelled: nothing was saved'
-    case 'source_start': return `Reading ${event.source}`
+    case 'source_start': return `Reading ${sourceLabel(event.source)}`
     case 'source_end':
-      if (event.error) return `${event.source}: ${event.status}, ${event.error}`
-      if (event.skipReason) return `${event.source}: ${event.status}, ${event.skipReason}`
-      return `${event.source}: ${event.status}, ${event.kept} kept of ${event.read} read`
+      if (event.error) return `${sourceLabel(event.source)}: ${event.status}, ${event.error}`
+      if (event.skipReason) return `${sourceLabel(event.source)}: ${event.status}, ${event.skipReason}`
+      return `${sourceLabel(event.source)}: ${event.status}, ${event.kept} kept of ${event.read} read`
     case 'commit_start': return 'Saving the job files'
     case 'commit_end': return 'Job files saved'
     default: return event.message ?? event.type

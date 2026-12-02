@@ -74,14 +74,14 @@ describe('the run in progress', () => {
     expect(text).toContain('Running')
     expect(text).toContain('Reading the sources')
     expect(text).toContain('Running for 2 min 10 s (as of the last update)')
-    expect(screen.panel().querySelector('table[aria-label="Sources so far"]').textContent).toMatch(/jobspy\s*Reading…/)
-    expect(text).toContain('Reading jobspy') // the latest event, in the collapsed list
+    expect(screen.panel().querySelector('table[aria-label="Sources so far"]').textContent).toMatch(/LinkedIn\s*Reading…/)
+    expect(text).toContain('Reading LinkedIn') // the latest event, in the collapsed list
     expect(text).toContain('(3 events)')
 
     w.events.push(ev('source_end', { source: 'jobspy', status: 'ok', read: 120, kept: 40 }), ev('source_start', { source: 'infostud' }))
     await tick(3000)
     const table = screen.panel().querySelector('table[aria-label="Sources so far"]').textContent
-    expect(table).toMatch(/jobspy\s*OK\s*120\s*40/)
+    expect(table).toMatch(/LinkedIn\s*OK\s*120\s*40/)
     expect(table).toMatch(/infostud\s*Reading…/)
     expect(screen.panel().textContent).toContain('(5 events)')
     expect(server.count(/GET \/api\/runs\/run0009\?after=3$/)).toBe(1)
@@ -92,7 +92,7 @@ describe('the run in progress', () => {
     const screen = await mount(w.server())
     const details = screen.panel().querySelector('details')
     expect(details.open).toBe(false)
-    expect([...details.querySelectorAll('li')].map((li) => li.textContent.replace(/^[\d:,\sAPM]+/, ''))).toEqual(['Run started', 'Discovery started', 'Reading jobspy'])
+    expect([...details.querySelectorAll('li')].map((li) => li.textContent.replace(/^[\d:,\sAPM]+/, ''))).toEqual(['Run started', 'Discovery started', 'Reading LinkedIn'])
   })
 
   it('asks nothing live when nothing is running, and the list only once', async () => {

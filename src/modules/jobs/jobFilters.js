@@ -1,3 +1,4 @@
+import { sourceLabel } from '../sources/sourceLabel.js'
 import { fitScoreOf } from './matchScore.js'
 import { isBlockedByVisa } from './workAuthorization.js'
 import { describeRange, matchesSalary, salaryRangeOf } from './salaryFilter.js'
@@ -216,7 +217,7 @@ export function activeFilterChips(filters = {}) {
   if (isSet(filters.minScore)) add('minScore', `Min score: ${filters.minScore}`, { minScore: '' })
   if (filters.remoteOnly) add('remoteOnly', 'Remote only', { remoteOnly: false })
   const providers = normalizeMultiFilter(filters.provider)
-  if (providers.length) add('provider', `Provider: ${providers.join(', ')}`, { provider: [] })
+  if (providers.length) add('provider', `Provider: ${providers.map(sourceLabel).join(', ')}`, { provider: [] })
   const companies = normalizeMultiFilter(filters.company)
   if (companies.length) add('company', `Company: ${companies.join(', ')}`, { company: [] })
   if (filters.matchLabel) add('matchLabel', `Match label: ${filters.matchLabel}`, { matchLabel: '' })

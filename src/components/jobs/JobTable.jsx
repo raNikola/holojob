@@ -1,3 +1,4 @@
+import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { Bookmark, CircleDot, ExternalLink, SquareCheckBig, X } from 'lucide-react'
 import Badge from '../ui/Badge'
@@ -111,7 +112,7 @@ function ApplyBy({ job, today }) {
 function ProviderBadge({ job }) {
   const provider = getJobProvider(job)
   if (!provider) return <span>—</span>
-  return <span className="rounded bg-stone-50 px-1.5 py-0.5 text-[11px] text-stone-500 dark:bg-stone-900 dark:text-stone-500">{provider}</span>
+  return <span className="rounded bg-stone-50 px-1.5 py-0.5 text-[11px] text-stone-500 dark:bg-stone-900 dark:text-stone-500">{sourceLabel(provider)}</span>
 }
 
 const ACTION_ICON = {

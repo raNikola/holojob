@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import Alert from '../ui/Alert'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
@@ -688,13 +689,13 @@ export default function JobDiscoveryScreen() {
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 dark:border-stone-800 dark:bg-stone-900">
               <Button onClick={handleRerunDiscovery} disabled={rerunning || rescrape.view.active || !pipelineApiAvailable}>
                 {scrapeRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                {scrapeRunning ? `Running…${runningSource ? ` ${runningSource}` : ''}` : 'Re-scrape jobs'}
+                {scrapeRunning ? `Running…${runningSource ? ` ${sourceLabel(runningSource)}` : ''}` : 'Re-scrape jobs'}
               </Button>
               <Button variant="secondary" onClick={handleRescore} disabled={rerunning || rescrape.view.active}>
                 {scoreRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                 {scoreRunning ? 'Running… scoring' : 'Re-score'}
               </Button>
-              <label className="flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-400" title="Skips LinkedIn (JobSpy) for this run only; the switch in Settings > Sources stays as it is.">
+              <label className="flex items-center gap-1.5 text-xs text-stone-600 dark:text-stone-400" title="Skips LinkedIn for this run only; the switch in Settings > Sources stays as it is.">
                 <input
                   type="checkbox"
                   checked={skipJobspyOnce}

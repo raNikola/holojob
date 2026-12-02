@@ -7,7 +7,7 @@ export const FILTER_HELP = {
   priority: 'The priority the scorer gave each job, P1 first. The numbers count all jobs with that priority, whatever the other filters say. None ticked shows every priority.',
   minScore: 'Hides jobs whose match score is below this number (0 to 100). A job with no score counts as 0, so it is hidden too.',
   remoteOnly: 'Shows only jobs the ad marks as remote.',
-  provider: 'The connector that fetched the ad: jobspy (LinkedIn), greenhouse, ashby, workable or infostud; “Manual” lists the jobs you added by hand. Tick several to see them together; none ticked shows all.',
+  provider: 'The connector that fetched the ad: LinkedIn, greenhouse, ashby, workable or infostud; “Manual” lists the jobs you added by hand. Tick several to see them together; none ticked shows all.',
   company: 'The hiring company, searchable, with the number of jobs each has in your list. A trailing country is ignored (“Fivetran Serbia” and “Fivetran” are one company) and case does not matter. Tick several to see them together; none ticked shows all.',
   matchLabel: 'Shows only jobs with this label (Excellent, Strong, Good, Weak, Reject), which comes from the match score.',
   roleClass: 'The role class of the ad, read from its responsibilities: Target role, Adjacent role, Other role, or Role not available (no ad text, or not classified). It is a filter and a badge only; it does not change the score or the order.',

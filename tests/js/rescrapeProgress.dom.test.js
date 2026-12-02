@@ -47,7 +47,7 @@ describe('Details moved to the Activity tab', () => {
     await act(async () => { root.render(createElement(RescrapeEventLog, { view: v })) })
     expect(container.textContent).toContain('Run finished: ok')
     expect(container.textContent).toContain('3 events')
-    expect(container.textContent).toContain('Reading jobspy')
+    expect(container.textContent).toContain('Reading LinkedIn')
   })
 
   it('currentSource names the source that has started and not ended', () => {
