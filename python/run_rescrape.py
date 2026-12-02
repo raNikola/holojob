@@ -243,15 +243,15 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 # The P3 fit assessment step is gone (owner decision 2026-12-01); the classification runs in every pass again, as before P3.
 # The job-ops step (owner decision 2026-12-01) takes this run's new ads first and the older Active ads with no answer at all last; the `existing` pass has none
 # (the old Fit Score's Strong / Possible is no selection for it: every Active ad without an answer is a candidate in the backlog pass).
-# Job-ops first (owner decision 2026-12-02, supersedes the order of 2026-11-23 for these two steps): every ad with ad text that the free steps did not exclude gets its job-ops
-# fit score first (this run's new ads, then the Active backlog), because it is the cheapest paid step and the list is ordered by it. Classification and reading then go only to
-# the new and backlog ads whose score is at or above Settings minFitScore (the "fit line", `fit-line` step); the existing Strong / Possible ads are read as before, with no line.
-# Engine fill, when Settings allow it, comes last in each group. The paid steps still share ONE budget; only the order in which it is spent changed.
+# Job-ops first, new ads first (owner decisions 2026-12-02): within each group the ad with ad text that the free steps did not exclude gets its job-ops fit score first
+# (the cheapest paid step; the list is ordered by it), then classification and reading go only to the ads at or above Settings minFitScore (the "fit line", the free
+# `fit-line` step, once per group after its job-ops pass). THIS RUN'S NEW ADS GO THROUGH ALL OF IT BEFORE THE BACKLOG GETS ANY JOB-OPS, CLASSIFICATION OR READING, so a
+# backlog of thousands of unscored ads can never starve the new ones. The existing Strong / Possible ads are read between the two, as before, with no line. Engine fill,
+# when Settings allow it, comes last in each group. The paid steps still share ONE budget; only the order in which it is spent changed.
 STEP_PASSES = (
-    ("new", "jobops"), ("backlog", "jobops"),
-    ("new", "classification"), ("new", "reading"),
+    ("new", "jobops"), ("new", "classification"), ("new", "reading"),
     ("existing", "reading"),
-    ("backlog", "classification"), ("backlog", "reading"),
+    ("backlog", "jobops"), ("backlog", "classification"), ("backlog", "reading"),
     ("new", "engine"), ("existing", "engine"), ("backlog", "engine"),
 )
 LINE_GROUPS = ("new", "backlog")  # the groups whose classification and reading are limited to the ads at or above the fit line
@@ -282,7 +282,7 @@ class PaidBudget:
         self.active_ok = False
         self.fit_allowed = False  # P3 is unplugged (owner 2026-12-01): no fit step, the classification is never replaced, the backlog uses BACKLOG_TIERS
         self.min_fit = ai_gate.min_fit_score(settings)  # the fit line: Settings minFitScore, never a number in code
-        self.fit_line: dict | None = None
+        self.fit_line: dict[str, dict] = {}  # per group: the line, whether it applied, the ads that carry a score and those at or above it
         self.run_start = record["startedAt"]
         self.started = datetime.fromisoformat(self.run_start)
         self.counted = scratch / "counted-ads.json"
@@ -391,8 +391,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
         scored_view = Path(scratch) / "scored-for-engine.json"
         view_ready = False
         stale = True  # the view must be (re)made before the next engine pass
-        fit_ids = Path(scratch) / "fit-line-ids.json"
-        fit_state = None  # None: not tried yet; True: ids written, the line applies; False: no line (job-ops cannot run, or the step could not tell)
+        fit_state: dict[str, bool] = {}  # per group: True ids written, the line applies; False no line (job-ops cannot run, or the step could not tell)
         for group, name in STEP_PASSES:
             if run_log.cancel_requested(record):
                 run_log.event(record, "step_skipped", step=name, reason="cancelled")
@@ -425,17 +424,18 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                     continue
             extra: list[str] = []
             if name in ("classification", "reading") and group in LINE_GROUPS:
-                if fit_state is None:  # the fit line, once, after the job-ops passes: local, sends nothing
-                    fit_state = False
+                fit_ids = Path(scratch) / f"fit-line-{group}.json"
+                if group not in fit_state:  # the fit line, once per group, after that group's job-ops pass: local, sends nothing
+                    fit_state[group] = False
                     if budget.limits is not None and budget.jobops_allowed and view_ready:
                         record, ok, line = run_step(record, "fit-line", [str(JOBOPS), "--emit-fit-ids", str(fit_ids), "--min-fit-score", str(budget.min_fit),
                                                                         "--scored", str(scored_view)], lock)
-                        fit_state = bool(ok and line and line.get("applied") is True)
-                        budget.fit_line = {"line": budget.min_fit, "applied": fit_state, "scored": int((line or {}).get("scored") or 0),
-                                           "atOrAbove": int((line or {}).get("atOrAbove") or 0)}
+                        fit_state[group] = bool(ok and line and line.get("applied") is True)
+                        budget.fit_line[group] = {"line": budget.min_fit, "applied": fit_state[group], "scored": int((line or {}).get("scored") or 0),
+                                                  "atOrAbove": int((line or {}).get("atOrAbove") or 0)}
                     else:
-                        budget.fit_line = {"line": budget.min_fit, "applied": False, "scored": 0, "atOrAbove": 0}
-                if fit_state:
+                        budget.fit_line[group] = {"line": budget.min_fit, "applied": False, "scored": 0, "atOrAbove": 0}
+                if fit_state[group]:
                     extra = ["--only-ids", str(fit_ids)]
             script, fixed, _ = PAID_STEPS[name]
             cmd = [str(globals()[script]), *fixed, *budget.flags(group), *extra]

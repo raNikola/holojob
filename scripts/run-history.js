@@ -416,10 +416,9 @@ function projectPaid(block) {
       ...(one.belowLine === undefined ? {} : { belowLine: count(one.belowLine) }), // ads under the fit line: left for a later run, never "waiting"
     }]
   }))]))
-  const fit = block.fitLine && typeof block.fitLine === 'object'
-    ? { line: count(block.fitLine.line), applied: block.fitLine.applied === true, scored: count(block.fitLine.scored), atOrAbove: count(block.fitLine.atOrAbove) }
-    : null
-  return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups, ...(fit ? { fitLine: fit } : {}) }
+  const fitOf = (one) => (one && typeof one === 'object' ? { line: count(one.line), applied: one.applied === true, scored: count(one.scored), atOrAbove: count(one.atOrAbove) } : null)
+  const fit = block.fitLine && typeof block.fitLine === 'object' ? Object.fromEntries(['new', 'backlog'].filter((group) => fitOf(block.fitLine[group])).map((group) => [group, fitOf(block.fitLine[group])])) : null
+  return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups, ...(fit && Object.keys(fit).length ? { fitLine: fit } : {}) }
 }
 
 /** The Fit 3 classification run (python classify_new.py): counts, the cost and a fixed stop code only. Null for any other run. */

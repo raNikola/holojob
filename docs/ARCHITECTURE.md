@@ -227,22 +227,24 @@ Settings > AI & costs: `AIBudgetPanel` (Spend and limits; Paid steps and service
 `python/run_rescrape.py` (started by `scripts/run-rescrape.js`; one lock, one Activity record, cancellable) does the whole intake of new
 ads in one manual run. It is a manual action: the gate trigger is `manual` on every step, so it does not depend on `automation.enabled`.
 
-    discovery -> free scratch scoring (scoring-prepare: place, regional and closed blocks; once) -> job-ops fit score (jobops_fit.py --rescrape, only
-    when Settings allowJobopsFit is on; new ads, then the Active backlog) -> fit line (jobops_fit.py --emit-fit-ids, free) -> classification
-    (classify_new.py) and reading (enrich_jobs.py) of the new and backlog ads at or above Settings minFitScore; reading of the existing Strong /
-    Possible ads as before, with no line -> engine fill (engine_missing.py, only when Settings allow it; re-prepares first) -> the real scoring
+    discovery -> free scratch scoring (scoring-prepare: place, regional and closed blocks; once) -> THIS RUN'S NEW ADS through everything: job-ops fit
+    score (jobops_fit.py --rescrape, only when Settings allowJobopsFit is on) -> fit line (jobops_fit.py --emit-fit-ids, free) -> classification
+    (classify_new.py) and reading (enrich_jobs.py) of the ads at or above Settings minFitScore -> reading of the existing Strong / Possible ads as before,
+    with no line -> THE BACKLOG, the same three steps and its own fit line -> engine fill (engine_missing.py, only when Settings allow it; re-prepares
+    first) -> the real scoring (run_scoring.py)
 
-**Job-ops first (owner decision 2026-12-02; supersedes the order of 2026-11-23 for these steps).** `run_rescrape.STEP_PASSES` is the order: job-ops
-(new, backlog), then classification and reading (new; reading of existing; backlog), then engine fill. The job-ops score reads only title, company,
+**Job-ops first (owner decision 2026-12-02; supersedes the order of 2026-11-23 for these steps).** `run_rescrape.STEP_PASSES` is the order: for the new ads
+job-ops, classification, reading; then the reading of the existing ads; then the same three for the backlog; then engine fill. **The backlog never starves the new ads** (owner
+decision 2026-12-02, tested in `test_rescrape.py`): a backlog of thousands of unscored ads would otherwise take the whole run budget in job-ops alone. The job-ops score reads only title, company,
 location and ad text plus the CV summary (`bench_fit.inputs.ad_of`), never the class or the facts, so it can come first; its selection needs the place,
 regional and closed blocks of one scratch scoring (`scoring-prepare`), which therefore runs once before the first job-ops pass and is not repeated for
 job-ops (classification and reading change nothing its selection reads; engine fill re-prepares when something changed). The scorer builds term rarity
-over the whole corpus, so the scratch scoring is never run on a subset. The **fit line** is a free step (`jobops_fit.emit_fit_ids`): it stamps the stored
+over the whole corpus, so the scratch scoring is never run on a subset. The **fit line** is a free step (`jobops_fit.emit_fit_ids`, once per group, after that group's job-ops pass): it stamps the stored
 answers on the scratch view (the list's own current-or-stale rule) and writes the ids of the open, not Blocked ads whose score is at or above
 `ai_gate.min_fit_score` (Settings, never a number in code) to a mode-600 file; `--only-ids` limits classification and reading of the `new` and `backlog`
-passes to it (`run_budget.read_only_ids`: an unreadable list limits to nothing, never to everything). An ad under the line is counted as `belowLine` in the
+passes to it (`run_budget.read_only_ids`: an empty or unreadable list limits to nothing, never to everything; an id that matches no ad is ignored; tested for both steps in `test_only_ids.py`). An ad under the line is counted as `belowLine` in the
 step's summary (shown "N ads below the fit line, not sent") and is never "waiting". With job-ops off or no limit set, or when the step wrote no list (no
-profile, model or stored answers), no line applies and the steps run as before; the record says so (`paid.fitLine.applied`). An ad no step classified shows
+profile, model or stored answers), no line applies and the steps run as before; the record says so (`paid.fitLine.<group>.applied`). An ad no step classified shows
 "Not classified" (the stored value stays `not available`). Reading checks still pending (`aiEnrichment: 'missing'`) show the existing "Ad not read:
 sponsorship and language not checked" mark; the ad is not held out of Recommended (open, DECISIONS).
 
@@ -627,3 +629,12 @@ only stands in for an ad whose uuid is no v7, and stays the ad's own `datePosted
 still "since the last complete run + overlap" (`search_state.window_hours`). `discovery_config.linkedinExtraLocations` (default `["Serbia"]`) adds search-only
 places to the LinkedIn searches (`JobSpyProvider.fetch_jobs`) beside the profile's own; they are not preferences, scoring never reads them, and an ad found
 by both "Niš, Serbia" and "Serbia" has one jobId (URL, title, company, location) and one dedupe key.
+
+
+**Stapply age cap, US terms, engine block in Activity (2026-12-02, third round).** `stapplyMaxAgeDays` (default 14): an ad that passed the place and role filters and whose
+reliable posting date (it parses and is not in the future) is older than the cap is staged as a discard with the reason `too_old`, so it is recorded with the filtered ads (`filtered_ads.json`, not
+the ledger: the ledger holds full ads only) and never reaches the list or a paid step; an ad with no or an unreliable posting date is kept. `engine.datasetNewest` is the newest
+UUIDv7 moment of the whole dataset (`stapply_provider.newest_entry`; unreadable means null, never a failed source); Activity prints it with its age at the run. `locationTerms`
+(default: the United States keeps "Product Manager", "Technical Product Manager", "Senior Product Manager") limits the profile's terms for a place (`search_split.terms_for`; the terms are
+never changed or added, and a list that keeps none of them keeps all); the US search stays whole. `scripts/run-history.js` now projects the source's `engine` block through an allow-list
+(`projectEngine`): before, it was never passed on, so the engine and Stapply lines of `runView.engineLines` never reached the screen.

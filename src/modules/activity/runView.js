@@ -113,10 +113,11 @@ export function paidSummary(run) {
     const below = Number.isFinite(step.belowLine) && step.belowLine > 0 ? ` ${adWord(step.belowLine)} below the fit line, not sent.` : ''
     return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${stop}${below}`]
   }))
-  const fit = paid.fitLine
-  const line = !fit ? ''
-    : fit.applied ? ` Fit line ${fit.line}: ${adWord(fit.atOrAbove)} at or above it go on to classification and reading.`
-      : ` No fit line applied (job-ops could not score, so classification and reading ran as before).`
+  const line = Object.entries(paid.fitLine ?? {}).map(([group, fit]) => {
+    const where = GROUP_TITLES[group] ?? group
+    return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it go on to classification and reading.`
+      : ` ${where}: no fit line applied (job-ops could not score, so classification and reading ran as before).`
+  }).join('')
   return { headline: `${limit}${spent}${line}`, lines }
 }
 
