@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
 import { readRawBody, MAX_LARGE_BODY_BYTES } from './read-body.js'
+import { emitSignals, statusSignals } from './signal-log.js'
 
 const STATE_VERSION = 1
 export const STATE_STATUSES = ['new', 'saved', 'rejected']
@@ -341,7 +342,11 @@ export async function handleJobStateRequest(req, res, url, { root, now } = {}) {
   }
   try {
     const body = req.method === 'GET' ? null : await readBody(req, res)
+    // Saved and Rejected are signals (owner brief 2026-12-02); Keep and the browser-state import are not: only the two single-ad routes are watched.
+    const watched = req.method === 'POST' && (url === '/api/jobs/state' || url === '/api/jobs/state/batch')
+    const before = watched ? loadState(root).doc.jobs : null
     const result = await (req.method === 'GET' ? handler(null, res, { root }) : handler(body, { root, ...(now ? { now } : {}) }))
+    if (watched && result.status === 200) emitSignals(root, statusSignals(before, loadState(root).doc.jobs))
     const { status, ...rest } = result
     sendJson(res, status, rest)
   } catch (e) {

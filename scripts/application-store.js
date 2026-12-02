@@ -52,6 +52,7 @@ import {
 } from '../src/modules/applications/legacyTracking.js'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
 import { isCvId } from './cv-store.js'
+import { emitSignals } from './signal-log.js'
 
 const STORE_REL = 'data/applications'
 const BACKUP_ENTRY_PREFIX = `${STORE_REL}/`
@@ -1466,6 +1467,7 @@ export const APPLICATION_ROUTES = [
     pattern: /^\/api\/applications$/,
     handle: async (req, res, _m, ctx) => {
       const { status, ...result } = await createApplication(ctx.root, await readStoreBody(req, res), ctx)
+      if (result.application && !result.replayed) emitSignals(ctx.root, [{ type: 'applied', jobId: result.application.posting?.jobId }]) // owner brief 2026-12-02
       sendJson(res, status, result)
     },
   },
