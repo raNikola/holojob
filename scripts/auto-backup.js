@@ -24,7 +24,9 @@ import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const DATA_ROOT = path.join(ROOT, 'data')
-export const AUTO_BACKUP_FILES = ['candidate-intelligence.json', 'candidate-profile.json', 'profile-enrichment.json', 'scored_jobs.json']
+// The four owner files, then the three config files of 2026-12-02 (data/config/: sources.json, watchlist.json, regional-rules.json).
+export const AUTO_BACKUP_FILES = ['candidate-intelligence.json', 'candidate-profile.json', 'profile-enrichment.json', 'scored_jobs.json', 'sources.json', 'watchlist.json', 'regional-rules.json']
+const STAMPED_AT_TOP = ['sources.json', 'watchlist.json'] // carry a top-level `updatedAt` save stamp
 export const KEEP_DEFAULT = 10
 export const KEEP_BY_FILE = { 'scored_jobs.json': 3 }
 /** Files that are backed up only for the named event, and the marker that event puts in the version's name. */
@@ -46,10 +48,12 @@ const stamp = (d) => d.toISOString().replace(/\.\d+Z$/, '').replace(/[-:]/g, '')
 
 /** What "the same content" means: the profile without its save stamp, everything else byte for byte. */
 function comparable(name, buf) {
-  if (name !== 'candidate-profile.json') return buf
+  if (name !== 'candidate-profile.json' && !STAMPED_AT_TOP.includes(name)) return buf
   try {
     const doc = JSON.parse(buf.toString('utf8'))
-    if (doc && doc.meta) delete doc.meta.updatedAt
+    if (STAMPED_AT_TOP.includes(name)) {
+      if (doc && typeof doc === 'object') delete doc.updatedAt
+    } else if (doc && doc.meta) delete doc.meta.updatedAt
     return Buffer.from(JSON.stringify(doc))
   } catch {
     return buf

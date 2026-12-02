@@ -60,8 +60,8 @@ describe('what is backed up, and when', () => {
     expect(versions('profile-enrichment.json')).toEqual(['20261123-100005-2.json', '20261123-100005.json'])
   })
 
-  it('exactly the four owner files are guarded', () => {
-    expect([...AUTO_BACKUP_FILES].sort()).toEqual(['candidate-intelligence.json', 'candidate-profile.json', 'profile-enrichment.json', 'scored_jobs.json'])
+  it('exactly the four owner files and the three config files are guarded', () => {
+    expect([...AUTO_BACKUP_FILES].sort()).toEqual(['candidate-intelligence.json', 'candidate-profile.json', 'profile-enrichment.json', 'regional-rules.json', 'scored_jobs.json', 'sources.json', 'watchlist.json'])
   })
 })
 

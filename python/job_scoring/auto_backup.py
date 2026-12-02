@@ -21,11 +21,22 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic
+try:
+    from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic
+except ModuleNotFoundError:  # loaded by path from the discovery side, which must not put job_scoring on sys.path
+    import importlib.util as _ilu
+
+    _spec = _ilu.spec_from_file_location("_backup_atomic_write", Path(__file__).resolve().with_name("atomic_write.py"))
+    _atomic = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_atomic)
+    PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic = _atomic.PRIVATE_FILE_MODE, _atomic.make_private_dirs, _atomic.write_text_atomic
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = ROOT / "data"
-AUTO_BACKUP_FILES = ("candidate-intelligence.json", "candidate-profile.json", "profile-enrichment.json", "scored_jobs.json")
+# The four owner files, then the three config files of 2026-12-02 (data/config/: sources.json, watchlist.json, regional-rules.json).
+AUTO_BACKUP_FILES = ("candidate-intelligence.json", "candidate-profile.json", "profile-enrichment.json", "scored_jobs.json",
+                     "sources.json", "watchlist.json", "regional-rules.json")
+STAMPED_AT_TOP = ("sources.json", "watchlist.json")  # carry a top-level `updatedAt` save stamp
 KEEP_DEFAULT = 10
 KEEP_BY_FILE = {"scored_jobs.json": 3}
 # Files backed up only for the named event, and the marker that event puts in the version's name.
@@ -41,12 +52,14 @@ class BackupError(RuntimeError):
 
 
 def _comparable(name: str, data: bytes) -> bytes:
-    """What 'the same content' means: the profile without its save stamp, everything else byte for byte."""
-    if name != "candidate-profile.json":
+    """What 'the same content' means: the profile and the config files without their save stamp, everything else byte for byte."""
+    if name != "candidate-profile.json" and name not in STAMPED_AT_TOP:
         return data
     try:
         doc = json.loads(data.decode("utf-8"))
-        if isinstance(doc, dict) and isinstance(doc.get("meta"), dict):
+        if name in STAMPED_AT_TOP and isinstance(doc, dict):
+            doc.pop("updatedAt", None)
+        elif isinstance(doc, dict) and isinstance(doc.get("meta"), dict):
             doc["meta"].pop("updatedAt", None)
         return json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     except ValueError:

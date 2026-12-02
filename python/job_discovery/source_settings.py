@@ -46,6 +46,10 @@ _atomic_spec = importlib.util.spec_from_file_location("_sources_atomic_write", R
 _atomic_module = importlib.util.module_from_spec(_atomic_spec)
 _atomic_spec.loader.exec_module(_atomic_module)
 
+_backup_spec = importlib.util.spec_from_file_location("_sources_auto_backup", ROOT / "python" / "job_scoring" / "auto_backup.py")
+_backup = importlib.util.module_from_spec(_backup_spec)
+_backup_spec.loader.exec_module(_backup)
+
 VERSION = 1
 HISTORY_LIMIT = 50
 LEGACY_BROWSER_KEY = "job-dashboard-discovery-options"
@@ -211,10 +215,12 @@ def _locked():
 def _write(data: dict) -> None:
     path = sources_path()
     data["updatedAt"] = now_iso()
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    _backup.backup_before_write(path, text, data_root=ROOT / "data")  # a failed backup raises: nothing is written
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with open(tmp, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+            handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(tmp, 0o600)

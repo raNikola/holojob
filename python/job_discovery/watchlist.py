@@ -50,6 +50,7 @@ def _load(name: str):
 
 
 _atomic = _load("atomic_write")
+_backup = _load("auto_backup")
 company_key = _load("company_key").company_key
 
 VERSION = 1
@@ -108,7 +109,9 @@ def _locked():
 
 def _write(data: dict) -> None:
     data["updatedAt"] = now_iso()
-    _atomic.write_private_text(path(), json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    _backup.backup_before_write(path(), text, data_root=ROOT / "data")  # a failed backup raises: nothing is written
+    _atomic.write_private_text(path(), text)
 
 
 def view(data: dict | None = None, error: str | None = None) -> dict:

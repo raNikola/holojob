@@ -159,3 +159,13 @@ def test_manual_job_writes_make_no_scored_backup_and_never_remove_the_pre_rescor
         import_job_url.merge_into_scored([{"jobId": f"manual-{n}", "title": "PM", "manualEntry": True}], scored)
     assert versions(data, "scored_jobs.json") == before
     assert len(json.loads(scored.read_text())["jobs"]) == 8
+
+
+def test_a_config_file_is_backed_up_when_its_content_changes_but_not_for_its_save_stamp_alone(data):
+    path = put(data, "config/watchlist.json", json.dumps({"version": 1, "updatedAt": "a", "companies": {}}))
+    stamp_only = json.dumps({"version": 1, "updatedAt": "b", "companies": {}})
+    assert auto_backup.backup_before_write(path, stamp_only, now=at(1)) is None
+    changed = json.dumps({"version": 1, "updatedAt": "b", "companies": {"x": {}}})
+    assert auto_backup.backup_before_write(path, changed, now=at(2)) is not None
+    assert versions(data, "watchlist.json") == ["20261123-100002.json"]
+    assert auto_backup.backup_before_write(put(data, "config/sources.json", "{}"), "{\"a\":1}", now=at(3)) is not None
