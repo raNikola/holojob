@@ -28,6 +28,7 @@ from providers import role_filter  # noqa: E402
 from providers.base_provider import ProviderOutcome  # noqa: E402
 from providers.provider_registry import PROVIDER_GROUPS, get_provider, resolve_providers  # noqa: E402
 import discovery_config  # noqa: E402
+import regional_gate  # noqa: E402
 import run_log  # noqa: E402
 import search_state  # noqa: E402
 import source_settings  # noqa: E402
@@ -256,6 +257,8 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
         )
     except ValueError as exc:
         return stop(record, str(exc))
+    for problem in regional_gate.configure(intelligence):
+        run_log.add_issue(record, "warning", problem)
     search_terms = config["search_terms"]
     locations = config["locations"]
     remote_filters = config["remote_filters"]

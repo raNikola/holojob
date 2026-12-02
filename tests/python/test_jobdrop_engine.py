@@ -238,3 +238,35 @@ def test_the_private_detail_call_has_the_shape_the_worker_uses():
             "print(list(inspect.signature(f).parameters)); print('self.session.get(' in inspect.getsource(f))")
     out = subprocess.run([str(python), "-I", "-c", code], capture_output=True, text=True, check=True).stdout.split("\n")
     assert out[0] == "['self', 'job_id']" and out[1] == "True"
+
+
+# --- regional rules (owner brief 2026-12-02): an excluded ad costs no description request and is still saved ---------------------
+
+PROFILE = {"jobFitPreferences": {"workAuthorization": {"holds": [{"jurisdiction": "RS"}]}, "relocation": "abroad"}}
+
+
+@pytest.fixture
+def regional():
+    import regional_gate
+    regional_gate.configure(PROFILE)
+    yield
+    regional_gate._state.update(rules=None, prefs={})
+
+
+def test_a_us_city_ad_the_rules_exclude_is_saved_without_a_description_request(monkeypatch, tmp_path, regional):
+    set_config(monkeypatch, tmp_path)
+    us = {**card(1), "location": "Austin, TX"}
+    engine = Engine([frame(us, card(2))])
+    provider = provider_with(monkeypatch, tmp_path, engine)
+    ads = run(provider)
+    assert engine.detail_calls == [["li-1002"]], "only the Berlin ad is fetched"
+    assert {a["jobUrl"] for a in ads} == {url_of(1), url_of(2)}, "the excluded ad stays in the result, so the ledger keeps it"
+    assert provider.last_outcome.engine["descriptions"]["regionalNoFetch"] == 1
+    assert provider.last_outcome.engine["descriptions"]["searchesNotComplete"] == 0, "an excluded ad counts as read"
+
+
+def test_the_rules_are_dormant_until_the_run_configures_them(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    engine = Engine([frame({**card(1), "location": "Austin, TX"})])
+    run(provider_with(monkeypatch, tmp_path, engine))
+    assert engine.detail_calls == [["li-1001"]]

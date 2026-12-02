@@ -34,6 +34,7 @@ from pathlib import Path
 import dedupe_jobs
 import deferred_fetch
 import discovery_config
+import regional_gate
 import search_state
 from providers import role_filter
 from providers.base_provider import (
@@ -313,6 +314,9 @@ class StapplyProvider(JobProvider):
         """One bounded attempt per ad without text: its own page, JSON-LD only. Returns the counts for the run record."""
         counts = {"cap": int(settings["stapplyMaxDescriptionFetches"]), "missing": 0, "attempted": 0, "fetched": 0, "noText": 0}
         missing = [job for job in kept if len((job.get("description") or "").strip()) < deferred_fetch.THIN]
+        excluded = {id(job) for job in missing if regional_gate.excluded_before_fetch(job)}  # regional rules: no page request for an ad they exclude
+        missing = [job for job in missing if id(job) not in excluded]
+        counts["regionalNoFetch"] = len(excluded)
         counts["missing"] = len(missing)
         if not missing or counts["cap"] <= 0:
             counts["noText"] = len(missing)

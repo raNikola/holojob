@@ -302,3 +302,16 @@ def test_a_softening_word_in_another_requirement_does_not_unconfirm_a_hard_deman
     job = ad("Warsaw, Poland", requirements=_must(HARD), extra=PADDING + " " + HARD + after)
     r = lang_scored(job, STACK["languages"])
     assert r["languageState"]["blocking"] == ["German"] and [b["kind"] for b in r["blockedBy"]] == ["language"]
+
+
+# --- regional rules (owner brief 2026-12-02) ------------------------------------------------------------------------
+
+def test_a_us_onsite_ad_is_blocked_by_the_regional_rule_and_its_number_does_not_move():
+    import regional_scoring
+    us = {**ad(), "location": "Austin, TX", "workMode": "onsite"}
+    r = scored(us, relocation="abroad")
+    assert "region_excluded" in [b["kind"] for b in r["blockedBy"]] and r["applyRecommendation"] == labels.BLOCKED_LABEL
+    assert r["regional"]["outcome"] == "exclude" and r["regional"]["code"] == "us_onsite"
+    assert regional_scoring.excluded_before_paid_step(us, {**prefs(), "relocation": "abroad"}), "the paid steps skip it"
+    off = scored(us, relocation="abroad", workAuthorization={})  # no work rights: the rules are dormant
+    assert off["regional"] is None and r["matchScore"] == off["matchScore"]

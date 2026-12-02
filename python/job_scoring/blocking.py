@@ -207,8 +207,10 @@ def clearance_unconfirmed(job: dict) -> dict | None:
     return None
 
 
-def blockers(eligible: dict | None, language_names: list[str], location: dict | None, clearance: dict | None = None) -> list[dict]:
-    """The blocking facts of one ad as [{"kind", "text"}]; [] when none."""
+def blockers(eligible: dict | None, language_names: list[str], location: dict | None, clearance: dict | None = None,
+             regional: dict | None = None) -> list[dict]:
+    """The blocking facts of one ad as [{"kind", "text"}]; [] when none. `regional` is the regional rules' blocker (an exclusion, or an explicit
+    refusal of sponsorship outside the profile's work rights, regional_scoring.blocker); a refusal eligibility already reports is not repeated."""
     out = []
     if eligible and eligible["state"] == eligibility.REFUSED:
         out.append({"kind": "sponsorship_refused", "text": eligible["reason"]})
@@ -218,4 +220,6 @@ def blockers(eligible: dict | None, language_names: list[str], location: dict | 
         out.append({"kind": "location", "text": location["reason"]})
     if clearance:
         out.append({"kind": "security_clearance", "text": f"the ad requires a security clearance or US status: \"{clearance['quote']}\""})
+    if regional and not (regional["kind"] == "region_sponsorship_refused" and any(b["kind"] == "sponsorship_refused" for b in out)):
+        out.append(regional)
     return out

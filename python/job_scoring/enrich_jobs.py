@@ -41,6 +41,7 @@ if str(ROOT / "python") not in sys.path:
 
 from geography import WORLDWIDE, is_known  # noqa: E402
 from work_authorization import outside_allowed_before_enrichment  # noqa: E402
+import regional_scoring  # noqa: E402
 from atomic_write import write_private_text  # noqa: E402
 import backlog_rows  # noqa: E402
 import pipeline_lock  # noqa: E402
@@ -780,8 +781,8 @@ def enrich(args: argparse.Namespace) -> int:
         if row_state.not_found(job) and not job.get(row_state.BACKLOG_MARK):
             not_active += 1
             continue
-        if outside_allowed_before_enrichment(job, prefs):
-            outside += 1
+        if outside_allowed_before_enrichment(job, prefs) or regional_scoring.excluded_before_paid_step(job, prefs):
+            outside += 1  # outside the candidate's places, or excluded by the regional rules: reading it would be a wasted call
             continue
         pending.append((index, job))
         if args.limit and len(pending) >= args.limit:

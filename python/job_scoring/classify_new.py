@@ -55,6 +55,7 @@ import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import role_class  # noqa: E402
 import run_budget  # noqa: E402
+import regional_scoring  # noqa: E402
 import row_state  # noqa: E402
 from atomic_write import write_text_atomic  # noqa: E402
 from calibration.prelabel import owner_in_text, owner_leaks  # noqa: E402
@@ -64,6 +65,7 @@ from redact import mask_ad_contacts  # noqa: E402
 
 JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
 PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
+INTELLIGENCE_PATH = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
 FEATURE = "fit3-classify"
 SCORED_PATH = ROOT / "data" / "jobs" / "scored_jobs.json"  # read for the order of the work only
 CONSECUTIVE_FAILURES_STOP = 3  # the same systemic-failure stop CareerPulse (app/main.py) and JobOps (score-jobs.ts) use
@@ -312,6 +314,7 @@ def main(argv=None) -> int:
     ap.add_argument("--manual", type=Path, default=manual_jobs.MANUAL_PATH)
     ap.add_argument("--kept", type=Path, default=kept_ads.KEPT_PATH)
     ap.add_argument("--profile", type=Path, default=PROFILE_PATH)
+    ap.add_argument("--intelligence", type=Path, default=INTELLIGENCE_PATH, help="read for the regional rules only (an excluded ad is not classified)")
     ap.add_argument("--scored", type=Path, default=SCORED_PATH, help="the last scored list, read only to order the work (strongest first)")
     ap.add_argument("--max-usd", type=float, default=None, help="the run's hard stop in US dollars (omitted: Settings runLimitUsd; 0 = used up)")
     ap.add_argument("--max-ads", type=int, default=None, help="at most this many distinct ads (omitted: Settings runLimitAds; 0 = used up)")
@@ -344,6 +347,14 @@ def _empty_summary(candidates: int, left: int, stopped: str | None, anchoring: i
             "stopped": stopped, "anchoringFailed": anchoring, "spentUsd": 0.0, "capUsd": limits.usd, "maxAds": limits.ads}
 
 
+def _preferences(path: Path) -> dict:
+    """jobFitPreferences of the intelligence file; {} when it cannot be read (the regional rules are then dormant)."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("jobFitPreferences") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def _main(args) -> int:
     lock = pipeline_lock.acquire()
     if lock is None:
@@ -358,6 +369,9 @@ def _main(args) -> int:
             rows = [*scoring_rows(args.jobs, args.manual, args.kept), *backlog_rows.for_group(args.group, args.jobs, args.backlog_ids)]
             retry_path = retries_path(store_path)
             groups = plan(rows, entries, roles, comps, read_retries(retry_path), ai_gate.classify_retries())
+            prefs = _preferences(args.intelligence)
+            if prefs:  # the regional rules exclude an ad (US on-site and the like): no paid call is made for it
+                groups["todo"] = [item for item in groups["todo"] if not regional_scoring.excluded_before_paid_step(item[1], prefs)]
             limits = run_budget.resolve_limits(args.max_usd, args.max_ads)
             prior = run_budget.prior_view(args.scored)
             if args.group:  # one priority pass of Re-scrape: only its ads are candidates, and only they are counted as waiting

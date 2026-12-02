@@ -16,6 +16,7 @@ from labels import INSUFFICIENT_APPLY, INSUFFICIENT_PRIORITY, NOT_READ_LABEL, bl
 import data_sufficiency
 import blocking
 import eligibility
+import regional_scoring
 from dimensions.skill_match import _bank as _skill_bank
 from facts_guard import guard_job, read_freshness
 from llm_enhancer import NoOpEnhancer
@@ -200,7 +201,8 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
     location_state = blocking.location_state(job, prefs, places)
     language_state = blocking.language_state(job, intelligence)
     clearance = blocking.clearance_state(job) if "clearance" in fixes else None
-    blocked_by = blocking.blockers(eligible, language_state["blocking"], location_state, clearance)
+    regional = regional_scoring.assess(job, prefs)  # owner brief 2026-12-02: classification only, the score is untouched
+    blocked_by = blocking.blockers(eligible, language_state["blocking"], location_state, clearance, regional_scoring.blocker(regional))
     clearance_flag = blocking.clearance_unconfirmed(job) if "clearance" in fixes and not clearance else None
 
     no_stack = not any(_skill_bank(intelligence))
@@ -238,6 +240,8 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
         reasons.append(f"Capped: no profile stack (no skills or keyword bank in the profile), so no score above {NO_PROFILE_STACK_CAP}")
     if eligible:
         reasons.append(f"Work authorization: {eligible['label']}: {eligible['reason']}")
+    if regional["outcome"] != "keep":
+        reasons.append(f"Regional rule ({regional['outcome']}): {regional['reason']}")
     if authorization["status"] == wa.OUTSIDE_ALLOWED:
         reasons.append(f"Location: {authorization['reason']}")
     elif (authorization.get("location") or {}).get("flag"):
@@ -287,6 +291,7 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
         "clearanceUnconfirmed": clearance_flag,
         "locationState": location_state,
         "blockedBy": blocked_by,
+        "regional": regional_scoring.row_fields(regional),
         "blockedFrom": None if not_read else blocked_from(match_score, red_flags, blocked_by),
         "profileGuard": "no_profile_stack" if no_stack else None,
         "confidence": confidence,

@@ -22,6 +22,7 @@ import board_harvest
 import deferred_fetch
 import discovery_config
 import jobdrop_adapter
+import regional_gate
 import search_split
 import search_state
 from jobspy_adapter import fetch_jobs
@@ -111,6 +112,7 @@ class JobSpyProvider(JobProvider):
         self.completed_searches: dict[str, str] = {}
         self._fetch_fn = None  # the engine's search function for this run; None = the module's `fetch_jobs` (JobSpy)
         self.engine_info: dict = {}
+        self.regional_skipped = 0  # ads of this run the regional rules kept from a description request
 
     def _choose_engine(self, settings: dict) -> tuple[str, str | None]:
         """("jobdrop" | "jobspy", a warning or None). JobDrop is the default; when its environment is not there the run falls back to
@@ -144,6 +146,7 @@ class JobSpyProvider(JobProvider):
         records: list[_Record] = []
         direct_urls: list[str] = []
         self.completed_searches = {}
+        self.regional_skipped = 0
 
         engine, engine_warning = self._choose_engine(settings)
         deferred = engine == "jobdrop" and bool(settings.get("deferDescriptions"))
@@ -288,7 +291,7 @@ class JobSpyProvider(JobProvider):
             outcome.status = "partial"
             outcome.read_class = READ_INCOMPLETE
         outcome.searches = _rows(records)
-        outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records)
+        outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped)
         if deferred:
             outcome.warnings.extend(_deferred_warnings(fetcher, records))
         self.engine_info = outcome.engine
@@ -340,7 +343,13 @@ class JobSpyProvider(JobProvider):
             else:
                 reason = role_decision(job["title"], "", terms, None)[0].reason  # the title alone: no text to check yet
                 if reason is None:
-                    pending.append((job, ext))
+                    if regional_gate.excluded_before_fetch(job):
+                        # The board's own fields exclude it (regional rules): no description request. It is kept without text, as read, and
+                        # scoring shows it as Blocked with the rule's reason.
+                        found.append(job)
+                        self.regional_skipped += 1
+                    else:
+                        pending.append((job, ext))
                 else:
                     dropped.append(dropped_ad(job, reason, ext))
                     title_miss += reason == "title_not_matched"
@@ -399,7 +408,7 @@ def _state_warnings(records: list[_Record], unresolved: list[int], extra_used: i
     return out
 
 
-def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss_no_text: int, records: list) -> dict:
+def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss_no_text: int, records: list, regional_skipped: int = 0) -> dict:
     """The run record's account of the LinkedIn engine: which one, how many real HTTP requests it made, how many 429s its retry adapter
     absorbed and how many ended a request, and the deferred description fetch in numbers."""
     summary: dict = {"name": engine, "deferred": deferred, "searchHttpAttempts": http["httpAttempts"], "searchAbsorbed429": http["absorbed429"],
@@ -410,7 +419,7 @@ def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss
             "cap": fetcher.cap, "attempted": c["attempted"], "fetched": c["fetched"], "noText": c["noText"],
             "notAttemptedCap": c["notAttemptedCap"], "notAttemptedStop": c["notAttemptedStop"], "stopped": fetcher.stopped or "",
             "httpAttempts": c["httpAttempts"], "absorbed429": c["absorbed429"], "final429": c["final429"],
-            "titleMissNoText": title_miss_no_text, "searchesNotComplete": sum(1 for r in records if r.not_read),
+            "titleMissNoText": title_miss_no_text, "regionalNoFetch": regional_skipped, "searchesNotComplete": sum(1 for r in records if r.not_read),
         }
     return summary
 

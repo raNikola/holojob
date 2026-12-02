@@ -40,6 +40,7 @@ import row_state  # noqa: E402
 import pipeline_lock  # noqa: E402
 import view_guard  # noqa: E402
 from work_authorization import outside_allowed_before_enrichment  # noqa: E402
+import regional_scoring  # noqa: E402
 DATA = ROOT / "data"
 INTELLIGENCE = DATA / "intelligence" / "candidate-intelligence.json"
 DISCOVERED = DATA / "jobs" / "discovered_jobs.json"
@@ -140,7 +141,8 @@ def enriched_share(jobs: list[dict], prefs: dict | None = None) -> float:
     if prefs:
         open_jobs = [
             j for j in open_jobs
-            if (j.get("llmFacts") or {}).get("_fingerprint") or not outside_allowed_before_enrichment(j, prefs)
+            if (j.get("llmFacts") or {}).get("_fingerprint")
+            or not (outside_allowed_before_enrichment(j, prefs) or regional_scoring.excluded_before_paid_step(j, prefs))
         ] or open_jobs
     return sum(1 for j in open_jobs if (j.get("llmFacts") or {}).get("_fingerprint")) / max(1, len(open_jobs))
 
