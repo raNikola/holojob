@@ -303,6 +303,47 @@ function projectHarvested(raw) {
   return { boards, failed, read, kept }
 }
 
+const ENGINE_NAMES = ['jobdrop', 'jobspy', 'stapply']
+const FETCH_MODES = ['title_only', 'after_title_filter', 'all']
+const ENGINE_COUNTS_STAPPLY = ['windowHours', 'rowCap', 'countries', 'queried', 'knownInLedger', 'outsideWindow', 'postedAt', 'uuidMoment', 'noMoment', 'placeDropped', 'roleDropped', 'tooOld', 'maxAgeDays']
+const ENGINE_COUNTS_LINKEDIN = ['searchHttpAttempts', 'searchAbsorbed429', 'searchFinal429', 'watchedCompanyIds', 'searchesSkippedByPlace']
+const DESCRIPTION_COUNTS = ['cap', 'attempted', 'fetched', 'noText', 'missing', 'notAttemptedCap', 'notAttemptedStop', 'httpAttempts', 'absorbed429', 'final429', 'titleMissNoText',
+  'regionalNoFetch', 'regionalInferred', 'searchesNotComplete']
+
+const countsOf = (raw, keys) => Object.fromEntries(keys.filter((key) => raw?.[key] !== undefined).map((key) => [key, count(raw[key])]))
+
+function projectCapRows(rows, withRan) {
+  if (!Array.isArray(rows)) return []
+  return rows.slice(0, 40).flatMap((row) => {
+    if (!row || typeof row !== 'object' || !searchText(row.term) || !searchText(row.location)) return []
+    return [{ term: row.term, location: row.location, ...(withRan ? { ran: count(row.ran), of: count(row.of) } : {}) }]
+  })
+}
+
+/**
+ * The engine behind a source (python `ProviderOutcome.engine`): the LinkedIn engine and its description fetch, or the Stapply dataset query. Numbers, booleans, fixed
+ * names and a time only; a search term or place passes only through the same text check as a search row. Null when the record has none.
+ */
+function projectEngine(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const name = pick(raw.name, ENGINE_NAMES, null)
+  if (!name) return null
+  if (name === 'stapply') {
+    const d = raw.descriptions && typeof raw.descriptions === 'object' ? raw.descriptions : {}
+    return {
+      name, ...countsOf(raw, ENGINE_COUNTS_STAPPLY), windowBasis: pick(raw.windowBasis, ['default', 'since_last'], null), rowCapHit: raw.rowCapHit === true, remote: raw.remote === true,
+      datasetNewest: time(raw.datasetNewest), descriptions: countsOf(d, DESCRIPTION_COUNTS),
+    }
+  }
+  const d = raw.descriptions && typeof raw.descriptions === 'object' ? raw.descriptions : null
+  const cs = raw.capSplits && typeof raw.capSplits === 'object' ? raw.capSplits : null
+  return {
+    name, deferred: raw.deferred === true, ...countsOf(raw, ENGINE_COUNTS_LINKEDIN),
+    descriptions: d ? { ...countsOf(d, DESCRIPTION_COUNTS), mode: pick(d.mode, FETCH_MODES, null), stopped: pick(d.stopped, ['429', 'worker'], '') } : null,
+    capSplits: cs ? { splitCount: count(cs.splitCount), noSplitCount: count(cs.noSplitCount), split: projectCapRows(cs.split, true), noSplit: projectCapRows(cs.noSplit, false) } : null,
+  }
+}
+
 function projectSource(source, imported) {
   const entry = (imported?.sources ?? []).find((one) => one && one.name === source.name)
   const returned = count(source.read)
@@ -322,6 +363,7 @@ function projectSource(source, imported) {
     textCheck: projectTextCheck(source.textCheck),
     searchStates: projectSearchStates(source.searchStates),
     searches: projectSearches(source.searches),
+    engine: projectEngine(source.engine),
     harvested: projectHarvested(source.harvested),
     boardsFailed: (Array.isArray(source.boardsFailed) ? source.boardsFailed : []).slice(0, 20).map((b) => (typeof b === 'string' && BOARD.test(b) ? b : '[board]')),
     startedAt: started,

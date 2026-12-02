@@ -28,6 +28,8 @@ _SCHEMA: dict[str, tuple] = {
     "splitByTerm": ("bool",),
     "locationSplits": ("map",),
     "noSplitLocations": ("strlist",),
+    # A place searched with only some of the profile's terms (owner decision 2026-12-02): place -> the terms it keeps. The terms themselves are never changed or added.
+    "locationTerms": ("map",),
     # Search-only places added to the LinkedIn searches beside the profile's own (owner decision 2026-12-02): they are not preferences, scoring never reads them.
     "linkedinExtraLocations": ("strlist",),
     "locationSplitRegions": ("regionmap",),
@@ -42,6 +44,7 @@ _SCHEMA: dict[str, tuple] = {
     "descriptionStopAfter429": ("int", 1, 50),
     # Stapply dataset source (owner decision 2026-12-02): the row cap of one query, the query time limit, the bounded description fallback.
     "stapplyMaxRows": ("int", 100, 50000),
+    "stapplyMaxAgeDays": ("int", 1, 3650),  # an ad whose reliable posting date is older than this is dropped with the reason too_old
     "stapplyQueryTimeoutSec": ("num", 30, 3600),
     "stapplyMaxDescriptionFetches": ("int", 0, 500),
     "stapplyDescriptionPauseSec": ("num", 0, 60),

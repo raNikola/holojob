@@ -185,7 +185,7 @@ export function completeReadText(read) {
 const FILTER_LABELS = {
   title_not_matched: "Title didn't match", search_terms_not_matched: "Search terms didn't match", location_not_matched: "Location didn't match",
   country_not_matched: "Country didn't match", not_listed: "Not listed on the company's board", no_detail_text: 'Full ad text could not be read',
-  detail_cap: 'Full ad text not read: over the limit for one run', title_excluded: 'Title had an excluded word', other: 'Other reasons',
+  detail_cap: 'Full ad text not read: over the limit for one run', too_old: 'Posted longer ago than the age limit', title_excluded: 'Title had an excluded word', other: 'Other reasons',
 }
 const humanise = (code) => `${code.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}`
 
@@ -296,6 +296,17 @@ export function watchedText(watched) {
 const count = (value) => (Number.isFinite(value) ? value.toLocaleString() : '0')
 const FETCH_MODE_WORDS = { title_only: 'title only (no ad page is read)', after_title_filter: 'after the title filter', all: 'all ads, title misses included' }
 
+/** "Newest entry in the dataset: 2026-12-01 14:30 UTC, 20 h before this run." Said plainly when the dataset's time could not be read. */
+function datasetFreshness(engine, source) {
+  const newest = Date.parse(engine?.datasetNewest ?? '')
+  if (Number.isNaN(newest)) return 'Newest entry in the dataset: not known.'
+  const stamp = new Date(newest).toISOString().slice(0, 16).replace('T', ' ')
+  const at = Date.parse(source?.startedAt ?? '')
+  if (Number.isNaN(at)) return `Newest entry in the dataset: ${stamp} UTC.`
+  const hours = Math.max(0, (at - newest) / 3_600_000)
+  return `Newest entry in the dataset: ${stamp} UTC, ${hours < 1 ? 'under an hour' : hours < 48 ? `${Math.round(hours)} h` : `${Math.round(hours / 24)} days`} before this run.`
+}
+
 /** Lines about the engine behind a source (run record `engine`): the LinkedIn engine and its description fetch, or the Stapply query. [] when there is none. */
 export function engineLines(source) {
   const engine = source?.engine
@@ -303,8 +314,8 @@ export function engineLines(source) {
   if (engine.name === 'stapply') {
     const d = engine.descriptions || {}
     return [
-      `Stapply dataset: window ${count(engine.windowHours)} h (${engine.windowBasis === 'since_last' ? 'since the last complete run, with overlap' : 'no earlier complete run'}); ${count(engine.queried)} matched the title words and the places${engine.rowCapHit ? ` (row cap ${count(engine.rowCap)} reached)` : ''}.`,
-      `Of those: ${count(engine.knownInLedger)} already in the list (left alone), ${count(engine.placeDropped)} outside the places, ${count(engine.roleDropped)} dropped by the role filter, ${count(engine.noMoment)} with no usable date. Windowed by the moment the dataset first saw the ad: ${count(engine.uuidMoment)} ads (${count(engine.postedAt)} by the posting date where that moment was missing).`,
+      `Stapply dataset: window ${count(engine.windowHours)} h (${engine.windowBasis === 'since_last' ? 'since the last complete run, with overlap' : 'no earlier complete run'}); ${count(engine.queried)} matched the title words and the places${engine.rowCapHit ? ` (row cap ${count(engine.rowCap)} reached)` : ''}. ${datasetFreshness(engine, source)}`,
+      `Of those: ${count(engine.knownInLedger)} already in the list (left alone), ${count(engine.placeDropped)} outside the places, ${count(engine.roleDropped)} dropped by the role filter, ${count(engine.tooOld)} older than the ${count(engine.maxAgeDays)}-day age limit (by the posting date; an ad with no reliable date is kept), ${count(engine.noMoment)} with no usable date. Windowed by the moment the dataset first saw the ad: ${count(engine.uuidMoment)} ads (${count(engine.postedAt)} by the posting date where that moment was missing).`,
       `Descriptions: ${count(d.missing)} ads had no text; ${count(d.attempted)} pages read (cap ${count(d.cap)}), ${count(d.fetched)} gave text.${d.regionalNoFetch ? ` ${count(d.regionalNoFetch)} ads the regional rules exclude were not read${d.regionalInferred ? ` (${count(d.regionalInferred)} of them inferred from a US city location with no remote mark)` : ''}.` : ''}`,
     ]
   }
@@ -312,6 +323,7 @@ export function engineLines(source) {
   if (engine.name === 'jobdrop') {
     lines.push(`Searches: ${count(engine.searchHttpAttempts)} HTTP requests; ${count(engine.searchAbsorbed429)} answers of 429 were retried by the library, ${count(engine.searchFinal429)} searches ended on a 429.`)
   }
+  if (engine.searchesSkippedByPlace) lines.push(`Terms kept for some places: ${count(engine.searchesSkippedByPlace)} searches were not made because a place is searched with only some of the terms (discovery config locationTerms).`)
   if (engine.watchedCompanyIds) lines.push(`Watchlist: ${count(engine.watchedCompanyIds)} LinkedIn company ids searched once per search term (rows marked "watchlist" below).`)
   const cs = engine.capSplits
   if (cs && (cs.splitCount || cs.noSplitCount)) {

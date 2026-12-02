@@ -282,3 +282,27 @@ def test_a_search_only_place_the_profile_already_names_is_not_searched_twice_and
     script = Script(lambda term, loc, nth: frame("a", 1))
     provider_with(monkeypatch, script).fetch_jobs(["Product Lead"], ["Niš, Serbia"], [], "Serbia")
     assert [c["location"] for c in script.calls] == ["Niš, Serbia"]
+
+
+# --- a place searched with only some of the terms (owner decision 2026-12-02) ----------------------------------------------------
+
+
+def test_the_united_states_is_searched_with_its_three_terms_only_and_every_other_place_with_all_of_them(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path, pauseBetweenSearchesSec=0)
+    script = Script(lambda term, loc, nth: frame("a", 1))
+    provider = provider_with(monkeypatch, script)
+    terms = ["Product Manager", "Senior Product Manager", "Technical Product Manager", "Product Lead", "Group Product Manager"]
+    provider.fetch_jobs(terms, ["Europe", "United States"], [], "Serbia")
+    by_place = {}
+    for call in script.calls:
+        by_place.setdefault(call["location"], []).append(call["term"])
+    assert sorted(by_place["United States"]) == sorted(["Product Manager", "Senior Product Manager", "Technical Product Manager"])
+    assert sorted(by_place["Europe"]) == sorted(terms), "other regions keep every term, and the terms themselves are untouched"
+    assert provider.last_outcome.engine["searchesSkippedByPlace"] == 2
+
+
+def test_a_place_list_that_keeps_none_of_the_terms_leaves_the_place_searched_with_all_of_them(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path, pauseBetweenSearchesSec=0, locationTerms={"europe": ["Unknown Term"]})
+    script = Script(lambda term, loc, nth: frame("a", 1))
+    provider_with(monkeypatch, script).fetch_jobs(["Product Lead", "Product Manager"], ["Europe"], [], "Serbia")
+    assert sorted(c["term"] for c in script.calls) == ["Product Lead", "Product Manager"]

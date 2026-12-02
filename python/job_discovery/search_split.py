@@ -63,6 +63,18 @@ def kept_whole(location: str, settings: dict) -> bool:
     return any(_fold(name) == key for name in settings.get("noSplitLocations") or [])
 
 
+def terms_for(location: str, terms: list[str], settings: dict) -> list[str]:
+    """The profile's terms a place is searched with: all of them, or (`locationTerms`) only the ones the config keeps for it. The config never adds a term the
+    profile does not have, and a list that keeps none of them keeps all of them (a place is never silently left unsearched)."""
+    key = _fold(location)
+    allowed = {_fold(name): items for name, items in (settings.get("locationTerms") or {}).items()}.get(key)
+    if allowed is None:
+        return list(terms)
+    wanted = {_fold(term) for term in allowed}
+    kept = [term for term in terms if _fold(term) in wanted]
+    return kept or list(terms)
+
+
 def location_children(location: str, settings: dict, geography_path: Path) -> list[str]:
     """The narrower locations a broad one is cut into, from the config; empty when the location has no split."""
     if not settings.get("splitByLocation"):

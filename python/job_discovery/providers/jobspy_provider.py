@@ -195,7 +195,8 @@ class JobSpyProvider(JobProvider):
         # searches) that the profile does not already name. They only widen what is searched: the regional rules and every later step treat the ads as any other.
         have = {search_split._fold(place) for place in locations}
         searched = [*locations, *[place for place in settings.get("linkedinExtraLocations") or [] if search_split._fold(place) not in have]]
-        queue: deque[_Search] = deque(_Search(term, location) for term in search_terms for location in searched)
+        queue: deque[_Search] = deque(_Search(term, location) for term in search_terms for location in searched if term in search_split.terms_for(location, search_terms, settings))
+        skipped_by_place = len(search_terms) * len(searched) - len(queue)
         # Watched companies (owner brief 2026-12-02): one extra LinkedIn search per term, filtered on the verified company ids of the watchlist. Their ads go
         # through the same filters, regional rules and scoring as any other.
         watch_ids = tuple(watchlist.linkedin_ids()) if "linkedin" in sites else ()
@@ -356,6 +357,7 @@ class JobSpyProvider(JobProvider):
         outcome.searches = _rows(records)
         outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped, self.fetch_mode, self.regional_inferred)
         outcome.engine["watchedCompanyIds"] = len(watch_ids)
+        outcome.engine["searchesSkippedByPlace"] = skipped_by_place
         outcome.engine["capSplits"] = cap_splits
         if deferred:
             outcome.warnings.extend(_deferred_warnings(fetcher, records))

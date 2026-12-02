@@ -11,6 +11,7 @@ from providers import stapply_provider
 from providers.stapply_provider import StapplyProvider, ad_moment, scope_countries, uuid7_moment
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+NEWEST_ENTRY = NOW - timedelta(hours=7)
 TEXT = "Product manager role: roadmap, discovery and delivery with engineers. " * 5  # >= 200 characters
 
 
@@ -53,6 +54,7 @@ def provider_with(tmp_path, rows, calls=None):
         return list(rows)
 
     provider.query = query
+    provider.newest = lambda *a, **k: NEWEST_ENTRY  # no dataset is read in a test
     return provider
 
 
@@ -106,7 +108,7 @@ def test_an_ad_the_ledger_holds_is_never_returned_whatever_its_url_looks_like(mo
 def test_an_ad_that_entered_the_dataset_before_the_window_is_left_out_whatever_its_posting_date_says(monkeypatch, tmp_path):
     set_config(monkeypatch, tmp_path)
     entered_long_ago = row(1, posted_at=(NOW - timedelta(hours=2)).isoformat(), uuid=uuid7_at(NOW - timedelta(days=20)))
-    posted_long_ago_entered_now = row(2, posted_at=(NOW - timedelta(days=20)).isoformat(), uuid=uuid7_at(NOW - timedelta(hours=3)))
+    posted_long_ago_entered_now = row(2, posted_at=(NOW - timedelta(days=10)).isoformat(), uuid=uuid7_at(NOW - timedelta(hours=3)))
     no_date_new = row(3, posted_at=None, uuid=uuid7_at(NOW - timedelta(hours=3)))
     no_entry_old_post = row(4, uuid="01a1e051-53b2-4fd4-beaf-e8c46eaa504e", posted_at=(NOW - timedelta(days=40)).isoformat())
     provider = provider_with(tmp_path, [entered_long_ago, posted_long_ago_entered_now, no_date_new, no_entry_old_post])
@@ -115,7 +117,49 @@ def test_an_ad_that_entered_the_dataset_before_the_window_is_left_out_whatever_i
     engine = provider.last_outcome.engine
     assert engine["outsideWindow"] == 2 and engine["uuidMoment"] == 2 and engine["postedAt"] == 0
     kept = {a["company"]: a for a in ads}
-    assert kept["Company 2"]["datePosted"].startswith((NOW - timedelta(days=20)).date().isoformat()), "the posting date is kept as the ad's own date for its age"
+    assert kept["Company 2"]["datePosted"].startswith((NOW - timedelta(days=10)).date().isoformat()), "the posting date is kept as the ad's own date for its age"
+
+
+# --- the age cap (owner decision 2026-12-02) --------------------------------------------------------------------------------
+
+
+def test_an_ad_posted_longer_ago_than_the_cap_is_recorded_as_too_old_and_never_returned_and_an_ad_with_no_reliable_date_is_kept(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    new = row(1)
+    old = row(2, posted_at=(NOW - timedelta(days=30)).isoformat())                  # entered the dataset just now, posted a month ago
+    edge = row(3, posted_at=(NOW - timedelta(days=13)).isoformat())                 # inside the 14-day default
+    undated = row(4, posted_at=None)
+    garbage = row(5, posted_at="sometime in autumn")
+    future = row(6, posted_at="2027-05-01T00:00:00+00:00")                           # a date in the future is not reliable: the ad is kept
+    provider = provider_with(tmp_path, [new, old, edge, undated, garbage, future])
+    staged = {}
+    provider.stage = lambda jobs, **kw: staged.update(kept=jobs, **kw)
+    ads = run(provider)
+    assert sorted(a["company"] for a in ads) == ["Company 1", "Company 3", "Company 4", "Company 5", "Company 6"]
+    assert [d["reason"] for d in staged["dropped"]] == ["too_old"] and staged["dropped"][0]["job"]["company"] == "Company 2", "recorded with the reason, not silently lost"
+    engine = provider.last_outcome.engine
+    assert engine["tooOld"] == 1 and engine["maxAgeDays"] == 14
+
+
+def test_the_age_cap_is_a_setting_and_a_known_ad_is_still_left_alone(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path, stapplyMaxAgeDays=3)
+    known = StapplyProvider._canonical(row(1, posted_at=(NOW - timedelta(days=9)).isoformat()))
+    write_ledger(tmp_path, {known["jobId"]: {"job": known}})
+    provider = provider_with(tmp_path, [row(1, posted_at=(NOW - timedelta(days=9)).isoformat()), row(2, posted_at=(NOW - timedelta(days=5)).isoformat()), row(3)])
+    ads = run(provider)
+    assert [a["company"] for a in ads] == ["Company 3"]
+    engine = provider.last_outcome.engine
+    assert engine["knownInLedger"] == 1 and engine["tooOld"] == 1 and engine["maxAgeDays"] == 3
+
+
+def test_the_run_record_says_how_fresh_the_dataset_is(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    provider = provider_with(tmp_path, [row(1)])
+    run(provider)
+    assert provider.last_outcome.engine["datasetNewest"] == NEWEST_ENTRY.isoformat()
+    provider.newest = lambda *a, **k: None
+    run(provider)
+    assert provider.last_outcome.engine["datasetNewest"] is None and provider.last_outcome.status == "ok", "an unreadable freshness never fails the source"
 
 
 # --- the same filters as every source --------------------------------------------------------------------------------------

@@ -11,6 +11,7 @@
   "splitByTerm": true,
   "locationSplits": {},
   "noSplitLocations": ["united states"],
+  "locationTerms": {"united states": ["Product Manager", "Technical Product Manager", "Senior Product Manager"]},
   "linkedinExtraLocations": ["Serbia"],
   "locationSplitRegions": {
     "europe": "EUROPE",
@@ -23,6 +24,7 @@
   "descriptionPauseSec": 1.5,
   "descriptionStopAfter429": 3,
   "stapplyMaxRows": 5000,
+  "stapplyMaxAgeDays": 14,
   "stapplyQueryTimeoutSec": 900,
   "stapplyMaxDescriptionFetches": 50,
   "stapplyDescriptionPauseSec": 1.0

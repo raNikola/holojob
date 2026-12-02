@@ -160,3 +160,20 @@ describe('proof has three states and a text for every reason', () => {
     expect(proofView({ state: 'not_proven', codes: [], boards: [] }).lines).toEqual(['Not proven (the reason was not recorded)'])
   })
 })
+
+
+describe('the Stapply source line', () => {
+  const source = (engine) => ({ name: 'stapply', startedAt: '2026-12-02T10:39:17+00:00', engine: { name: 'stapply', windowHours: 16, windowBasis: 'since_last', queried: 0, descriptions: {}, ...engine } })
+
+  it('says when the dataset last gained an ad and how old that was at the run', async () => {
+    const { engineLines } = await import('../../src/modules/activity/runView.js')
+    const first = engineLines(source({ datasetNewest: '2026-12-01T14:30:03+00:00' }))[0]
+    expect(first).toContain('Newest entry in the dataset: 2026-12-01 14:30 UTC, 20 h before this run.')
+    expect(engineLines(source({ datasetNewest: null }))[0]).toContain('Newest entry in the dataset: not known.')
+  })
+
+  it('names the ads the age limit removed', async () => {
+    const { engineLines } = await import('../../src/modules/activity/runView.js')
+    expect(engineLines(source({ tooOld: 7, maxAgeDays: 14 }))[1]).toContain('7 older than the 14-day age limit')
+  })
+})

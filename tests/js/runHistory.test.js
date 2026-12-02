@@ -357,6 +357,23 @@ describe('the allow-list', () => {
     })
   }
 
+  it('passes the engine of a source through an allow-list: counts, fixed names and a time, never a free text', () => {
+    plant(1, {
+      sources: [
+        { name: 'stapply', status: 'ok', read: 5, kept: 2, engine: { name: 'stapply', windowHours: 16, windowBasis: 'since_last', rowCap: 5000, rowCapHit: false, queried: 3, tooOld: 1, maxAgeDays: 14,
+          datasetNewest: '2026-12-01T14:30:03+00:00', secret: 'CANARY-ENGINE', descriptions: { cap: 50, fetched: 2, note: 'CANARY-ENGINE' } } },
+        { name: 'jobspy', status: 'ok', read: 5, kept: 2, engine: { name: 'jobdrop', deferred: true, searchHttpAttempts: 9, searchesSkippedByPlace: 4, extra: 'CANARY-ENGINE',
+          descriptions: { mode: 'after_title_filter', stopped: 'CANARY-ENGINE', fetched: 3 }, capSplits: { splitCount: 1, noSplitCount: 0, split: [{ term: 'Product Lead', location: 'Europe', ran: 2, of: 45 }, { term: 'x\u0001', location: 'y' }], noSplit: [] } } },
+      ],
+    })
+    const [stapply, linkedin] = list().body.runs[0].sources
+    expect(stapply.engine).toMatchObject({ name: 'stapply', windowHours: 16, windowBasis: 'since_last', tooOld: 1, maxAgeDays: 14, datasetNewest: '2026-12-01T14:30:03+00:00', descriptions: { cap: 50, fetched: 2 } })
+    expect(linkedin.engine).toMatchObject({ name: 'jobdrop', deferred: true, searchHttpAttempts: 9, searchesSkippedByPlace: 4 })
+    expect(linkedin.engine.descriptions).toMatchObject({ mode: 'after_title_filter', stopped: '', fetched: 3 })
+    expect(linkedin.engine.capSplits.split).toEqual([{ term: 'Product Lead', location: 'Europe', ran: 2, of: 45 }])
+    expect(JSON.stringify(list().body)).not.toContain('CANARY-ENGINE')
+  })
+
   it('shows the count-only LinkedIn and Stapply warnings whole, and still withholds one that names a search or a place', () => {
     for (const fixed of [
       '22 searches hit the results cap and were not fully covered: the extra-search budget (40) ran out',
@@ -381,7 +398,7 @@ describe('the allow-list', () => {
     const [run] = list().body.runs
     expect(Object.keys(run).sort()).toEqual(['canCancel', 'cancel', 'cancelRequested', 'classification', 'counts', 'durationSeconds', 'finishedAt', 'import', 'incompleteCommit', 'inferred', 'issues', 'issuesCount', 'paid',
       'recorded', 'runId', 'sources', 'staging', 'startedAt', 'status', 'steps', 'trigger'])
-    expect(Object.keys(run.sources[0]).sort()).toEqual(['boardsFailed', 'collected', 'completeRead', 'durationSeconds', 'error', 'filterReasons', 'filteredOut', 'finishedAt', 'harvested', 'name', 'new', 'proof', 'readClass', 'returned', 'searchStates', 'searches', 'skipReason', 'startedAt', 'status', 'textCheck'])
+    expect(Object.keys(run.sources[0]).sort()).toEqual(['boardsFailed', 'collected', 'completeRead', 'durationSeconds', 'engine', 'error', 'filterReasons', 'filteredOut', 'finishedAt', 'harvested', 'name', 'new', 'proof', 'readClass', 'returned', 'searchStates', 'searches', 'skipReason', 'startedAt', 'status', 'textCheck'])
     expect(Object.keys(run.issues[0]).sort()).toEqual(['level', 'message', 'source'])
     expect(Object.keys(run.steps[0]).sort()).toEqual(['exitCode', 'name', 'status'])
     expect(Object.keys(run.sources[0].proof).sort()).toEqual(['boards', 'codes', 'state'])

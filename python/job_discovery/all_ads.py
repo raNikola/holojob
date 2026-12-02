@@ -69,6 +69,7 @@ FILTER_REASONS = {
     "not_listed": "Not listed on the company's board",
     "no_detail_text": "Full ad text could not be read",
     "detail_cap": "Full ad text not read: over the limit for one run",
+    "too_old": "Posted longer ago than the age limit",
 }
 
 

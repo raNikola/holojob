@@ -15,6 +15,9 @@ sometimes later, sometimes empty. A window on `posted_at` therefore never took a
   * an ad's moment is the moment encoded in its `uuid` (the entry moment); only an ad whose uuid is no UUIDv7 (none in the dataset today) falls back to its
     `posted_at` when that parses and is not in the future; an ad with neither has no moment and is not taken. The posting date stays what it was, the ad's
     own `datePosted`, which is what the ad's age is judged by;
+  * an age cap (`stapplyMaxAgeDays`, default 14; owner decision 2026-12-02): an ad that passed the place and role filters and whose POSTING date is reliable (it
+    parses and is not in the future) and older than the cap is dropped with the reason `too_old`: it is recorded with the filtered ads (the record the Activity and
+    All-ads views read) and never reaches the list, so no paid step touches it. An ad with no posting date, or an unreliable one, is kept;
   * only ads the LEDGER does not hold are returned (the same URL, the same job id, or the same title and company as an ad the ledger has,
     by the importer's own keys). A known ad is not staged, counted as read, or changed; it is counted in the run record.
 
@@ -133,6 +136,34 @@ def run_query(url: str, *, pattern: str, countries: list[str], remote: bool, cut
         con.close()
 
 
+def newest_entry(url: str, *, extension_dir: Path | None, timeout_sec: float) -> datetime | None:
+    """The newest entry moment (UUIDv7) of the whole dataset: how fresh the snapshot is. None when it cannot be read; never an error for the run."""
+    con = None
+    try:
+        import duckdb
+
+        con = duckdb.connect()
+        con.execute("SET TimeZone = 'UTC'")
+        if url.startswith("http"):
+            if extension_dir is not None:
+                extension_dir.mkdir(parents=True, exist_ok=True)
+                con.execute("SET extension_directory = ?", [str(extension_dir)])
+            con.execute("INSTALL httpfs")
+            con.execute("LOAD httpfs")
+        timer = threading.Timer(timeout_sec, con.interrupt)
+        timer.start()
+        try:
+            value = con.execute("SELECT max(try(uuid_extract_timestamp(try_cast(uuid AS UUID)))) FROM read_parquet(?)", [url]).fetchone()[0]
+        finally:
+            timer.cancel()
+        return value if isinstance(value, datetime) else None
+    except Exception:  # noqa: BLE001  a freshness note is never worth a failed source
+        return None
+    finally:
+        if con is not None:
+            con.close()
+
+
 # ---- the moment of an ad -----------------------------------------------------------------------------------------------
 
 
@@ -213,7 +244,8 @@ class StapplyProvider(JobProvider):
         self.clock = lambda: datetime.now(timezone.utc)
         self.sleep = time.sleep
         self.url = PARQUET_URL
-        self.query = run_query  # a test replaces these three
+        self.query = run_query  # a test replaces these four
+        self.newest = newest_entry
         self.fetch_page = None
         self.read_ad = None
         self.completed_searches: dict[str, str] = {}
@@ -232,6 +264,7 @@ class StapplyProvider(JobProvider):
             self.last_outcome = ProviderOutcome(status="skipped", skip_reason="no place of the configured searches is known to the geography table")
             return []
         max_rows = int(settings["stapplyMaxRows"])
+        max_age = timedelta(days=int(settings["stapplyMaxAgeDays"]))
         try:
             rows = self.query(
                 self.url, pattern=title_pattern(search_terms), countries=countries, remote=remote, cutoff=cutoff, max_rows=max_rows,
@@ -247,7 +280,7 @@ class StapplyProvider(JobProvider):
         kept: list[dict] = []
         dropped: list[dict] = []
         external: dict[str, str] = {}
-        counts = {"queried": len(rows), "knownInLedger": 0, "outsideWindow": 0, "postedAt": 0, "uuidMoment": 0, "noMoment": 0, "placeDropped": 0, "roleDropped": 0}
+        counts = {"queried": len(rows), "knownInLedger": 0, "outsideWindow": 0, "postedAt": 0, "uuidMoment": 0, "noMoment": 0, "placeDropped": 0, "roleDropped": 0, "tooOld": 0}
         for row in rows:
             job = self._canonical(row)
             if not job["jobUrl"] or not job["title"]:
@@ -274,6 +307,11 @@ class StapplyProvider(JobProvider):
                 counts["roleDropped"] += 1
                 dropped.append(dropped_ad(job, reason, ext))
                 continue
+            posted = parse_posted(row.get("posted_at"))  # the posting date judges the ad's age, and only where it is reliable
+            if posted is not None and posted <= now + FUTURE_SLACK and now - posted > max_age:
+                counts["tooOld"] += 1
+                dropped.append(dropped_ad(job, "too_old", ext))
+                continue
             kept.append(job)
             if ext:
                 external[job["jobId"]] = ext
@@ -282,6 +320,7 @@ class StapplyProvider(JobProvider):
         read = len(kept) + len(dropped)
         self.stage(kept, part="stapply", read=read, external_ids=external, dropped=dropped)
 
+        newest = self.newest(self.url, extension_dir=self.root / "data" / "cache" / "duckdb", timeout_sec=float(settings["stapplyQueryTimeoutSec"]))
         capped = len(rows) >= max_rows
         outcome = ProviderOutcome(read=read, kept=len(kept))
         if ledger_warning:
@@ -295,7 +334,8 @@ class StapplyProvider(JobProvider):
             outcome.warnings.append(f"{descriptions['noText']} ads had no text in the dataset and none could be read from their page: kept with an empty description, retried by later scans")
         outcome.engine = {
             "name": "stapply", "windowHours": hours, "windowBasis": basis, "rowCap": max_rows, "rowCapHit": capped, "countries": len(countries),
-            "remote": remote, **counts, "descriptions": descriptions,
+            "remote": remote, **counts, "maxAgeDays": max_age.days, "datasetNewest": newest.astimezone(timezone.utc).isoformat() if newest else None,
+            "descriptions": descriptions,
         }
         self.last_outcome = outcome
         logger.info("Stapply: %d queried, %d known, %d kept", len(rows), counts["knownInLedger"], len(kept))
