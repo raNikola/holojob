@@ -28,8 +28,9 @@ from sponsorship_text import refuses_sponsorship  # noqa: E402
 SAMPLE = 8
 
 
-def fingerprint(data_dir: Path) -> str:
-    digest = hashlib.sha256()
+def snapshot(data_dir: Path) -> dict[str, tuple[int, int]]:
+    """{relative path: (size, mtime_ns)} of every file under data/ except data/secrets (never entered). Names and numbers only."""
+    out: dict[str, tuple[int, int]] = {}
     for path in sorted(data_dir.rglob("*")):
         rel = path.relative_to(data_dir)
         if rel.parts and rel.parts[0] == "secrets":
@@ -38,7 +39,15 @@ def fingerprint(data_dir: Path) -> str:
             stat = path.stat()
         except OSError:
             continue
-        digest.update(f"{rel}|{stat.st_size}|{stat.st_mtime_ns}\n".encode())
+        if path.is_file():
+            out[str(rel)] = (stat.st_size, stat.st_mtime_ns)
+    return out
+
+
+def fingerprint(snap: dict) -> str:
+    digest = hashlib.sha256()
+    for rel, (size, mtime) in sorted(snap.items()):
+        digest.update(f"{rel}|{size}|{mtime}\n".encode())
     return digest.hexdigest()[:16]
 
 
@@ -56,7 +65,8 @@ def main() -> int:
     parser.add_argument("--recommended", type=Path)
     args = parser.parse_args()
     data = args.root / "data"
-    before = fingerprint(data)
+    snap_before = snapshot(data)
+    before = fingerprint(snap_before)
 
     ledger = load_json(data / "jobs" / "job_history.json").get("jobs") or {}
     intelligence = load_json(data / "intelligence" / "candidate-intelligence.json")
@@ -159,8 +169,10 @@ def main() -> int:
     out["regionalOutcomeAgainstExistingBlocks"] = {
         o: sum(1 for row in scored if outcome_of.get(row.get("jobId")) == o and (row.get("blockedBy") or [])) for o in (rr.EXCLUDE, rr.BLOCKED, rr.UNCONFIRMED, rr.WARN)}
 
-    after = fingerprint(data)
-    out["dataFingerprint"] = {"before": before, "after": after, "unchanged": before == after}
+    snap_after = snapshot(data)
+    after = fingerprint(snap_after)
+    changed = sorted(rel for rel in snap_before.keys() | snap_after.keys() if snap_before.get(rel) != snap_after.get(rel))
+    out["dataFingerprint"] = {"before": before, "after": after, "unchanged": before == after, "changedPaths": changed[:20]}
     print(json.dumps(out, indent=1))
     return 0 if before == after else 1
 

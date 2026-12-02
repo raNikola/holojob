@@ -290,6 +290,15 @@ Decision record: DECISIONS.md, "LinkedIn engine JobDrop, deferred descriptions, 
 - **Run record:** `ProviderOutcome.engine` -> `run_log._engine_block` -> `sources[].engine` (numbers and fixed words only) -> `runView.engineLines` -> `RunDetails.jsx`.
 - **Image:** `Dockerfile` builds `/app/.venv-jobdrop` in its own build stage (`jobdrop`, cached on `requirements-jobdrop.txt` alone) and copies it into the runtime image; `scripts/setup-job-discovery.sh` skips it inside the build (`HOLOJOB_SKIP_JOBDROP=1`) and still creates it for a non-container setup, so it is made once. `.venv-jobdrop` is in `.gitignore` and `.dockerignore`. A change to `requirements.txt` does not reinstall it, and the reverse. Checked in the built image: `.venv-jobdrop` imports `jobdrop` (curl-cffi 0.7.4, no `jobspy` by design), the main python imports `duckdb` and `jobspy` (curl-cffi 0.17).
 
+## Regional rules, watchlist, user signals (2026-12-02)
+
+Decision record: DECISIONS.md, "Regional rules, source switches, ad-text option, watchlist, user signals".
+
+- **Regional rules:** `regional_rules.classify(job, prefs, rules, text=, remote_fn=, mode_fn=)` is pure and loadable by path (it loads `geography.py` and `sponsorship_text.py` itself), so discovery and scoring share it. Discovery: `regional_gate.configure(intelligence)` in `run_discovery.discover`, `excluded_before_fetch` in `JobSpyProvider._deferred_filter` and `StapplyProvider._fill_descriptions`. Scoring: `scorer.score_job` calls `regional_scoring.assess` (the scorer's own `is_remote_job` / `job_work_mode`, the B2B exception), stamps `regional` on the row and passes the blocker to `blocking.blockers`. Paid steps: `classify_new` (`--intelligence`), `enrich_jobs` and `run_pipeline.enriched_share` call `excluded_before_paid_step`.
+- **Fetch mode and sites:** `source_settings.py` (`sites`, `descriptionFetch` in `sources.json`, `/api/sources` PUT) -> `JobSpyProvider.fetch_jobs` (`allowed_sites` to `jobdrop_adapter.fetch_jobs` or `sites=` to JobSpy; `_deferred_filter(mode=)`). `descriptionNotFetched` on a job tells `job_history.found_ad` not to count a retry.
+- **Watchlist:** store and resolvers in `watchlist.py` (CLI `get|add|remove|resolve`), carried by `scripts/watchlist-handler.js`; browser side `src/modules/watchlist/` (`companyKey.js`, `watchlistStore.js`), `WatchStar.jsx`, `WatchlistPanel.jsx`. Re-scrape: `JobSpyProvider` queues one `_Search(term, "watchlist", company_ids=ids)` per term (`company_ids` goes to `jobdrop_worker` as `companyIds` and to JobSpy's `linkedin_company_ids`); the three ATS providers merge `watchlist.board_slugs(platform)` after the harvested boards.
+- **Signals:** `job-state-store.handleJobStateRequest` and the create-application route call `signal-log.emitSignals` after a successful write; `signal_log.record` fills the line. Activity: `runView.engineLines` (fetch mode, regional no-fetch count, watchlist ids) and `watchedText`.
+
 ## Tailoring spec: HOLOJOB_GENERATION_CONTEXT.md
 
 `HOLOJOB_GENERATION_CONTEXT.md` (repo root) is the layout and content spec for the
