@@ -1,0 +1,21 @@
+{
+  "_comment": "Regional rules (owner brief 2026-12-02). Defaults; override any key in data/config/regional-rules.json. Behaviours per region and work mode: keep | exclude | needs_support | remote_territory. needs_support: kept only when the ad's own text states relocation or visa sponsorship (stated -> keep, silent -> Unconfirmed, sponsorship refused -> Blocked); it applies only where the profile holds no right to work and its relocation setting is not 'none'. remote_territory: remote roles are kept unless the ad limits them to residents of that region (exclude); an unknown territory is kept with a warning. A country the profile holds a right to work in is always kept.",
+  "enabled": true,
+  "regions": {
+    "serbia": { "countries": ["RS"] },
+    "us": { "countries": ["US"] },
+    "europe": { "group": "EUROPE" }
+  },
+  "modes": {
+    "serbia": { "remote": "keep", "hybrid": "keep", "onsite": "keep" },
+    "europe": { "remote": "keep", "hybrid": "needs_support", "onsite": "needs_support" },
+    "us": { "remote": "remote_territory", "hybrid": "exclude", "onsite": "exclude" },
+    "other": { "remote": "keep", "hybrid": "needs_support", "onsite": "needs_support" }
+  },
+  "whenUnknown": {
+    "place": "keep",
+    "mode": { "serbia": "keep", "europe": "unconfirmed", "us": "warn", "other": "unconfirmed" }
+  },
+  "inferOnsiteFromCity": true,
+  "preFetchExcludeInferred": true
+}

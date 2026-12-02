@@ -26,6 +26,7 @@ import html
 import re
 
 import work_authorization as wa
+from sponsorship_text import refusal_sentence
 from geography import covers
 from text_utils import normalize_text
 
@@ -59,14 +60,9 @@ def refusal_in_text(description) -> str | None:
     """The ad's own sentence that refuses sponsorship, a visa or a permit, or None.
 
     For an ad whose extraction did not mark the refusal. The sentence comes from the stored text, so it is verbatim by
-    construction; the pattern is the one every other refusal uses (work_authorization.refuses_sponsorship).
+    construction; the pattern is the one every other refusal uses (sponsorship_text).
     """
-    plain = re.sub(r"\*+|_{2,}", " ", re.sub(r"<[^>]+>", " ", html.unescape(str(description or ""))))
-    for part in re.split(r"\n\s*\n|(?<=[.!?])\s+", plain):
-        sentence = " ".join(part.split())
-        if 8 <= len(sentence) <= 400 and wa.refuses_sponsorship(sentence):
-            return sentence
-    return None
+    return refusal_sentence(description)
 
 
 def quote_in_text(quote, description) -> bool:
