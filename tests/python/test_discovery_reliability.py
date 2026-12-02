@@ -29,6 +29,7 @@ def frame(prefix: str, count: int, *, rate_limited: bool = False) -> pd.DataFram
 
 
 def set_config(monkeypatch, tmp_path, **values):
+    values.setdefault("linkedinExtraLocations", [])  # the search-only places are tested on their own below
     path = tmp_path / "discovery.json"
     path.write_text(json.dumps(values), encoding="utf-8")
     monkeypatch.setenv("HOLOJOB_DISCOVERY_CONFIG", str(path))
@@ -256,3 +257,28 @@ def test_an_owner_who_empties_no_split_locations_gets_the_term_cut_of_the_united
     provider = provider_with(monkeypatch, script)
     provider.fetch_jobs(["Term 0"], ["United States"], [], "Serbia")
     assert len(script.calls) == 1 + 8, "the eight configured term qualifiers cut the capped United States search once the owner allows it"
+
+
+# --- "Serbia" as a search-only LinkedIn place (owner decision 2026-12-02) --------------------------------------------------------
+
+
+def test_the_country_is_searched_for_every_term_beside_the_city_and_an_ad_found_by_both_is_one_ad(monkeypatch, tmp_path):
+    import dedupe_jobs as dj
+    set_config(monkeypatch, tmp_path, pauseBetweenSearchesSec=0, resultsPerSearch=50, linkedinExtraLocations=["Serbia"])
+    script = Script(lambda term, loc, nth: frame("same", 3))  # the same three ads whichever place asked
+    provider = provider_with(monkeypatch, script)
+    ads = provider.fetch_jobs(["Senior Product Manager", "Product Lead"], ["Niš, Serbia", "Nis, Serbia"], [], "Serbia")
+    searched = {(c["term"], c["location"]) for c in script.calls}
+    assert searched == {(t, p) for t in ("Senior Product Manager", "Product Lead") for p in ("Niš, Serbia", "Nis, Serbia", "Serbia")}
+    assert len(ads) == 18 and len(dj.dedupe_jobs(ads)) == 3, "the importer keeps one ad however many places and terms found it"
+
+
+def test_a_search_only_place_the_profile_already_names_is_not_searched_twice_and_an_empty_list_adds_none(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path, pauseBetweenSearchesSec=0, linkedinExtraLocations=["Serbia"])
+    script = Script(lambda term, loc, nth: frame("a", 1))
+    provider_with(monkeypatch, script).fetch_jobs(["Product Lead"], ["serbia", "Europe"], [], "Serbia")
+    assert [c["location"] for c in script.calls] == ["serbia", "Europe"]
+    set_config(monkeypatch, tmp_path, pauseBetweenSearchesSec=0, linkedinExtraLocations=[])
+    script = Script(lambda term, loc, nth: frame("a", 1))
+    provider_with(monkeypatch, script).fetch_jobs(["Product Lead"], ["Niš, Serbia"], [], "Serbia")
+    assert [c["location"] for c in script.calls] == ["Niš, Serbia"]

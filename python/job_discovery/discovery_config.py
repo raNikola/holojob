@@ -28,6 +28,8 @@ _SCHEMA: dict[str, tuple] = {
     "splitByTerm": ("bool",),
     "locationSplits": ("map",),
     "noSplitLocations": ("strlist",),
+    # Search-only places added to the LinkedIn searches beside the profile's own (owner decision 2026-12-02): they are not preferences, scoring never reads them.
+    "linkedinExtraLocations": ("strlist",),
     "locationSplitRegions": ("regionmap",),
     "termQualifiers": ("strlist",),
     # LinkedIn engine (owner decision 2026-12-02): "jobdrop" (default, own virtualenv, subprocess) or "jobspy" (the rollback).

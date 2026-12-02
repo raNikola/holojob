@@ -74,14 +74,18 @@ def test_the_countries_come_from_the_configured_locations_and_an_unknown_place_w
 # --- what is new ----------------------------------------------------------------------------------------------------------
 
 
-def test_the_moment_of_an_ad_is_posted_at_unless_it_is_in_the_future_or_unreadable_then_the_uuid():
+def test_the_moment_of_an_ad_is_when_the_dataset_first_saw_it_and_the_posting_date_only_stands_in_for_a_missing_one():
     entered = NOW - timedelta(hours=30)
-    assert ad_moment({"posted_at": "2026-12-01T10:00:00+00:00", "uuid": uuid7_at(entered)}, NOW) == (datetime(2026, 12, 1, 10, tzinfo=timezone.utc), "posted_at")
+    old_post = "2026-11-20T10:00:00+00:00"
+    assert ad_moment({"posted_at": old_post, "uuid": uuid7_at(entered)}, NOW)[1] == "uuid", "an ad posted long ago that only just reached the dataset is new"
+    moment, basis = ad_moment({"posted_at": "2026-12-01T10:00:00+00:00", "uuid": uuid7_at(entered)}, NOW)
+    assert basis == "uuid" and abs((moment - entered).total_seconds()) < 1, "the entry moment wins over a later posting date"
+    fallback = "01a1e051-53b2-4fd4-beaf-e8c46eaa504e"  # a uuid that is no version 7 carries no moment
+    assert ad_moment({"posted_at": "2026-12-01T10:00:00+00:00", "uuid": fallback}, NOW) == (datetime(2026, 12, 1, 10, tzinfo=timezone.utc), "posted_at")
     assert ad_moment({"posted_at": "2026-12-01T10:00:00", "uuid": ""}, NOW)[1] == "posted_at", "no offset is read as UTC"
-    future = ad_moment({"posted_at": "2027-01-15T00:00:00+00:00", "uuid": uuid7_at(entered)}, NOW)
-    assert future[1] == "uuid" and abs((future[0] - entered).total_seconds()) < 1
-    assert ad_moment({"posted_at": None, "uuid": uuid7_at(entered)}, NOW)[1] == "uuid"
-    assert ad_moment({"posted_at": "not a date", "uuid": "01a1e051-53b2-4fd4-beaf-e8c46eaa504e"}, NOW) == (None, "none"), "only a version 7 uuid carries a moment"
+    assert ad_moment({"posted_at": "2027-01-15T00:00:00+00:00", "uuid": fallback}, NOW) == (None, "none"), "a posting date in the future is not trusted"
+    assert ad_moment({"posted_at": "not a date", "uuid": fallback}, NOW) == (None, "none")
+    assert ad_moment({"posted_at": None, "uuid": uuid7_at(NOW + timedelta(days=30))}, NOW) == (None, "none"), "an entry moment in the future is not trusted either"
     assert uuid7_moment("zz") is None
 
 
@@ -99,16 +103,19 @@ def test_an_ad_the_ledger_holds_is_never_returned_whatever_its_url_looks_like(mo
     assert provider.last_outcome.read == 1, "a known ad is not counted as read, staged or changed"
 
 
-def test_an_ad_before_the_window_is_left_out_and_an_undated_one_is_judged_by_its_uuid(monkeypatch, tmp_path):
+def test_an_ad_that_entered_the_dataset_before_the_window_is_left_out_whatever_its_posting_date_says(monkeypatch, tmp_path):
     set_config(monkeypatch, tmp_path)
-    old = row(1, posted_at=(NOW - timedelta(days=20)).isoformat())
-    undated_new = row(2, posted_at=None, uuid=uuid7_at(NOW - timedelta(hours=3)))
-    undated_old = row(3, posted_at=None, uuid=uuid7_at(NOW - timedelta(days=40)))
-    provider = provider_with(tmp_path, [old, undated_new, undated_old])
+    entered_long_ago = row(1, posted_at=(NOW - timedelta(hours=2)).isoformat(), uuid=uuid7_at(NOW - timedelta(days=20)))
+    posted_long_ago_entered_now = row(2, posted_at=(NOW - timedelta(days=20)).isoformat(), uuid=uuid7_at(NOW - timedelta(hours=3)))
+    no_date_new = row(3, posted_at=None, uuid=uuid7_at(NOW - timedelta(hours=3)))
+    no_entry_old_post = row(4, uuid="01a1e051-53b2-4fd4-beaf-e8c46eaa504e", posted_at=(NOW - timedelta(days=40)).isoformat())
+    provider = provider_with(tmp_path, [entered_long_ago, posted_long_ago_entered_now, no_date_new, no_entry_old_post])
     ads = run(provider)
-    assert [a["company"] for a in ads] == ["Company 2"]
+    assert sorted(a["company"] for a in ads) == ["Company 2", "Company 3"]
     engine = provider.last_outcome.engine
-    assert engine["outsideWindow"] == 2 and engine["uuidMoment"] == 1
+    assert engine["outsideWindow"] == 2 and engine["uuidMoment"] == 2 and engine["postedAt"] == 0
+    kept = {a["company"]: a for a in ads}
+    assert kept["Company 2"]["datePosted"].startswith((NOW - timedelta(days=20)).date().isoformat()), "the posting date is kept as the ad's own date for its age"
 
 
 # --- the same filters as every source --------------------------------------------------------------------------------------
@@ -211,15 +218,17 @@ def test_the_query_selects_by_title_scope_and_window(tmp_path):
     con = duckdb.connect()
     columns = list(row(0).keys())
     rows = [
-        row(1),                                                                         # in
+        row(1, uuid=uuid7_at(NOW - timedelta(hours=2))),                                # in
         row(2, title="Senior Sales Engineer"),                                         # title not matched
         row(3, country_iso="US", is_remote=False, workplace_type="onsite"),            # outside the countries, not remote
-        row(4, country_iso="US", is_remote=True, workplace_type="remote"),             # remote anywhere
-        row(5, posted_at=(NOW - timedelta(days=30)).isoformat()),                      # before the window
+        row(4, country_iso="US", is_remote=True, workplace_type="remote", uuid=uuid7_at(NOW - timedelta(hours=1))),  # remote anywhere
+        row(5, posted_at=(NOW - timedelta(days=30)).isoformat()),                      # posted long ago, entered 10 h ago: new to us, taken
         row(6, posted_at=None),                                                         # undated, uuid inside the window: its moment is the uuid's
-        row(8, posted_at=None, uuid=uuid7_at(NOW - timedelta(days=40))),               # undated, uuid before the window: left out (this is what filled the cap)
+        row(8, posted_at=None, uuid=uuid7_at(NOW - timedelta(days=40))),               # undated, uuid before the window: left out
         row(9, posted_at="2027-03-01T00:00:00+00:00", uuid=uuid7_at(NOW - timedelta(days=40))),  # a posted_at in the future is not trusted: the old uuid decides
         row(10, posted_at=None, uuid="not-a-uuid"),                                    # no moment at all: not selected
+        row(11, uuid=uuid7_at(NOW - timedelta(days=40))),                              # entered 40 days ago, posted 5 h ago: not new, left out
+        row(12, uuid="01a1e051-53b2-4fd4-beaf-e8c46eaa504e"),                          # no version 7 uuid: the posting date (5 h ago) stands in
         row(7, title="Menadžer proizvoda – Product Manager", posted_at="2026-12-02"),  # an accent in the title, a date-only posted_at
     ]
     types = {"is_remote": "BOOLEAN", "salary_min": "DOUBLE", "salary_max": "DOUBLE"}  # as the dataset types them; the rest are strings
@@ -232,7 +241,7 @@ def test_the_query_selects_by_title_scope_and_window(tmp_path):
         str(path), pattern="product manager", countries=["DE"], remote=True, cutoff=NOW - timedelta(hours=72), max_rows=100,
         extension_dir=None, timeout_sec=60, now=NOW,
     )
-    assert sorted(r["global_id"] for r in got) == ["greenhouse:1", "greenhouse:4", "greenhouse:6", "greenhouse:7"]
+    assert sorted(r["global_id"] for r in got) == ["greenhouse:1", "greenhouse:12", "greenhouse:4", "greenhouse:5", "greenhouse:6", "greenhouse:7"]
     without_remote = stapply_provider.run_query(
         str(path), pattern="product manager", countries=["DE"], remote=False, cutoff=NOW - timedelta(hours=72), max_rows=100,
         extension_dir=None, timeout_sec=60, now=NOW,

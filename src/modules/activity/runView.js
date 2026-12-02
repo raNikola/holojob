@@ -299,7 +299,7 @@ export function engineLines(source) {
     const d = engine.descriptions || {}
     return [
       `Stapply dataset: window ${count(engine.windowHours)} h (${engine.windowBasis === 'since_last' ? 'since the last complete run, with overlap' : 'no earlier complete run'}); ${count(engine.queried)} matched the title words and the places${engine.rowCapHit ? ` (row cap ${count(engine.rowCap)} reached)` : ''}.`,
-      `Of those: ${count(engine.knownInLedger)} already in the list (left alone), ${count(engine.placeDropped)} outside the places, ${count(engine.roleDropped)} dropped by the role filter, ${count(engine.noMoment)} with no usable date. Dates read: ${count(engine.postedAt)} from the posting date, ${count(engine.uuidMoment)} from the moment the dataset first saw the ad.`,
+      `Of those: ${count(engine.knownInLedger)} already in the list (left alone), ${count(engine.placeDropped)} outside the places, ${count(engine.roleDropped)} dropped by the role filter, ${count(engine.noMoment)} with no usable date. Windowed by the moment the dataset first saw the ad: ${count(engine.uuidMoment)} ads (${count(engine.postedAt)} by the posting date where that moment was missing).`,
       `Descriptions: ${count(d.missing)} ads had no text; ${count(d.attempted)} pages read (cap ${count(d.cap)}), ${count(d.fetched)} gave text.${d.regionalNoFetch ? ` ${count(d.regionalNoFetch)} ads the regional rules exclude were not read${d.regionalInferred ? ` (${count(d.regionalInferred)} of them inferred from a US city location with no remote mark)` : ''}.` : ''}`,
     ]
   }

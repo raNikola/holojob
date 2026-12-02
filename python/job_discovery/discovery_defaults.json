@@ -11,6 +11,7 @@
   "splitByTerm": true,
   "locationSplits": {},
   "noSplitLocations": ["united states"],
+  "linkedinExtraLocations": ["Serbia"],
   "locationSplitRegions": {
     "europe": "EUROPE",
     "eu": "EU"

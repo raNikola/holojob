@@ -191,7 +191,11 @@ class JobSpyProvider(JobProvider):
         title_miss_no_text = 0
         site_warnings.extend(w for w in (engine_warning, stored_warning) if w)
 
-        queue: deque[_Search] = deque(_Search(term, location) for term in search_terms for location in locations)
+        # The profile's places, then the search-only places of the discovery config (`linkedinExtraLocations`, e.g. the country "Serbia" beside the city
+        # searches) that the profile does not already name. They only widen what is searched: the regional rules and every later step treat the ads as any other.
+        have = {search_split._fold(place) for place in locations}
+        searched = [*locations, *[place for place in settings.get("linkedinExtraLocations") or [] if search_split._fold(place) not in have]]
+        queue: deque[_Search] = deque(_Search(term, location) for term in search_terms for location in searched)
         # Watched companies (owner brief 2026-12-02): one extra LinkedIn search per term, filtered on the verified company ids of the watchlist. Their ads go
         # through the same filters, regional rules and scoring as any other.
         watch_ids = tuple(watchlist.linkedin_ids()) if "linkedin" in sites else ()

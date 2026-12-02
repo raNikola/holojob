@@ -5,13 +5,16 @@ The dataset is queried in place with DuckDB over HTTP (`all.parquet`, 4.5 GB): o
 nothing is downloaded to disk. The query selects by Holojob's own title vocabulary (`role_filter`: include and near phrases, plus the
 search terms) and by the scope of the configured searches (the countries the locations name, and remote when a remote filter is set).
 
-What is "new" (checked on the real dataset, 2026-12-02): `posted_at` is a string in four shapes (date-time with or without offset, date at
-midnight with offset), sometimes later than the moment the ad entered the dataset, sometimes empty. So:
+What is "new" (owner decision 2026-12-02, second round; checked on the real dataset): an ad is new to Holojob when the DATASET first saw it, not when the
+employer posted it. `uuid` is a UUIDv7 "given when the posting first entered the dataset", so its first 48 bits are the entry moment; `posted_at` is a string in
+four shapes, usually older than the entry (3,526 of 3,737 matched rows that entered in 4 days were posted more than 6 h before they entered, 1,618 more than 72 h),
+sometimes later, sometimes empty. A window on `posted_at` therefore never took an ad that was posted days ago and only just reached the dataset. So:
 
-  * the window is applied in the query itself (otherwise undated ads fill the row cap) and again in Python, with one rule. It is the discovery config's, the same one the other searches use (time since this source last completed + overlap,
-    `defaultWindowHours` before the first run), kept in `search_state.json` under provider `stapply`;
-  * an ad's moment is its `posted_at` when that parses and is not in the future; otherwise the moment encoded in its `uuid` (a UUIDv7,
-    "given when the posting first entered the dataset"); an ad whose moment is before the window is left out;
+  * the window is applied in the query itself (otherwise old rows fill the row cap) and again in Python, with one rule. It is the discovery config's, the same one
+    the other searches use (time since this source last completed + overlap, `defaultWindowHours` before the first run), kept in `search_state.json` under provider `stapply`;
+  * an ad's moment is the moment encoded in its `uuid` (the entry moment); only an ad whose uuid is no UUIDv7 (none in the dataset today) falls back to its
+    `posted_at` when that parses and is not in the future; an ad with neither has no moment and is not taken. The posting date stays what it was, the ad's
+    own `datePosted`, which is what the ad's age is judged by;
   * only ads the LEDGER does not hold are returned (the same URL, the same job id, or the same title and company as an ad the ledger has,
     by the importer's own keys). A known ad is not staged, counted as read, or changed; it is counted in the run record.
 
@@ -105,11 +108,11 @@ def run_query(url: str, *, pattern: str, countries: list[str], remote: bool, cut
             con.execute("SET extension_directory = ?", [str(extension_dir)])
         con.execute("INSTALL httpfs")
         con.execute("LOAD httpfs")
-    # The moment rule of `ad_moment`, in SQL: posted_at when it parses and is not in the future, else the time inside a UUIDv7, else none.
-    # An ad with no moment is not selected (it cannot be told from an old one). Rows are newest first, so a row cap keeps the newest.
+    # The moment rule of `ad_moment`, in SQL: the entry moment inside a UUIDv7 (not in the future), else posted_at when it parses and is not in the future, else
+    # none. An ad with no moment is not selected (it cannot be told from an old one). Rows are newest first, so a row cap keeps the newest entries.
     sql = f"""
         SELECT {COLUMNS} FROM (
-            SELECT {COLUMNS}, coalesce(CASE WHEN p <= CAST(? AS TIMESTAMPTZ) + INTERVAL 1 DAY THEN p END, u) AS moment FROM (
+            SELECT {COLUMNS}, coalesce(CASE WHEN u <= CAST(? AS TIMESTAMPTZ) + INTERVAL 1 DAY THEN u END, CASE WHEN p <= CAST(? AS TIMESTAMPTZ) + INTERVAL 1 DAY THEN p END) AS moment FROM (
                 SELECT {COLUMNS}, try_cast(posted_at AS TIMESTAMPTZ) AS p, try(uuid_extract_timestamp(try_cast(uuid AS UUID))) AS u
                 FROM read_parquet(?)
                 WHERE regexp_matches(lower(strip_accents(coalesce(title, ''))), ?)
@@ -121,7 +124,8 @@ def run_query(url: str, *, pattern: str, countries: list[str], remote: bool, cut
     timer = threading.Timer(timeout_sec, con.interrupt)
     timer.start()
     try:
-        cursor = con.execute(sql, [(now or datetime.now(timezone.utc)).isoformat(), url, pattern, countries, bool(remote), cutoff.isoformat(), int(max_rows)])
+        stamp = (now or datetime.now(timezone.utc)).isoformat()
+        cursor = con.execute(sql, [stamp, stamp, url, pattern, countries, bool(remote), cutoff.isoformat(), int(max_rows)])
         names = [d[0] for d in cursor.description]
         return [dict(zip(names, row)) for row in cursor.fetchall()]
     finally:
@@ -155,12 +159,15 @@ def uuid7_moment(value) -> datetime | None:
 
 
 def ad_moment(row: dict, now: datetime) -> tuple[datetime | None, str]:
-    """(moment, basis): `posted_at` when it parses and is not in the future, else the UUIDv7 moment, else (None, "none")."""
+    """(moment, basis): the entry moment of the UUIDv7 ("uuid", not in the future), else `posted_at` when it parses and is not in the future ("posted_at"),
+    else (None, "none"). The posting date is only the fallback for an ad whose uuid carries no moment; it is never preferred to the entry moment."""
+    entered = uuid7_moment(row.get("uuid"))
+    if entered is not None and entered <= now + FUTURE_SLACK:
+        return entered, "uuid"
     posted = parse_posted(row.get("posted_at"))
     if posted is not None and posted <= now + FUTURE_SLACK:
         return posted, "posted_at"
-    entered = uuid7_moment(row.get("uuid"))
-    return (entered, "uuid") if entered is not None else (None, "none")
+    return None, "none"
 
 
 # ---- the ledger --------------------------------------------------------------------------------------------------------
