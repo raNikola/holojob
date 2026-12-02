@@ -35,7 +35,7 @@ const CODE = /^[a-z][a-z_]{0,39}$/
 const TRIGGERS = ['manual', 'pipeline', 'scheduled']
 const RUN_STATUSES = ['ok', 'waiting', 'partial', 'failed', 'skipped', 'running', 'interrupted', 'cancelled']
 const SOURCE_STATUSES = ['ok', 'partial', 'failed', 'skipped']
-const STEP_NAMES = ['discovery', 'classification', 'reading', 'fit', 'jobops', 'scoring-prepare', 'engine', 'scoring']
+const STEP_NAMES = ['discovery', 'classification', 'reading', 'fit', 'jobops', 'fit-line', 'scoring-prepare', 'engine', 'scoring']
 const CANCEL_OUTCOMES = ['collected_ads_saved', 'stopped_nothing_imported', 'imported_before_cancel', 'finished_before_cancel']
 const IMPORT_KINDS = ['complete', 'partial', 'nothing', 'refused']
 const MAX_EVENTS = 200
@@ -85,7 +85,7 @@ const WHOLE = [
   /^0 ads kept \((?:read \d+, all filtered out|read 0)\); nothing was closed for this source$/,
   /^Every source was skipped: no source searched in this run$/,
   /^No source gave a usable result, so nothing was imported and the job list was not changed\.$/,
-  /^(?:discovery|classification|reading|fit|jobops|scoring-prepare|engine|scoring) failed with exit code -?\d+/, // a step's output tail follows the colon and is cut (see `message`)
+  /^(?:discovery|classification|reading|fit|jobops|fit-line|scoring-prepare|engine|scoring) failed with exit code -?\d+/, // a step's output tail follows the colon and is cut (see `message`)
   // A limit stopped a paid step: "Stopped: run spend limit, 12 ads waiting (reading)". The words are python run_rescrape.LIMIT_WORDS.
   /^Stopped: (?:run spend limit|ads-per-run limit|daily AI budget|monthly AI budget|paid call limit|3 calls in a row failed|AI gate refused the next call|run limit not set in Settings|engine fill not allowed in Settings|fit assessment not allowed in Settings|job-ops fit score not allowed in Settings|nothing could be sent|the step did not report)(?:, \d+ ads? waiting)? \((?:classification|reading|fit assessment|job-ops fit score|engine fill)(?:, (?:new ads|existing Strong\/Possible ads|backlog))?\)$/,
   /^Run \w+ left an incomplete save of the job files\. Written: [^.]*\. Not written: [^.]*\. They may not match each other\. Nothing was repaired\.$/,
@@ -153,7 +153,7 @@ export function reasonWords(value) {
 export function message(value) {
   const cleaned = text(value)
   if (cleaned === null) return null
-  if (WHOLE.some((pattern) => pattern.test(cleaned))) return cleaned.replace(/^((?:discovery|classification|reading|fit|jobops|scoring-prepare|engine|scoring) failed with exit code -?\d+).*$/, '$1')
+  if (WHOLE.some((pattern) => pattern.test(cleaned))) return cleaned.replace(/^((?:discovery|classification|reading|fit|jobops|fit-line|scoring-prepare|engine|scoring) failed with exit code -?\d+).*$/, '$1')
   const prefix = PREFIXES.find((one) => cleaned.startsWith(one))
   return prefix ? `${prefix.replace(/[:\s]+$/, '')}: ${summarise(cleaned.slice(prefix.length))}` : `Message ${summarise(cleaned)}`
 }
@@ -357,7 +357,7 @@ function projectImport(imported) {
 // The fixed stop codes of a paid step (python run_budget.STOP_CODES); `cap` is the code of an older record.
 const STOP_CODES = ['run_usd', 'run_ads', 'daily', 'monthly', 'call_cap', 'failures', 'unset', 'gate', 'engine_not_allowed', 'fit_not_allowed', 'jobops_not_allowed', 'not_sent', 'no_report', 'cap']
 const PAID_STEP_KEYS = ['classification', 'reading', 'fit', 'jobops', 'engine']
-// The priority groups of a Re-scrape's paid passes (python run_rescrape.GROUP_PASSES); `all` holds a step skipped for every group at once.
+// The priority groups of a Re-scrape's paid passes (python run_rescrape.STEP_PASSES); `all` holds a step skipped for every group at once.
 const PAID_GROUP_KEYS = ['new', 'existing', 'backlog', 'all']
 const usd = (value) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1000 ? Math.round(value * 10000) / 10000 : null)
 
@@ -371,9 +371,13 @@ function projectPaid(block) {
     return [key, {
       candidates: count(one.candidates), done: count(one.done), failed: count(one.failed), waiting: count(one.waiting),
       stopped: pick(one.stopped, STOP_CODES, null), spentUsd: usd(one.spentUsd), ads: count(one.ads),
+      belowLine: one.belowLine === undefined ? null : count(one.belowLine), // ads under the fit line: left for a later run, never "waiting"
     }]
   }))]))
-  return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups }
+  const fit = block.fitLine && typeof block.fitLine === 'object'
+    ? { line: count(block.fitLine.line), applied: block.fitLine.applied === true, scored: count(block.fitLine.scored), atOrAbove: count(block.fitLine.atOrAbove) }
+    : null
+  return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups, fitLine: fit }
 }
 
 /** The Fit 3 classification run (python classify_new.py): counts, the cost and a fixed stop code only. Null for any other run. */

@@ -5,13 +5,13 @@
  */
 export const ROLE_CLASS_OPTIONS = ['target', 'adjacent', 'other', 'not available']
 
-const LABELS = { target: 'Target role', adjacent: 'Adjacent role', other: 'Other role', 'not available': 'Role not available' }
+const LABELS = { target: 'Target role', adjacent: 'Adjacent role', other: 'Other role', 'not available': 'Not classified' }
 const VARIANTS = { target: 'high', adjacent: 'medium', other: 'low', 'not available': 'default' }
 const REASONS = {
   target: 'The ad\'s responsibilities describe one of your target roles.',
   adjacent: 'The ad\'s responsibilities describe a role adjacent to your target roles.',
   other: 'The ad\'s responsibilities describe a different function.',
-  'not available': 'No role class: the ad has no text, was not classified, or the role could not be confirmed from the ad.',
+  'not available': 'No role class: the ad has no text, has not been classified (an ad under the fit line is not), or the role could not be confirmed from the ad.',
 }
 
 export const roleClassOf = (job) => (ROLE_CLASS_OPTIONS.includes(job?.roleClass) ? job.roleClass : 'not available')

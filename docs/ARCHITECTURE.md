@@ -227,13 +227,27 @@ Settings > AI & costs: `AIBudgetPanel` (Spend and limits; Paid steps and service
 `python/run_rescrape.py` (started by `scripts/run-rescrape.js`; one lock, one Activity record, cancellable) does the whole intake of new
 ads in one manual run. It is a manual action: the gate trigger is `manual` on every step, so it does not depend on `automation.enabled`.
 
-    discovery -> classification (ads with no Fit 3 role class, classify_new.py) -> reading (Target / Adjacent ads not yet read,
-    enrich_jobs.py, llmFacts) -> free scoring pass into a scratch file (scoring-prepare, never scored_jobs.json) -> job-ops fit score
-    (jobops_fit.py --rescrape, only when Settings allowJobopsFit is on) -> engine fill (engine_missing.py, only when Settings allow it)
-    -> the real scoring (run_scoring.py)
+    discovery -> free scratch scoring (scoring-prepare: place, regional and closed blocks; once) -> job-ops fit score (jobops_fit.py --rescrape, only
+    when Settings allowJobopsFit is on; new ads, then the Active backlog) -> fit line (jobops_fit.py --emit-fit-ids, free) -> classification
+    (classify_new.py) and reading (enrich_jobs.py) of the new and backlog ads at or above Settings minFitScore; reading of the existing Strong /
+    Possible ads as before, with no line -> engine fill (engine_missing.py, only when Settings allow it; re-prepares first) -> the real scoring
+
+**Job-ops first (owner decision 2026-12-02; supersedes the order of 2026-11-23 for these steps).** `run_rescrape.STEP_PASSES` is the order: job-ops
+(new, backlog), then classification and reading (new; reading of existing; backlog), then engine fill. The job-ops score reads only title, company,
+location and ad text plus the CV summary (`bench_fit.inputs.ad_of`), never the class or the facts, so it can come first; its selection needs the place,
+regional and closed blocks of one scratch scoring (`scoring-prepare`), which therefore runs once before the first job-ops pass and is not repeated for
+job-ops (classification and reading change nothing its selection reads; engine fill re-prepares when something changed). The scorer builds term rarity
+over the whole corpus, so the scratch scoring is never run on a subset. The **fit line** is a free step (`jobops_fit.emit_fit_ids`): it stamps the stored
+answers on the scratch view (the list's own current-or-stale rule) and writes the ids of the open, not Blocked ads whose score is at or above
+`ai_gate.min_fit_score` (Settings, never a number in code) to a mode-600 file; `--only-ids` limits classification and reading of the `new` and `backlog`
+passes to it (`run_budget.read_only_ids`: an unreadable list limits to nothing, never to everything). An ad under the line is counted as `belowLine` in the
+step's summary (shown "N ads below the fit line, not sent") and is never "waiting". With job-ops off or no limit set, or when the step wrote no list (no
+profile, model or stored answers), no line applies and the steps run as before; the record says so (`paid.fitLine.applied`). An ad no step classified shows
+"Not classified" (the stored value stays `not available`). Reading checks still pending (`aiEnrichment: 'missing'`) show the existing "Ad not read:
+sponsorship and language not checked" mark; the ad is not held out of Recommended (open, DECISIONS).
 
 **The job-ops fit score is a Re-scrape step (owner decision 2026-12-01: job-ops is the single scoring path).** It runs in the `new` pass (this
-run's new ads) and in the `backlog` pass (the Active list's older ads), after reading, so Blocked is known, and before the engine fill and the real
+run's new ads) and in the `backlog` pass (the Active list's older ads), FIRST (2026-12-02), so Blocked is the one of the scratch scoring before reading, and before the engine fill and the real
 scoring. It asks only ads with NO stored answer at all; an ad whose text changed keeps its old score, shows "Stale" and is never re-paid by a run (the
 owner re-asks those with `jobops_fit.py`). It reads the scratch scoring (this run's new ads are not in `scored_jobs.json` yet); the backlog pass also reads
 the Active list the orchestrator built once (`--active-json`), and without that list the backlog pass is skipped with the stop code `not_sent`, never
@@ -606,3 +620,10 @@ Pre-push hook: `sh scripts/install-git-hooks.sh` (once; sets `core.hooksPath`) e
 - **Full tier (on demand):** `sh scripts/test-tier.sh full [SHA]`, or `HOLOJOB_PUSH_TIER=full git push ...`: all lint, all Vitest, all pytest including `slow`, the build.
 - **Parallelism:** Vitest `maxWorkers: 4` (`vitest.config.js`), pytest `-n 4` (pytest-xdist, `pytest.ini`; `-n 0` for one process). Tests keep all state in `tmp_path` / temp dirs (the autouse fixtures in `tests/python/conftest.py`), use port 0, and the parametrized ids of generated zips are fixed (a time-dependent id makes xdist workers disagree on collection). `@pytest.mark.slow` marks tests of about a second or more (real kills, parallel processes). It skips branch deletions and tag-only pushes. It first refuses every remote except `origin` at its pinned URL, deletions and tags included (`core.hooksPath` turns off `.git/hooks/pre-push`, which is no longer used).
 `git push --no-verify` bypasses all of it, the remote refusal included (only upstream's `no-push` push URL still holds then).
+
+
+**Stapply window and the Serbia search (2026-12-02, second round).** `stapply_provider.ad_moment` is the UUIDv7 entry moment (not in the future); the posting date
+only stands in for an ad whose uuid is no v7, and stays the ad's own `datePosted`. The same rule is in the query's SQL (filter and `ORDER BY`). The window is
+still "since the last complete run + overlap" (`search_state.window_hours`). `discovery_config.linkedinExtraLocations` (default `["Serbia"]`) adds search-only
+places to the LinkedIn searches (`JobSpyProvider.fetch_jobs`) beside the profile's own; they are not preferences, scoring never reads them, and an ad found
+by both "Niš, Serbia" and "Serbia" has one jobId (URL, title, company, location) and one dedupe key.

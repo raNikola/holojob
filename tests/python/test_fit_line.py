@@ -1,0 +1,62 @@
+"""The fit line of Re-scrape (owner decision 2026-12-02, job-ops first): which ads go on to classification and reading. Each test states a rule that would
+spend the owner's budget on the wrong ads, or let an ad skip a check, if it broke. Nothing here calls a model or reads the real data folder."""
+
+import json
+from types import SimpleNamespace
+
+import jobops_fit
+import run_budget
+
+
+def row(job_id: str, **over) -> dict:
+    return {"jobId": job_id, "title": "Product Manager", "company": f"Co {job_id}", "location": "Berlin", "description": f"text {job_id}", **over}
+
+
+def entry(r: dict, score: int, cv_sha: str = "cv1") -> dict:
+    return {"jobId": r["jobId"], "score": score, "rawHash": jobops_fit.raw_hash(r), "model": "p/m", "cvSha": cv_sha,
+            "promptHash": jobops_fit.prompt_hash(cv_sha), "at": "2026-12-02T10:00:00+00:00", "reason": ""}
+
+
+def emit(monkeypatch, tmp_path, rows, entries, line=70):
+    ctx = SimpleNamespace(cv={"sha256": "cv1"}, model_key="p/m")
+    monkeypatch.setattr(jobops_fit, "_context", lambda args: (ctx, {}, {}))
+    monkeypatch.setattr(jobops_fit, "scored_rows", lambda path: rows)
+    monkeypatch.setattr(jobops_fit, "read_store", lambda path: entries)
+    store = tmp_path / "store.json"
+    store.write_text("{}")
+    out = tmp_path / "ids.json"
+    args = SimpleNamespace(min_fit_score=line, emit_fit_ids=out, store=store, scored=tmp_path / "view.json")
+    assert jobops_fit.emit_fit_ids(args) == 0
+    return json.loads(out.read_text()) if out.exists() else None
+
+
+def test_only_open_ads_at_or_above_the_line_that_are_not_blocked_go_on(monkeypatch, tmp_path):
+    high, edge, low = row("high"), row("edge"), row("low")
+    blocked, closed, unscored = row("blocked", blockedBy=[{"kind": "region_excluded"}]), row("closed", isClosed=True), row("unscored")
+    rows = [high, edge, low, blocked, closed, unscored]
+    entries = {f"k{i}": entry(r, s) for i, (r, s) in enumerate([(high, 88), (edge, 70), (low, 69), (blocked, 95), (closed, 95)])}
+    assert emit(monkeypatch, tmp_path, rows, entries, line=70) == ["edge", "high"], "the line is inclusive; a Blocked, closed or unscored ad never passes it"
+
+
+def test_the_line_is_the_one_asked_for_and_a_stale_answer_still_counts_by_its_score(monkeypatch, tmp_path):
+    r = row("a")
+    stale = {"k": entry({**r, "description": "older text"}, 80)}  # the ad text changed since: the answer is kept and stamped stale, as the list shows it
+    assert emit(monkeypatch, tmp_path, [r], stale, line=80) == ["a"]
+    assert emit(monkeypatch, tmp_path, [r], stale, line=81) == []
+
+
+def test_no_model_means_no_file_so_no_line_is_applied(monkeypatch, tmp_path):
+    monkeypatch.setattr(jobops_fit, "_context", lambda args: (SimpleNamespace(cv={"sha256": "x"}, model_key=None), {}, {}))
+    store = tmp_path / "store.json"
+    store.write_text("{}")
+    out = tmp_path / "ids.json"
+    assert jobops_fit.emit_fit_ids(SimpleNamespace(min_fit_score=70, emit_fit_ids=out, store=store, scored=tmp_path / "v.json")) == 0
+    assert not out.exists()
+
+
+def test_a_step_limited_to_ids_never_widens_when_the_list_cannot_be_read(tmp_path):
+    assert run_budget.read_only_ids(None) is None, "no flag: no limit"
+    assert run_budget.read_only_ids(tmp_path / "missing.json") == set(), "an unreadable list limits to nothing, never to everything"
+    path = tmp_path / "ids.json"
+    path.write_text(json.dumps(["a", 2]))
+    assert run_budget.read_only_ids(path) == {"a", "2"}

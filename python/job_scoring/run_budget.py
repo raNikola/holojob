@@ -148,6 +148,7 @@ def add_args(ap) -> None:
     ap.add_argument("--run-start", default=None, help="ISO time the run began: ads first seen after it are processed first")
     ap.add_argument("--backlog-ids", type=Path, default=None, help="a JSON list of ledger-only ads of the Active list (`backlog_candidates`): with --group backlog they are candidates too")
     ap.add_argument("--counted-ids", type=Path, default=None, help="a JSON list of ad ids this run already counted; they do not use the ads limit again")
+    ap.add_argument("--only-ids", type=Path, default=None, help="a JSON list of ad ids (the ads scored at or above Settings minFitScore): any other ad is left for a later run, counted as below the line and not as waiting")
 
 
 # --- what the run has spent ---------------------------------------------------------------------------------------------------------------------
@@ -166,6 +167,17 @@ def usage_since(started_at: datetime, rows: list[dict] | None = None, features: 
         calls[row.get("id")] = str(row.get("jobId") or "")
     usd = sum(float(r.get("cost") or 0) for r in rows if r.get("type") == "result" and r.get("id") in calls)
     return round(usd, 6), {j for j in calls.values() if j}
+
+
+def read_only_ids(path: Path | None) -> set[str] | None:
+    """The ids a step is limited to (`--only-ids`), or None when it is not limited. A flag whose file cannot be read limits to nothing, never to everything."""
+    if not path:
+        return None
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {str(i) for i in found} if isinstance(found, list) else set()
 
 
 def read_counted(path: Path | None) -> set[str]:

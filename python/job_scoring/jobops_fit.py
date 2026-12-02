@@ -497,8 +497,12 @@ def main(argv=None) -> int:
     ap.add_argument("--import-bench", type=Path, default=None, help="the benchmark's replies-job-ops.json: import the replies whose key matches (no call)")
     ap.add_argument("--apply", action="store_true", help="with --import-bench: write the matching replies into the store (without it: a dry run)")
     ap.add_argument("--rescrape", action="store_true", help="the Re-scrape step: only ads with no stored answer at all, limits from the run's shared budget, no Activity record of its own")
+    ap.add_argument("--emit-fit-ids", type=Path, default=None, help="no call, no lock: write the ids of the open ads whose stored job-ops score is at or above --min-fit-score (the line for classification and reading)")
+    ap.add_argument("--min-fit-score", type=int, default=None, help="with --emit-fit-ids: the line (Settings minFitScore when omitted)")
     run_budget.add_args(ap)  # --group, --run-start, --backlog-ids (unused here: the scored view already holds those rows), --counted-ids
     args = ap.parse_args(argv)
+    if args.emit_fit_ids:
+        return emit_fit_ids(args)
     if args.rescrape:
         global WRITE_RECORD
         WRITE_RECORD = False
@@ -512,6 +516,30 @@ def main(argv=None) -> int:
         print(f"job-ops fit: skipped, {type(exc).__name__}: {str(exc)[:160]}")
         print(summary(**empty(0, 0, run_budget.STOP_NOT_SENT, {})))
         return 0
+
+
+def emit_fit_ids(args) -> int:
+    """The free "fit line" step of Re-scrape (owner decision 2026-12-02: job-ops first): stamp the stored answers on the scored view (the same current-or-stale
+    rule the list uses) and write the ids of the open, not Blocked ads at or above the line. Sends nothing. Without a profile, selection or store it writes no
+    file and says so, and the orchestrator then applies no line."""
+    import ai_gate
+    import run_budget
+    from backlog_rows import write_ids
+    line = args.min_fit_score if args.min_fit_score is not None else ai_gate.min_fit_score()
+    ctx, _profile, _selection = _context(args)
+    path = args.store or store_path()
+    if ctx is None or ctx.model_key is None or not path.exists():
+        print("job-ops fit line: no profile, model or stored answers; no line applied")
+        print(run_budget.summary_line("fit-line", line=line, applied=False, scored=0, atOrAbove=0))
+        return 0
+    rows = scored_rows(args.scored)
+    stamp(rows, ctx, read_store(path))
+    scored = [r for r in rows if isinstance(r.get("jobopsScore"), int)]
+    ids = sorted({str(r.get("jobId")) for r in scored if r["jobopsScore"] >= line and not r.get("isClosed") and not run_budget.is_blocked(r)})
+    write_ids(args.emit_fit_ids, ids)
+    print(f"job-ops fit line {line}: {len(scored)} ads carry a score, {len(ids)} open ads at or above it")
+    print(run_budget.summary_line("fit-line", line=line, applied=True, scored=len(scored), atOrAbove=len(ids)))
+    return 0
 
 
 def _finish(fields: dict) -> int:

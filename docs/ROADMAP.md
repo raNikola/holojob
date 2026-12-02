@@ -27,6 +27,11 @@ As of 2026-11-23. The deployed image is built from `4a64657` (tag `release-20261
 
 ## Open items
 
+### 0. Re-scrape follow-up, built on list-cleanup 2026-12-02, not deployed
+
+- **Built:** the US LinkedIn search kept whole (`noSplitLocations`); count-only LinkedIn / Stapply warnings shown in Activity; Stapply windowed by the dataset's entry time; "Serbia" as a search-only LinkedIn place (`linkedinExtraLocations`); job-ops first with the fit line (`STEP_PASSES`, `fit-line` step, `--only-ids`); "Not classified" label. Details: DECISIONS "Discovery follow-up after the 3 h 10 min Re-scrape" and "Re-scrape follow-up, second round".
+- **Open (owner):** US searches without a working remote filter; the Stapply stale-dataset gap; hold unread ads at or above the line out of Recommended; the first run's budget goes to scoring the backlog; ranking-layer percentile mode vs the fit line.
+
 ### 1. Hard-rule gaps
 
 - **Item 12, non-English ads.** A required-language demand is read only from a readable English text (`gates.language_text_readable`: enough words, English stop-word ratio, not cut off). An ad written in another language (a German ad, `5aaeb781`; 33 non-English rows when it was measured on 2026-11-14) has no confirmed language block. Separate owner decision, not started.

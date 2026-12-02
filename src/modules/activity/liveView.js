@@ -32,7 +32,7 @@ export function elapsedText(run, receivedAt) {
 export function currentStepText(run) {
   const step = (run?.steps ?? []).find((one) => one.status === 'running')
   if (!step) return null
-  const words = { scoring: 'Scoring the jobs', classification: 'Classifying new ads', reading: 'Reading ads', fit: 'Assessing fit', jobops: 'Scoring ads with job-ops', 'scoring-prepare': 'Scoring for the engine', engine: 'Filling the engine' }
+  const words = { scoring: 'Scoring the jobs', classification: 'Classifying new ads', reading: 'Reading ads', fit: 'Assessing fit', jobops: 'Scoring ads with job-ops', 'fit-line': 'Choosing the ads to read', 'scoring-prepare': 'Scoring for the engine', engine: 'Filling the engine' }
   return words[step.name] ?? 'Reading the sources'
 }
 

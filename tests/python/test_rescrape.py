@@ -570,12 +570,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 marks = Path({marks!r})
 argv = sys.argv[1:]
-step = "reading" if "--manual" in argv else "engine" if "--jobs" in argv else "jobops" if "--scored" in argv else "classification"
+step = "fit-line" if "--emit-fit-ids" in argv else "reading" if "--manual" in argv else "engine" if "--jobs" in argv else "jobops" if "--scored" in argv else "classification"
 group = argv[argv.index("--group") + 1] if "--group" in argv else None
 counted = json.loads(Path(argv[argv.index("--counted-ids") + 1]).read_text()) if "--counted-ids" in argv else None
 with (marks / "paid-args.jsonl").open("a") as out:
     active = json.loads(Path(argv[argv.index("--active-json") + 1]).read_text()) if "--active-json" in argv else None
-    out.write(json.dumps({{"step": step, "group": group, "argv": argv, "trigger": os.environ.get("HOLOJOB_AI_TRIGGER"), "counted": counted, "active": active}}) + "\\n")
+    only = json.loads(Path(argv[argv.index("--only-ids") + 1]).read_text()) if "--only-ids" in argv else None
+    out.write(json.dumps({{"step": step, "group": group, "argv": argv, "trigger": os.environ.get("HOLOJOB_AI_TRIGGER"), "counted": counted, "active": active, "only": only}}) + "\\n")
+if step == "fit-line":
+    if os.environ.get("FAKE_FIT_IDS") is None:
+        print(json.dumps({{"step": "fit-line", "line": 0, "applied": False, "scored": 0, "atOrAbove": 0}}))
+    else:
+        ids = json.loads(os.environ["FAKE_FIT_IDS"])
+        Path(argv[argv.index("--emit-fit-ids") + 1]).write_text(json.dumps(ids))
+        print(json.dumps({{"step": "fit-line", "line": int(argv[argv.index("--min-fit-score") + 1]), "applied": True, "scored": len(ids) + 5, "atOrAbove": len(ids)}}))
+    sys.exit(0)
 if os.environ.get("FAKE_PAID_SILENT"):
     sys.exit(0)
 spec = json.loads(os.environ.get("FAKE_PAID", "{{}}")).get(step + ":" + str(group), {{}})
@@ -589,7 +598,8 @@ with ledger.open("a") as out:
         out.write(json.dumps({{"type": "result", "id": call, "cost": spec.get("each", 0)}}) + "\\n")
 done_key = {{"classification": "classified", "reading": "read", "engine": "filled", "jobops": "scored"}}[step]
 print(json.dumps({{"step": step, "candidates": len(spec.get("ids", [])) + spec.get("waiting", 0), done_key: len(spec.get("ids", [])), "failed": 0,
-                   "waiting": spec.get("waiting", 0), "stopped": spec.get("stopped")}}))
+                   "waiting": spec.get("waiting", 0), "stopped": spec.get("stopped"),
+                   **({{"belowLine": spec.get("below", 0)}} if "--only-ids" in argv else {{}})}}))
 """
 
 DRIVER = """
@@ -658,26 +668,30 @@ def test_a_full_run_ends_ok_with_every_event_and_frees_the_lock(fake):
     assert [(s["name"], s["status"]) for s in saved["steps"]] == [("discovery", "ok"), ("classification", "ok"), ("reading", "ok"), ("reading", "ok"), ("classification", "ok"), ("reading", "ok"), ("scoring", "ok")]
     assert [s["name"] for s in saved["sources"]] == ["greenhouse"], "the record the step filled is the one finished"
     # two skips for the whole run: the job-ops step and the engine fill (no run limit set). There is no fit step (owner decision 2026-12-01: P3 retired)
-    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_start", "step_end"] * 2 + ["step_skipped"] * 2 + ["step_start", "step_end"] * 4 + ["run_end"]
+    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_skipped"] + ["step_start", "step_end"] * 5 + ["step_skipped"] + ["step_start", "step_end"] + ["run_end"]
     assert lock_is_free()
 
 
 def test_rescrape_has_the_job_ops_step_and_no_p3_step():
-    """Owner decision 2026-12-01: no paid P3 call anywhere; job-ops is the single scoring path and a Re-scrape step, for new ads and the Active backlog only
-    (the `existing` pass has none), counted in the shared run budget."""
+    """Owner decisions 2026-12-01 and 2026-12-02: no paid P3 call anywhere; job-ops is the single scoring path and a Re-scrape step, FIRST among the paid steps, for new ads
+    and the Active backlog only (the `existing` pass has none), counted in the shared run budget. Classification and reading follow, limited to the ads at or above the fit line."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
     import run_budget
     import run_rescrape
-    steps = {name for _, names in run_rescrape.GROUP_PASSES for name in names} | set(run_rescrape.PAID_STEPS)
-    assert steps == {"classification", "reading", "jobops", "engine"}
+    passes = run_rescrape.STEP_PASSES
+    assert {name for _, name in passes} == {"classification", "reading", "jobops", "engine"}
     features = {feature for _, _, feature in run_rescrape.PAID_STEPS.values()}
     assert "fit-assessment" not in features and "jobops-fit" in features
     assert features <= set(run_budget.FEATURES), "every paid step's spend counts in the run's shared limit"
-    passes = dict(run_rescrape.GROUP_PASSES)
-    assert "jobops" in passes["new"] and "jobops" in passes["backlog"] and "jobops" not in passes["existing"]
+    assert ("existing", "jobops") not in passes and ("new", "jobops") in passes and ("backlog", "jobops") in passes
+    first_other = min(i for i, (_, name) in enumerate(passes) if name != "jobops")
+    assert all(name == "jobops" for _, name in passes[:first_other]) and first_other == 2, "every job-ops pass comes before any classification or reading"
     for group in ("new", "backlog"):
-        names = passes[group]
-        assert names.index("reading") < names.index("jobops") < names.index("engine"), "after reading (Blocked is known), before the engine and the real scoring"
+        order = [name for g, name in passes if g == group]
+        assert order.index("jobops") < order.index("classification") < order.index("reading") < order.index("engine"), "a class must exist before an ad is read"
+    assert [name for g, name in passes if g == "existing"] == ["reading", "engine"], "the existing Strong / Possible ads are read as before"
+    assert set(run_rescrape.LINE_GROUPS) == {"new", "backlog"}, "the fit line never limits the existing pass"
+    assert passes.index(("backlog", "jobops")) < passes.index(("new", "classification")), "the owner's chain: new ads, then the backlog, scored before anything is classified"
 
 
 def test_a_second_start_exits_75_and_leaves_the_first_alone(fake):
@@ -896,8 +910,8 @@ def test_engine_fill_follows_each_group_and_the_scratch_scoring_is_made_only_whe
     set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowEngineFill=True)
     plan = {"classification:new": {"ids": ["n1"], "each": 0.01}, "reading:new": {"ids": ["n1"], "each": 0.01}}
     assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
-    assert order(fake) == [("classification", "new"), ("reading", "new"), ("engine", "new"), ("reading", "existing"), ("engine", "existing"),
-                           ("classification", "backlog"), ("reading", "backlog"), ("engine", "backlog")]
+    assert order(fake) == [("classification", "new"), ("reading", "new"), ("reading", "existing"), ("classification", "backlog"), ("reading", "backlog"),
+                           ("engine", "new"), ("engine", "existing"), ("engine", "backlog")]
     saved = on_disk(RUN_ID)
     names = [s["name"] for s in saved["steps"]]
     assert names.count("scoring-prepare") == 1, "one scratch scoring: reading the new ad changed what scoring reads, nothing after it did"
@@ -913,20 +927,21 @@ def test_the_job_ops_step_runs_for_new_ads_under_the_shared_budget_and_never_gue
             }
     assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
     names = order(fake)
-    assert names.index(("reading", "new")) < names.index(("jobops", "new")), "new ads first, after reading"
+    assert names.index(("jobops", "new")) < names.index(("reading", "new")), "job-ops first (owner decision 2026-12-02), reading after it"
     assert ("jobops", "existing") not in names, "the existing pass has no job-ops step"
     assert ("jobops", "backlog") not in names, "the Active list cannot be built here (no node): the backlog is never guessed, and the record says so"
     new = call(fake, "jobops", "new")
     assert "--confirm" in new["argv"] and "--rescrape" in new["argv"] and new["trigger"] == "manual"
     assert "scored-for-engine.json" in flag(new, "--scored"), "the scratch scoring (this run's new ads are not in scored_jobs.json yet), never the real list"
     assert "--active-json" not in new["argv"], "a new ad is not filtered by the Active list; the backlog is"
-    assert [flag(new, f) for f in ("--max-usd", "--max-ads")] == ["0.900000", "9"], "the remainder of the one budget (0.1 USD and one ad were spent reading)"
-    assert new["counted"] == ["n1"], "an ad already counted this run does not use the ads limit again"
+    assert [flag(new, f) for f in ("--max-usd", "--max-ads")] == ["1.000000", "10"], "job-ops is first: the whole budget is still there"
     saved = on_disk(RUN_ID)
     assert saved["paid"]["groups"]["new"]["jobops"]["done"] == 2 and saved["paid"]["groups"]["new"]["jobops"]["waiting"] == 3
     assert saved["paid"]["groups"]["backlog"]["jobops"]["stopped"] == "not_sent"
     assert "Stopped: ads-per-run limit, 3 ads waiting (job-ops fit score, new ads)" in [i["message"] for i in saved["issues"]]
     assert round(saved["paid"]["spentUsd"], 4) == 0.12, "its spend is in the run's total, measured from the ledger"
+    reading = call(fake, "reading", "new")
+    assert [flag(reading, f) for f in ("--max-usd", "--max-ads")] == ["0.980000", "8"], "reading gets what job-ops left of the one budget"
     assert saved["status"] == "waiting" and (fake.marks / "scoring-done").exists()
 
 
@@ -970,3 +985,54 @@ def test_a_failing_paid_step_makes_the_run_partial_and_scoring_still_runs(fake, 
     saved = on_disk(RUN_ID)
     assert (fake.marks / "scoring-done").exists() and saved["status"] == "partial"
     assert any("classification failed with exit code 3" in i["message"] for i in saved["issues"])
+
+
+# --- job-ops first: the fit line (owner decision 2026-12-02) ---------------------------------------------------------------------
+
+
+def calls_of(fake, step, group=None):
+    lines = [json.loads(line) for line in (fake.marks / "paid-args.jsonl").read_text().splitlines()]
+    return [c for c in lines if c["step"] == step and (group is None or c["group"] == group)]
+
+
+def test_classification_and_reading_of_new_and_backlog_ads_get_only_the_ads_at_or_above_the_fit_line_and_the_existing_pass_does_not(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True, minFitScore=64)
+    plan = {"classification:new": {"ids": ["n1"], "each": 0.01, "below": 7}, "reading:new": {"ids": ["n1"], "each": 0.01, "below": 3}}
+    assert fake.start(FAKE_PAID=json.dumps(plan), FAKE_FIT_IDS=json.dumps(["n1", "b1"])).wait(30) == 0
+    fit = calls_of(fake, "fit-line")
+    assert len(fit) == 1 and flag(fit[0], "--min-fit-score") == "64", "the line is Settings minFitScore, read at run time"
+    for group in ("new", "backlog"):
+        for step in ("classification", "reading"):
+            assert calls_of(fake, step, group)[0]["only"] == ["n1", "b1"], f"{step} of {group} is limited to the ads at or above the line"
+    assert calls_of(fake, "reading", "existing")[0]["only"] is None, "the existing Strong / Possible ads are read as today, with no line"
+    saved = on_disk(RUN_ID)
+    assert saved["paid"]["fitLine"] == {"line": 64, "applied": True, "scored": 7, "atOrAbove": 2}
+    assert saved["paid"]["groups"]["new"]["classification"]["belowLine"] == 7 and saved["paid"]["groups"]["new"]["reading"]["belowLine"] == 3
+    assert saved["paid"]["waiting"] == 0, "an ad under the line is not waiting"
+
+
+def test_the_fit_line_is_made_once_after_every_job_ops_pass_and_before_any_classification(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True)
+    assert fake.start(FAKE_FIT_IDS=json.dumps([])).wait(30) == 0
+    saved = on_disk(RUN_ID)
+    names = [s["name"] for s in saved["steps"]]
+    assert names.count("fit-line") == 1
+    assert names.index("fit-line") > max(i for i, n in enumerate(names) if n == "jobops") and names.index("fit-line") < names.index("classification")
+    assert names.count("scoring-prepare") == 1, "one scratch scoring before job-ops and none after reading when the engine is off"
+    assert saved["paid"]["fitLine"]["atOrAbove"] == 0
+
+
+def test_without_job_ops_there_is_no_line_and_classification_and_reading_run_as_before(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50)  # allowJobopsFit is off: no job-ops score can exist for the new ads
+    assert fake.start(FAKE_FIT_IDS=json.dumps(["n1"])).wait(30) == 0
+    assert not calls_of(fake, "fit-line"), "no fit-line step when job-ops cannot run"
+    assert all(c["only"] is None for c in calls_of(fake, "classification") + calls_of(fake, "reading")), "no line: today's behaviour, said in the record"
+    saved = on_disk(RUN_ID)
+    assert saved["paid"]["fitLine"]["applied"] is False
+
+
+def test_a_fit_line_step_that_wrote_no_ids_applies_no_line(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True)
+    assert fake.start().wait(30) == 0  # the fake prints applied=false: no profile, no model or no stored answers
+    assert all(c["only"] is None for c in calls_of(fake, "classification") + calls_of(fake, "reading"))
+    assert on_disk(RUN_ID)["paid"]["fitLine"]["applied"] is False

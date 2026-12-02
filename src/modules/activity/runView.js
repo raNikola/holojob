@@ -110,9 +110,14 @@ export function paidSummary(run) {
     const parts = [`${Number.isFinite(step.done) ? step.done : 0} ${DONE_WORDS[key]}`]
     if (step.failed) parts.push(`${step.failed} failed (tried again next run)`)
     const stop = step.stopped ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${Number.isFinite(step.waiting) ? `, ${adWord(step.waiting)} waiting` : ''}.` : ''
-    return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${stop}`]
+    const below = Number.isFinite(step.belowLine) && step.belowLine > 0 ? ` ${adWord(step.belowLine)} below the fit line, not sent.` : ''
+    return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${stop}${below}`]
   }))
-  return { headline: `${limit}${spent}`, lines }
+  const fit = paid.fitLine
+  const line = !fit ? ''
+    : fit.applied ? ` Fit line ${fit.line}: ${adWord(fit.atOrAbove)} at or above it go on to classification and reading.`
+      : ` No fit line applied (job-ops could not score, so classification and reading ran as before).`
+  return { headline: `${limit}${spent}${line}`, lines }
 }
 
 /** The Fit 3 classification run in words (Re-score applies the classes). Null for any other run. */

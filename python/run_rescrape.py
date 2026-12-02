@@ -219,7 +219,7 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
         )
         code, signalled, killed = wait_for_step(proc, record, name)
         tail = _tail(output) if code != 0 else ""
-        summary = _summary_of(output) if name in PAID_STEPS and code == 0 else None
+        summary = _summary_of(output) if (name in PAID_STEPS or name == "fit-line") and code == 0 else None
 
     # Discovery wrote to the record meanwhile; only one process writes it at a time, and now it is this one again.
     fresh = run_log.find_record(record["runId"]) or record
@@ -243,11 +243,18 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 # The P3 fit assessment step is gone (owner decision 2026-12-01); the classification runs in every pass again, as before P3.
 # The job-ops step (owner decision 2026-12-01) takes this run's new ads first and the older Active ads with no answer at all last; the `existing` pass has none
 # (the old Fit Score's Strong / Possible is no selection for it: every Active ad without an answer is a candidate in the backlog pass).
-GROUP_PASSES = (
-    ("new", ("classification", "reading", "jobops", "engine")),  # this run's new ads
-    ("existing", ("reading", "engine")),  # ads seen before this run, Strong or Possible (old Fit Score), still unread or without an engine answer
-    ("backlog", ("classification", "reading", "jobops", "engine")),  # the rest of Active
+# Job-ops first (owner decision 2026-12-02, supersedes the order of 2026-11-23 for these two steps): every ad with ad text that the free steps did not exclude gets its job-ops
+# fit score first (this run's new ads, then the Active backlog), because it is the cheapest paid step and the list is ordered by it. Classification and reading then go only to
+# the new and backlog ads whose score is at or above Settings minFitScore (the "fit line", `fit-line` step); the existing Strong / Possible ads are read as before, with no line.
+# Engine fill, when Settings allow it, comes last in each group. The paid steps still share ONE budget; only the order in which it is spent changed.
+STEP_PASSES = (
+    ("new", "jobops"), ("backlog", "jobops"),
+    ("new", "classification"), ("new", "reading"),
+    ("existing", "reading"),
+    ("backlog", "classification"), ("backlog", "reading"),
+    ("new", "engine"), ("existing", "engine"), ("backlog", "engine"),
 )
+LINE_GROUPS = ("new", "backlog")  # the groups whose classification and reading are limited to the ads at or above the fit line
 GROUP_WORDS = {"new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog"}
 SKIP_GROUP = "all"  # a step skipped for every group at once (no limit set, engine fill not allowed)
 
@@ -274,6 +281,8 @@ class PaidBudget:
         self.active_file = scratch / "active-rows.json"  # the Active list's rows (ids, group, history state), for the job-ops backlog pass
         self.active_ok = False
         self.fit_allowed = False  # P3 is unplugged (owner 2026-12-01): no fit step, the classification is never replaced, the backlog uses BACKLOG_TIERS
+        self.min_fit = ai_gate.min_fit_score(settings)  # the fit line: Settings minFitScore, never a number in code
+        self.fit_line: dict | None = None
         self.run_start = record["startedAt"]
         self.started = datetime.fromisoformat(self.run_start)
         self.counted = scratch / "counted-ads.json"
@@ -332,7 +341,8 @@ class PaidBudget:
         done = count(self.DONE_KEY[name])
         # `spentUsd` and `ads` are the step's feature totals for the whole run so far (the ledger has no group); the counts are this pass's
         self.groups.setdefault(group, {})[name] = {"candidates": count("candidates"), "done": done, "failed": count("failed"), "waiting": waiting,
-                                                   "stopped": stopped if stopped in self.rb.STOP_CODES else None, "spentUsd": round(usd, 4), "ads": len(ads)}
+                                                   "stopped": stopped if stopped in self.rb.STOP_CODES else None, "spentUsd": round(usd, 4), "ads": len(ads),
+                                                   **({"belowLine": count("belowLine")} if "belowLine" in summary else {})}
         return done
 
     def skipped(self, name: str, code: str, group: str = SKIP_GROUP) -> None:
@@ -353,7 +363,7 @@ class PaidBudget:
                       for _, _, step in steps)
         record["paid"] = {"limits": None if self.limits is None else {"usd": self.limits[0], "ads": self.limits[1]},
                           "spentUsd": round(usd, 4), "ads": len(ads), "waiting": waiting, "unknownWaiting": unknown, "groups": self.groups,
-                          "backlogLedgerOnly": self.backlog_count}
+                          "backlogLedgerOnly": self.backlog_count, **({"fitLine": self.fit_line} if self.fit_line else {})}
         for group, name, step in steps:
             if not step["stopped"]:
                 continue
@@ -381,47 +391,64 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
         scored_view = Path(scratch) / "scored-for-engine.json"
         view_ready = False
         stale = True  # the view must be (re)made before the next engine pass
-        for group, names in GROUP_PASSES:
-            for name in names:
-                if run_log.cancel_requested(record):
-                    run_log.event(record, "step_skipped", step=name, reason="cancelled")
+        fit_ids = Path(scratch) / "fit-line-ids.json"
+        fit_state = None  # None: not tried yet; True: ids written, the line applies; False: no line (job-ops cannot run, or the step could not tell)
+        for group, name in STEP_PASSES:
+            if run_log.cancel_requested(record):
+                run_log.event(record, "step_skipped", step=name, reason="cancelled")
+                continue
+            if name in ("engine", "jobops"):  # both read the scored view and send candidate data, so both need the owner's switch in Settings
+                allowed, refused = ((budget.engine_allowed, budget.rb.STOP_ENGINE_NOT_ALLOWED) if name == "engine"
+                                    else (budget.jobops_allowed, budget.rb.STOP_JOBOPS_NOT_ALLOWED))
+                code = (budget.rb.STOP_UNSET if budget.limits is None else None if allowed else refused)
+                if code:  # the same for every group: recorded once
+                    if name not in budget.groups.get(SKIP_GROUP, {}):
+                        budget.skipped(name, code)
+                        run_log.event(record, "step_skipped", step=name, reason="run_limit_not_set" if code == budget.rb.STOP_UNSET else code)
                     continue
-                if name in ("engine", "jobops"):  # both read the scored view and send candidate data, so both need the owner's switch in Settings
-                    allowed, refused = ((budget.engine_allowed, budget.rb.STOP_ENGINE_NOT_ALLOWED) if name == "engine"
-                                        else (budget.jobops_allowed, budget.rb.STOP_JOBOPS_NOT_ALLOWED))
-                    code = (budget.rb.STOP_UNSET if budget.limits is None else None if allowed else refused)
-                    if code:  # the same for every group: recorded once
-                        if name not in budget.groups.get(SKIP_GROUP, {}):
-                            budget.skipped(name, code)
-                            run_log.event(record, "step_skipped", step=name, reason="run_limit_not_set" if code == budget.rb.STOP_UNSET else code)
-                        continue
-                    if name == "jobops" and group == "backlog" and not budget.active_ok:  # the Active list is the screen's own: never guessed
-                        budget.skipped(name, budget.rb.STOP_NOT_SENT, group)
-                        run_log.event(record, "step_skipped", step=name, reason="no_active_list")
-                        continue
-                    if budget.usd_left() <= 0:  # nothing is left to spend: the pass cannot even plan without a scoring pass, which is not worth running
-                        budget.skipped(name, budget.rb.STOP_RUN_USD, group)
-                        run_log.event(record, "step_skipped", step=name, reason="budget_used_up")
-                        continue
-                    if stale or not view_ready:
-                        record, view_ready, _ = run_step(record, "scoring-prepare", [str(SCORING), "--output", str(scored_view)], lock)
-                        stale = not view_ready
-                        paid_failed = paid_failed or (not view_ready and not run_log.cancel_requested(record))
-                    if not view_ready:
-                        run_log.event(record, "step_skipped", step=name, reason="no_scored_view")
-                        continue
-                script, fixed, _ = PAID_STEPS[name]
-                cmd = [str(globals()[script]), *fixed, *budget.flags(group)]
-                if name == "engine":
-                    cmd += ["--jobs", str(scored_view)]
-                elif name == "jobops":  # the scratch scoring holds this run's new ads (read, so Blocked is known); the real list does not yet
-                    cmd += ["--scored", str(scored_view)] + (["--active-json", str(budget.active_file)] if group == "backlog" else [])
-                record, ok, summary = run_step(record, name, cmd, lock)
-                if summary is None and ok:
-                    budget.no_report(name, group)
-                elif budget.note(name, group, summary) and name not in ("engine", "jobops"):
-                    stale = True  # an ad was classified or read: scoring reads that (the engine's and job-ops' answers change nothing the scratch scoring reads)
-                paid_failed = paid_failed or (not ok and not run_log.cancel_requested(record))
+                if name == "jobops" and group == "backlog" and not budget.active_ok:  # the Active list is the screen's own: never guessed
+                    budget.skipped(name, budget.rb.STOP_NOT_SENT, group)
+                    run_log.event(record, "step_skipped", step=name, reason="no_active_list")
+                    continue
+                if budget.usd_left() <= 0:  # nothing is left to spend: the pass cannot even plan without a scoring pass, which is not worth running
+                    budget.skipped(name, budget.rb.STOP_RUN_USD, group)
+                    run_log.event(record, "step_skipped", step=name, reason="budget_used_up")
+                    continue
+                # One scratch scoring before the first job-ops pass (it holds the place, regional and closed blocks the selection needs) and no second one for job-ops:
+                # classification and reading change nothing the job-ops selection reads. Engine fill plans from what reading changed, so it re-prepares when stale.
+                if not view_ready or (name == "engine" and stale):
+                    record, view_ready, _ = run_step(record, "scoring-prepare", [str(SCORING), "--output", str(scored_view)], lock)
+                    stale = not view_ready
+                    paid_failed = paid_failed or (not view_ready and not run_log.cancel_requested(record))
+                if not view_ready:
+                    run_log.event(record, "step_skipped", step=name, reason="no_scored_view")
+                    continue
+            extra: list[str] = []
+            if name in ("classification", "reading") and group in LINE_GROUPS:
+                if fit_state is None:  # the fit line, once, after the job-ops passes: local, sends nothing
+                    fit_state = False
+                    if budget.limits is not None and budget.jobops_allowed and view_ready:
+                        record, ok, line = run_step(record, "fit-line", [str(JOBOPS), "--emit-fit-ids", str(fit_ids), "--min-fit-score", str(budget.min_fit),
+                                                                        "--scored", str(scored_view)], lock)
+                        fit_state = bool(ok and line and line.get("applied") is True)
+                        budget.fit_line = {"line": budget.min_fit, "applied": fit_state, "scored": int((line or {}).get("scored") or 0),
+                                           "atOrAbove": int((line or {}).get("atOrAbove") or 0)}
+                    else:
+                        budget.fit_line = {"line": budget.min_fit, "applied": False, "scored": 0, "atOrAbove": 0}
+                if fit_state:
+                    extra = ["--only-ids", str(fit_ids)]
+            script, fixed, _ = PAID_STEPS[name]
+            cmd = [str(globals()[script]), *fixed, *budget.flags(group), *extra]
+            if name == "engine":
+                cmd += ["--jobs", str(scored_view)]
+            elif name == "jobops":  # the scratch scoring holds this run's new ads; the real list does not yet
+                cmd += ["--scored", str(scored_view)] + (["--active-json", str(budget.active_file)] if group == "backlog" else [])
+            record, ok, summary = run_step(record, name, cmd, lock)
+            if summary is None and ok:
+                budget.no_report(name, group)
+            elif budget.note(name, group, summary) and name not in ("engine", "jobops"):
+                stale = True  # an ad was classified or read: the engine and the real scoring read that (the engine's and job-ops' answers change nothing the scratch scoring reads)
+            paid_failed = paid_failed or (not ok and not run_log.cancel_requested(record))
         succeeded = True
         if not run_log.cancel_requested(record):
             record, succeeded, _ = run_step(record, "scoring", [str(SCORING)], lock)

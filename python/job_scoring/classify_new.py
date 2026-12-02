@@ -338,6 +338,8 @@ def _finish(args, summary: dict) -> int:
     """The one summary line (the orchestrator reads it) and, outside Re-scrape, the run's own Activity record."""
     if not args.rescrape:
         write_run_record(summary)
+    if getattr(args, "below_line", None) is not None:
+        summary = {**summary, "belowLine": args.below_line}
     print(run_budget.summary_line("classification", **{k: v for k, v in summary.items() if k != "failedKinds"}))
     return 0
 
@@ -376,11 +378,18 @@ def _main(args) -> int:
             prior = run_budget.prior_view(args.scored)
             if args.group:  # one priority pass of Re-scrape: only its ads are candidates, and only they are counted as waiting
                 groups["todo"] = [item for item in groups["todo"] if run_budget.in_group(item[1], args.group, prior, args.run_start)]
+            only = run_budget.read_only_ids(args.only_ids)  # the fit line (job-ops first): an ad below it is left for a later run, counted apart and never as waiting
+            args.below_line = None
+            if only is not None:
+                kept = [item for item in groups["todo"] if str(item[1].get("jobId")) in only]
+                args.below_line = len(groups["todo"]) - len(kept)
+                groups["todo"] = kept
             if not groups["todo"]:
                 print("\n".join(describe(groups, None, limits.ads)))
                 print("classification: nothing to classify")
                 print(run_budget.summary_line("classification", candidates=0, classified=0, failed=0, privacyRefused=0, left=0, waiting=0, stopped=None,
-                                              anchoringFailed=len(groups["anchoringFailed"]), spentUsd=0.0))
+                                              anchoringFailed=len(groups["anchoringFailed"]), spentUsd=0.0,
+                                              **({"belowLine": args.below_line} if args.below_line is not None else {})))
                 return 0
             # This run's ads first, then the backlog; strongest first inside each (a stable sort keeps the file order among equals).
             groups["todo"].sort(key=lambda item: run_budget.order_key(item[1], prior, args.run_start))

@@ -686,6 +686,9 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
     stamped = [dict(job) for _, job in pending]
     role_class.label(stamped)  # on copies: nothing is written back to the jobs
     fit_on = ai_gate.fit_assessment_allowed()
+    only = run_budget.read_only_ids(getattr(args, "only_ids", None))
+    below = 0
+    args.below_line = None if only is None else 0
     keep, skipped = [], 0
     for (index, job), row in zip(pending, stamped):
         before = prior.get(str(job.get("jobId")))
@@ -700,7 +703,12 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
             continue
         if not run_budget.in_group(job, getattr(args, "group", None), prior, args.run_start):
             continue  # another priority pass of Re-scrape reads it (counted there)
+        if only is not None and str(job.get("jobId")) not in only:
+            below += 1  # under the fit line (job-ops first): left for a later run, counted apart and never as waiting
+            continue
         keep.append((index, job))
+    if only is not None:
+        args.below_line = below
     keep.sort(key=lambda item: run_budget.order_key(item[1], prior, args.run_start))
     candidates = len(keep)
     if limits.stop:
@@ -931,7 +939,8 @@ def enrich(args: argparse.Namespace) -> int:
         waiting = candidates if limits.stop else over_limit + refused + left
         stopped = limits.stop or run_budget.stop_code(refusal) or run_budget.stop_code(streak["reason"]) or (run_budget.STOP_RUN_ADS if over_limit else None)
         print(run_budget.summary_line("reading", candidates=candidates, read=done, failed=failed, waiting=waiting, stopped=stopped,
-                                      spentUsd=round(guard.spent(), 4) if guard else 0.0), flush=True)
+                                      spentUsd=round(guard.spent(), 4) if guard else 0.0,
+                                      **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {})), flush=True)
     # Every call failing means the provider is down: say so rather than let a
     # pipeline carry on with jobs nobody read. Refused calls are not failures.
     if pending and done == 0 and not refused:
