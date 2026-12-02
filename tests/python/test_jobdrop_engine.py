@@ -43,7 +43,7 @@ def frame(*cards: dict) -> pd.DataFrame:
 
 def set_config(monkeypatch, tmp_path, **values):
     path = tmp_path / "discovery.json"
-    path.write_text(json.dumps({"pauseBetweenSearchesSec": 0, **values}), encoding="utf-8")
+    path.write_text(json.dumps({"pauseBetweenSearchesSec": 0, "linkedinExtraLocations": [], **values}), encoding="utf-8")
     monkeypatch.setenv("HOLOJOB_DISCOVERY_CONFIG", str(path))
 
 

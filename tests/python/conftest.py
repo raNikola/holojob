@@ -248,7 +248,7 @@ def _discovery_settings_are_isolated(tmp_path_factory, monkeypatch):
     The config file is a temp one with the pauses at 0; the modules that read `data/jobs/*` get a temp root."""
     folder = tmp_path_factory.mktemp("discovery-isolated")
     config = folder / "discovery.json"
-    config.write_text('{"pauseBetweenSearchesSec": 0, "rateLimitRetryPauseSec": 0}', encoding="utf-8")
+    config.write_text('{"pauseBetweenSearchesSec": 0, "rateLimitRetryPauseSec": 0, "linkedinExtraLocations": []}', encoding="utf-8")  # the search-only places are tested on their own
     monkeypatch.setenv("HOLOJOB_DISCOVERY_CONFIG", str(config))
     import board_harvest
 
