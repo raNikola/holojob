@@ -287,6 +287,10 @@ def found_ad(entries: dict, job: dict, position: int, *, now: str, moment: datet
     if overlaid:  # the owner's text stands in: no retry is counted and an earlier count or give-up is cleared
         entry.pop("descriptionRetries", None)
         entry.pop("descriptionGaveUp", None)
+    elif job.get("descriptionNotFetched") and len((job.get("description") or "").strip()) < THIN_DESCRIPTION_CHARS:
+        # Left unread on purpose (the owner's "title only" choice, or a regional rule): the request was never made, so it did not fail. No retry is
+        # counted and none is used up; the ad is read once the choice or the rule changes.
+        pass
     else:
         _count_description_retry(entry, existed, len(stored_description.strip()) < THIN_DESCRIPTION_CHARS,
                                  len((job.get("description") or "").strip()) < THIN_DESCRIPTION_CHARS, retry_max, stats)

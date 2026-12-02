@@ -5,6 +5,7 @@ import AISettingsPanel from '../ai/AISettingsPanel'
 import SecretsPanel from './SecretsPanel'
 import JobBoardsPanel from './JobBoardsPanel'
 import SourceNumbersPanel from './SourceNumbersPanel'
+import DiscoveryOptionsPanel from './DiscoveryOptionsPanel'
 import CompleteProfilePanel from './CompleteProfilePanel'
 import ResetProfilePanel from './ResetProfilePanel'
 import ScoringWeightsPanel from './ScoringWeightsPanel'
@@ -248,6 +249,7 @@ const RENDERERS = {
   'title-filter': () => <TitleFilterPanel />,
   'job-boards': () => <JobBoardsPanel />,
   'source-numbers': () => <SourceNumbersPanel />,
+  'discovery-options': () => <DiscoveryOptionsPanel />,
   'application-tracking': () => <ApplicationSettingsPanel />,
   'application-notifications': () => (
     <Card title="Notifications">

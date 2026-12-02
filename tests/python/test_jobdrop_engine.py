@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import stat
+from pathlib import Path
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -270,3 +271,52 @@ def test_the_rules_are_dormant_until_the_run_configures_them(monkeypatch, tmp_pa
     engine = Engine([frame({**card(1), "location": "Austin, TX"})])
     run(provider_with(monkeypatch, tmp_path, engine))
     assert engine.detail_calls == [["li-1001"]]
+
+
+# --- the owner's fetch mode and site switches (Settings > Sources, owner brief 2026-12-02) --------------------------------------
+
+
+def write_sources(tmp_path, **values):
+    path = Path(os.environ["HOLOJOB_SOURCES"])  # the harness points it into the test's temp directory (conftest.py)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": 1, **values}), encoding="utf-8")
+
+
+def test_title_only_reads_no_ad_page_and_saves_the_ad_without_text_and_without_a_retry_count(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    write_sources(tmp_path, descriptionFetch="title_only")
+    engine = Engine([frame(card(1), card(2, "Sales Engineer"))])
+    ads = run(provider_with(monkeypatch, tmp_path, engine))
+    assert engine.detail_calls == [] and [a["jobUrl"] for a in ads] == [url_of(1)]
+    assert ads[0]["descriptionNotFetched"] == "title_only"
+    from job_history import found_ad
+    entries, stats = {}, {k: 0 for k in ("new", "known", "reopened", "carriedFacts", "changed", "keptFullerDescription", "descriptionEmptyNew", "descriptionRetried", "descriptionRecovered", "descriptionGaveUp")}
+    for _ in range(4):  # four scans: an ad that was never requested never "gives up"
+        found_ad(entries, ads[0], 0, now="2026-12-02T00:00:00+00:00", moment=NOW, key="k", role_key=lambda j: "r", run_id=None, previous_facts={}, seen_before={}, stats=stats)
+    entry = next(iter(entries.values()))
+    assert not entry.get("descriptionGaveUp") and not entry.get("descriptionRetries")
+
+
+def test_all_also_reads_the_page_of_a_title_miss_and_the_text_decides(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    write_sources(tmp_path, descriptionFetch="all")
+    engine = Engine([frame(card(1), card(2, "Sales Engineer"))])
+    run(provider_with(monkeypatch, tmp_path, engine))
+    assert engine.detail_calls == [["li-1001", "li-1002"]]
+
+
+def test_a_site_switched_off_is_not_searched_and_no_site_means_the_source_is_skipped(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    seen = []
+
+    class Recording(Engine):
+        def fetch_jobs(self, term, location, remote=False, country="", hours_old=None, results_wanted=None, descriptions=False, allowed_sites=None):
+            seen.append(allowed_sites)
+            return super().fetch_jobs(term, location, remote, country, hours_old, results_wanted, descriptions)
+
+    write_sources(tmp_path, sites={"indeed": {"active": False}, "glassdoor": {"active": False}})
+    run(provider_with(monkeypatch, tmp_path, Recording([frame(card(1))])))
+    assert seen == [["linkedin"]]
+    write_sources(tmp_path, sites={name: {"active": False} for name in ("linkedin", "indeed", "glassdoor")})
+    provider = provider_with(monkeypatch, tmp_path, Recording([]))
+    assert run(provider) == [] and provider.last_outcome.status == "skipped"

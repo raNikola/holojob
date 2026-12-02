@@ -23,11 +23,12 @@ import deferred_fetch
 import discovery_config
 import jobdrop_adapter
 import regional_gate
+import source_settings
 import search_split
 import search_state
 from jobspy_adapter import fetch_jobs
 from normalize_jobs import _safe_str, normalize_jobs
-from providers.base_provider import JobProvider, _geography, dropped_ad, parts_outcome
+from providers.base_provider import JobProvider, ProviderOutcome, _geography, dropped_ad, parts_outcome
 from providers.role_filter import assess_job, role_decision
 from read_class import READ_INCOMPLETE
 
@@ -113,6 +114,15 @@ class JobSpyProvider(JobProvider):
         self._fetch_fn = None  # the engine's search function for this run; None = the module's `fetch_jobs` (JobSpy)
         self.engine_info: dict = {}
         self.regional_skipped = 0  # ads of this run the regional rules kept from a description request
+        self.fetch_mode = source_settings.DEFAULT_FETCH_MODE
+
+    def _owner_settings(self) -> dict | None:
+        """data/config/sources.json as the owner saved it; None when it cannot be read (every site and the default fetch mode then apply)."""
+        try:
+            return source_settings.read()
+        except source_settings.SourcesError as exc:
+            logger.warning("Source settings unreadable (%s); every site is on and the default fetch mode is used", exc)
+            return None
 
     def _choose_engine(self, settings: dict) -> tuple[str, str | None]:
         """("jobdrop" | "jobspy", a warning or None). JobDrop is the default; when its environment is not there the run falls back to
@@ -148,11 +158,29 @@ class JobSpyProvider(JobProvider):
         self.completed_searches = {}
         self.regional_skipped = 0
 
+        owner = self._owner_settings()
+        sites = source_settings.enabled_sites(owner)
+        mode = source_settings.description_fetch(owner)
+        if not sites:
+            self.last_outcome = ProviderOutcome(status="skipped", skip_reason="every search site is switched off in Settings > Sources")
+            return []
         engine, engine_warning = self._choose_engine(settings)
+        # The owner's fetch mode (Settings > Sources) decides what the deferred fetch does; `deferDescriptions: false` in the discovery config stays the
+        # rollback to descriptions in the search itself (every ad read, as before JobDrop), and then the mode has nothing to decide.
         deferred = engine == "jobdrop" and bool(settings.get("deferDescriptions"))
+        self.fetch_mode = mode if deferred else "search"
         stored, stored_warning = deferred_fetch.StoredText.load(self.root) if deferred else (deferred_fetch.StoredText(), None)
         fetcher = deferred_fetch.DetailFetcher(settings, jobdrop_adapter.fetch_descriptions) if deferred else None
-        self._fetch_fn = (lambda *a, **kw: jobdrop_adapter.fetch_jobs(*a, descriptions=not deferred, **kw)) if engine == "jobdrop" else None
+        restrict = len(sites) < len(source_settings.DISCOVERY_SITES)  # a switch is off: pass the allowed sites on; with none off the call is unchanged
+        if engine == "jobdrop":
+            extra = {"allowed_sites": sites} if restrict else {}
+            self._fetch_fn = lambda *a, **kw: jobdrop_adapter.fetch_jobs(*a, descriptions=not deferred, **extra, **kw)
+        elif restrict:
+            import jobspy_adapter
+            self._fetch_fn = lambda term, location, remote=False, country="", **kw: fetch_jobs(
+                term, location, remote=remote, country=country, sites=[s for s in jobspy_adapter._sites_for_country(country) if s in sites], **kw)
+        else:
+            self._fetch_fn = None
         http = {"httpAttempts": 0, "absorbed429": 0, "final429": 0}
         title_miss_no_text = 0
         site_warnings.extend(w for w in (engine_warning, stored_warning) if w)
@@ -226,7 +254,7 @@ class JobSpyProvider(JobProvider):
             # one search at a time, and the search is staged before the next one starts: this source takes
             # the better part of half an hour, and a stop keeps every search that had finished.
             if deferred:
-                found, record.not_read, missed = self._deferred_filter(normalized, external, dropped, search_terms, stored, fetcher, direct_urls)
+                found, record.not_read, missed = self._deferred_filter(normalized, external, dropped, search_terms, stored, fetcher, direct_urls, self.fetch_mode)
                 title_miss_no_text += missed
             else:
                 found = []
@@ -291,7 +319,7 @@ class JobSpyProvider(JobProvider):
             outcome.status = "partial"
             outcome.read_class = READ_INCOMPLETE
         outcome.searches = _rows(records)
-        outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped)
+        outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped, self.fetch_mode)
         if deferred:
             outcome.warnings.extend(_deferred_warnings(fetcher, records))
         self.engine_info = outcome.engine
@@ -318,7 +346,7 @@ class JobSpyProvider(JobProvider):
             logger.warning("JobSpy fetch failed for %r @ %r: %s", search.term, search.location, exc)
             return None, str(exc)
 
-    def _deferred_filter(self, normalized, external, dropped, terms, stored, fetcher, direct_urls):
+    def _deferred_filter(self, normalized, external, dropped, terms, stored, fetcher, direct_urls, mode=source_settings.DEFAULT_FETCH_MODE):
         """The two-phase filter of one search (deferred_fetch.py). Returns (kept ads, ads not read, title misses dropped for lack of text).
         `dropped` is appended to. An ad that is not LinkedIn's, has no LinkedIn id, or is already in the ledger with text goes the old way."""
         terms = tuple(terms or ())
@@ -346,10 +374,16 @@ class JobSpyProvider(JobProvider):
                     if regional_gate.excluded_before_fetch(job):
                         # The board's own fields exclude it (regional rules): no description request. It is kept without text, as read, and
                         # scoring shows it as Blocked with the rule's reason.
+                        job["descriptionNotFetched"] = "regional_rule"
                         found.append(job)
                         self.regional_skipped += 1
+                    elif mode == "title_only":
+                        job["descriptionNotFetched"] = "title_only"  # the owner's choice: saved without text, no retry is counted against it
+                        found.append(job)
                     else:
                         pending.append((job, ext))
+                elif mode == "all" and reason == "title_not_matched":
+                    pending.append((job, ext))  # "all": its text is read too, and the free-text role check decides (judge below)
                 else:
                     dropped.append(dropped_ad(job, reason, ext))
                     title_miss += reason == "title_not_matched"
@@ -408,7 +442,7 @@ def _state_warnings(records: list[_Record], unresolved: list[int], extra_used: i
     return out
 
 
-def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss_no_text: int, records: list, regional_skipped: int = 0) -> dict:
+def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss_no_text: int, records: list, regional_skipped: int = 0, mode: str = "") -> dict:
     """The run record's account of the LinkedIn engine: which one, how many real HTTP requests it made, how many 429s its retry adapter
     absorbed and how many ended a request, and the deferred description fetch in numbers."""
     summary: dict = {"name": engine, "deferred": deferred, "searchHttpAttempts": http["httpAttempts"], "searchAbsorbed429": http["absorbed429"],
@@ -419,7 +453,7 @@ def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss
             "cap": fetcher.cap, "attempted": c["attempted"], "fetched": c["fetched"], "noText": c["noText"],
             "notAttemptedCap": c["notAttemptedCap"], "notAttemptedStop": c["notAttemptedStop"], "stopped": fetcher.stopped or "",
             "httpAttempts": c["httpAttempts"], "absorbed429": c["absorbed429"], "final429": c["final429"],
-            "titleMissNoText": title_miss_no_text, "regionalNoFetch": regional_skipped, "searchesNotComplete": sum(1 for r in records if r.not_read),
+            "mode": mode, "titleMissNoText": title_miss_no_text, "regionalNoFetch": regional_skipped, "searchesNotComplete": sum(1 for r in records if r.not_read),
         }
     return summary
 

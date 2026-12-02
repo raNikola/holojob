@@ -76,11 +76,14 @@ def fetch_jobs(
     hours_old: int | None = None,
     results_wanted: int | None = None,
     descriptions: bool = False,
+    allowed_sites: list[str] | None = None,
 ) -> pd.DataFrame:
     """One search. LinkedIn through JobDrop, the other sites of the country (if any) through JobSpy. Never raises for a failed search:
     the frame says so in its attrs, as JobSpy's does."""
     loc, is_remote = jobspy_adapter._resolve_location(location, remote, country)
     sites = jobspy_adapter._sites_for_country(country)
+    if allowed_sites is not None:  # the owner's site switches (Settings > Sources)
+        sites = [site for site in sites if site in allowed_sites]
     others = [site for site in sites if site != jobspy_adapter.SITE_LINKEDIN]
     frames: list[pd.DataFrame] = []
     sites_failed: list[str] = []

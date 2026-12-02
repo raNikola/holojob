@@ -71,8 +71,8 @@ def empty() -> dict:
     return {"version": VERSION, "updatedAt": None, "boards": {}, "migrations": {}}
 
 
-def read() -> dict:
-    path = sources_path()
+def read(path: Path | None = None) -> dict:
+    path = Path(path) if path else sources_path()
     if not path.exists():
         return empty()
     try:
@@ -115,6 +115,35 @@ def repost_window(data: dict | None) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= REPOST_WINDOW_LIMIT:
         return DEFAULT_REPOST_WINDOW_DAYS
     return value
+
+
+# The LinkedIn engine's own sites (owner brief 2026-12-02): LinkedIn through JobDrop (or JobSpy), Indeed and Glassdoor through JobSpy. One switch each; on unless
+# switched off. JobDrop's library knows about thirty sites, but only these three are wired into Holojob (jobdrop_adapter.py); a site is added here only
+# together with its code path.
+DISCOVERY_SITES = {"linkedin": "LinkedIn", "indeed": "Indeed", "glassdoor": "Glassdoor"}
+
+# What the deferred fetch does after a search (owner brief 2026-12-02). title_only: no detail request at all, an ad that passes the title filter is saved
+# without text. after_title_filter (default): one detail request per ad that passed the title filter and has no stored text. all: a detail request for
+# every ad without stored text, a title miss included (its text then gets the free-text role check); bounded by the same per-run cap and 429 stop.
+FETCH_MODES = ("title_only", "after_title_filter", "all")
+DEFAULT_FETCH_MODE = "after_title_filter"
+FETCH_MODE_LABELS = {"title_only": "Title only", "after_title_filter": "After the title filter", "all": "All ads"}
+
+
+def site_enabled(name: str, data: dict | None) -> bool:
+    """A discovery site is on unless the owner switched it off (`sites.<name>.active: false`)."""
+    entry = ((data or {}).get("sites") or {}).get(name)
+    return not (isinstance(entry, dict) and entry.get("active") is False)
+
+
+def enabled_sites(data: dict | None) -> list[str]:
+    return [name for name in DISCOVERY_SITES if site_enabled(name, data)]
+
+
+def description_fetch(data: dict | None) -> str:
+    """The owner's fetch mode; a missing or damaged value gives the default."""
+    value = (data or {}).get("descriptionFetch")
+    return value if value in FETCH_MODES else DEFAULT_FETCH_MODE
 
 
 def is_enabled(name: str, data: dict) -> bool:
@@ -219,6 +248,8 @@ def view(data: dict | None = None, error: str | None = None) -> dict:
         boards.append(row)
     return {"boards": boards, "descriptionRetry": {"maxTotal": description_retry(data), "perScan": 1},
             "repostWindowDays": repost_window(data),
+            "sites": [{"name": name, "label": label, "active": site_enabled(name, data)} for name, label in DISCOVERY_SITES.items()],
+            "descriptionFetch": {"mode": description_fetch(data), "modes": [{"id": m, "label": FETCH_MODE_LABELS[m]} for m in FETCH_MODES]},
             "limits": {"retryMax": RETRY_MAX_LIMIT, "retryDefault": DEFAULT_RETRY_MAX_TOTAL, "repostWindowMax": REPOST_WINDOW_LIMIT, "repostWindowDefault": DEFAULT_REPOST_WINDOW_DAYS},
             "updatedAt": data.get("updatedAt"), **({"error": error} if error else {})}
 
@@ -230,15 +261,19 @@ def get() -> dict:
         return view(None, f"{exc}; every opt-in source counts as off until it is fixed or removed")
 
 
-def save(boards, now: str | None = None, retry=None, repost_window_days=None) -> dict:
+def save(boards, now: str | None = None, retry=None, repost_window_days=None, sites=None, fetch_mode=None) -> dict:
     """Apply {name: {active, consentAccepted?}} for opt-in sources, and/or the two number settings read elsewhere: `retry` ({maxTotal: 0..10}, the
     description retries per ad) and `repost_window_days` (1..365, the repost counter window).
 
     {ok, ...view} | {ok: False, errors} | {ok: False, needsConsent: [names]}. Nothing is
     written unless every change is valid.
     """
-    if (retry is not None or repost_window_days is not None) and boards in (None, {}):
+    if any(x is not None for x in (retry, repost_window_days, sites, fetch_mode)) and boards in (None, {}):
         errors = []
+        if sites is not None and not (isinstance(sites, dict) and sites and all(k in DISCOVERY_SITES and isinstance(v, bool) for k, v in sites.items())):
+            errors.append(f"sites must name some of {', '.join(DISCOVERY_SITES)} with true or false")
+        if fetch_mode is not None and fetch_mode not in FETCH_MODES:
+            errors.append(f"descriptionFetch must be one of {', '.join(FETCH_MODES)}")
         value = None
         if retry is not None:
             value = retry.get("maxTotal") if isinstance(retry, dict) else None
@@ -258,6 +293,12 @@ def save(boards, now: str | None = None, retry=None, repost_window_days=None) ->
                 data["descriptionRetry"] = {"maxTotal": value}
             if repost_window_days is not None:
                 data["repostWindowDays"] = repost_window_days
+            if sites is not None:
+                stored = data["sites"] = data.get("sites") if isinstance(data.get("sites"), dict) else {}
+                for name, active in sites.items():
+                    stored[name] = {"active": active}
+            if fetch_mode is not None:
+                data["descriptionFetch"] = fetch_mode
             _write(data)
         return {"ok": True, **view(data)}
     if not isinstance(boards, dict) or not boards:
@@ -345,7 +386,8 @@ def _cli(argv: list[str]) -> int:
     if command == "get":
         print(json.dumps(get()))
     elif command == "put":
-        print(json.dumps(save(args.get("boards"), retry=args.get("descriptionRetry"), repost_window_days=args.get("repostWindowDays"))))
+        print(json.dumps(save(args.get("boards"), retry=args.get("descriptionRetry"), repost_window_days=args.get("repostWindowDays"),
+                              sites=args.get("sites"), fetch_mode=args.get("descriptionFetch"))))
     elif command == "migrate-legacy":
         print(json.dumps(migrate_legacy(args.get("value"))))
     else:
