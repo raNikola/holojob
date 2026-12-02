@@ -4,6 +4,7 @@ import { companyKey } from './companyKey.js'
 
 let state = { status: 'idle', companies: [], error: null }
 let keys = new Set()
+let inflight = null
 const listeners = new Set()
 
 export const getWatchlist = () => state
@@ -20,6 +21,7 @@ function publish(next) {
 export function resetWatchlist() {
   state = { status: 'idle', companies: [], error: null }
   keys = new Set()
+  inflight = null
 }
 
 async function request(method, url, body, fetchImpl = globalThis.fetch) {
@@ -47,8 +49,12 @@ function apply(result) {
   return { ok: false, message: failure(result.data) }
 }
 
-export async function refreshWatchlist(fetchImpl) {
-  return apply(await request('GET', '/api/watchlist', undefined, fetchImpl))
+/** One read at a time: a list mounts a star on every row, and all of them ask at once; they share the one request. */
+export function refreshWatchlist(fetchImpl) {
+  if (!inflight) {
+    inflight = request('GET', '/api/watchlist', undefined, fetchImpl).then(apply).finally(() => { inflight = null })
+  }
+  return inflight
 }
 export async function followCompany(name, fetchImpl) {
   const result = await request('POST', '/api/watchlist/add', { name }, fetchImpl)

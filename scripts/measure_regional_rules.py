@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 
 import regional_rules as rr  # noqa: E402
-from dimensions.location_match import is_remote_job, job_work_mode  # noqa: E402
+import regional_scoring  # noqa: E402
+from dimensions.location_match import is_remote_job  # noqa: E402
 from sponsorship_text import refuses_sponsorship  # noqa: E402
 
 SAMPLE = 8
@@ -96,7 +97,7 @@ def main() -> int:
             job.pop("llmFacts", None)
         has_text = bool((job.get("description") or "").strip())
         pre = rr.classify(job, prefs, rules, text=False)
-        full = rr.classify(job, prefs, rules, text=True, remote_fn=is_remote_job, mode_fn=job_work_mode)
+        full = regional_scoring.assess(job, prefs, rules)  # the path the scorer takes (scorer.py), the B2B exception included
         structured[pre["outcome"]] += 1
         text_stage[full["outcome"]] += 1
         outcome_of[job_id] = full["outcome"]
@@ -148,6 +149,14 @@ def main() -> int:
         detection[name] = {"tp": tp, "fp": fp, "fn": fn, "tn": tn, "precision": pct(tp, tp + fp), "recall": pct(tp, tp + fn), "n": tp + fp + fn + tn}
     out["detectionVsReading"] = detection
     out["mistakeSamples"] = mistakes
+    scored_ids = {row.get("jobId") for row in (load_json(data / "jobs" / "scored_jobs.json").get("jobs") or [])}
+    in_scored, ledger_only = Counter(), Counter()
+    for job_id in recommended:
+        if outcome_of.get(job_id) in (rr.EXCLUDE, rr.BLOCKED):
+            (in_scored if job_id in scored_ids else ledger_only)[outcome_of[job_id]] += 1
+    # Only a row the scorer scores is stamped with its Blocked fact: a Recommended ad that is in the ledger only is not re-stamped by a scoring run.
+    out["recommendedLeavingInScoredSet"] = dict(in_scored)
+    out["recommendedLeavingLedgerOnly"] = dict(ledger_only)
     out["changesAmongAllLedger"] = dict(changes_all)
     out["changesAmongRecommended"] = dict(changes_rec)
     out["recommendedStillKept"] = len(recommended) - sum(changes_rec.values())

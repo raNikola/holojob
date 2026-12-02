@@ -104,7 +104,8 @@ def record(root: Path, events: list, now: str | None = None) -> dict:
         return {"written": 0, "skipped": len(events)}
     ids = {e["jobId"] for e in clean}
     ads, fits = _ads(root, ids), _fits(root, ids)
-    rules = _regional.load_rules()[0]
+    own = Path(root) / "data" / "config" / "regional-rules.json"
+    rules = _regional.load_rules(None if os.environ.get("HOLOJOB_REGIONAL_RULES") else own)[0]  # the given root's own file, never another root's
     stamp = now or datetime.now(timezone.utc).isoformat(timespec="seconds")
     lines = "".join(json.dumps(build(e, ads.get(e["jobId"]), fits.get(e["jobId"]), rules, e.get("at") or stamp), ensure_ascii=False) + "\n" for e in clean)
     path = signals_path(root)

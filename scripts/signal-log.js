@@ -17,12 +17,31 @@ const CLI = path.join(CODE_ROOT, 'python/job_scoring/signal_log.py')
 
 export const SIGNAL_TYPES = ['applied', 'saved', 'rejected']
 
-function spawnRecorder(root, events) {
-  if (!fs.existsSync(VENV_PYTHON)) return
+// One recorder at a time: each one parses the ledger (tens of MB), so a burst of clicks is batched into the next process, not run side by side.
+const queued = new Map() // root -> events waiting
+let running = false
+
+function runRecorder(root, events) {
+  running = true
+  const done = () => {
+    running = false
+    const next = queued.entries().next().value
+    if (next) {
+      queued.delete(next[0])
+      runRecorder(next[0], next[1])
+    }
+  }
   const child = spawn(VENV_PYTHON, [CLI, 'record', '--root', root], { cwd: CODE_ROOT, stdio: ['pipe', 'ignore', 'ignore'], env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
-  child.on('error', () => {})
+  child.on('error', done)
+  child.on('close', done)
   child.stdin.on('error', () => {})
   child.stdin.end(JSON.stringify({ events }))
+}
+
+function spawnRecorder(root, events) {
+  if (!fs.existsSync(VENV_PYTHON)) return
+  if (running) queued.set(root, [...(queued.get(root) || []), ...events])
+  else runRecorder(root, events)
 }
 
 let sink = spawnRecorder
