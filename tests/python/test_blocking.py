@@ -315,3 +315,11 @@ def test_a_us_onsite_ad_is_blocked_by_the_regional_rule_and_its_number_does_not_
     assert regional_scoring.excluded_before_paid_step(us, {**prefs(), "relocation": "abroad"}), "the paid steps skip it"
     off = scored(us, relocation="abroad", workAuthorization={})  # no work rights: the rules are dormant
     assert off["regional"] is None and r["matchScore"] == off["matchScore"]
+
+
+def test_an_inferred_us_exclusion_says_it_is_an_assumption_and_a_stated_one_does_not():
+    inferred = scored({**ad(), "location": "Austin, TX", "workMode": None}, relocation="abroad")
+    stated = scored({**ad(), "location": "Austin, TX", "workMode": "onsite"}, relocation="abroad")
+    text = lambda r: next(b["text"] for b in r["blockedBy"] if b["kind"] == "region_excluded")
+    assert "inferred from the US city location, no remote mark" in text(inferred)
+    assert "inferred" not in text(stated)

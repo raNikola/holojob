@@ -44,7 +44,11 @@ def row_fields(result: dict) -> dict | None:
 def blocker(result: dict) -> dict | None:
     """The blocking fact of an exclusion or an explicit refusal, in the shape `blocking.blockers` returns, else None."""
     if result["outcome"] == rr.EXCLUDE:
-        return {"kind": "region_excluded", "text": f"excluded by the regional rules: {result['reason']}"}
+        text = f"excluded by the regional rules: {result['reason']}"
+        if result.get("modeBasis") == "inferred":
+            # No field of the ad says on-site: the mode is the rules' assumption, and the owner can tell it from an exclusion read from the ad.
+            text += " (inferred from the US city location, no remote mark)" if result.get("region") == "us" else " (inferred from the city location, no remote mark)"
+        return {"kind": "region_excluded", "text": text}
     if result["outcome"] == rr.BLOCKED:
         return {"kind": "region_sponsorship_refused", "text": result["reason"]}
     return None

@@ -31,9 +31,20 @@ def configure(intelligence: dict | None, rules: dict | None = None) -> list[str]
     return problems
 
 
-def excluded_before_fetch(job: dict) -> str | None:
-    """The rule code (`us_onsite`, ...) when the board's own fields exclude the ad, else None. None too when the rules are not configured."""
+def exclusion_before_fetch(job: dict) -> dict | None:
+    """The rule's result (`code`, `modeBasis`: stated | inferred) when the board's own fields exclude the ad, else None. None too when the rules are not configured."""
     if _state["rules"] is None:
         return None
     result = rules_module.classify(job, _state["prefs"], _state["rules"], text=False)
-    return result["code"] if result["outcome"] == rules_module.EXCLUDE else None
+    return result if result["outcome"] == rules_module.EXCLUDE else None
+
+
+def excluded_before_fetch(job: dict) -> str | None:
+    """The rule code (`us_onsite`, ...) when the board's own fields exclude the ad, else None. None too when the rules are not configured."""
+    result = exclusion_before_fetch(job)
+    return result["code"] if result else None
+
+
+def is_inferred(result: dict | None) -> bool:
+    """True when the exclusion rests on an assumption: the mode was inferred from a city location, no ad field says on-site."""
+    return bool(result) and result.get("modeBasis") == "inferred"

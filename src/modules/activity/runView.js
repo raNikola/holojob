@@ -300,7 +300,7 @@ export function engineLines(source) {
     return [
       `Stapply dataset: window ${count(engine.windowHours)} h (${engine.windowBasis === 'since_last' ? 'since the last complete run, with overlap' : 'no earlier complete run'}); ${count(engine.queried)} matched the title words and the places${engine.rowCapHit ? ` (row cap ${count(engine.rowCap)} reached)` : ''}.`,
       `Of those: ${count(engine.knownInLedger)} already in the list (left alone), ${count(engine.placeDropped)} outside the places, ${count(engine.roleDropped)} dropped by the role filter, ${count(engine.noMoment)} with no usable date. Dates read: ${count(engine.postedAt)} from the posting date, ${count(engine.uuidMoment)} from the moment the dataset first saw the ad.`,
-      `Descriptions: ${count(d.missing)} ads had no text; ${count(d.attempted)} pages read (cap ${count(d.cap)}), ${count(d.fetched)} gave text.${d.regionalNoFetch ? ` ${count(d.regionalNoFetch)} ads the regional rules exclude were not read.` : ''}`,
+      `Descriptions: ${count(d.missing)} ads had no text; ${count(d.attempted)} pages read (cap ${count(d.cap)}), ${count(d.fetched)} gave text.${d.regionalNoFetch ? ` ${count(d.regionalNoFetch)} ads the regional rules exclude were not read${d.regionalInferred ? ` (${count(d.regionalInferred)} of them inferred from a US city location with no remote mark)` : ''}.` : ''}`,
     ]
   }
   const lines = [`LinkedIn engine: ${engine.name === 'jobdrop' ? 'JobDrop' : 'JobSpy'}${engine.deferred ? ', descriptions read after the title filter' : ''}.`]
@@ -310,7 +310,7 @@ export function engineLines(source) {
   if (engine.watchedCompanyIds) lines.push(`Watchlist: ${count(engine.watchedCompanyIds)} LinkedIn company ids searched once per search term (rows marked "watchlist" below).`)
   const d = engine.descriptions
   if (d) {
-    lines.push(`Reading the ad text: ${FETCH_MODE_WORDS[d.mode] || 'after the title filter'}${d.regionalNoFetch ? `; ${count(d.regionalNoFetch)} ads the regional rules exclude were saved without a request` : ''}.`)
+    lines.push(`Reading the ad text: ${FETCH_MODE_WORDS[d.mode] || 'after the title filter'}${d.regionalNoFetch ? `; ${count(d.regionalNoFetch)} ads the regional rules exclude were saved without a request${d.regionalInferred ? ` (${count(d.regionalInferred)} of them inferred from a US city location with no remote mark)` : ''}` : ''}.`)
     lines.push(`Descriptions: ${count(d.attempted)} requested (cap ${count(d.cap)}), ${count(d.fetched)} gave text, ${count(d.noText)} gave none; ${count(d.httpAttempts)} HTTP requests, ${count(d.absorbed429)} answers of 429 retried, ${count(d.final429)} ended on a 429.`)
     lines.push(`Not read: ${count(d.notAttemptedCap)} over the cap, ${count(d.notAttemptedStop)} after a stop${d.stopped ? ` (${d.stopped})` : ''}; ${count(d.searchesNotComplete)} searches not complete because of them. ${count(d.titleMissNoText)} title misses with no stored text were dropped without a request.`)
   }

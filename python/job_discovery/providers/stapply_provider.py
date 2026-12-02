@@ -314,12 +314,14 @@ class StapplyProvider(JobProvider):
         """One bounded attempt per ad without text: its own page, JSON-LD only. Returns the counts for the run record."""
         counts = {"cap": int(settings["stapplyMaxDescriptionFetches"]), "missing": 0, "attempted": 0, "fetched": 0, "noText": 0}
         missing = [job for job in kept if len((job.get("description") or "").strip()) < deferred_fetch.THIN]
-        excluded = {id(job) for job in missing if regional_gate.excluded_before_fetch(job)}  # regional rules: no page request for an ad they exclude
+        verdicts = {id(job): regional_gate.exclusion_before_fetch(job) for job in missing}  # regional rules: no page request for an ad they exclude
+        excluded = {key for key, verdict in verdicts.items() if verdict}
         for job in missing:
             if id(job) in excluded:
                 job["descriptionNotFetched"] = "regional_rule"  # left unread on purpose: the ledger counts no retry against it
         missing = [job for job in missing if id(job) not in excluded]
         counts["regionalNoFetch"] = len(excluded)
+        counts["regionalInferred"] = sum(1 for key in excluded if regional_gate.is_inferred(verdicts[key]))
         counts["missing"] = len(missing)
         if not missing or counts["cap"] <= 0:
             counts["noText"] = len(missing)

@@ -117,6 +117,7 @@ class JobSpyProvider(JobProvider):
         self._fetch_fn = None  # the engine's search function for this run; None = the module's `fetch_jobs` (JobSpy)
         self.engine_info: dict = {}
         self.regional_skipped = 0  # ads of this run the regional rules kept from a description request
+        self.regional_inferred = 0  # of those, the ones excluded on an inferred mode (a US city, no remote mark)
         self.fetch_mode = source_settings.DEFAULT_FETCH_MODE
 
     def _owner_settings(self) -> dict | None:
@@ -160,6 +161,7 @@ class JobSpyProvider(JobProvider):
         direct_urls: list[str] = []
         self.completed_searches = {}
         self.regional_skipped = 0
+        self.regional_inferred = 0
 
         owner = self._owner_settings()
         sites = source_settings.enabled_sites(owner)
@@ -327,7 +329,7 @@ class JobSpyProvider(JobProvider):
             outcome.status = "partial"
             outcome.read_class = READ_INCOMPLETE
         outcome.searches = _rows(records)
-        outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped, self.fetch_mode)
+        outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped, self.fetch_mode, self.regional_inferred)
         outcome.engine["watchedCompanyIds"] = len(watch_ids)
         if deferred:
             outcome.warnings.extend(_deferred_warnings(fetcher, records))
@@ -382,12 +384,14 @@ class JobSpyProvider(JobProvider):
             else:
                 reason = role_decision(job["title"], "", terms, None)[0].reason  # the title alone: no text to check yet
                 if reason is None:
-                    if regional_gate.excluded_before_fetch(job):
+                    excluded = regional_gate.exclusion_before_fetch(job)
+                    if excluded:
                         # The board's own fields exclude it (regional rules): no description request. It is kept without text, as read, and
                         # scoring shows it as Blocked with the rule's reason.
                         job["descriptionNotFetched"] = "regional_rule"
                         found.append(job)
                         self.regional_skipped += 1
+                        self.regional_inferred += regional_gate.is_inferred(excluded)
                     elif mode == "title_only":
                         job["descriptionNotFetched"] = "title_only"  # the owner's choice: saved without text, no retry is counted against it
                         found.append(job)
@@ -455,7 +459,7 @@ def _state_warnings(records: list[_Record], unresolved: list[int], extra_used: i
     return out
 
 
-def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss_no_text: int, records: list, regional_skipped: int = 0, mode: str = "") -> dict:
+def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss_no_text: int, records: list, regional_skipped: int = 0, mode: str = "", regional_inferred: int = 0) -> dict:
     """The run record's account of the LinkedIn engine: which one, how many real HTTP requests it made, how many 429s its retry adapter
     absorbed and how many ended a request, and the deferred description fetch in numbers."""
     summary: dict = {"name": engine, "deferred": deferred, "searchHttpAttempts": http["httpAttempts"], "searchAbsorbed429": http["absorbed429"],
@@ -466,7 +470,7 @@ def _engine_summary(engine: str, deferred: bool, http: dict, fetcher, title_miss
             "cap": fetcher.cap, "attempted": c["attempted"], "fetched": c["fetched"], "noText": c["noText"],
             "notAttemptedCap": c["notAttemptedCap"], "notAttemptedStop": c["notAttemptedStop"], "stopped": fetcher.stopped or "",
             "httpAttempts": c["httpAttempts"], "absorbed429": c["absorbed429"], "final429": c["final429"],
-            "mode": mode, "titleMissNoText": title_miss_no_text, "regionalNoFetch": regional_skipped, "searchesNotComplete": sum(1 for r in records if r.not_read),
+            "mode": mode, "titleMissNoText": title_miss_no_text, "regionalNoFetch": regional_skipped, "regionalInferred": regional_inferred, "searchesNotComplete": sum(1 for r in records if r.not_read),
         }
     return summary
 
