@@ -153,6 +153,8 @@ def add_source(record: dict, name: str, outcome) -> None:
         record["sources"][-1]["engine"] = _engine_block(outcome.engine)
     if getattr(outcome, "harvested", None):
         record["sources"][-1]["harvested"] = {key: int(value) for key, value in outcome.harvested.items() if isinstance(value, int)}
+    if getattr(outcome, "watched", None):
+        record["sources"][-1]["watched"] = {key: int(value) for key, value in outcome.watched.items() if isinstance(value, int)}
     if error:
         add_issue(record, "error", error, name)
     for warning in outcome.warnings:

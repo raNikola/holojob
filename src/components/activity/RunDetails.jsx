@@ -2,7 +2,7 @@ import Badge from '../ui/Badge'
 import {
   NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SOURCE_NEW_NOTE, SOURCE_STATUS_TONES, completeReadText, filterReasonText, formatDuration, formatTime, ledgerText, proofView, savedText,
   scoringText, show, sourceStatusLabel, stagingText,
-  SEARCH_NOTE, SEARCH_STATE_LABELS, SEARCH_STATE_TONES, engineLines, harvestedText, searchStatesText, searchWindowText,
+  SEARCH_NOTE, SEARCH_STATE_LABELS, SEARCH_STATE_TONES, engineLines, harvestedText, searchStatesText, searchWindowText, watchedText,
 } from '../../modules/activity/runView.js'
 
 const muted = 'text-stone-500 dark:text-stone-400'
@@ -67,14 +67,16 @@ function Boards({ proof, failedNames }) {
 function SearchDetails({ source }) {
   const states = searchStatesText(source.searchStates)
   const harvested = harvestedText(source.harvested)
+  const watched = watchedText(source.watched)
   const engine = engineLines(source)
-  if (!states && !harvested && engine.length === 0) return null
+  if (!states && !harvested && !watched && engine.length === 0) return null
   const rows = source.searches ?? []
   return (
     <div className="mt-2 text-xs" data-testid="search-details">
       <p className="font-medium">{source.name}</p>
       {states && <p>{states}</p>}
       {harvested && <p>{harvested}</p>}
+      {watched && <p>{watched}</p>}
       {engine.map((line) => <p key={line}>{line}</p>)}
       {rows.length > 0 && (
         <details className="mt-1">

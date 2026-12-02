@@ -4,7 +4,7 @@ curl-cffi < 0.8 and JobSpy 1.4.0 needs curl-cffi >= 0.16.2, so the two cannot sh
 It imports nothing from Holojob (stdlib + jobdrop only). One JSON request on stdin, one JSON answer on stdout, nothing else on
 stdout (library logging goes to stderr and is dropped by the caller).
 
-    {"mode": "search", "term", "location", "hours", "wanted", "remote", "descriptions": false}
+    {"mode": "search", "term", "location", "hours", "wanted", "remote", "descriptions": false, "companyIds": [LinkedIn company ids, optional]}
     {"mode": "details", "ads": [{"id": "li-123", "title", "location"}], "pauseSec": 1.5, "stopAfter429": 3}
 
 search  -> {"rows": [<JobSpy-shaped row>], "stats": {...}}
@@ -80,6 +80,7 @@ def _search(req: dict) -> dict:
             site_name=["linkedin"], search_term=req["term"], location=req.get("location") or None,
             results_wanted=int(req["wanted"]), hours_old=int(req["hours"]), is_remote=bool(req.get("remote")),
             linkedin_fetch_description=bool(req.get("descriptions")), verbose=0,
+            linkedin_company_ids=[int(i) for i in req["companyIds"]] if req.get("companyIds") else None,
         )
         if df is not None and len(df):
             rows = json.loads(df.to_json(orient="records", date_format="iso"))

@@ -24,6 +24,7 @@ import discovery_config
 import jobdrop_adapter
 import regional_gate
 import source_settings
+import watchlist
 import search_split
 import search_state
 from jobspy_adapter import fetch_jobs
@@ -35,6 +36,7 @@ from read_class import READ_INCOMPLETE
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[3]
+WATCH_LABEL = "watchlist"  # the location label of a watchlist search in its key, its record and the warnings
 MAX_RECORDED_SEARCHES = 300  # the run record keeps this many search rows; the rest are counted, not listed
 
 
@@ -72,6 +74,7 @@ class _Search:
     window: int | None = None
     basis: str = "default"
     base_key: str = ""
+    company_ids: tuple = ()  # a watchlist search: LinkedIn ads of these companies only (no location, the regional rules classify the place)
 
 
 @dataclass
@@ -186,6 +189,11 @@ class JobSpyProvider(JobProvider):
         site_warnings.extend(w for w in (engine_warning, stored_warning) if w)
 
         queue: deque[_Search] = deque(_Search(term, location) for term in search_terms for location in locations)
+        # Watched companies (owner brief 2026-12-02): one extra LinkedIn search per term, filtered on the verified company ids of the watchlist. Their ads go
+        # through the same filters, regional rules and scoring as any other.
+        watch_ids = tuple(watchlist.linkedin_ids()) if "linkedin" in sites else ()
+        if watch_ids:
+            queue.extend(_Search(term, WATCH_LABEL, company_ids=watch_ids) for term in search_terms)
         base_total = len(queue)
         ran_any = False
 
@@ -320,6 +328,7 @@ class JobSpyProvider(JobProvider):
             outcome.read_class = READ_INCOMPLETE
         outcome.searches = _rows(records)
         outcome.engine = _engine_summary(engine, deferred, http, fetcher, title_miss_no_text, records, self.regional_skipped, self.fetch_mode)
+        outcome.engine["watchedCompanyIds"] = len(watch_ids)
         if deferred:
             outcome.warnings.extend(_deferred_warnings(fetcher, records))
         self.engine_info = outcome.engine
@@ -330,12 +339,14 @@ class JobSpyProvider(JobProvider):
         """One request, repeated once after the configured pause when JobSpy reported an HTTP 429. (frame, None), or (None, error)."""
         retry_pause = float(discovery_config.load()[0]["rateLimitRetryPauseSec"])
         fetch = self._fetch_fn or fetch_jobs
+        where = "" if search.company_ids else search.location  # a watchlist search names companies, not a place
+        extra = {"company_ids": list(search.company_ids)} if search.company_ids else {}
         try:
-            df = fetch(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
+            df = fetch(search.term, where, remote=remote, country=country, hours_old=search.window, results_wanted=cap, **extra)
             if bool((getattr(df, "attrs", None) or {}).get("rateLimited")):
                 logger.warning("JobSpy: HTTP 429 for %r @ %r; one retry after %ss", search.term, search.location, retry_pause)
                 self.sleep(retry_pause)
-                again = fetch(search.term, search.location, remote=remote, country=country, hours_old=search.window, results_wanted=cap)
+                again = fetch(search.term, where, remote=remote, country=country, hours_old=search.window, results_wanted=cap, **extra)
                 again.attrs["retried"] = True
                 # Keep the answer that read more; the state follows the retry's own 429 flag only when the retry is the one kept.
                 if not bool(again.attrs.get("rateLimited")) or len(again) >= len(df):
@@ -407,6 +418,8 @@ class JobSpyProvider(JobProvider):
     @staticmethod
     def _cut(search: _Search, settings: dict) -> tuple[str | None, list[tuple[str, str]]]:
         """The narrower searches for a capped one: its location first, then its term, never the same dimension twice."""
+        if search.company_ids:
+            return None, []  # a watchlist search is not cut: it has no location, and its terms are the owner's
         if "location" not in search.done:
             places = search_split.location_children(search.location, settings, _geography_path())
             if places:
@@ -482,6 +495,8 @@ def _rows(records: list[_Record]) -> list[dict]:
             "windowHours": search.window, "windowBasis": search.basis, "retried": record.retried, "roundCount": record.round_count,
             "startedAt": record.started,
         }
+        if search.company_ids:
+            row["watchlist"] = len(search.company_ids)
         if record.split_by:
             row["splitBy"] = record.split_by
             row["pieces"] = len(record.children)

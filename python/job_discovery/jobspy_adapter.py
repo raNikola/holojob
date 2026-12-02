@@ -194,6 +194,7 @@ def _scrape(
     country: str,
     hours_old: int | None = None,
     results_wanted: int | None = None,
+    company_ids: list[int] | None = None,
 ) -> pd.DataFrame:
     from jobspy import scrape_jobs
 
@@ -213,6 +214,9 @@ def _scrape(
         verbose=1,
     )
 
+    if company_ids:  # the watched companies (LinkedIn only; the caller passes site_names=["linkedin"])
+        scrape_kwargs["linkedin_company_ids"] = [int(i) for i in company_ids]
+
     # Only pass country_indeed for supported countries
     if country_norm is not None:
         scrape_kwargs["country_indeed"] = country_norm
@@ -230,6 +234,7 @@ def fetch_jobs(
     hours_old: int | None = None,
     results_wanted: int | None = None,
     sites: list[str] | None = None,
+    company_ids: list[int] | None = None,
 ) -> pd.DataFrame:
     """Fetch jobs for one search term and location. Never raises — returns empty DataFrame on total failure.
 
@@ -239,16 +244,16 @@ def fetch_jobs(
     watch = RateLimitWatch()
     logging.getLogger("jobspy").addHandler(watch)
     try:
-        df = _fetch(search_term, location, remote, country, hours_old, results_wanted, sites)
+        df = _fetch(search_term, location, remote, country, hours_old, results_wanted, sites, company_ids)
     finally:
         logging.getLogger("jobspy").removeHandler(watch)
     df.attrs["rateLimited"] = bool(watch.hit)
     return df
 
 
-def _fetch(search_term, location, remote, country, hours_old, results_wanted, sites=None) -> pd.DataFrame:
+def _fetch(search_term, location, remote, country, hours_old, results_wanted, sites=None, company_ids=None) -> pd.DataFrame:
     loc, is_remote = _resolve_location(location, remote, country)
-    sites = list(sites) if sites is not None else _sites_for_country(country)
+    sites = [SITE_LINKEDIN] if company_ids else list(sites) if sites is not None else _sites_for_country(country)
     country_norm = normalize_country(country)
 
     logger.info(
@@ -263,7 +268,7 @@ def _fetch(search_term, location, remote, country, hours_old, results_wanted, si
     )
 
     try:
-        df = _scrape(sites, search_term, loc, is_remote, country, hours_old=hours_old, results_wanted=results_wanted)
+        df = _scrape(sites, search_term, loc, is_remote, country, hours_old=hours_old, results_wanted=results_wanted, company_ids=company_ids)
         if df is not None and not df.empty:
             df.attrs["sitesFailed"] = []
             return df
@@ -274,7 +279,7 @@ def _fetch(search_term, location, remote, country, hours_old, results_wanted, si
     sites_failed: list[str] = []  # sites that raised (throttle, block, timeout): their silence proves nothing
     for site in sites:
         try:
-            df = _scrape([site], search_term, loc, is_remote, country, hours_old=hours_old, results_wanted=results_wanted)
+            df = _scrape([site], search_term, loc, is_remote, country, hours_old=hours_old, results_wanted=results_wanted, company_ids=company_ids)
             if df is not None and not df.empty:
                 frames.append(df)
                 label = "Indeed" if site == SITE_INDEED else "Glassdoor" if site == SITE_GLASSDOOR else site

@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 import board_harvest
+import watchlist
 from providers.base_provider import JobProvider, failure_reason, board_read, build_canonical_job, dropped_ad, filter_jobs, format_pay_range, harvested_summary, parts_outcome, split_by_filter
 
 logger = logging.getLogger(__name__)
@@ -32,11 +33,13 @@ class LeverProvider(JobProvider):
         data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         curated = [c for c in data if isinstance(c, str) and c.strip()]
         boards, self._harvested = board_harvest.merge_boards(curated, board_harvest.harvested_slugs("lever"))
+        boards, self._watched = board_harvest.merge_boards(boards, [slug for slug, _ in watchlist.board_slugs("lever")])
         return boards
 
     def __init__(self) -> None:
         self._answered_at: dict[str, str] = {}
         self._harvested: set[str] = set()  # the boards of the harvest file in this run (board_harvest.py)
+        self._watched: set[str] = set()  # the verified boards of the watched companies in this run (watchlist.py)
 
     def _end_of_list(self, company: str, read: int) -> tuple[bool, str | None]:
         """Complete only if asking past what was read returns an empty list (S5b): one extra request, on the host that answered.
@@ -164,4 +167,5 @@ class LeverProvider(JobProvider):
             read=len(all_jobs), kept=len(kept), total=len(companies), failures=failures, empty=empty, boards_read=boards_read
         )
         self.last_outcome.harvested = harvested_summary(self._harvested, failures, read_by_board, kept)
+        self.last_outcome.watched = harvested_summary(self._watched, failures, read_by_board, kept)
         return kept

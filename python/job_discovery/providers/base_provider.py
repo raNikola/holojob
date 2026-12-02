@@ -74,6 +74,8 @@ class ProviderOutcome:
     engine: dict | None = None
     # A board source: the harvested boards (board_harvest.py) of this run, {"boards", "failed", "read", "kept"}; None = none were read.
     harvested: dict | None = None
+    # The same for the verified boards of the watched companies (watchlist.py); None = none were in the run.
+    watched: dict | None = None
 
 
 from read_class import (  # noqa: E402  (stdlib-only module, shared with run_log and staging)

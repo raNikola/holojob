@@ -40,6 +40,7 @@ import { FILE_LIMITS, IMPORT_ERRORS, MAX_IMPORT_BODY_BYTES, importImpact, parseI
 import { handleAiSettingsRequest } from './ai-settings-handler.js'
 import { handleSecretsRequest } from './secrets-handler.js'
 import { handleSourcesRequest } from './sources-handler.js'
+import { handleWatchlistRequest } from './watchlist-handler.js'
 import { guardApiRequest } from './request-guard.js'
 import { MAX_LARGE_BODY_BYTES, readJsonBody, readRawBody } from './read-body.js'
 import { maskErrorField } from './secret-mask.js'
@@ -219,7 +220,7 @@ function serveResumeFile(res, jobId, filename) {
  */
 export async function handleApiRoutes(req, res) {
   if (guardApiRequest(req, res)) return true
-  return (await handleAiSettingsRequest(req, res)) || (await handleSecretsRequest(req, res)) || (await handleSourcesRequest(req, res)) || (await handleApiRequest(req, res))
+  return (await handleAiSettingsRequest(req, res)) || (await handleSecretsRequest(req, res)) || (await handleSourcesRequest(req, res)) || (await handleWatchlistRequest(req, res)) || (await handleApiRequest(req, res))
 }
 
 /**

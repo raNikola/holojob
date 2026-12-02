@@ -77,6 +77,7 @@ def fetch_jobs(
     results_wanted: int | None = None,
     descriptions: bool = False,
     allowed_sites: list[str] | None = None,
+    company_ids: list[int] | None = None,
 ) -> pd.DataFrame:
     """One search. LinkedIn through JobDrop, the other sites of the country (if any) through JobSpy. Never raises for a failed search:
     the frame says so in its attrs, as JobSpy's does."""
@@ -84,6 +85,8 @@ def fetch_jobs(
     sites = jobspy_adapter._sites_for_country(country)
     if allowed_sites is not None:  # the owner's site switches (Settings > Sources)
         sites = [site for site in sites if site in allowed_sites]
+    if company_ids:  # the watched companies: LinkedIn only, the other sites cannot filter on a LinkedIn id
+        sites = [site for site in sites if site == jobspy_adapter.SITE_LINKEDIN]
     others = [site for site in sites if site != jobspy_adapter.SITE_LINKEDIN]
     frames: list[pd.DataFrame] = []
     sites_failed: list[str] = []
@@ -94,7 +97,7 @@ def fetch_jobs(
         try:
             answer = _call(
                 {"mode": "search", "term": search_term, "location": loc, "hours": int(hours_old or 72), "wanted": int(results_wanted or 50),
-                 "remote": bool(is_remote), "descriptions": bool(descriptions)},
+                 "remote": bool(is_remote), "descriptions": bool(descriptions), **({"companyIds": [int(i) for i in company_ids]} if company_ids else {})},
                 SEARCH_TIMEOUT_SEC,
             )
         except JobDropError as exc:

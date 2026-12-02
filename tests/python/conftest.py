@@ -102,6 +102,13 @@ def _source_settings_in_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _watchlist_and_regional_rules_in_tmp(tmp_path, monkeypatch):
+    """No test reads the server's data/config/watchlist.json or regional-rules.json: nothing is watched and the default rules apply."""
+    monkeypatch.setenv("HOLOJOB_WATCHLIST", str(tmp_path / "config" / "watchlist.json"))
+    monkeypatch.setenv("HOLOJOB_REGIONAL_RULES", str(tmp_path / "config" / "regional-rules.json"))
+
+
+@pytest.fixture(autouse=True)
 def _run_log_in_tmp(tmp_path, monkeypatch):
     """No test writes the server's data/analytics/runs/."""
     monkeypatch.setenv("HOLOJOB_ANALYTICS_DIR", str(tmp_path / "analytics"))

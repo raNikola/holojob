@@ -20,6 +20,7 @@ import { applicationsForJob } from '../../modules/applications/trackingView'
 import { useApplications } from '../../hooks/useApplications'
 import { useStoredJob } from '../../hooks/useJobs'
 import { useJobPatcher } from '../../hooks/useJobPatcher'
+import WatchStar from './WatchStar'
 
 /** Says the ad is not in the latest results, and what still works. Never a claim that the ad closed. */
 function NotInLatestRun({ resolved }) {
@@ -101,7 +102,7 @@ export default function JobDetailsPage({ jobId }) {
         {back}
         <div>
           <h2 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-100">{job.title}</h2>
-          <p className="text-sm text-stone-600 dark:text-stone-400">{job.company}</p>
+          <p className="text-sm text-stone-600 dark:text-stone-400">{job.company} <WatchStar company={job.company} /></p>
         </div>
       </div>
       {resolved.notInLatest && <NotInLatestRun resolved={resolved} />}

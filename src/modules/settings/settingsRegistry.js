@@ -24,6 +24,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'title-filter', category: 'job-search', title: 'Title filter', keywords: ['title', 'filter', 'exclude', 'include', 'near', 'vocabulary', 'keywords', 'discovery', 'roles'] },
   { id: 'job-boards', category: 'sources', title: 'Job boards', keywords: ['sources', 'boards', 'providers', 'joberty', 'opt-in', 'scrape', 'discovery', 'terms'] },
   { id: 'discovery-options', category: 'sources', title: 'Search sites and ad text', keywords: ['sites', 'linkedin', 'indeed', 'glassdoor', 'jobdrop', 'description', 'descriptions', 'ad text', 'fetch', 'title only', 'sources', 'scan'] },
+  { id: 'watchlist', category: 'sources', title: 'Watched companies', keywords: ['watchlist', 'watch', 'star', 'follow', 'company', 'companies', 'linkedin id', 'boards', 'ats', 'greenhouse', 'lever', 'ashby'] },
   { id: 'source-numbers', category: 'sources', title: 'Retries and reposts', keywords: ['retry', 'retries', 'description', 'empty', 'repost', 'reposts', 'window', 'days', 'sources', 'scan'] },
   { id: 'application-tracking', category: 'applications', title: 'Tracking and board columns', keywords: ['tracking', 'tracker', 'board', 'columns', 'stages', 'applications'] },
   { id: 'application-notifications', category: 'applications', title: 'Notifications', keywords: ['notifications', 'reminders', 'follow-up', 'nudges'], note: 'Follow-up reminders are not configurable yet.' },

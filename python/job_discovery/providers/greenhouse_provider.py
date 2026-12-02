@@ -10,6 +10,7 @@ from pathlib import Path
 import requests
 
 import board_harvest
+import watchlist
 from providers.base_provider import JobProvider, failure_reason, board_read, build_canonical_job, dropped_ad, filter_jobs, harvested_summary, parts_outcome, split_by_filter
 
 logger = logging.getLogger(__name__)
@@ -33,12 +34,16 @@ class GreenhouseProvider(JobProvider):
     def __init__(self) -> None:
         self._reported_totals: dict = {}
         self._harvested: set[str] = set()  # the boards of the harvest file in this run (board_harvest.py)
+        self._watched: set[str] = set()  # the verified boards of the watched companies in this run (watchlist.py)
 
     def _load_boards(self) -> list[dict]:
         curated = json.loads(CONFIG_PATH.read_text(encoding="utf-8")) if CONFIG_PATH.exists() else []
         names = [entry.get("board") for entry in curated if isinstance(entry, dict) and entry.get("board")]
-        _, self._harvested = board_harvest.merge_boards(names, board_harvest.harvested_slugs("greenhouse"))
-        return list(curated) + [{"company": slug, "board": slug} for slug in sorted(self._harvested)]
+        merged, self._harvested = board_harvest.merge_boards(names, board_harvest.harvested_slugs("greenhouse"))
+        watched = dict(watchlist.board_slugs("greenhouse"))
+        _, self._watched = board_harvest.merge_boards(merged, list(watched))
+        return (list(curated) + [{"company": slug, "board": slug} for slug in sorted(self._harvested)]
+                + [{"company": next(n for s, n in watched.items() if s.lower() == slug.lower()), "board": slug} for slug in sorted(self._watched)])
 
     def _fetch_board(self, board: str) -> list[dict]:
         """The board's postings; raises when it cannot be read, since an empty list means the board is empty."""
@@ -145,4 +150,5 @@ class GreenhouseProvider(JobProvider):
             read=len(all_jobs), kept=len(kept), total=len(boards), failures=failures, empty=empty, boards_read=boards_read
         )
         self.last_outcome.harvested = harvested_summary(self._harvested, failures, read_by_board, kept)
+        self.last_outcome.watched = harvested_summary(self._watched, failures, read_by_board, kept)
         return kept

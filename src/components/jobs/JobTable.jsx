@@ -22,6 +22,7 @@ import JobTailorActions from './JobTailorActions'
 import SortableTh, { useTableSort } from '../ui/SortableTh'
 import { dayOf, deadlineStatus } from '../../modules/jobs/jobDeadline'
 import { jobStatusLabel } from '../../modules/jobs/manualJob'
+import WatchStar from './WatchStar'
 
 const NO_SELECTION = new Set()
 const DESKTOP = '(min-width: 768px)' // Tailwind's md, the width the two layouts always switched at
@@ -185,7 +186,7 @@ function JobCard({
         <div className="flex flex-1 items-start justify-between gap-2">
           <div>
             <h3 className="font-medium text-stone-900 dark:text-stone-100">{job.title}</h3>
-            <p className="text-sm text-stone-600 dark:text-stone-400">{job.company}</p>
+            <p className="text-sm text-stone-600 dark:text-stone-400">{job.company} <WatchStar company={job.company} /></p>
             <ReasonLine job={job} classView={classView} />
           </div>
           <div className="flex flex-col items-end gap-1">
@@ -346,7 +347,7 @@ export default function JobTable({
                   <div className="mt-1 flex flex-wrap gap-1"><HistoryBadges job={job} classView={classView} /><FollowUpBadge job={job} /></div>
                   <ReasonLine job={job} classView={classView} />
                 </td>
-                <td className="max-w-[12rem] px-3 py-2 align-top text-stone-600 dark:text-stone-400">{job.company}</td>
+                <td className="max-w-[12rem] px-3 py-2 align-top text-stone-600 dark:text-stone-400">{job.company} <WatchStar company={job.company} /></td>
                 <td className="max-w-[14rem] px-3 py-2 align-top text-stone-600 dark:text-stone-400">
                   <LocationText job={job} />
                   <AuthorizationBadge job={job} />

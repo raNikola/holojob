@@ -320,3 +320,44 @@ def test_a_site_switched_off_is_not_searched_and_no_site_means_the_source_is_ski
     write_sources(tmp_path, sites={name: {"active": False} for name in ("linkedin", "indeed", "glassdoor")})
     provider = provider_with(monkeypatch, tmp_path, Recording([]))
     assert run(provider) == [] and provider.last_outcome.status == "skipped"
+
+
+# --- the watchlist in a Re-scrape (owner brief 2026-12-02) ---------------------------------------------------------------------
+
+
+def write_watchlist(companies):
+    path = Path(os.environ["HOLOJOB_WATCHLIST"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": 1, "companies": companies}), encoding="utf-8")
+
+
+def test_watched_companies_are_searched_by_their_verified_ids_only_and_their_ads_come_through(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    write_watchlist({
+        "acme": {"name": "Acme", "linkedin": {"id": 111, "status": "verified"}},
+        "beta": {"name": "Beta", "linkedin": {"id": 222, "status": "unverified"}},
+        "gamma": {"name": "Gamma", "linkedin": {"id": 333, "status": "ambiguous"}},
+    })
+    seen = []
+
+    class Watching(Engine):
+        def fetch_jobs(self, term, location, remote=False, country="", hours_old=None, results_wanted=None, descriptions=False, company_ids=None, allowed_sites=None):
+            seen.append((location, company_ids))
+            return super().fetch_jobs(term, location, remote, country, hours_old, results_wanted, descriptions)
+
+    engine = Watching([frame(card(1)), frame(card(2))])
+    provider = provider_with(monkeypatch, tmp_path, engine)
+    ads = run(provider)
+    assert seen == [("Berlin", None), ("", [111])], "one ordinary search, then one watchlist search on the verified id alone"
+    assert {a["jobUrl"] for a in ads} == {url_of(1), url_of(2)}
+    assert provider.last_outcome.engine["watchedCompanyIds"] == 1
+    rows = provider.last_outcome.searches
+    assert rows[1]["location"] == "watchlist" and rows[1]["watchlist"] == 1 and rows[1]["kind"] == "base"
+
+
+def test_no_watched_company_means_no_extra_search(monkeypatch, tmp_path):
+    set_config(monkeypatch, tmp_path)
+    engine = Engine([frame(card(1))])
+    provider = provider_with(monkeypatch, tmp_path, engine)
+    run(provider)
+    assert len(provider.last_outcome.searches) == 1 and provider.last_outcome.engine["watchedCompanyIds"] == 0

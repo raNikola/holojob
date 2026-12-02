@@ -14,6 +14,7 @@ import { loadJobHistory } from '../../modules/jobs/pipelineRunner'
 import { useApplications } from '../../hooks/useApplications'
 import { useStoredJob } from '../../hooks/useJobs'
 import { useJobPatcher } from '../../hooks/useJobPatcher'
+import WatchStar from './WatchStar'
 
 /**
  * The quick view. It shows the stored record on top of the row it was opened from and writes only the fields a
@@ -58,7 +59,7 @@ export default function JobDetailDrawer({ job: row, onClose, apiAvailable }) {
         <div className="sticky top-0 flex items-start justify-between border-b border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-950">
           <div>
             <h2 className="font-display text-lg font-semibold text-stone-900 dark:text-stone-100">{job.title}</h2>
-            <p className="text-sm text-stone-600 dark:text-stone-400">{job.company}</p>
+            <p className="text-sm text-stone-600 dark:text-stone-400">{job.company} <WatchStar company={job.company} /></p>
           </div>
           <div className="flex items-center gap-2">
             <span title={canOpen ? undefined : MISSING_JOB_HINT}>
