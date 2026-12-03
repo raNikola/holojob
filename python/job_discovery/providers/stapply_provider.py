@@ -40,6 +40,7 @@ from pathlib import Path
 import dedupe_jobs
 import deferred_fetch
 import discovery_config
+import importer
 import regional_gate
 import search_state
 from providers import role_filter
@@ -189,6 +190,17 @@ def uuid7_moment(value) -> datetime | None:
         return None
 
 
+def shorten_places(text: str, limit: int) -> str:
+    """A list of places cut to `limit` characters after its last whole entry (";" or "|", else ","); unchanged when it fits."""
+    if len(text) <= limit:
+        return text
+    head = text[: limit + 1]
+    cut = max(head.rfind(";"), head.rfind("|"))
+    if cut <= 0:
+        cut = head.rfind(",")
+    return text[: cut if cut > 0 else limit].rstrip(" ;|,")
+
+
 def ad_moment(row: dict, now: datetime) -> tuple[datetime | None, str]:
     """(moment, basis): the entry moment of the UUIDv7 ("uuid", not in the future), else `posted_at` when it parses and is not in the future ("posted_at"),
     else (None, "none"). The posting date is only the fallback for an ad whose uuid carries no moment; it is never preferred to the entry moment."""
@@ -317,6 +329,9 @@ class StapplyProvider(JobProvider):
                 external[job["jobId"]] = ext
 
         descriptions = self._fill_descriptions(kept, settings)
+        for job in kept:  # after every filter has read the full text: the importer refuses a longer one, and Stapply would offer the ad again each run
+            for key in ("location", "searchLocation"):
+                job[key] = shorten_places(job.get(key) or "", importer.MAX_LENGTH[key])
         read = len(kept) + len(dropped)
         self.stage(kept, part="stapply", read=read, external_ids=external, dropped=dropped)
 

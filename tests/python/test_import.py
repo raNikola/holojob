@@ -160,9 +160,11 @@ def test_invalid_ads_are_reported_and_left_out_never_imported_and_their_source_c
     assert result.report["reasons"] == {"invalid:missing_field:scrapedAt": 1}
     assert result.report["rejectedExamples"][0]["jobId"] == bad["jobId"]
     assert bad["jobId"] not in result.ledger["jobs"]
-    # ad 2 is missing from the run, but a source that lost an ad cannot say it is gone
-    assert result.ledger["jobs"][canon(2)["jobId"]]["closedAt"] is None and result.report["heldSourceNotRun"] >= 1
-    assert result.report["sources"][0]["heldAsNotRun"] is True
+    # ad 2 is missing from the run, but a source that lost an ad cannot say it is gone: no closing, no miss counted
+    assert result.ledger["jobs"][canon(2)["jobId"]]["closedAt"] is None and "absentRuns" not in result.ledger["jobs"][canon(2)["jobId"]]
+    # ... and the one bad ad does not make the whole source "not run" (owner decision 2026-12-03); its reason is recorded per source
+    assert result.report["sources"][0]["heldAsNotRun"] is False and result.stats["keptSourceNotRun"] == 0
+    assert importer.evidence_block(result.report, result.stats)["sources"][0]["rejected"] == {"ads": 1, "reasons": {"missing_field:scrapedAt": 1}}
 
 
 # --- sources that did not run to their end --------------------------------------------------------------------------------
@@ -207,7 +209,7 @@ def test_an_unfinished_source_imports_what_it_wrote_and_closes_and_changes_nothi
 
 @pytest.mark.parametrize("footer", [
     {"status": "failed", "complete": False}, {"status": "skipped", "complete": False}, {"status": "weird"},
-    {"status": "ok", "mismatch": True}, {"status": "ok", "invalid": 2},
+    {"status": "ok", "mismatch": True},
 ])
 def test_a_failed_skipped_or_doubtful_source_closes_nothing(tmp_path, footer):
     ledger = seeded_ledger(tmp_path)
@@ -216,6 +218,15 @@ def test_a_failed_skipped_or_doubtful_source_closes_nothing(tmp_path, footer):
     result = importer.plan_import(run, ledger, None)
     assert closed(result, canon(2)) is None and result.stats["closed"] == 0
     assert result.report["sources"][0]["heldAsNotRun"] is True and result.report["complete"] is False
+
+
+def test_ads_the_staging_writer_refused_do_not_hold_the_source_and_still_close_nothing(tmp_path):
+    ledger = seeded_ledger(tmp_path)
+    run = hand_run(tmp_path, "r1", {"greenhouse": ([canon(1)], {"status": "ok", "invalid": 2}), "lever": ([canon(3, "lever"), canon(4, "lever")], OK),
+                                     "ashby": ([canon(5, "ashby")], OK)})
+    result = importer.plan_import(run, ledger, None)
+    assert closed(result, canon(2)) is None and result.stats["closed"] == 0
+    assert result.report["sources"][0]["heldAsNotRun"] is False
 
 
 def test_a_partial_source_holds_the_ads_of_its_failed_boards_as_before(tmp_path):

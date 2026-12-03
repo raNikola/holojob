@@ -405,7 +405,8 @@ def evidence_block(report: dict, stats: dict) -> dict:
         "rejected": int(report.get("rejected") or 0),
         "sources": [
             {"name": name, "proof": one, "filterReasons": (report.get("filterReasons") or {}).get(name, {}),
-             **({"completeRead": report["completeRead"][name]} if name in (report.get("completeRead") or {}) else {})}
+             **({"completeRead": report["completeRead"][name]} if name in (report.get("completeRead") or {}) else {}),
+             **({"rejected": report["rejectedBySource"][name]} if name in (report.get("rejectedBySource") or {}) else {})}
             for name, one in (report.get("proof") or {}).items()
         ],
     }
@@ -510,6 +511,12 @@ def plan_import(
                     "title": job.get("title") if isinstance(job, dict) else None, "reasons": found,
                 })
         rejected_total += len(rejected)
+        codes: dict[str, int] = {}
+        for _, found in rejected:
+            for code in found:
+                codes[code] = codes.get(code, 0) + 1
+        if rejected:
+            report.setdefault("rejectedBySource", {})[name] = {"ads": len(rejected), "reasons": codes}
         lost = (stage.rejected_ads if stage else 0) + (footer.get("invalid", 0) if footer else 0) + len(rejected)
         anomalies = []
         anomaly_codes = []
@@ -519,11 +526,13 @@ def plan_import(
         if lost:
             anomalies.append(f"{lost} ads not whole")
             anomaly_codes.append(proof.ADS_NOT_WHOLE)
-        # A source that did not run to its end, or whose staged ads are not all there, is not evidence that any other ad is gone.
-        if state in ("unfinished", "failed", "skipped") or anomalies:
+        # A source that did not run to its end, or whose staged files differ from what the provider returned, says nothing about its other ads.
+        # An ad that fails validation is rejected on its own (owner decision 2026-12-03): it never holds the source as not run. A lost ad still
+        # keeps the run from PROVING anything (no board closes on it, and it does not count towards Stale): the proof codes keep `ads_not_whole`.
+        if state in ("unfinished", "failed", "skipped") or (footer and footer.get("mismatch")):
             not_run.add(name)
         if name in job_history.CLOSURE_PROVIDERS:
-            in_doubt = name in not_run or bool(stage and stage.torn) or bool(footer and footer.get("discardMismatch"))
+            in_doubt = name in not_run or bool(lost) or bool(stage and stage.torn) or bool(footer and footer.get("discardMismatch"))
             evidence[name] = board_evidence(run, name, stage, footer, in_doubt, merge_parts=name in MERGED_PARTS)
         else:
             search_reasons = _search_proof_reasons(run, stage, footer, state, anomaly_codes)
@@ -531,7 +540,7 @@ def plan_import(
                 proven_searches.append(name)
             if name in MERGED_PARTS:
                 # Report only (Wave 4, c): the complete-read proof of a source that is not snapshot-based yet. Nothing here closes an ad.
-                in_doubt = name in not_run or bool(stage and stage.torn) or bool(footer and footer.get("discardMismatch"))
+                in_doubt = name in not_run or bool(lost) or bool(stage and stage.torn) or bool(footer and footer.get("discardMismatch"))
                 shadow_evidence = board_evidence(run, name, stage, footer, in_doubt, merge_parts=True)
         if name in MERGED_PARTS:
             report.setdefault("completeRead", {})[name] = _complete_read(evidence.get(name) or shadow_evidence, state)
@@ -572,8 +581,8 @@ def plan_import(
     # source with nothing proven are not. A partial source's failed boards stay held either way (failed_boards), so this only decides
     # whether the good part of the run is imported at all.
     def _usable(one: dict) -> bool:
-        if one["heldAsNotRun"]:
-            return False
+        if one["heldAsNotRun"] or (one["rejected"] and not one["imported"]):
+            return False  # nothing of this source can be used: a run of only broken ads still saves nothing
         if one["state"] == "complete":
             return True
         if one["state"] != "partial":

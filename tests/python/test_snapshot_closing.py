@@ -336,7 +336,9 @@ def test_plan_import_gives_no_closing_from_a_source_with_an_anomaly(tmp_path, fo
     ledger = seen(gone)
     run = staged(tmp_path, {"acme": ([ad(1)], [], proof("acme", 1))}, footer=footer)
     result = importer.plan_import(run, ledger, None, now=iso(1))
-    assert "absentRuns" not in result.ledger["jobs"][gone["jobId"]] and result.stats["keptSourceNotRun"] == 1
+    assert "absentRuns" not in result.ledger["jobs"][gone["jobId"]] and result.stats["closed"] == 0
+    # a refused ad does not make the source "not run" (owner decision 2026-12-03): the ad is held because nothing was proven
+    assert result.stats["keptSourceNotRun" if "mismatch" in footer else "keptUnproven"] == 1
 
 
 def test_plan_import_counts_a_miss_from_a_proven_board_and_reports_it(tmp_path):

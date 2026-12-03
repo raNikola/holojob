@@ -296,3 +296,13 @@ def test_the_query_selects_by_title_scope_and_window(tmp_path):
         extension_dir=None, timeout_sec=60, now=NOW,
     )
     assert {r["global_id"] for r in capped} == {"greenhouse:1", "greenhouse:4"}, "newest first: a row cap keeps the newest ads, not the undated ones"
+
+
+def test_a_posting_with_a_very_long_place_list_is_still_imported_and_keeps_its_id(monkeypatch, tmp_path):
+    import importer
+    set_config(monkeypatch, tmp_path)
+    places = "; ".join(["Berlin, Germany"] + [f"Town {i}, Germany" for i in range(80)])
+    [job] = run(provider_with(tmp_path, [row(1, location=places)]))
+    assert importer.validate_ad(job, "stapply") == [], "an ad the importer refuses would be offered again by every run and never be seen"
+    assert places.startswith(job["location"]) and job["location"].startswith("Berlin, Germany")
+    assert job["jobId"] == StapplyProvider._canonical(row(1, location=places))["jobId"]

@@ -89,7 +89,7 @@ const FILTERED_CLASSES = new Set(['filtered', 'filtered_incomplete'])
  * `expired` = the deadline passed or the ad is confirmed closed (class `closed`), nothing else; `archived` = any other row not seen for the
  * Settings period (`activeWindowDays`), whatever its class (absent, older_key, stale, unclassified). Only a Saved ad, an ad with an
  * application (one in the store, or marked applied by hand) and a kept ad are never archived (owner decisions 2026-11-26); they can still be
- * expired. A Rejected ad and any other work are archived by the same N. A row seen again is `found`, so it is neither and returns to Active
+ * expired. A Rejected ad and any other work are archived by the same N. A Stapply ad counts N from its first sighting instead, in every class. A row seen again is `found`, so it is neither and returns to Active
  * by the same rules as any new ad (a Rejected one stays out by its status). Filtered rows keep their own class. No valid period means no
  * archiving: code supplies no number. Display only, nothing is deleted.
  * The P3 fit category no longer moves an ad (owner decision 2026-12-01: job-ops replaces P3): the `irrelevant` state of 2026-11-30 is gone, and
@@ -103,7 +103,15 @@ export function historyStateOf(row, { protectedAd, now, windowDays }) {
   const deadline = toTime(row.expiresAt)
   if (deadline !== null && deadline < now) return { state: 'expired', reason: `Expired: the deadline passed on ${new Date(deadline).toISOString().slice(0, 10)}` }
   const days = validWindowDays(windowDays)
-  if (days === null || protectedAd || !row.class || row.class === 'found' || row.class === 'held' || FILTERED_CLASSES.has(row.class)) return none
+  if (days === null || protectedAd || FILTERED_CLASSES.has(row.class)) return none
+  // Stapply returns an ad once and never again (owner decision 2026-12-03): its age is counted from the first sighting, whatever the class says,
+  // so a held ad or an unclean last import does not keep it in Active. With no usable first sighting the rules below apply.
+  const first = row.provider === 'stapply' ? toTime(row.firstSeen) : null
+  if (first !== null) {
+    if (seenRecently(row.firstSeen, now, days)) return none
+    return { state: 'archived', reason: `Archived: first seen ${dayLabel(Math.floor((now - first) / DAY_MS))} ago` }
+  }
+  if (!row.class || row.class === 'found' || row.class === 'held') return none
   if (seenRecently(row.lastSeen, now, days)) return none
   const seen = toTime(row.lastSeen)
   const text = seen === null ? `never seen in the last ${dayLabel(days)}` : `not seen for ${dayLabel(Math.floor((now - seen) / DAY_MS))}`

@@ -14,6 +14,8 @@ A snapshot source: the board, with no search key (D4), and only for a board prov
 a board, has no such runs and its ads never go Stale. A last sighting is `lastSeen`, or `lastListedAt` if later: a source that still
 returns an ad, though a filter now drops it, has seen it.
 
+Stapply ads are never Stale (`NO_STALE_PROVIDERS`).
+
 A ledger with no `sourceRuns`, as every ledger before this slice, has no Stale ad. Runs before it are not counted.
 """
 
@@ -25,6 +27,9 @@ STALE_DAYS = 30
 STALE_RUNS = 3
 MAX_RUNS_KEPT = 100  # enough to say how many runs passed, in a reason line; the rule itself needs only STALE_RUNS
 SNAPSHOT_PROVIDERS = {"greenhouse", "lever", "ashby"}
+# A source that returns only ads the ledger does not hold (Stapply): no later run says anything about an old ad, so it is never Stale
+# (owner decision 2026-12-03). It leaves Active by age instead (`allAds.historyStateOf`).
+NO_STALE_PROVIDERS = {"stapply"}
 FIELD = "sourceRuns"
 BOARD_PREFIX = "board:"
 
@@ -56,7 +61,7 @@ def last_sighting(entry: dict) -> datetime | None:
 
 def evidence(entry: dict, source_runs) -> dict | None:
     """`{"days", "runs", "capped"}` when the entry is Stale, else None. `capped`: at least `runs`, the list holds no more."""
-    if entry.get("closedAt"):
+    if entry.get("closedAt") or entry.get("provider") in NO_STALE_PROVIDERS:
         return None
     bucket = entry_bucket(entry)
     seen = last_sighting(entry)

@@ -468,3 +468,9 @@ def test_classes_do_not_depend_on_the_view_or_the_clock(tmp_path, monkeypatch):
 def test_the_route_needs_only_the_standard_library_still():
     source = open(stale_rule.__file__, encoding="utf-8").read()
     assert not [line for line in source.splitlines() if line.startswith(("import ", "from ")) and not line.startswith(("from __future__", "from datetime"))]
+
+
+def test_a_stapply_ad_is_never_stale_whatever_the_runs_say():
+    """Stapply returns only ads the ledger does not hold, so a later run says nothing about an old one (owner decision 2026-12-03)."""
+    runs = runs_at(day(10), day(40), day(90), provider="stapply")
+    assert stale_rule.evidence(entry(provider="stapply"), runs) is None
