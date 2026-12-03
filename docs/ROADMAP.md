@@ -29,7 +29,7 @@ As of 2026-11-23. The deployed image is built from `4a64657` (tag `release-20261
 
 ### 0. Re-scrape follow-up, built on list-cleanup 2026-12-02, not deployed
 
-- **Built:** the US LinkedIn search kept whole (`noSplitLocations`); count-only LinkedIn / Stapply warnings shown in Activity; Stapply windowed by the dataset's entry time; "Serbia" as a search-only LinkedIn place (`linkedinExtraLocations`); job-ops first with the fit line (`STEP_PASSES`, `fit-line` step, `--only-ids`); "Not classified" label; extra LinkedIn searches ranked by yield with a re-check share (`search_yield.py`) and the description cap at 500 (2026-12-03). Details: DECISIONS "Discovery follow-up after the 3 h 10 min Re-scrape" and "Re-scrape follow-up, second round".
+- **Built:** the US LinkedIn search kept whole (`noSplitLocations`); count-only LinkedIn / Stapply warnings shown in Activity; Stapply windowed by the dataset's entry time; "Serbia" as a search-only LinkedIn place (`linkedinExtraLocations`); job-ops first with the fit line (`STEP_PASSES`, `fit-line` step, `--only-ids`); "Not classified" label; extra LinkedIn searches split 11 coverage / 10 re-check / 19 by new-ad yield (`search_yield.py`), the description cap at 500, an invalid ad rejected alone, Stapply archived by age and never Stale (2026-12-03). Details: DECISIONS "Discovery follow-up after the 3 h 10 min Re-scrape" and "Re-scrape follow-up, second round".
 - **Open (owner):** US searches without a working remote filter; the Stapply stale-dataset gap; hold unread ads at or above the line out of Recommended; the first run's budget goes to scoring the backlog; ranking-layer percentile mode vs the fit line.
 
 ### 1. Hard-rule gaps

@@ -78,7 +78,8 @@ class _Search:
     basis: str = "default"
     base_key: str = ""
     expected: float | None = None  # a narrower search: the kept ads it was expected to add when it was chosen (search_yield)
-    picked: str | None = None  # ... and why it was chosen: yield, new place or re-check
+    picked: str | None = None  # ... and why it was chosen: coverage, yield, new place or re-check
+    basis_of_estimate: str | None = None  # ... and what the place's history was counted in: new, kept, mixed or none
     company_ids: tuple = ()  # a watchlist search: LinkedIn ads of these companies only (no location, the regional rules classify the place)
 
 
@@ -213,6 +214,7 @@ class JobSpyProvider(JobProvider):
         groups: list[dict] = []
         group_count = 0
         ranker = None
+        returned: set[str] = set()  # ids the searches of this run have returned so far
 
         while queue or groups:
             if queue:
@@ -224,8 +226,9 @@ class JobSpyProvider(JobProvider):
                     break
                 if ranker is None:
                     ranker = search_yield.Ranker(
-                        search_yield.observations(self._past_runs()), recheck_share=settings["extraSearchRecheckShare"],
-                        low_yield_kept=settings["extraSearchLowYieldKept"], repeat_decay=settings["extraSearchRepeatDecay"],
+                        search_yield.observations(self._past_runs()), budget=extra_budget, coverage_slots=settings["extraSearchCoverageSlots"],
+                        recheck_slots=settings["extraSearchRecheckSlots"], low_yield_kept=settings["extraSearchLowYieldKept"],
+                        repeat_decay=settings["extraSearchRepeatDecay"],
                     )
                 candidates = [
                     search_yield.Candidate(piece.term, piece.location, g["depth"], g["served"], g["order"], (g, piece))
@@ -234,7 +237,7 @@ class JobSpyProvider(JobProvider):
                 chosen, why, expected = ranker.choose(candidates)
                 group, search = chosen.ref
                 group["pieces"].remove(search)
-                search.picked, search.expected = why, round(expected, 2)
+                search.picked, search.expected, search.basis_of_estimate = why, round(expected, 2), ranker.basis(search.location)
                 group["served"] += 1
                 if not group["pieces"]:
                     groups.remove(group)
@@ -310,8 +313,12 @@ class JobSpyProvider(JobProvider):
                     else:
                         dropped.append(dropped_ad(job, reason, ext))
             record.kept = len(found)
+            # The count the history holds, as far as it can be told before the import: not in the ledger and not returned earlier in this run.
+            judged = [stored.is_new(job) for job in found]
+            new_here = None if None in judged else len({job["jobId"] for job, new in zip(found, judged) if new} - returned)
+            returned.update(job["jobId"] for job in found)
             if is_extra and ranker is not None and record.state in (search_split.COMPLETE, search_split.CAPPED):
-                ranker.learn(search.term, search.location, record.kept, record.started)
+                ranker.learn(search.term, search.location, record.kept if new_here is None else new_here, record.started)
             read_here = len(normalized) - record.not_read
             read_count += read_here
             relevant.extend(found)
@@ -581,7 +588,8 @@ def _rows(records: list[_Record]) -> list[dict]:
             row["watchlist"] = len(search.company_ids)
         if search.picked:
             row["picked"] = search.picked
-            row["expectedKept"] = search.expected
+            row["expected"] = search.expected
+            row["expectedFrom"] = search.basis_of_estimate
         if record.split_by:
             row["splitBy"] = record.split_by
             row["pieces"] = len(record.children)

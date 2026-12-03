@@ -75,10 +75,12 @@ def main() -> int:
         print("no such run with narrower LinkedIn searches")
         return 1
     history = search_yield.observations(records, before=target["startedAt"])
+    print(f"history signal: {sum(o.signal == 'new' for o in history)} counted as new, {sum(o.signal == 'kept' for o in history)} as kept")
     print(f"replayed run {target['runId']}; history: {len(history)} narrower searches of {len({o.started for o in history})} earlier runs; budget {budget}")
 
     def ranker():
-        return search_yield.Ranker(history, recheck_share=settings["extraSearchRecheckShare"], low_yield_kept=settings["extraSearchLowYieldKept"], repeat_decay=settings["extraSearchRepeatDecay"])
+        return search_yield.Ranker(history, budget=budget, coverage_slots=settings["extraSearchCoverageSlots"], recheck_slots=settings["extraSearchRecheckSlots"],
+                                   low_yield_kept=settings["extraSearchLowYieldKept"], repeat_decay=settings["extraSearchRepeatDecay"])
 
     # The pool, in the provider's order: each group starts at its own point of the country list (golden ratio).
     groups = []

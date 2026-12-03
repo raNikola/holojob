@@ -123,6 +123,7 @@ class ImportResult:
     stats: dict = field(default_factory=dict)  # apply_run's counts
     report: dict = field(default_factory=dict)
     new_by_provider: dict = field(default_factory=dict)  # ads no earlier run recorded, by the provider of the copy that won
+    new_ids: set = field(default_factory=set)  # ... and their ids (after dedup)
 
     @property
     def ok(self) -> bool:
@@ -359,6 +360,7 @@ def _plan_partial(result: "ImportResult", report: dict, run: staging.RunStage, m
     for job in deduped:
         if job["jobId"] not in ledger["jobs"]:
             result.new_by_provider[job.get("provider")] = result.new_by_provider.get(job.get("provider"), 0) + 1
+            result.new_ids.add(job["jobId"])
     stats = job_history.apply_partial(ledger, deduped, now=moment, key=key, role_key=_crosspost_key, list_run_id=info["runId"], retry_max=_retry_max(), pasted=pasted)
     ledger["partialRuns"] = ((ledger.get("partialRuns") or []) + [run.run_id])[-PARTIAL_RUNS_KEPT:]
     # Wave 4 (n): `lastImport` keeps describing the last COMPLETE import. The latest cancelled run that saved ads is recorded beside it,
@@ -601,6 +603,7 @@ def plan_import(
     for job in deduped:
         if job["jobId"] not in result.ledger["jobs"]:
             result.new_by_provider[job.get("provider")] = result.new_by_provider.get(job.get("provider"), 0) + 1
+            result.new_ids.add(job["jobId"])
     to_write, stats = job_history.apply_run(
         result.ledger, deduped, now=moment, providers_returned=provider_counts, key=manifest.get("searchKey") or "",
         role_key=_crosspost_key, previous_facts=previous_facts, seen_before=seen_before, failed_boards=failed_boards,

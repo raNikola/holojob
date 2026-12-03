@@ -20,6 +20,8 @@ import importlib.util
 import logging
 from pathlib import Path
 
+import dedupe_jobs
+
 logger = logging.getLogger(__name__)
 
 _HISTORY_FILE = Path(__file__).resolve().parents[1] / "job_scoring" / "job_history.py"
@@ -35,6 +37,7 @@ class StoredText:
 
     def __init__(self, jobs: dict | None = None) -> None:
         self._jobs = jobs or {}
+        self._cross: set[str] | None = None
 
     @classmethod
     def load(cls, root: Path) -> tuple["StoredText", str | None]:
@@ -50,6 +53,14 @@ class StoredText:
     def text(self, job_id: str) -> str:
         description = (((self._jobs.get(job_id) or {}).get("job") or {}).get("description") or "").strip()
         return description if len(description) >= THIN else ""
+
+    def is_new(self, job: dict) -> bool | None:
+        """Would this ad be new to the ledger, by its id and the importer's cross-post key? None when no ledger was read (then nothing can be said)."""
+        if not self._jobs:
+            return None
+        if self._cross is None:
+            self._cross = {key for entry in self._jobs.values() if (key := dedupe_jobs._crosspost_key((entry or {}).get("job") or {}))}
+        return job.get("jobId") not in self._jobs and dedupe_jobs._crosspost_key(job) not in self._cross
 
     def gave_up(self, job_id: str) -> bool:
         return bool((self._jobs.get(job_id) or {}).get("descriptionGaveUp"))

@@ -153,6 +153,18 @@ def apply_owner_skips(names: list[str], exclude: list[str] | None) -> tuple[list
     return source_settings.owner_skips(names, settings, exclude)
 
 
+def record_search_new(record: dict, run_id: str, new_ids: set) -> None:
+    """Put the per-search count of new ads on the run record, from the staged answers. A count, never worth a failed run."""
+    try:
+        run = staging.read_run(ROOT, run_id)
+        for source in record["sources"]:
+            stage = run.sources.get(source["name"]) if source.get("searches") and run else None
+            if stage:
+                run_log.set_search_new(record, source["name"], [(batch.part, [job.get("jobId") for job in batch.jobs]) for batch in stage.batches], new_ids)
+    except (OSError, ValueError) as exc:
+        logger.warning("New-ad counts per search not recorded: %s", exc)
+
+
 def main() -> int:
     args = parse_args()
     lock = pipeline_lock.acquire()
@@ -408,6 +420,7 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
                 run_log.add_issue(record, "warning", f"The search windows could not be saved ({type(exc).__name__}); the next run uses the default window")
     result = outcome.result
     record["import"] = importer.evidence_block(result.report, result.stats)
+    record_search_new(record, source_run_id, result.new_ids)
     if cancelled:
         # S6: only the ads collected were saved (importer._plan_partial). The list, the lifecycle and the proven runs were not touched.
         run_log.set_new_counts(record, Counter(result.new_by_provider))

@@ -228,6 +228,22 @@ def set_new_counts(record: dict, counts: dict[str, int]) -> None:
         source["new"] = counts.get(source["name"], 0)
 
 
+def set_search_new(record: dict, source_name: str, parts: list, new_ids: set) -> None:
+    """Per search of a source: `new`, the ads new to the ledger (after dedup) this search was the first of the run to return. `parts` is the
+    staged answers [(part name "term @ place", ad ids)] in the order they ran; a search with no staged answer (it failed) gets no count."""
+    seen: set = set()
+    counts: dict[str, int] = {}
+    for part, ids in parts:
+        counts[part] = counts.get(part, 0) + len((set(ids) & new_ids) - seen)
+        seen |= set(ids)
+    for source in record["sources"]:
+        if source["name"] == source_name:
+            for row in source.get("searches") or []:
+                part = f"{row.get('term')} @ {row.get('location')}"
+                if part in counts:
+                    row["new"] = counts[part]
+
+
 def finish(record: dict, *, exit_ok: bool, cancelled: bool = False) -> dict:
     if cancelled:
         record["status"] = "cancelled"  # its own outcome: not a failure, and never "ok" (the scrape did not run to its end)
