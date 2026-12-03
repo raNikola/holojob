@@ -299,6 +299,11 @@ def _records() -> list[dict]:
     return found
 
 
+def records() -> list[dict]:
+    """Every readable run record, oldest file name first (a reader of the history, for example the ranking of extra searches)."""
+    return _records()
+
+
 def find_record(run_id: str) -> dict | None:
     return next((record for record in _records() if record["runId"] == run_id), None)
 

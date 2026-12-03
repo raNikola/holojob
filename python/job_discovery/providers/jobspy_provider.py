@@ -23,10 +23,12 @@ import deferred_fetch
 import discovery_config
 import jobdrop_adapter
 import regional_gate
+import run_log
 import source_settings
 import watchlist
 import search_split
 import search_state
+import search_yield
 from jobspy_adapter import fetch_jobs
 from normalize_jobs import _safe_str, normalize_jobs
 from providers.base_provider import JobProvider, ProviderOutcome, _geography, dropped_ad, parts_outcome
@@ -75,6 +77,8 @@ class _Search:
     window: int | None = None
     basis: str = "default"
     base_key: str = ""
+    expected: float | None = None  # a narrower search: the kept ads it was expected to add when it was chosen (search_yield)
+    picked: str | None = None  # ... and why it was chosen: yield, new place or re-check
     company_ids: tuple = ()  # a watchlist search: LinkedIn ads of these companies only (no location, the regional rules classify the place)
 
 
@@ -204,10 +208,11 @@ class JobSpyProvider(JobProvider):
             queue.extend(_Search(term, WATCH_LABEL, company_ids=watch_ids) for term in search_terms)
         base_total = len(queue)
         ran_any = False
-        # The narrower searches of the capped ones wait here until every base search has run, then the extra-search budget is spent round-robin: one piece
-        # of each capped search in turn, the shallower cuts first, so each capped search gets a first split before any gets a second.
+        # The narrower searches of the capped ones wait here until every base search has run, then the extra-search budget is spent on the pieces that earlier
+        # runs say keep the most ads (search_yield: yield per place, a share kept for places never tried or low yield, less for a second piece in one place).
         groups: list[dict] = []
         group_count = 0
+        ranker = None
 
         while queue or groups:
             if queue:
@@ -217,8 +222,19 @@ class JobSpyProvider(JobProvider):
                     for group in groups:  # the budget is spent: what is left of every split is not run
                         records[group["parent"]].skipped_children += len(group["pieces"])
                     break
-                group = min(groups, key=lambda g: (g["depth"], g["served"], g["order"]))
-                search = group["pieces"].popleft()
+                if ranker is None:
+                    ranker = search_yield.Ranker(
+                        search_yield.observations(self._past_runs()), recheck_share=settings["extraSearchRecheckShare"],
+                        low_yield_kept=settings["extraSearchLowYieldKept"], repeat_decay=settings["extraSearchRepeatDecay"],
+                    )
+                candidates = [
+                    search_yield.Candidate(piece.term, piece.location, g["depth"], g["served"], g["order"], (g, piece))
+                    for g in groups for piece in g["pieces"]
+                ]
+                chosen, why, expected = ranker.choose(candidates)
+                group, search = chosen.ref
+                group["pieces"].remove(search)
+                search.picked, search.expected = why, round(expected, 2)
                 group["served"] += 1
                 if not group["pieces"]:
                     groups.remove(group)
@@ -294,6 +310,8 @@ class JobSpyProvider(JobProvider):
                     else:
                         dropped.append(dropped_ad(job, reason, ext))
             record.kept = len(found)
+            if is_extra and ranker is not None and record.state in (search_split.COMPLETE, search_split.CAPPED):
+                ranker.learn(search.term, search.location, record.kept, record.started)
             read_here = len(normalized) - record.not_read
             read_count += read_here
             relevant.extend(found)
@@ -448,6 +466,15 @@ class JobSpyProvider(JobProvider):
         return found, not_read, title_miss
 
     @staticmethod
+    def _past_runs() -> list[dict]:
+        """The earlier runs' records (the history the extra searches are ranked by); unreadable history means none, never a failed run."""
+        try:
+            return run_log.records()
+        except OSError as exc:
+            logger.warning("Run history not read for the extra-search ranking: %s", exc)
+            return []
+
+    @staticmethod
     def _cut(search: _Search, settings: dict) -> tuple[str | None, list[tuple[str, str]]]:
         """The narrower searches for a capped one: its location first, then its term, never the same dimension twice."""
         if search.company_ids:
@@ -552,6 +579,9 @@ def _rows(records: list[_Record]) -> list[dict]:
         }
         if search.company_ids:
             row["watchlist"] = len(search.company_ids)
+        if search.picked:
+            row["picked"] = search.picked
+            row["expectedKept"] = search.expected
         if record.split_by:
             row["splitBy"] = record.split_by
             row["pieces"] = len(record.children)

@@ -24,6 +24,11 @@ _SCHEMA: dict[str, tuple] = {
     "rateLimitRetryPauseSec": ("num", 0, 3600),
     "pauseBetweenSearchesSec": ("num", 0, 600),
     "maxExtraSearchesPerRun": ("int", 0, 1000),
+    # How the extra searches are chosen (owner brief 2026-12-03, search_yield.py): the share of them kept for places the yield ranking would not pick
+    # (never tried, or low yield: mean kept at or under extraSearchLowYieldKept), and the factor for each piece already picked in the same place.
+    "extraSearchRecheckShare": ("num", 0, 1),
+    "extraSearchLowYieldKept": ("num", 0, 500),
+    "extraSearchRepeatDecay": ("num", 0.05, 1),
     "splitByLocation": ("bool",),
     "splitByTerm": ("bool",),
     "locationSplits": ("map",),

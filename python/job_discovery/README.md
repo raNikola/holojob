@@ -51,7 +51,7 @@ Provider groups: `all`, `ats`, `remote`, `startup`, `serbia`. `--providers` also
 ## Search windows, states and splitting (JobSpy)
 
 Settings: `discovery_defaults.json`, overridden by `data/config/discovery.json` (same keys). Each search ends as `complete`, `capped`,
-`rate_limited` or `failed`; a capped search is cut into narrower ones (location, then term) within `maxExtraSearchesPerRun`; a 429 is
+`rate_limited` or `failed`; a capped search is cut into narrower ones (location, then term) within `maxExtraSearchesPerRun`, the pieces chosen by earlier yield (`search_yield.py`); a 429 is
 retried once. The window of a search is the time since it last completed plus `windowOverlapHours` (`search_state.py`). Boards found in
 ads: `scripts/harvest_ats_boards.py`; whether discovery ever returned the owner's applications: `scripts/coverage_check.py`.
 Details: `docs/DECISIONS.md`, "Discovery reliability".
