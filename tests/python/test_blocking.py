@@ -342,3 +342,60 @@ def test_we_need_you_to_confirm_you_can_obtain_a_clearance_is_a_demand():
 ])
 def test_a_clearance_that_is_not_demanded_stays_unblocked(sentence):
     assert blocking.clearance_state(ad("Warsaw, Poland", extra=sentence)) is None
+
+
+# --- languages without a reading, and in ads not written in English (owner decision 2026-12-04) -----------------------
+
+DECLARED = {"languages": ["Serbian (native)", "English (fluent)"]}
+RUSSIAN = ("<li>Languages: Fluent Russian (required, as you\u2019ll be working in a Russian-speaking team) and English at C1 level, "
+           "both written and spoken.</li>")
+GERMAN_AD = ("Wir suchen eine Person f\u00fcr unser Produktteam in Berlin. Du verantwortest die Roadmap und arbeitest eng mit der "
+             "Entwicklung zusammen. ") * 8
+GERMAN_QUOTES = [  # epilot, Axel Springer, Liebherr
+    "Du verf\u00fcgst \u00fcber sehr gute Deutsch- und Englischkenntnisse in Sprache und Schrift.",
+    "hervorragende Kommunikationsf\u00e4higkeiten auf Deutsch und Englisch",
+    "Hervorragende Kommunikationsf\u00e4higkeiten in Englisch und Deutsch, verbunden mit der F\u00e4higkeit, komplexe Themen zu vermitteln",
+]
+
+
+def unread_job(extra):
+    return {**ad("Warsaw, Poland", extra=PADDING + " " + extra), "llmFacts": None}
+
+
+@pytest.mark.parametrize("text", [RUSSIAN, RUSSIAN.replace("<", "&lt;").replace(">", "&gt;")])
+def test_an_unread_ad_that_says_fluent_russian_is_required_blocks(text):  # Fundraise Up
+    assert blocking.language_state(unread_job(text), DECLARED)["blocking"] == ["Russian"]
+
+
+@pytest.mark.parametrize("text, why", [
+    ("Russian is required.", blocking.UNCONFIRMED_NO_LEVEL),
+    ("You have an excellent command of English and German (B2).", blocking.UNCONFIRMED_NO_QUOTE),  # required or optional: not said
+])
+def test_an_unread_ad_without_both_the_word_required_and_a_level_stays_unconfirmed(text, why):
+    state = blocking.language_state(unread_job(text), DECLARED)
+    assert state["blocking"] == [] and [u["why"] for u in state["unconfirmed"]] == [why]
+
+
+def german_job(quote):
+    return {"description": GERMAN_AD + quote, "llmFacts": {"requirements": [
+        {"kind": "language", "importance": "must", "text": "German language skills", "postingQuote": quote}]}}
+
+
+@pytest.mark.parametrize("quote", GERMAN_QUOTES)
+def test_a_german_written_ad_with_a_verified_quote_blocks(quote):
+    assert blocking.language_state(german_job(quote), DECLARED)["blocking"] == ["German"]
+
+
+@pytest.mark.parametrize("quote, why", [
+    ("Du sprichst Deutsch und Englisch.", blocking.UNCONFIRMED_NO_LEVEL),
+    ("Sehr gute Deutschkenntnisse sind von Vorteil.", blocking.UNCONFIRMED_SOFTENED),
+    ("Sehr gute Kenntnisse in Englisch oder Deutsch.", blocking.UNCONFIRMED_ALTERNATIVE),
+])
+def test_a_german_quote_with_no_level_a_plus_or_an_english_alternative_never_blocks(quote, why):
+    state = blocking.language_state(german_job(quote), DECLARED)
+    assert state["blocking"] == [] and [u["why"] for u in state["unconfirmed"]] == [why]
+
+
+def test_a_declared_language_is_never_compared_by_level():
+    state = blocking.language_state(unread_job("Native English is required."), DECLARED)
+    assert state["blocking"] == [] and state["unconfirmed"] == []

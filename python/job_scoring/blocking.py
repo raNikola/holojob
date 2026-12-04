@@ -5,10 +5,13 @@ the profile already expresses:
 
   sponsorship_refused  eligibility.py state "sponsorship_refused" (a refusing quote found in the ad, or a right to work required outside
                        the authorized countries; B2B wording keeps it unknown)
-  language             the ad REQUIRES a language the profile's declared list does not cover, AND the extraction's postingQuote for that
-                       demand is found in the ad's own description. Anything less is "unconfirmed": a flag beside the score, never Blocked
-                       (Step 2c). With no declared language list the check is dormant: every required language shows as unconfirmed.
-                       The extraction carries no required proficiency level, so only presence on the list is compared.
+  language             the ad REQUIRES a language the profile's declared list does not cover, shown by the ad's own words: either
+                       the extraction's must-have postingQuote found in the description, or, for an ad not read, a clause that says
+                       "required" / "mandatory" / "must" / "essential" next to the language AND states a level. Anything less is
+                       "unconfirmed": a flag beside the score, never Blocked (Step 2c, owner decision 2026-12-04). A text the clause
+                       reader cannot read (not English) blocks only on a verified quote that states a level.
+                       With no declared language list the check is dormant: every required language shows as unconfirmed.
+                       A declared language is never compared by level: only presence on the list.
   location             the ad names a place outside the profile's allowedLocations, or states a geography outside them
   security_clearance   the ad REQUIRES a security clearance (security / TS-SCI / top secret / secret / public trust / NATO secret clearance)
                        or a US citizenship / "U.S. person" status (scoringVersion 1.6, owner brief 2026-11-18). Evidence is verbatim: a must-have
@@ -29,6 +32,7 @@ import re
 import eligibility
 import work_authorization as wa
 from geography import REMOTE, covers
+from text_utils import normalize_text
 
 IN, OUTSIDE, UNKNOWN = "in", "outside", "unknown"
 
@@ -59,6 +63,8 @@ UNCONFIRMED_NO_LIST = "no_declared_languages"
 UNCONFIRMED_NO_QUOTE = "no_quote"  # the extraction holds no must-have quote for it (read from the ad's clauses, or unread)
 UNCONFIRMED_QUOTE_NOT_IN_AD = "quote_not_in_ad"
 UNCONFIRMED_SOFTENED = "softened"  # the ad's own words make the language optional (a plus, preferred ...): the must-have mark is wrong
+UNCONFIRMED_NO_LEVEL = "no_level"  # required, but the ad states no level for it
+UNCONFIRMED_ALTERNATIVE = "english_alternative"  # the quote offers English as an alternative in a wording the requirement does not carry
 
 # Wording that makes a demand optional (Step 2d). Checked on the quote and on the few words beside it in the same clause.
 SOFTENING = re.compile(
@@ -74,12 +80,12 @@ def _plain(text) -> str:
     return re.sub(r"[ \t]+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(text or ""))).replace("’", "'"))
 
 
-def softened(quote, description) -> str | None:
+def softened(quote, description, pattern: re.Pattern = SOFTENING) -> str | None:
     """The softening word that makes the quoted demand optional, or None. Reads the quote and up to 40 characters either side of it,
     stopping at a sentence end, a line break or a bullet, so a "Nice to Have" heading or a "plus" on another line is not read into it.
     """
     q = _plain(quote).strip()
-    hit = SOFTENING.search(q)
+    hit = pattern.search(q)
     if hit:
         return hit.group(0)
     ad, pos = _plain(description), -1
@@ -94,8 +100,55 @@ def softened(quote, description) -> str | None:
     after = ad[pos + len(piece):pos + len(piece) + _SOFT_REACH]
     edge = _CLAUSE_EDGE.search(after)
     after = after[:edge.start()] if edge else after
-    hit = SOFTENING.search(before) or SOFTENING.search(after)
+    hit = pattern.search(before) or pattern.search(after)
     return hit.group(0) if hit else None
+
+
+# The three patterns below read folded text (normalize_text: lower case, no diacritics).
+# A stated level, in the languages the stored ads are written in. Without one a newly read demand stays unconfirmed.
+LEVEL = re.compile(
+    r"\b(?:fluen\w*|native|proficien\w*|advanced|excellent|exceptional|(?:upper[- ])?intermediate|very\s+good|business[- ]level|"
+    r"professional\s+(?:working\s+)?(?:level|proficiency)|mother\s+tongue|[abc][12]|"
+    r"sehr\s+gut\w*|gute[snrm]?|flie(?:ss|\u00df)\w*|verhandlungssicher\w*|hervorragend\w*|ausgezeichnet\w*|exzellent\w*|muttersprach\w*|souveran\w*|sicher\s+(?:in|auf)|"
+    r"vloeiend\w*|vlot|sterke|courant\w*|couramment|aisee?|niveau\s+avance|ottim[ao]|dominio|sujuva\w*|mycket\s+god|flytende|flydende)\b")
+# "A plus" outside English. SOFTENING covers the English words.
+SOFTENING_OTHER = re.compile(
+    r"\b(?:von\s+vorteil|wunschenswert|idealerweise|vorteilhaft|pluspunkt|souhaite\w*|un\s+atout|apprecie\w*|een\s+pre|meriterande|"
+    r"meritterende|eduksi|preferibil\w*|valorable|se\s+valorara|deseable|en\s+fordel)\b")
+_ENGLISH_ALTERNATIVE = re.compile(
+    r"\b(?:engl\w*|anglais|inglese|ingles|engelsk\w*|englannin)\b[-\s]*\b(?:oder|ou|eller|ili)\b|\bengels\w*\s+of\b|"
+    r"\b(?:oder|ou|eller|ili)\s+(?:auf\s+|in\s+)?(?:engl|anglais|ingl|engels)|\bof\s+(?:in\s+het\s+)?engels")
+_EXPLICIT = re.compile(r"\b(?:required|mandatory|essential|must)\b")
+_EXPLICIT_REACH = 40
+
+
+def _quote_verdict(quotes: list[str], description) -> str | None:
+    """None when a verified quote may block a text the clause reader cannot read, else why it stays unconfirmed."""
+    folded = [normalize_text(_plain(q)) for q in quotes]
+    if any(softened(q, description) or softened(f, normalize_text(_plain(description)), SOFTENING_OTHER) for q, f in zip(quotes, folded)):
+        return UNCONFIRMED_SOFTENED
+    if any(_ENGLISH_ALTERNATIVE.search(f) for f in folded):
+        return UNCONFIRMED_ALTERNATIVE
+    return None if any(LEVEL.search(f) for f in folded) else UNCONFIRMED_NO_LEVEL
+
+
+def stated_demand(group: frozenset, description) -> tuple[str, bool] | None:
+    """(clause, a level is stated) for the first clause that says outright that a language of `group` is required, else None.
+
+    For an ad no extraction has read. The clause is the ad's own words (folded). A clause under an optional heading, or one that
+    calls the language a plus, is not a demand."""
+    from match_engine import gates as g
+
+    for clause, under_optional in g._clauses_marked(description):
+        for part in g._split_by_marker(clause):
+            if under_optional or SOFTENING.search(part) or not all(g._NAME[lang].search(part) for lang in group):
+                continue
+            for lang in group:
+                for name in g._NAME[lang].finditer(part):
+                    near = part[max(0, name.start() - _EXPLICIT_REACH):name.end() + _EXPLICIT_REACH]
+                    if _EXPLICIT.search(near):
+                        return part, bool(LEVEL.search(near))
+    return None
 
 
 def language_state(job: dict, intelligence: dict) -> dict:
@@ -104,20 +157,31 @@ def language_state(job: dict, intelligence: dict) -> dict:
     A required demand the declared list does not cover (close relatives count; an "A or B" group is covered by one) is blocking
     only when a must-have language requirement of the extraction names it with a postingQuote found in the ad's description
     (eligibility.quote_in_text). Otherwise unconfirmed: a demand read from the ad's clauses has no quote, an unread ad has no
-    extraction, and an empty list declares nothing. An ad whose text cannot be read (gates.language_text_readable) says nothing.
+    extraction, and an empty list declares nothing. An ad not read at all blocks on `stated_demand` with a level. An ad whose
+    text cannot be read (gates.language_text_readable) says nothing beyond the extraction's verified quotes.
     """
     from match_engine import gates as g
 
     declared = [str(x) for x in intelligence.get("languages") or []]
     spoken = set(g._spoken({"languages": declared}))
     out = {"blocking": [], "unconfirmed": [], "listDeclared": bool(spoken)}
-    if not g.language_text_readable(job):
-        return out
     requirements = (job.get("llmFacts") or {}).get("requirements") or None
     covered = g.covered_languages(spoken)
     quotes = g.must_language_quotes(requirements)
     description = job.get("description") or ""
-    for group, level in g.language_demands(job, requirements):
+    readable = g.language_text_readable(job)
+    if not readable:
+        for group, found in quotes.items():
+            verified = [q for q in found if eligibility.quote_in_text(q, description)]
+            if not spoken or not verified or group & covered:
+                continue
+            name = " or ".join(sorted(group))
+            why = _quote_verdict(verified, description)
+            if why:
+                out["unconfirmed"].append({"language": name, "why": why})
+            else:
+                out["blocking"].append(name)
+    for group, level in g.language_demands(job, requirements) if readable else []:
         if level != g.REQUIRED or group & covered:
             continue
         name = " or ".join(sorted(group))
@@ -129,7 +193,11 @@ def language_state(job: dict, intelligence: dict) -> dict:
             else:
                 out["blocking"].append(name)
         else:
-            why = UNCONFIRMED_QUOTE_NOT_IN_AD if quotes.get(group) else UNCONFIRMED_NO_QUOTE
+            stated = None if job.get("llmFacts") else stated_demand(group, description)
+            if stated and stated[1]:
+                out["blocking"].append(name)
+                continue
+            why = UNCONFIRMED_QUOTE_NOT_IN_AD if quotes.get(group) else UNCONFIRMED_NO_LEVEL if stated else UNCONFIRMED_NO_QUOTE
             out["unconfirmed"].append({"language": name, "why": why})
     out["blocking"].sort()
     out["unconfirmed"].sort(key=lambda u: u["language"])

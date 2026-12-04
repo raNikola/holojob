@@ -78,6 +78,8 @@ LANGUAGE_UNCONFIRMED_WHY = {
     blocking.UNCONFIRMED_NO_QUOTE: "the read holds no quote of it",
     blocking.UNCONFIRMED_QUOTE_NOT_IN_AD: "its quote was not found in the ad",
     blocking.UNCONFIRMED_SOFTENED: "the ad itself calls it a plus or preferred",
+    blocking.UNCONFIRMED_NO_LEVEL: "the ad states no level for it",
+    blocking.UNCONFIRMED_ALTERNATIVE: "the ad may accept English instead",
 }
 
 
