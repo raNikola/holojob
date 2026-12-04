@@ -399,3 +399,44 @@ def test_a_german_quote_with_no_level_a_plus_or_an_english_alternative_never_blo
 def test_a_declared_language_is_never_compared_by_level():
     state = blocking.language_state(unread_job("Native English is required."), DECLARED)
     assert state["blocking"] == [] and state["unconfirmed"] == []
+
+
+# --- optional wording on real ads (2026-12-04): the language bullet of each ad, and the neighbouring bullet where it matters ----
+
+BOTH = ("Very good German language skills", "Very good English language skills")
+
+
+def language_ad(lines, quote, texts, readable=False):
+    """`readable` pads the text with English so the clause reader runs; otherwise only the verified quote is judged."""
+    reqs = [{"kind": "language", "text": t, "importance": "must", "postingQuote": quote} for t in texts]
+    return {"description": (PADDING + "\n" if readable else "") + lines, "llmFacts": {"requirements": reqs}}
+
+
+@pytest.mark.parametrize("line, quote, readable", [
+    ("* Sehr gute Deutsch- und Englischkenntnisse runden dein Profil ab", None, False),  # E.ON
+    ("* Sehr gute Deutsch- und Englischkenntnisse in Wort und Schrift runden Ihr Profil ab.", None, False),  # TDK-Micronas, German ad
+    ("* Full professional proficiency in English and German rounds out your profile.", None, True),  # TDK-Micronas, English ad
+    ("* Dein Profil wird abgerundet durch Deine sehr guten Deutsch- und Englischkenntnisse, die Dir helfen.",
+     "Dein Profil wird abgerundet durch Deine sehr guten Deutsch- und Englischkenntnisse", False),  # Siemens Healthineers
+    ("* Sehr gute Deutschkenntnisse runden dein Profil ab", "Sehr gute Deutschkenntnisse", True),  # the phrase beside the quote
+])
+def test_a_language_that_rounds_off_the_profile_is_optional(line, quote, readable):
+    state = blocking.language_state(language_ad(line, quote or line.strip("* "), BOTH, readable), DECLARED)
+    assert state["blocking"] == []
+    assert [(u["language"], u["why"]) for u in state["unconfirmed"]] == [("German", blocking.UNCONFIRMED_SOFTENED)]
+
+
+@pytest.mark.parametrize("before, line, language, text", [
+    ("* Zertifizierung als Scrum Master von Vorteil", "* Sehr gute Deutschkenntnisse (mind. Niveau B2)", "German",
+     "Very good German proficiency"),  # HDI
+    ("* Erfahrung mit User Stories und Roadmaps von Vorteil", "* Fließende Deutschkenntnisse in Wort und Schrift", "German",
+     "Fluent German"),  # ÖGK
+    ("* Un vernis technique est un vrai plus", "* Une aisance avec la donnée et un excellent niveau FR / EN", "French",
+     "Excellent French language proficiency"),  # Mendo
+    ("* Erfahrung mit PACS wünschenswert", "* Sehr gute Deutsch- und Englischkenntnisse sowie Reisebereitschaft", "German",
+     "Very good German language skills"),  # Siemens Healthineers, the second ad
+    ("* Gute Präsentationen runden dein Profil ab", "* Sehr gute Deutschkenntnisse erforderlich", "German", "Very good German"),
+])
+def test_an_optional_word_on_another_bullet_does_not_unblock_a_required_language(before, line, language, text):
+    job = language_ad(f"{before}\n{line}", line.strip("* "), (text,))
+    assert blocking.language_state(job, DECLARED)["blocking"] == [language]
