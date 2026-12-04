@@ -10,6 +10,7 @@ the profile already expresses:
                        "required" / "mandatory" / "must" / "essential" next to the language AND states a level. Anything less is
                        "unconfirmed": a flag beside the score, never Blocked (Step 2c, owner decision 2026-12-04). A text the clause
                        reader cannot read (not English) blocks only on a verified quote that states a level.
+                       A sentence saying applications without the language may not be considered requires it too (2026-12-04, second round).
                        With no declared language list the check is dormant: every required language shows as unconfirmed.
                        A declared language is never compared by level: only presence on the list.
   location             the ad names a place outside the profile's allowedLocations, or states a geography outside them
@@ -163,6 +164,24 @@ def stated_demand(group: frozenset, description) -> tuple[str, bool] | None:
     return None
 
 
+# "Applications without a valid work permit and sufficient German skills may not be considered": consideration depends on the
+# language, so the ad requires it (owner decision 2026-12-04, second round), whatever another line calls it. Folded text.
+_CONDITIONED = re.compile(
+    r"\b(?:applications?|applicants|candidates)\s+without\b([^.;]{0,120}?)\b(?:may|will|can)\s*(?:not|n't)\s+be\s+considered\b")
+_SKILL_AFTER = r"(?:\s+language)?\s+(?:skills|knowledge|proficiency)\b"
+
+
+def conditioned_languages(description) -> set[str]:
+    """The languages the ad makes a condition of being considered at all."""
+    from match_engine import gates as g
+
+    out = set()
+    for clause, _ in g._clauses_marked(description):
+        for hit in _CONDITIONED.finditer(clause):
+            out |= {lang for lang, name in g._NAME.items() if re.search(f"(?:{name.pattern}){_SKILL_AFTER}", hit.group(1))}
+    return out
+
+
 def language_state(job: dict, intelligence: dict) -> dict:
     """{"blocking": [names], "unconfirmed": [{"language", "why"}], "listDeclared": bool} for the languages the ad requires.
 
@@ -211,6 +230,10 @@ def language_state(job: dict, intelligence: dict) -> dict:
                 continue
             why = UNCONFIRMED_QUOTE_NOT_IN_AD if quotes.get(group) else UNCONFIRMED_NO_LEVEL if stated else UNCONFIRMED_NO_QUOTE
             out["unconfirmed"].append({"language": name, "why": why})
+    for lang in sorted(conditioned_languages(description) - covered) if spoken else []:
+        if lang not in out["blocking"]:
+            out["blocking"].append(lang)
+        out["unconfirmed"] = [u for u in out["unconfirmed"] if u["language"] != lang]
     out["blocking"].sort()
     out["unconfirmed"].sort(key=lambda u: u["language"])
     return out
