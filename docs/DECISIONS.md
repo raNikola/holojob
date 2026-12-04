@@ -3087,3 +3087,17 @@ Record: run `f39f76ff0ac7` (started 08:45 UTC, finished 11:56) against the run b
 
 **2. Stapply lifecycle.** A run says nothing about an old Stapply ad (it returns only ads the ledger does not hold). So: never Stale (`stale_rule.NO_STALE_PROVIDERS`); archived from Active `activeWindowDays` (14) after `firstSeen`, in every class, held included, and whether or not the last Stapply import was clean (`allAds.historyStateOf`); Saved, applied and Keep stay; Closed only with proof, which stays Greenhouse, Lever and Ashby. A row with no usable `firstSeen` follows the old rules. The scoring input still includes such ledger ads (`absent_test`), unchanged.
 
+## Blocking rules corrected (2026-12-04, owner decisions; blocking only, no score, weight, threshold or deduplication change)
+
+Owner decision numbers as in the brief.
+
+- **1. NOT EVIDENCED is never a penalty and never counts as unmet. NOT IMPLEMENTED, owner question open.** The unmet-requirements ceiling (variant B, `ceilings.py`) counts NOT_EVIDENCED: 148 open rows are capped at 69 and none would be under variant A. Removing it changes `matchScore`, which the same brief forbids, and affects more than 50 rows.
+- **5. An explicit sponsorship refusal is checked on every ad, read or not**, and blocks only when it applies to the candidate. A refusal limited to "candidates / applicants based in X", with X a known country where the profile holds no right to work, does not apply. A sentence about sponsoring a security clearance (no visa, work, employment or immigration word) is no refusal.
+- **6. Required languages.** Block on the ad's own words only: the extraction's verified must-have quote, or for an ad not read a clause with "required / mandatory / must / essential" next to the language and a stated level. A text that is not English blocks on a verified quote with a stated level and no softening or "or English". No level = unconfirmed. A declared language is never compared by level. The engine's language gate is unchanged. Own proposals: the level, softening and alternative word lists (`blocking.py`).
+- **7. A right to work asked for without an explicit refusal is Unconfirmed, never Blocked** (replaces the Step 2b rule; closes open item (a) of 2026-12-02).
+- **9.** "need you to ... obtain a security clearance" is a demand.
+- **10.** Assumed locations (US-city inference): unchanged.
+
+Measured on the stored rows, on a scratch copy (production data not written): 116 rows newly Blocked (language 85, sponsorship 29, clearance 2), 32 no longer Blocked, Recommended 797 -> 776 (21 out, 0 in). The 169 Recommended rows whose required languages are all declared did not change.
+
+Open: (a) decision 1 above; (b) whether a currently blocked, undeclared language with no stated level (11 rows) should become unconfirmed, and whether declared languages should ever be compared by level; (c) the Jobgether regional case: US-located remote ads whose text names no territory are kept with a warning and stay in Recommended (regional rules not touched); (d) the US-city inference (kept); (e) bare clearance list items ("Active Secret clearance", "Eligible to obtain a German security clearance") stay unconfirmed: required or optional is not stated in the line.
