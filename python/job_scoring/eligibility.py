@@ -5,12 +5,15 @@ Per country, independent of willingness to relocate. States:
   authorized            the candidate's own profile lists a right to work in the ad's country
   sponsorship_offered   the ad offers a visa / permit, with a quote from the ad
   sponsorship_refused   the candidate needs a permit and the ad refuses to sponsor one (a refusing quote)
-  unknown ("Unconfirmed")  everything else: silence, an unread ad, an unknown country, a quote the ad does not hold
+  unknown ("Unconfirmed")  everything else: silence, an unread ad with no refusal in its text, an unknown country, a right
+                        to work asked for, a refusal limited to people the candidate is not one of, a quote the ad does not hold
 
 Rules:
 - Nothing here lowers a score. scorer.py stores the state on the row; it never reads it back.
 - A statement from the ad counts only with a quote, and the quote must be found in the ad's own text (`quote_in_text`).
   No quote, or a quote the ad does not hold, is unknown.
+- An explicit refusal is looked for in every ad, read or not (owner decision 2026-12-04); it blocks only when it applies to
+  the candidate (`applies_to`).
 - Silence on visa is never a refusal. "Requires an existing right to work" with no explicit refusal of sponsorship is
   unknown, never blocked (owner decision 2026-12-04).
 - B2B / employer-of-record / contractor wording in the ad is a separate exception: when the candidate says B2B is
@@ -25,8 +28,8 @@ import html
 import re
 
 import work_authorization as wa
-from sponsorship_text import refusal_sentence
-from geography import covers
+from sponsorship_text import refusal_sentences
+from geography import covers, resolve_countries
 from text_utils import normalize_text
 
 AUTHORIZED = "authorized"
@@ -55,13 +58,39 @@ def _quote_text(text) -> str:
     return normalize_text(plain)
 
 
-def refusal_in_text(description) -> str | None:
-    """The ad's own sentence that refuses sponsorship, a visa or a permit, or None.
+# A refusal limited to an audience: "unable to sponsor visas for candidates based in the US". Both forms stay inside one clause,
+# so "for applicants residing in California, read the notice | We are unable to offer sponsorship" is not read as limited.
+_PEOPLE = r"(?:candidates|applicants|individuals|those|people)\s+(?:who\s+are\s+)?(?:based|located|residing|living)\s+in\s+(?:the\s+)?"
+_AUDIENCE = (
+    re.compile(rf"(?:sponsor|visa)[^.;:|!?]{{0,60}}?\b(?:for|to)\s+{_PEOPLE}(?P<place>[^.,;:|()!?]{{2,40}})", re.I),
+    re.compile(rf"^\W*for\s+{_PEOPLE}(?P<place>[^.,;:|()!?]{{2,40}}),[^.;:|!?]*(?:sponsor|visa)", re.I),
+)
 
-    For an ad whose extraction did not mark the refusal. The sentence comes from the stored text, so it is verbatim by
-    construction; the pattern is the one every other refusal uses (sponsorship_text).
+
+# "the government does not sponsor or approve your clearance" is about a security clearance, not a visa or a permit.
+_ABOUT_CLEARANCE = re.compile(r"\bclearance\b", re.I)
+_ABOUT_PERMIT = re.compile(r"\b(?:visas?|work|employment|immigration|h-?1b)\b", re.I)
+
+
+def applies_to(quote, holds: list[str]) -> bool:
+    """False only when the refusal names who it is for ("candidates based in X"), X is a known country, and the candidate holds no
+    right to work there. Anything else applies: an audience that cannot be placed is not a reason to ignore a refusal."""
+    for pattern in _AUDIENCE:
+        found = pattern.search(str(quote or ""))
+        if found:
+            places = resolve_countries(found.group("place").strip())
+            return not places or any(covers(right, p) for right in holds for p in places)
+    return True
+
+
+def refusal_in_text(description, holds: list[str] | None = None) -> str | None:
+    """The ad's own sentence that refuses sponsorship, a visa or a permit and applies to a candidate holding `holds`, or None.
+
+    For an ad that was not read or whose extraction did not mark the refusal. The sentence comes from the stored text, so it is
+    verbatim by construction; the pattern is the one every other refusal uses (sponsorship_text).
     """
-    return refusal_sentence(description)
+    return next((s for s in refusal_sentences(description)
+                 if applies_to(s, holds or []) and not (_ABOUT_CLEARANCE.search(s) and not _ABOUT_PERMIT.search(s))), None)
 
 
 def quote_in_text(quote, description) -> bool:
@@ -106,10 +135,6 @@ def assess(job: dict, prefs: dict, found: dict | None = None) -> dict | None:
     covered = [p for p in restricted if any(covers(right, p) for right in holds)]
     if covered:
         return _result(AUTHORIZED, covered[0], f"your profile lists a right to work in {covered[0]}", kind="profile", basis=basis)
-    if not facts:
-        return _result(UNKNOWN, place, f"needs a work permit for {place}; the ad was not read, so sponsorship is unverified",
-                       kind="not_read", basis=basis)
-
     description = job.get("description")
     sponsorship = facts.get("visaSponsorship") or "not_mentioned"
     evidence = str(facts.get("visaEvidence") or "").strip()
@@ -124,6 +149,13 @@ def assess(job: dict, prefs: dict, found: dict | None = None) -> dict | None:
                            basis=basis, b2b=True)
         return _result(REFUSED, place, reason, quote=quote, kind=kind, basis=basis)
 
+    if not facts:
+        # Checked on every ad, read or not (owner decision 2026-12-04): the ad's own refusing sentence needs no reading.
+        sentence = refusal_in_text(description, holds)
+        if sentence:
+            return blocked(f"needs a work permit for {place} and the ad does not sponsor one", "refused_in_text", sentence)
+        return _result(UNKNOWN, place, f"needs a work permit for {place}; the ad was not read and states no refusal of sponsorship",
+                       kind="not_read", basis=basis)
     if sponsorship == "offered" and quoted:
         if open_to_sponsorship:
             return _result(OFFERED, place, f"needs a work permit for {place}; the ad offers sponsorship", quote=evidence,
@@ -131,17 +163,17 @@ def assess(job: dict, prefs: dict, found: dict | None = None) -> dict | None:
         return blocked(f"needs a work permit for {place}; the ad offers sponsorship and you are not open to sponsored roles",
                        "not_open_to_sponsorship")
     if sponsorship == "not_offered" and quoted:
-        if wa.refuses_sponsorship(evidence):
+        if wa.refuses_sponsorship(evidence) and applies_to(evidence, holds):
             return blocked(f"needs a work permit for {place} and the ad does not sponsor one", "refused")
         # A right to work asked for is no refusal (owner decision 2026-12-04): only the ad's own refusing sentence blocks.
-        sentence = refusal_in_text(description)
+        sentence = refusal_in_text(description, holds)
         if sentence:
             return blocked(f"needs a work permit for {place} and the ad does not sponsor one", "refused_in_text", sentence)
         return _result(UNKNOWN, place, f"requires an existing right to work in {place}; sponsorship is not addressed", quote=evidence,
                        kind="right_to_work_required", basis=basis)
-    if sponsorship != "offered" and not (quoted and wa.refuses_sponsorship(evidence)):
+    if sponsorship != "offered" and not (quoted and wa.refuses_sponsorship(evidence) and applies_to(evidence, holds)):
         # The extraction marked no refusal (silent, or a quote that is no refusal): the ad's own words may still hold one.
-        sentence = refusal_in_text(description)
+        sentence = refusal_in_text(description, holds)
         if sentence:
             return blocked(f"needs a work permit for {place} and the ad does not sponsor one", "refused_in_text", sentence)
     if evidence and not quoted:

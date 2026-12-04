@@ -155,10 +155,14 @@ def test_the_b2b_exception_applies_to_a_right_to_work_requirement_too():
 # --- facts of an unknown shape are no facts ------------------------------------------------------------------------
 
 def test_facts_of_an_unknown_shape_never_produce_a_refusal():
+    job = ad()  # the ad's text refuses nothing, so only the malformed facts could
+    job["llmFacts"] = {"visaSponsorship": "no", "visaEvidence": REFUSAL}
+    assert score_job(job, {"skillsMap": {"p": ["roadmap"]}, "jobFitPreferences": prefs()})["eligibility"]["state"] == el.UNKNOWN
     job = ad(quote=REFUSAL)
     job["llmFacts"] = {"visaSponsorship": "no", "visaEvidence": REFUSAL}  # not one of the three values
     scored = score_job(job, {"skillsMap": {"p": ["roadmap"]}, "jobFitPreferences": prefs()})
-    assert scored["eligibility"]["state"] == el.UNKNOWN and "llmFacts" not in scored
+    # The malformed facts are dropped; the text's own refusal is still read, as for any unread ad.
+    assert (scored["eligibility"]["kind"], scored["eligibility"]["basis"]) == ("refused_in_text", "not_read") and "llmFacts" not in scored
 
 
 # --- Re-score makes no model call and is one path -----------------------------------------------------------------

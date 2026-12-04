@@ -36,11 +36,15 @@ def refuses_sponsorship(evidence: str | None) -> bool:
     return bool(text) and any(p.search(text) for p in _REFUSAL_PATTERNS)
 
 
-def refusal_sentence(description) -> str | None:
-    """The ad's own sentence that refuses sponsorship, a visa or a permit, or None (verbatim: it comes from the stored text)."""
+def refusal_sentences(description):
+    """Every sentence of the ad that refuses sponsorship, a visa or a permit, in order (verbatim from the stored text)."""
     plain = re.sub(r"\*+|_{2,}", " ", re.sub(r"<[^>]+>", " ", html.unescape(str(description or ""))))
     for part in re.split(r"\n\s*\n|(?<=[.!?])\s+", plain):
         sentence = " ".join(part.split())
         if 8 <= len(sentence) <= 400 and refuses_sponsorship(sentence):
-            return sentence
-    return None
+            yield sentence
+
+
+def refusal_sentence(description) -> str | None:
+    """The ad's first sentence that refuses sponsorship, a visa or a permit, or None."""
+    return next(refusal_sentences(description), None)

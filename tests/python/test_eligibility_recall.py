@@ -68,7 +68,34 @@ def test_a_refusal_in_the_text_changes_nothing_in_an_authorized_country():
     assert el.assess(ad("Warsaw, Poland", extra="We do not sponsor work visas."), prefs())["state"] == el.AUTHORIZED
 
 
-def test_an_unread_ad_is_not_scanned():
-    job = ad(extra="We do not sponsor work visas.")
-    job["llmFacts"] = None
-    assert el.assess(job, prefs())["kind"] == "not_read"
+def unread(location="Berlin, Germany", extra=""):
+    return {**ad(location, extra=extra), "llmFacts": None}
+
+
+def test_an_unread_ad_with_an_explicit_refusal_is_refused_and_a_silent_one_is_not():
+    r = el.assess(unread(extra="We do not sponsor work visas."), prefs())
+    assert (r["state"], r["kind"], r["basis"]) == (el.REFUSED, "refused_in_text", "not_read")
+    assert el.assess(unread(), prefs())["kind"] == "not_read"
+
+
+ZENDROP = "At this time, we are unable to sponsor visas for candidates based in the US."
+
+
+def test_a_refusal_limited_to_us_based_candidates_does_not_apply_to_one_with_no_us_right_to_work():
+    us = "West Palm Beach, Florida, United States"
+    assert el.assess(unread(us, ZENDROP), prefs())["state"] == el.UNKNOWN
+    assert el.assess({**ad(us, quote=ZENDROP, visaSponsorship="not_offered", visaEvidence=ZENDROP)}, prefs())["state"] == el.UNKNOWN
+    assert not el.applies_to(ZENDROP, ["RS"]) and el.applies_to(ZENDROP, ["US"])
+    # Unconditional wording still blocks the same ad.
+    assert el.assess(unread(us, "We are unable to sponsor visas."), prefs())["state"] == el.REFUSED
+
+
+def test_an_audience_named_in_another_clause_does_not_limit_a_refusal():
+    glued = "For applicants residing in California, please read the notice | We are unable to offer visa sponsorship."
+    assert el.applies_to(glued, ["RS"])
+
+
+def test_a_clearance_nobody_sponsors_is_no_refusal_of_a_visa():
+    text = "In the event the government or client does not sponsor or approve your clearance, it may result in termination."
+    assert el.refusal_in_text(text) is None
+    assert el.refusal_in_text("We do not sponsor work visas or security clearances.")
