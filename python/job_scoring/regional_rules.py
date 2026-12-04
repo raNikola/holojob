@@ -95,11 +95,13 @@ _US_STATES = frozenset(
     "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
 _STATE_PART = re.compile(r"^[A-Z]{2}(?:\s+\d{5})?$")
 _NOT_A_PLACE = re.compile(r"^(?:remote|worldwide|global|anywhere|hybrid|on-?site|home|nationwide|multiple locations?|various)$", re.I)
+# "Palo Alto, CA, USA": between a city and the US, two capitals are a state, not the country with the same code (CA, DE, IL, ...).
+_STATE_BEFORE_US = re.compile(r",\s*(?:%s)(?:\s+\d{5})?(?=\s*,\s*(?:USA?|United States(?: of America)?)\b)" % "|".join(sorted(_US_STATES)))
 
 
 def job_countries(job: dict) -> list[str]:
     """The countries the board's location names, in order. "Austin, TX" gives US (a state code with no country). Else the model's jobCountry."""
-    location = job.get("location") or ""
+    location = _STATE_BEFORE_US.sub("", job.get("location") or "")
     found = _geo.resolve_countries(location)
     if not found:
         parts = [p.strip() for p in re.split(r"[,;|/()]", location) if p.strip()]
