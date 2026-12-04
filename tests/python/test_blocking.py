@@ -40,9 +40,9 @@ def test_a_refused_ad_is_blocked_with_its_number_and_never_apply_or_p1():
     assert any(r.startswith("Blocked:") for r in blocked["reasons"])
 
 
-def test_right_to_work_required_outside_the_authorized_countries_is_blocked():
+def test_right_to_work_required_without_a_refusal_is_unconfirmed_never_blocked():
     r = scored(refusing("You must have the right to work in Germany."))
-    assert r["eligibility"]["kind"] == "right_to_work_required" and r["blockedBy"][0]["kind"] == "sponsorship_refused"
+    assert (r["eligibility"]["state"], r["eligibility"]["kind"]) == (el.UNKNOWN, "right_to_work_required") and r["blockedBy"] == []
 
 
 @pytest.mark.parametrize("make, state", [

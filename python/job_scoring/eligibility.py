@@ -4,16 +4,15 @@ Per country, independent of willingness to relocate. States:
 
   authorized            the candidate's own profile lists a right to work in the ad's country
   sponsorship_offered   the ad offers a visa / permit, with a quote from the ad
-  sponsorship_refused   the candidate needs a permit and the ad refuses to sponsor one (a refusing quote), or
-                        requires an existing right to work in a country outside the authorized ones
+  sponsorship_refused   the candidate needs a permit and the ad refuses to sponsor one (a refusing quote)
   unknown ("Unconfirmed")  everything else: silence, an unread ad, an unknown country, a quote the ad does not hold
 
 Rules:
 - Nothing here lowers a score. scorer.py stores the state on the row; it never reads it back.
 - A statement from the ad counts only with a quote, and the quote must be found in the ad's own text (`quote_in_text`).
   No quote, or a quote the ad does not hold, is unknown.
-- Silence on visa is never a refusal. "Requires an existing right to work" with no sponsorship wording is blocked only
-  when the ad's country is outside the authorized countries; with the country unknown it stays unknown.
+- Silence on visa is never a refusal. "Requires an existing right to work" with no explicit refusal of sponsorship is
+  unknown, never blocked (owner decision 2026-12-04).
 - B2B / employer-of-record / contractor wording in the ad is a separate exception: when the candidate says B2B is
   available, a state that would be "refused" stays unknown. The wording is found by code in the ad text, so it is an ad
   quote by construction; no extraction fact is needed.
@@ -134,7 +133,12 @@ def assess(job: dict, prefs: dict, found: dict | None = None) -> dict | None:
     if sponsorship == "not_offered" and quoted:
         if wa.refuses_sponsorship(evidence):
             return blocked(f"needs a work permit for {place} and the ad does not sponsor one", "refused")
-        return blocked(f"requires an existing right to work, and {place} is outside your authorized countries", "right_to_work_required")
+        # A right to work asked for is no refusal (owner decision 2026-12-04): only the ad's own refusing sentence blocks.
+        sentence = refusal_in_text(description)
+        if sentence:
+            return blocked(f"needs a work permit for {place} and the ad does not sponsor one", "refused_in_text", sentence)
+        return _result(UNKNOWN, place, f"requires an existing right to work in {place}; sponsorship is not addressed", quote=evidence,
+                       kind="right_to_work_required", basis=basis)
     if sponsorship != "offered" and not (quoted and wa.refuses_sponsorship(evidence)):
         # The extraction marked no refusal (silent, or a quote that is no refusal): the ad's own words may still hold one.
         sentence = refusal_in_text(description)

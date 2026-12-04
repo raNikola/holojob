@@ -59,9 +59,11 @@ def test_a_refusing_quote_is_sponsorship_refused(quote):
 
 
 @pytest.mark.parametrize("quote", NON_REFUSALS[:5])
-def test_a_right_to_work_requirement_is_blocked_only_outside_the_authorized_countries(quote):
+def test_a_right_to_work_requirement_without_a_refusal_never_blocks(quote):
     outside = el.assess(refusing(quote), prefs())
-    assert outside["state"] == el.REFUSED and outside["kind"] == "right_to_work_required"
+    assert outside["state"] == el.UNKNOWN and outside["kind"] == "right_to_work_required"
+    refused = el.assess(refusing(quote, extra="We do not sponsor visas."), prefs())  # the ad's own refusal still does
+    assert refused["state"] == el.REFUSED and refused["kind"] == "refused_in_text"
     inside = el.assess(refusing(quote, location="Warsaw, Poland"), prefs())
     assert inside["state"] == el.AUTHORIZED  # the same quote in an authorized country blocks nothing
     unknown_country = el.assess(refusing(quote, location=""), prefs())
