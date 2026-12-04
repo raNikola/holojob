@@ -36,7 +36,7 @@ As of 2026-11-23. The deployed image is built from `4a64657` (tag `release-20261
 
 ### 1. Hard-rule gaps
 
-- **Item 12, non-English ads.** A required-language demand is read only from a readable English text (`gates.language_text_readable`: enough words, English stop-word ratio, not cut off). An ad written in another language (a German ad, `5aaeb781`; 33 non-English rows when it was measured on 2026-11-14) has no confirmed language block. Separate owner decision, not started.
+- **Item 12, non-English ads.** A required-language demand is read only from a readable English text (`gates.language_text_readable`: enough words, English stop-word ratio, not cut off). An ad written in another language (a German ad, `5aaeb781`; 33 non-English rows when it was measured on 2026-11-14) has no confirmed language block. Since 2026-12-04 a verified must-have quote with a stated level does block on a non-English text (`blocking.language_state`); unread non-English ads are still not checked.
 - **B2B lower priority.** Not built. `eligibility.b2b_wording` only keeps a sponsorship refusal "unknown" when the profile says B2B is available; nothing lowers the tier or order of a B2B-only ad (code search).
 - **Unknown location.** A bare "Remote" or an unreadable place gives location state `unknown`: shown as a flag, never blocked, never lowers the score (`blocking.location_state`). Whether that is right for remote ads with only a region is an owner decision, not made.
 
