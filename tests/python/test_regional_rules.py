@@ -79,3 +79,13 @@ def test_a_bad_owner_override_falls_back_to_the_defaults(tmp_path, key):
     path.write_text('{"%s": {"us": {"onsite": "nonsense"}, "place": "nonsense"}}' % key, encoding="utf-8")
     rules, problems = rr.load_rules(path)
     assert problems and rules["modes"]["us"]["onsite"] == "exclude"
+
+
+@pytest.mark.parametrize("location, countries", [
+    ("Palo Alto, CA, USA", ["US"]),
+    ("Wilmington, DE 19801, United States", ["US"]),
+    ("Toronto, Canada; Boston, MA, USA", ["CA", "US"]),
+    ("Berlin, DE", ["DE"]),
+])
+def test_a_us_state_code_before_the_us_is_not_a_country(location, countries):
+    assert rr.job_countries({"location": location}) == countries

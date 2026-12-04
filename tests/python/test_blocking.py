@@ -194,7 +194,7 @@ def test_a_confirmed_language_demand_needs_a_quote_found_in_the_ad():
     quoted = lang_scored(ad("Warsaw, Poland", **GERMAN_JOB), STACK["languages"])
     assert quoted["languageState"]["blocking"] == ["German"] and [b["kind"] for b in quoted["blockedBy"]] == ["language"]
     invented = [{**GERMAN[0], "postingQuote": "Fluent German is mandatory for this team"}]
-    r = lang_scored(ad("Warsaw, Poland", requirements=invented, extra=PADDING + " Fluent German required."), STACK["languages"])
+    r = lang_scored(ad("Warsaw, Poland", requirements=invented, extra=PADDING + " Fluent German."), STACK["languages"])
     assert r["languageState"]["blocking"] == [] and r["blockedBy"] == []
     assert r["languageState"]["unconfirmed"] == [{"language": "German", "why": blocking.UNCONFIRMED_QUOTE_NOT_IN_AD}]
     assert any(x.startswith("Language unconfirmed:") for x in r["reasons"])
@@ -202,7 +202,7 @@ def test_a_confirmed_language_demand_needs_a_quote_found_in_the_ad():
 
 
 def test_a_demand_read_only_from_the_ad_clauses_has_no_quote_and_is_unconfirmed():
-    r = lang_scored(ad("Warsaw, Poland", extra=PADDING + " Fluent German required."), STACK["languages"])
+    r = lang_scored(ad("Warsaw, Poland", extra=PADDING + " Fluent German."), STACK["languages"])
     assert r["languageState"]["blocking"] == [] and r["blockedBy"] == []
     assert r["languageState"]["unconfirmed"] == [{"language": "German", "why": blocking.UNCONFIRMED_NO_QUOTE}]
 
@@ -368,10 +368,9 @@ def test_an_unread_ad_that_says_fluent_russian_is_required_blocks(text):  # Fund
 
 
 @pytest.mark.parametrize("text, why", [
-    ("Russian is required.", blocking.UNCONFIRMED_NO_LEVEL),
     ("You have an excellent command of English and German (B2).", blocking.UNCONFIRMED_NO_QUOTE),  # required or optional: not said
 ])
-def test_an_unread_ad_without_both_the_word_required_and_a_level_stays_unconfirmed(text, why):
+def test_an_unread_ad_that_does_not_say_the_language_is_required_stays_unconfirmed(text, why):
     state = blocking.language_state(unread_job(text), DECLARED)
     assert state["blocking"] == [] and [u["why"] for u in state["unconfirmed"]] == [why]
 
@@ -440,3 +439,94 @@ def test_a_language_that_rounds_off_the_profile_is_optional(line, quote, readabl
 def test_an_optional_word_on_another_bullet_does_not_unblock_a_required_language(before, line, language, text):
     job = language_ad(f"{before}\n{line}", line.strip("* "), (text,))
     assert blocking.language_state(job, DECLARED)["blocking"] == [language]
+
+
+# --- owner decisions of 2026-12-04, second round ----------------------------------------------------------------------
+
+# Decision 1 (TDK-Micronas, English ad): the language line says "rounds out your profile", another line conditions consideration on it.
+CONDITION = "Unfortunately, applications without a valid work permit and sufficient German language skills may not be considered."
+
+
+def test_an_ad_that_conditions_consideration_on_a_language_requires_it():
+    line = "Full professional proficiency in English and German rounds out your profile."
+    job = language_ad(f"* {line}\n\n{CONDITION}", line, ("Full professional proficiency in German",), readable=True)
+    state = blocking.language_state(job, DECLARED)
+    assert state["blocking"] == ["German"] and state["unconfirmed"] == []
+    assert blocking.language_state(job, {"languages": ["German", "English"]})["blocking"] == []
+
+
+@pytest.mark.parametrize("text, language", [  # decision 2: said outright, no level
+    ("Russian is required.", "Russian"),
+    ("German language skills are a must.", "German"),
+    ("Swedish or another Nordic language is required.", "Swedish"),
+    ("Fluent in Swedish, written and oral is a requirement.", "Swedish"),
+    ("English (required), French (required).", "French"),
+    ("You must be based in Germany and be fluent in German, working with our customers.", "German"),
+])
+def test_a_language_the_ad_says_is_required_blocks_without_a_level(text, language):
+    assert blocking.language_state(unread_job(text), DECLARED)["blocking"] == [language]
+
+
+@pytest.mark.parametrize("text", [
+    "Fluent spoken and written English (Finnish not mandatory).",
+    "You must be able to attain Swedish security clearance.",
+    "Our postings are available in English, and in Spanish, where required.",
+    "Advanced level of English (mandatory) and French.",
+    "German is a plus.",
+])
+def test_a_language_the_ad_does_not_demand_never_blocks(text):
+    assert blocking.language_state(unread_job(text), DECLARED)["blocking"] == []
+
+
+def test_a_plus_on_another_language_of_the_quote_does_not_soften_the_required_one():
+    line = "Fluent in German and English; additional languages are an asset."
+    assert blocking.language_state(language_ad(f"* {line}", line, ("Fluent German",), readable=True), DECLARED)["blocking"] == ["German"]
+    soft = "Fluent in English; German is a plus."
+    assert blocking.language_state(language_ad(f"* {soft}", soft, ("German",), readable=True), DECLARED)["blocking"] == []
+
+
+def kinds(sentence, location="Remote", **p):
+    return [b["kind"] for b in blocking.restrictions({"location": location, "description": sentence}, {**prefs(), **p})]
+
+
+@pytest.mark.parametrize("sentence", [  # decision 3
+    "Candidates must be located in the United States.",
+    "Remote and must live in the U.S.",
+    "We require staff members to reside in and work in the continental United States.",
+    "US based applicants only.",
+    "We are not considering candidates who are unable to work and reside in the continental U.S.",
+])
+def test_a_demand_to_be_in_the_us_already_blocks(sentence):
+    assert kinds(sentence) == ["us_residence"]
+
+
+@pytest.mark.parametrize("sentence", [
+    "This is a US-based remote position.",
+    "You are based in Europe or on the US East Coast.",
+    "Candidates must be located in the US or Canada.",
+    "For US based candidates only - the base salary is listed below.",
+    "You must be authorized to work in the United States.",  # a right to work asked for stays Unconfirmed
+    "You work with us and must live our values.",
+])
+def test_a_mention_of_the_us_is_not_a_residence_demand(sentence):
+    assert kinds(sentence) == []
+
+
+@pytest.mark.parametrize("sentence, location, kind", [  # decision 4
+    ("Applicants must currently reside in one of the following states to be considered.", "Remote", "state_restriction"),
+    ("We will only employ those who are legally authorized to work in the United States.", "Remote", "right_to_work"),
+    ("We can only consider candidates who already have the legal right to work in the country where the position is based.",
+     "Milan, Italy", "right_to_work"),
+])
+def test_an_explicit_restriction_the_candidate_does_not_meet_blocks(sentence, location, kind):
+    assert kinds(sentence, location) == [kind]
+
+
+def test_a_restriction_the_candidate_meets_or_a_plain_right_to_work_does_not_block():
+    rights = prefs()["workAuthorization"]
+    only = "We will only employ those who are legally authorized to work in the United States."
+    assert kinds(only, workAuthorization={**rights, "holds": [*rights["holds"], {"jurisdiction": "US"}]}) == []
+    assert kinds("You must have the right to work in Italy.", "Milan, Italy") == []
+    assert kinds(only, workAuthorization={}) == []
+    blocked = score_job({**ad(), "description": ad()["description"] + " " + only}, {**STACK, "jobFitPreferences": prefs()})
+    assert "right_to_work" in [b["kind"] for b in blocked["blockedBy"]]  # the scorer carries it
