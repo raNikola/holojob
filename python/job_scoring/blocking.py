@@ -19,6 +19,8 @@ the profile already expresses:
                        requirement whose postingQuote is found in the ad, or a sentence of the ad text; in both the sentence must say it is required (DEMAND wording), not be softened
                        (`softened`, Step 2d) and not negated ("no clearance required"). A bare mention ("Security clearance.", a benefits line)
                        is `clearance_unconfirmed`: a flag beside the score, never Blocked. The profile holds no clearance field, so no one is exempt.
+  us_residence         the ad says a candidate must already live / be based in the US (not "based in the US" as a description, not "or Canada")
+                       (2026-12-04, second round.)
 
 Location is a state: "in" / "outside" / "unknown" (None when the profile sets no allowedLocations: dormant). A bare "Remote" with no
 country is not country evidence: unknown, never "in", never "outside". The profile has no on-site exclusion field of its own;
@@ -350,8 +352,57 @@ def clearance_unconfirmed(job: dict) -> dict | None:
     return None
 
 
+# --- the employer's residence demand (second round, decision 3) ----------------------------------------------------------------
+_US = r"(?:USA?\b|(?i:united\s+states(?:\s+of\s+america)?\b))"  # "US" in capitals only: "us" is a pronoun
+_IN_US = rf"(?i:(?:with)?in\s+(?:the\s+)?(?:continental\s+)?){_US}"
+_MUST_BE_IN_US = (
+    re.compile(
+        r"(?i:\b(?:must|needs?\s+to|required\s+to|requires?\s+(?:\w+\s+){1,3}to)\s+(?:currently\s+|already\s+)?"
+        r"(?:be\s+(?:currently\s+|physically\s+)?(?:located|based|residing|resident|living)|(?:reside|live)(?:\s+and\s+work)?(?:\s+in\s+and\s+work)?)\s+)"
+        + _IN_US),
+    re.compile(r"(?i:\bmust\s+(?:reside|live))\s+(?i:in\s+and\s+work\s+)" + _IN_US),
+    re.compile(r"(?i:\brequire[sd]?\s+(?:\w+\s+){1,3}to\s+(?:reside|live)\s+in\s+and\s+work\s+in\s+(?:the\s+)?(?:continental\s+)?)" + _US),
+    re.compile(r"(?<![Ff]or )\bUS[- ](?i:based\s+(?:applicants|candidates)\s+only)\b"),  # "For US based candidates only - the salary is" restricts nothing
+    re.compile(r"(?i:\bnot\s+considering\s+candidates\s+who\s+are\s+unable\s+to\s+(?:work\s+and\s+)?reside\s+)" + _IN_US),
+)
+# "... in the US or Canada": the US is not the only place allowed.
+_OR_ELSEWHERE = re.compile(r"^\s*(?:,\s*)?(?:or\b|and/or\b|/)\s*(?!be\b|have\b|able\b|willing\b)", re.I)
+
+def _statements(description) -> list[str]:
+    """The ad's sentences and bullets, with "U.S." kept whole (a split there would cut the demand in two)."""
+    text = re.sub(r"\bU\.\s?S\.(?:\s?A\.)?", "US", re.sub(r"\*+|_{2,}|\\", " ", _plain(description)))
+    return [s for s in (" ".join(p.split()) for p in _SENTENCES.split(text)) if 8 <= len(s) <= 600]
+
+
+def _lives_in_us(prefs: dict) -> bool:
+    return str(prefs.get("country") or "").upper() in ("US", "USA", "UNITED STATES") or any(covers(r, "US") for r in wa._holds(prefs))
+
+
+def us_residence_demand(job: dict, prefs: dict) -> str | None:
+    """The sentence that says a candidate must already be in the US, or None. Dormant with no right to work in the profile."""
+    if not wa._holds(prefs) or _lives_in_us(prefs):
+        return None
+    for sentence in _statements(job.get("description")):
+        if re.search(r"relocat", sentence, re.I):  # moving there is offered: not "already"
+            continue
+        for pattern in _MUST_BE_IN_US:
+            hit = pattern.search(sentence)
+            if hit and not _OR_ELSEWHERE.search(sentence[hit.end():]):
+                return sentence
+    return None
+
+
+def restrictions(job: dict, prefs: dict, found: dict | None = None) -> list[dict]:
+    """The blocking facts of second-round decision 3 (owner, 2026-12-04) as [{"kind", "text"}]."""
+    out = []
+    residence = us_residence_demand(job, prefs)
+    if residence:
+        out.append({"kind": "us_residence", "text": f"the employer requires a candidate already in the US: \"{residence[:300]}\""})
+    return out
+
+
 def blockers(eligible: dict | None, language_names: list[str], location: dict | None, clearance: dict | None = None,
-             regional: dict | None = None) -> list[dict]:
+             regional: dict | None = None, restricted: list[dict] | None = None) -> list[dict]:
     """The blocking facts of one ad as [{"kind", "text"}]; [] when none. `regional` is the regional rules' blocker (an exclusion, or an explicit
     refusal of sponsorship outside the profile's work rights, regional_scoring.blocker); a refusal eligibility already reports is not repeated."""
     out = []
@@ -365,4 +416,4 @@ def blockers(eligible: dict | None, language_names: list[str], location: dict | 
         out.append({"kind": "security_clearance", "text": f"the ad requires a security clearance or US status: \"{clearance['quote']}\""})
     if regional and not (regional["kind"] == "region_sponsorship_refused" and any(b["kind"] == "sponsorship_refused" for b in out)):
         out.append(regional)
-    return out
+    return out + list(restricted or [])

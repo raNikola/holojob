@@ -204,7 +204,8 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
     language_state = blocking.language_state(job, intelligence)
     clearance = blocking.clearance_state(job) if "clearance" in fixes else None
     regional = regional_scoring.assess(job, prefs)  # owner brief 2026-12-02: classification only, the score is untouched
-    blocked_by = blocking.blockers(eligible, language_state["blocking"], location_state, clearance, regional_scoring.blocker(regional))
+    blocked_by = blocking.blockers(eligible, language_state["blocking"], location_state, clearance, regional_scoring.blocker(regional),
+                                   blocking.restrictions(job, prefs, places))
     clearance_flag = blocking.clearance_unconfirmed(job) if "clearance" in fixes and not clearance else None
 
     no_stack = not any(_skill_bank(intelligence))
