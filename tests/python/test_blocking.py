@@ -323,3 +323,22 @@ def test_an_inferred_us_exclusion_says_it_is_an_assumption_and_a_stated_one_does
     text = lambda r: next(b["text"] for b in r["blockedBy"] if b["kind"] == "region_excluded")
     assert "inferred from the US city location, no remote mark" in text(inferred)
     assert "inferred" not in text(stated)
+
+
+# --- security clearance (owner decision 2026-12-04) -------------------------------------------------------------------
+
+DANISH = ("Bear in mind, that we need you to confirm that you can obtain a security clearance by the Danish Defense Intelligence "
+          "Service, and that all adults in your household are not posing any risk to the related risk-evaluation.")
+
+
+def test_we_need_you_to_confirm_you_can_obtain_a_clearance_is_a_demand():
+    job = ad("Warsaw, Poland", extra=DANISH)
+    assert blocking.clearance_state(job)["quote"] == DANISH
+    assert [b["kind"] for b in scored(job)["blockedBy"]] == ["security_clearance"]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Security Clearance Requirement: None", "Security clearance.", "We need you to know that no security clearance is required.",
+])
+def test_a_clearance_that_is_not_demanded_stays_unblocked(sentence):
+    assert blocking.clearance_state(ad("Warsaw, Poland", extra=sentence)) is None
