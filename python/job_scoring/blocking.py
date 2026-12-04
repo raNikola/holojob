@@ -20,7 +20,9 @@ the profile already expresses:
                        (`softened`, Step 2d) and not negated ("no clearance required"). A bare mention ("Security clearance.", a benefits line)
                        is `clearance_unconfirmed`: a flag beside the score, never Blocked. The profile holds no clearance field, so no one is exempt.
   us_residence         the ad says a candidate must already live / be based in the US (not "based in the US" as a description, not "or Canada")
-                       (2026-12-04, second round.)
+  state_restriction    the ad requires residence in one of the US states it lists
+  right_to_work        the ad says only people with the right to work are considered, for a place where the profile holds none.
+                       A right to work merely asked for stays Unconfirmed (eligibility.py). (These three: 2026-12-04, second round.)
 
 Location is a state: "in" / "outside" / "unknown" (None when the profile sets no allowedLocations: dormant). A bare "Remote" with no
 country is not country evidence: unknown, never "in", never "outside". The profile has no on-site exclusion field of its own;
@@ -34,7 +36,7 @@ import re
 
 import eligibility
 import work_authorization as wa
-from geography import REMOTE, covers
+from geography import REMOTE, covers, resolve_countries
 from text_utils import normalize_text
 
 IN, OUTSIDE, UNKNOWN = "in", "outside", "unknown"
@@ -368,6 +370,21 @@ _MUST_BE_IN_US = (
 # "... in the US or Canada": the US is not the only place allowed.
 _OR_ELSEWHERE = re.compile(r"^\s*(?:,\s*)?(?:or\b|and/or\b|/)\s*(?!be\b|have\b|able\b|willing\b)", re.I)
 
+# --- an explicit state or right-to-work restriction (second round, decision 4) -------------------------------------------------
+_STATE_LIST = re.compile(
+    r"\bmust\s+(?:currently\s+)?(?:reside|live|be\s+(?:located|based))\b[^.;]{0,60}?\b(?:(?:one\s+of\s+)?the\s+(?:following|listed)\s+states|"
+    r"(?:one\s+of\s+)?the\s+states\s+listed)\b", re.I)
+_RIGHT = (r"(?:(?:legally\s+)?(?:authori[sz]ed|eligible|permitted|entitled)\s+to\s+work|(?:legal\s+)?right\s+to\s+work|"
+          r"work\s+(?:permit|authori[sz]ation))")
+# "Only" or "will not be considered" makes it a restriction; a right to work merely asked for stays Unconfirmed (first round, decision 7).
+_ONLY_WITH_RIGHT = (
+    re.compile(rf"\bonly\s+(?:be\s+)?(?:consider(?:ing|ed)?|employ|hire|accept)\b(?!\s+visa)[^.;]{{0,80}}?\b{_RIGHT}", re.I),
+    re.compile(rf"\bonly\s+(?:candidates|applicants|applications)\b[^.;]{{0,80}}?\b{_RIGHT}\b[^.;]{{0,80}}?\bconsidered\b", re.I),
+    re.compile(rf"\bwithout\b[^.;]{{0,40}}?\b{_RIGHT}\b[^.;]{{0,60}}?\b(?:will|can)\s*not\s+be\s+considered\b", re.I),
+)
+_WORK_IN = re.compile(r"\bto\s+work\s+in\s+(?:the\s+)?([A-Z][A-Za-z]*(?:\s+[A-Z][A-Za-z]*){0,2})")
+
+
 def _statements(description) -> list[str]:
     """The ad's sentences and bullets, with "U.S." kept whole (a split there would cut the demand in two)."""
     text = re.sub(r"\bU\.\s?S\.(?:\s?A\.)?", "US", re.sub(r"\*+|_{2,}|\\", " ", _plain(description)))
@@ -392,12 +409,40 @@ def us_residence_demand(job: dict, prefs: dict) -> str | None:
     return None
 
 
+def work_restriction(job: dict, prefs: dict, found: dict | None = None) -> tuple[str, str] | None:
+    """(kind, sentence) for an explicit state or right-to-work restriction the candidate does not meet, else None.
+
+    The country of a right-to-work restriction is the one the sentence names, else the job's own; with neither it is not judged.
+    A candidate who can work B2B keeps an ad that accepts B2B unblocked, as for a sponsorship refusal (eligibility.py).
+    """
+    holds = wa._holds(prefs)
+    if not holds:
+        return None
+    description = job.get("description")
+    for sentence in _statements(description):
+        if _STATE_LIST.search(sentence) and not _lives_in_us(prefs):
+            return "state_restriction", sentence
+        if any(p.search(sentence) for p in _ONLY_WITH_RIGHT):
+            named = _WORK_IN.search(sentence)
+            places = resolve_countries(named.group(1)) if named else []
+            places = places or (found or wa.resolve_places(job, prefs))["restricted"]
+            if not places or any(covers(right, p) for right in holds for p in places):
+                continue
+            if (prefs.get("workAuthorization") or {}).get("b2bAvailable") and eligibility.b2b_wording(description):
+                continue
+            return "right_to_work", sentence
+    return None
+
+
 def restrictions(job: dict, prefs: dict, found: dict | None = None) -> list[dict]:
-    """The blocking facts of second-round decision 3 (owner, 2026-12-04) as [{"kind", "text"}]."""
+    """The blocking facts of second-round decisions 3 and 4 (owner, 2026-12-04) as [{"kind", "text"}]."""
     out = []
     residence = us_residence_demand(job, prefs)
     if residence:
         out.append({"kind": "us_residence", "text": f"the employer requires a candidate already in the US: \"{residence[:300]}\""})
+    restricted = work_restriction(job, prefs, found)
+    if restricted:
+        out.append({"kind": restricted[0], "text": f"the ad restricts who may apply and you do not meet it: \"{restricted[1][:300]}\""})
     return out
 
 
