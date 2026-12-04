@@ -6,9 +6,9 @@ the profile already expresses:
   sponsorship_refused  eligibility.py state "sponsorship_refused" (a refusing quote found in the ad, or a right to work required outside
                        the authorized countries; B2B wording keeps it unknown)
   language             the ad REQUIRES a language the profile's declared list does not cover, shown by the ad's own words: either
-                       the extraction's must-have postingQuote found in the description, or, for an ad not read, a clause that says
-                       "required" / "mandatory" / "must" / "essential" next to the language AND states a level. Anything less is
-                       "unconfirmed": a flag beside the score, never Blocked (Step 2c, owner decision 2026-12-04). A text the clause
+                       the extraction's must-have postingQuote found in the description, or a clause that says outright it is required
+                       ("required" / "mandatory" / "must" / "essential" / "is a requirement"; no level needed). Anything less is
+                       "unconfirmed": a flag beside the score, never Blocked (Step 2c, owner decisions 2026-12-04). A text the clause
                        reader cannot read (not English) blocks only on a verified quote that states a level.
                        A sentence saying applications without the language may not be considered requires it too (2026-12-04, second round).
                        With no declared language list the check is dormant: every required language shows as unconfirmed.
@@ -61,10 +61,10 @@ def location_state(job: dict, prefs: dict, found: dict | None = None) -> dict | 
 
 
 UNCONFIRMED_NO_LIST = "no_declared_languages"
-UNCONFIRMED_NO_QUOTE = "no_quote"  # the extraction holds no must-have quote for it (read from the ad's clauses, or unread)
+UNCONFIRMED_NO_QUOTE = "no_quote"  # no must-have quote and no clause saying outright it is required
 UNCONFIRMED_QUOTE_NOT_IN_AD = "quote_not_in_ad"
 UNCONFIRMED_SOFTENED = "softened"  # the ad's own words make the language optional (a plus, preferred ...): the must-have mark is wrong
-UNCONFIRMED_NO_LEVEL = "no_level"  # required, but the ad states no level for it
+UNCONFIRMED_NO_LEVEL = "no_level"  # a non-English quote that states no level
 UNCONFIRMED_ALTERNATIVE = "english_alternative"  # the quote offers English as an alternative in a wording the requirement does not carry
 
 # Wording that makes a demand optional (Step 2d). Checked on the quote and on the few words beside it in the same clause.
@@ -133,6 +133,16 @@ _ENGLISH_ALTERNATIVE = re.compile(
     r"\b(?:oder|ou|eller|ili)\s+(?:auf\s+|in\s+)?(?:engl|anglais|ingl|engels)|\bof\s+(?:in\s+het\s+)?engels")
 _EXPLICIT = re.compile(r"\b(?:required|mandatory|essential|must)\b")
 _EXPLICIT_REACH = 40
+# "Finnish language skills is an absolute requirement", "French and English, both written and spoken, are required": further off.
+_EXPLICIT_LATER = re.compile(r"^[^()]{0,90}?\b(?:is|are)\s+(?:an?\s+)?(?:\w+\s+)?(?:required|mandatory|essential|requirement)\b")
+_CONDITIONAL = re.compile(r"\b(?:where|as|if|when)\s+required\b")  # "Spanish, where required" is about postings
+_NOT_DEMANDED = re.compile(r"\b(?:not|no)\s+(?:an?\s+)?(?:required|mandatory|essential|necessary|must|requirement)\b")
+# "required to be based in Germany and be fluent in German", "must be a French citizen living in France with fluency in French".
+_DEMANDS_FLUENCY = re.compile(r"\b(?:must|required\s+to)\b[^.;]{0,90}?\b(?:fluen\w*|proficien\w*)\s+(?:in\s+)?$")
+# "business-fluent German skills in ... communication (minimum C1 level required ...)".
+_LEVEL_REQUIRED = re.compile(r"^[^.;()]{0,90}?\(\s*minimum\s+[abc][12](?:\s+level)?\s+required\b")
+# "advanced level of English (mandatory) and French": the word in brackets belongs to the language before it, not the one after.
+_BRACKETED_BEFORE = re.compile(r"\((?:required|mandatory|essential|a\s+must)\)\s*(?:and|,|&)\s*$")
 
 
 def _quote_verdict(quotes: list[str], description) -> str | None:
@@ -145,23 +155,50 @@ def _quote_verdict(quotes: list[str], description) -> str | None:
     return None if any(LEVEL.search(f) for f in folded) else UNCONFIRMED_NO_LEVEL
 
 
-def stated_demand(group: frozenset, description) -> tuple[str, bool] | None:
-    """(clause, a level is stated) for the first clause that says outright that a language of `group` is required, else None.
+def _says_required(part: str, name: re.Match) -> bool:
+    """True when the clause says outright that the language named at `name` is required."""
+    from match_engine import gates as g
 
-    For an ad no extraction has read. The clause is the ad's own words (folded). A clause under an optional heading, or one that
-    calls the language a plus, is not a demand."""
+    # "Swedish security clearance", "German market": the name qualifies a subject, so nothing here asks for the language.
+    follower = re.match(r"[\s-]*([a-z]+)", part[name.end():])
+    if follower and follower.group(1) not in g._LANGUAGE_FOLLOWERS and not g._languages_in(follower.group(1)):
+        return False
+    after = part[name.end():]
+    own = _EXPLICIT.search(after[:_EXPLICIT_REACH])  # "English (required), French (required)": French has its own
+    if _BRACKETED_BEFORE.search(part[:name.start()]) and not own:
+        return False
+    near = part[max(0, name.start() - _EXPLICIT_REACH):name.end() + _EXPLICIT_REACH]
+    if _NOT_DEMANDED.search(near) or _CONDITIONAL.search(near):
+        return False
+    return bool(_EXPLICIT.search(near) or _EXPLICIT_LATER.search(after) or _LEVEL_REQUIRED.search(after)
+                or _DEMANDS_FLUENCY.search(part[:name.start()]))
+
+
+def stated_demand(group: frozenset, description) -> str | None:
+    """The first clause that says outright that a language of `group` is required, else None.
+
+    No level is needed (owner decision 2026-12-04, second round). The clause is the ad's own words (folded). A clause under an
+    optional heading, or one that calls the language a plus, is not a demand.
+    """
     from match_engine import gates as g
 
     for clause, under_optional in g._clauses_marked(description):
         for part in g._split_by_marker(clause):
             if under_optional or SOFTENING.search(part) or not all(g._NAME[lang].search(part) for lang in group):
                 continue
-            for lang in group:
-                for name in g._NAME[lang].finditer(part):
-                    near = part[max(0, name.start() - _EXPLICIT_REACH):name.end() + _EXPLICIT_REACH]
-                    if _EXPLICIT.search(near):
-                        return part, bool(LEVEL.search(near))
+            if any(_says_required(part, name) for lang in group for name in g._NAME[lang].finditer(part)):
+                return part
     return None
+
+
+def _quote_softened(group: frozenset, quote, description) -> bool:
+    """language_softened, read on the sentences of the quote that name the language: in "Fluent in German and English; additional
+    languages are an asset" the asset is not German."""
+    from match_engine import gates as g
+
+    pieces = [p.strip() for p in re.split(r"(?<=[^\W\d])[.;]\s+|(?<=\))[.;]\s+", _plain(quote)) if p.strip()]
+    named = [p for p in pieces if any(g._NAME[lang].search(normalize_text(p)) for lang in group)]
+    return any(language_softened(p, description) for p in named or [quote])
 
 
 # "Applications without a valid work permit and sufficient German skills may not be considered": consideration depends on the
@@ -188,7 +225,7 @@ def language_state(job: dict, intelligence: dict) -> dict:
     A required demand the declared list does not cover (close relatives count; an "A or B" group is covered by one) is blocking
     only when a must-have language requirement of the extraction names it with a postingQuote found in the ad's description
     (eligibility.quote_in_text). Otherwise unconfirmed: a demand read from the ad's clauses has no quote, an unread ad has no
-    extraction, and an empty list declares nothing. An ad not read at all blocks on `stated_demand` with a level. An ad whose
+    extraction, and an empty list declares nothing. A clause that says outright the language is required (`stated_demand`) blocks too. An ad whose
     text cannot be read (gates.language_text_readable) says nothing beyond the extraction's verified quotes.
     """
     from match_engine import gates as g
@@ -213,22 +250,25 @@ def language_state(job: dict, intelligence: dict) -> dict:
             else:
                 out["blocking"].append(name)
     for group, level in g.language_demands(job, requirements) if readable else []:
-        if level != g.REQUIRED or group & covered:
+        if level == g.OPTIONAL or group & covered:
             continue
         name = " or ".join(sorted(group))
+        if level == g.MENTIONED:  # "German language skills are a must": the demand reader's markers miss it
+            if spoken and stated_demand(group, description):
+                out["blocking"].append(name)
+            continue
         if not spoken:
             out["unconfirmed"].append({"language": name, "why": UNCONFIRMED_NO_LIST})
         elif any(eligibility.quote_in_text(q, description) for q in quotes.get(group, [])):
-            if any(language_softened(q, description) for q in quotes[group] if eligibility.quote_in_text(q, description)):
+            if any(_quote_softened(group, q, description) for q in quotes[group] if eligibility.quote_in_text(q, description)):
                 out["unconfirmed"].append({"language": name, "why": UNCONFIRMED_SOFTENED})
             else:
                 out["blocking"].append(name)
         else:
-            stated = None if job.get("llmFacts") else stated_demand(group, description)
-            if stated and stated[1]:
+            if stated_demand(group, description):
                 out["blocking"].append(name)
                 continue
-            why = UNCONFIRMED_QUOTE_NOT_IN_AD if quotes.get(group) else UNCONFIRMED_NO_LEVEL if stated else UNCONFIRMED_NO_QUOTE
+            why = UNCONFIRMED_QUOTE_NOT_IN_AD if quotes.get(group) else UNCONFIRMED_NO_QUOTE
             out["unconfirmed"].append({"language": name, "why": why})
     for lang in sorted(conditioned_languages(description) - covered) if spoken else []:
         if lang not in out["blocking"]:
