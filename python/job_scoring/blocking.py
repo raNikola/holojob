@@ -12,7 +12,8 @@ the profile already expresses:
                        reader cannot read (not English) blocks only on a verified quote that states a level.
                        A sentence saying applications without the language may not be considered requires it too (2026-12-04, second round).
                        With no declared language list the check is dormant: every required language shows as unconfirmed.
-                       A declared language is never compared by level: only presence on the list.
+                       A language demand under a heading that says mandatory blocks without "required" (third round, `clause_demands`),
+                       and a required "A and/or B and C" is (A or B) and C. A declared language is never compared by level: only presence on the list.
   location             the ad names a place outside the profile's allowedLocations, or states a geography outside them
   security_clearance   the ad REQUIRES a security clearance (security / TS-SCI / top secret / secret / public trust / NATO secret clearance)
                        or a US citizenship / "U.S. person" status (scoringVersion 1.6, owner brief 2026-11-18). Evidence is verbatim: a must-have
@@ -223,8 +224,143 @@ def conditioned_languages(description) -> set[str]:
     return out
 
 
+# --- the ad's own mandatory section, and mixed "A and/or B and C" lists (owner decision 2026-12-04, third round) --------------
+# A heading counts as mandatory only when its own words say so. "What you bring", "Your profile", "About you" or a plain
+# "Qualifications" do not (open owner question), and neither does anything below an optional heading. Folded text.
+_MANDATORY_HEADING = re.compile(
+    r"\b(?:required|requirements?|mandatory|must[- ]?haves?|essential|minimum|basic qualifications|anforderungen|"
+    r"stellenanforderungen|voraussetzungen|functie[- ]?eisen|uslovi|requisitos|requisiti|exigences|prerequis)\b")
+_OPTIONAL_HEADING = re.compile(r"\b(?:desired|desirable|not required|additional)\b")
+# Read only by this rule, on top of SOFTENING (which the clearance rule shares): "French is a +", "Japanese ideal".
+_SOFT_HERE = re.compile(r"\ba \+|\(\+\)|\+\s*$|\bideal\b(?!\s+candidate)|\bwelcome\b|\bhighly recommended\b|\bpreference\b")
+_OR = re.compile(r"\bor\b|\boder\b|\bili\b|/")
+_AND = re.compile(r"\band\b(?!\s*/)|&|\bas well as\b|\bplus\b|\bund\b")
+
+
+def sections(description) -> list[tuple[str, str | None]]:
+    """(raw line, the mandatory heading above it or None). Any other heading ends the mandatory section."""
+    from match_engine import gates as g
+
+    out, mandatory = [], None
+    for line in g._LINE_BREAK.split(html.unescape(description or "")):
+        text = normalize_text(line)
+        if not text:
+            continue
+        bare = text.strip(" *_#:")
+        titled = line.strip().startswith("#") or line.strip().rstrip("*_ ").endswith(":")
+        # A short unpunctuated line that names a language is content ("Fluent in French and English"), not a heading.
+        if g._is_heading(line, bare) and (titled or _MANDATORY_HEADING.search(bare) or not g._languages_in(bare)):
+            optional = g._OPTIONAL.search(bare) or SOFTENING.search(bare) or _OPTIONAL_HEADING.search(bare)
+            mandatory = " ".join(line.split()).strip(" *_#:") if _MANDATORY_HEADING.search(bare) and not optional else None
+            continue
+        out.append((line, mandatory))
+    return out
+
+
+def _named(part: str) -> list[tuple[int, int, str]]:
+    """The languages named as languages, in order; "German market" or "French law" names a subject."""
+    from match_engine import gates as g
+
+    found = []
+    for lang, name in g._NAME.items():
+        for hit in name.finditer(part):
+            follower = re.match(r"[\s-]*([a-z]+)", part[hit.end():])
+            if follower and follower.group(1) not in g._LANGUAGE_FOLLOWERS and not g._languages_in(follower.group(1)):
+                continue
+            found.append((hit.start(), hit.end(), lang))
+    return sorted(found)
+
+
+def language_groups(part: str) -> tuple[list[frozenset], bool]:
+    """(the alternative groups of one clause, whether it mixes "or" with "and").
+
+    "or" binds its two neighbours, "and" separates them, a bare comma takes the next connector of the list:
+    "Dutch and/or French and English" is (Dutch or French) and English; "Dutch, French or English" is any one of them.
+    """
+    names = _named(part)
+    if not names:
+        return [], False
+    joins, nxt = [], "and"
+    for i in range(len(names) - 2, -1, -1):
+        between = part[names[i][1]:names[i + 1][0]]
+        nxt = "and" if _AND.search(between) else "or" if _OR.search(between) else nxt if "," in between else "and"
+        joins.insert(0, nxt)
+    groups = [{names[0][2]}]
+    for join, (_, _, lang) in zip(joins, names[1:]):
+        if join == "or":
+            groups[-1].add(lang)
+        else:
+            groups.append({lang})
+    return [frozenset(x) for x in groups], "or" in joins and "and" in joins
+
+
+def _asked(part: str) -> bool:
+    """True when a language of the clause stands next to wording that asks for a command of it (a bare mention does not)."""
+    from match_engine import gates as g
+
+    for start, end, _ in _named(part):
+        before, after = part[max(0, start - 40):start], part[end:end + 40]
+        if _NOT_DEMANDED.search(part[max(0, start - 40):end + 40]) or _CONDITIONAL.search(part[max(0, start - 40):end + 40]):
+            continue
+        if (re.search(g._ASK_BEFORE_STRICT, before) or re.search(g._ASK_AFTER_STRICT, after)
+                or LEVEL.search(before) or LEVEL.search(after) or re.search(r"\blanguages?\s*:", before)):
+            return True
+    return False
+
+
+# "one other European language (e.g., French or German)": the names are examples, the demand is not for them. Read on the raw line.
+_EXAMPLES = re.compile(r"\b(?:e\.\s?g\.|such as|for example|for instance)([^)\n]{0,80})", re.I)
+
+
+def _optional_here(text: str) -> bool:
+    from match_engine import gates as g
+
+    return any(p.search(text) for p in (SOFTENING, SOFTENING_OTHER, ROUNDS_OFF, g._OPTIONAL, _SOFT_HERE))
+
+
+def _statements_of(clause: str) -> list[str]:
+    """The parts of a clause read on their own. "German is an advantage, fluent English required" is two; a language list
+    ("German, Dutch, French or Polish is preferred") is one, so the optional word covers all of it."""
+    from match_engine import gates as g
+
+    if _optional_here(clause) and any(g._languages_in(piece) and len(piece.split()) <= 1 for piece in clause.split(", ")):
+        return [clause]
+    return g._split_by_marker(clause)
+
+
+def clause_demands(description) -> list[dict]:
+    """[{"group", "quote", "rule", "heading"}] for the demands read from the ad's own lines.
+
+    mandatory_section: a language demand under a mandatory heading, with or without "required".
+    mixed_list: an outright requirement of "A and/or B and C", which is more than one group.
+    A clause that makes the language optional is neither. The quote is the ad's own line.
+    """
+    from match_engine import gates as g
+
+    out = []
+    for line, heading in sections(description):
+        if any(g._languages_in(normalize_text(hit.group(1))) for hit in _EXAMPLES.finditer(line)):
+            continue
+        for raw in g._CLAUSE_BREAK.split(line):
+            clause = normalize_text(raw)
+            for part in _statements_of(clause) if clause else []:
+                if _optional_here(part):
+                    continue
+                groups, mixed = language_groups(part)
+                if heading and groups and _asked(part):
+                    rule = "mandatory_section"
+                elif mixed and any(_says_required(part, hit) for name in g._NAME.values() for hit in name.finditer(part)):
+                    rule = "mixed_list"
+                else:
+                    continue
+                quote = " ".join(raw.split()).strip(" *_#:-")
+                out += [{"group": group, "quote": quote, "rule": rule, "heading": heading} for group in groups]
+    return out
+
+
 def language_state(job: dict, intelligence: dict) -> dict:
-    """{"blocking": [names], "unconfirmed": [{"language", "why"}], "listDeclared": bool} for the languages the ad requires.
+    """{"blocking": [names], "unconfirmed": [{"language", "why"}], "listDeclared": bool, "evidence": [...]} for the languages
+    the ad requires. `evidence` is the ad's line behind each `clause_demands` blocker (owner decision 2026-12-04, third round).
 
     A required demand the declared list does not cover (close relatives count; an "A or B" group is covered by one) is blocking
     only when a must-have language requirement of the extraction names it with a postingQuote found in the ad's description
@@ -236,7 +372,7 @@ def language_state(job: dict, intelligence: dict) -> dict:
 
     declared = [str(x) for x in intelligence.get("languages") or []]
     spoken = set(g._spoken({"languages": declared}))
-    out = {"blocking": [], "unconfirmed": [], "listDeclared": bool(spoken)}
+    out = {"blocking": [], "unconfirmed": [], "listDeclared": bool(spoken), "evidence": []}
     requirements = (job.get("llmFacts") or {}).get("requirements") or None
     covered = g.covered_languages(spoken)
     quotes = g.must_language_quotes(requirements)
@@ -278,6 +414,17 @@ def language_state(job: dict, intelligence: dict) -> dict:
         if lang not in out["blocking"]:
             out["blocking"].append(lang)
         out["unconfirmed"] = [u for u in out["unconfirmed"] if u["language"] != lang]
+    # most ads name no language outside the list: their lines are not read
+    candidates = spoken and readable and g._languages_in(normalize_text(description)) - covered
+    for demand in clause_demands(description) if candidates else []:
+        if demand["group"] & covered or not eligibility.quote_in_text(demand["quote"], description):
+            continue
+        name = " or ".join(sorted(demand["group"]))
+        if not any(e["language"] == name for e in out["evidence"]):
+            out["evidence"].append({"language": name, "quote": demand["quote"][:300], "rule": demand["rule"], "heading": demand["heading"]})
+        if name not in out["blocking"]:
+            out["blocking"].append(name)
+        out["unconfirmed"] = [u for u in out["unconfirmed"] if u["language"] != name]
     out["blocking"].sort()
     out["unconfirmed"].sort(key=lambda u: u["language"])
     return out

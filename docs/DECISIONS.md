@@ -3117,3 +3117,13 @@ Open: (a) decision 1 above; (b) whether a currently blocked, undeclared language
 - **5. Siemens US:** Blocked by the regional US on-site / hybrid exclusion and by the ads' own sponsorship refusals; no rule changed. **Implementation error fixed:** `regional_rules.job_countries` read a US state code as a country ("Palo Alto, CA, USA" was Canada and the US), which skipped the exclusion.
 - Measured read only on the stored rows (production data not written): Blocked 3936 (previous code) -> 3983 (decisions 1-4) -> 4659 (state codes); Recommended 776 -> 775 -> 739, none in.
 - The word lists and patterns are own proposals (`blocking.py`).
+
+## Blocking, third round: mandatory sections and "and/or" lists (2026-12-04, owner decision; blocking only)
+
+- **Principle (owner):** a required qualification the candidate does not meet blocks; a preferred one does not.
+- **A language demand under a heading that says mandatory blocks**, with or without "required" (`blocking.clause_demands`, readable English text only). Mandatory means the heading's own words: required, requirements, mandatory, must have, essential, minimum / basic qualifications, Anforderungen, Voraussetzungen, functie-eisen, uslovi, requisitos, requisiti, exigences, prérequis; never an optional heading. The blocker keeps the ad's line (`language_state` `evidence`).
+- Not a demand: optional wording on the clause (also "a +", "ideal", "preference", "welcome"), a language list given as examples ("e.g. French or German"), a bare mention.
+- **A required "A and/or B and C" list is (A or B) and C** (Expleo: "Dutch and/or French and English is required"). Before, the whole list counted as alternatives, so English satisfied it. `gates.py`, the engine gate and every score are unchanged.
+- Measured read only on the stored rows (nothing written): Blocked 4659 -> 4690, Recommended 739 -> 734 (5 out, 0 in), none unblocked.
+- **Recommended is the Jobs list's view** (`queryJobList`, Active, `fitView: recommended`). The Analytics card "Recommended" (`computeJobStats` over every stored scored row) is a different population: 776 against 920 on the same data was 123 archived, 12 hidden copies and 9 ads whose only shown copy is not recommended. Not changed.
+- Open, owner questions: headings that do not say mandatory ("What you bring", "Your profile", "About you", "Qualifications", "What we're looking for", "What you need"); non-English ads under a mandatory heading; the stats card; the 9 hidden-copy rows.
