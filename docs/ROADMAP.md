@@ -27,6 +27,7 @@ As of 2026-11-23. The deployed image is built from `4a64657` (tag `release-20261
 
 ## Open items
 
+- **"Rounds off your profile" is optional (2026-12-04):** built, not deployed; the HDI, ÖGK, Mendo and second Siemens Healthineers ads are an open owner question (DECISIONS, same title).
 - **Blocking corrections (2026-12-04):** built, not deployed (decisions 5, 6, 7, 9). Open owner questions, including the NOT EVIDENCED ceiling: DECISIONS "Blocking rules corrected".
 
 ### 0. Re-scrape follow-up, built on list-cleanup 2026-12-02, not deployed

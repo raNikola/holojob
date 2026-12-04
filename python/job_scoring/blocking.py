@@ -72,6 +72,13 @@ SOFTENING = re.compile(
     r"desirable|beneficial|helpful|ideally|optional|an\s+asset|not\s+(?:required|necessary|mandatory))\b",
     re.I,
 )
+# "These languages round off your profile" (English and German) makes a language optional. Languages only: the clearance rule reads SOFTENING.
+ROUNDS_OFF = re.compile(
+    r"\bround(?:s|ed|ing)?\s+(?:off|out)\s+(?:your|the)\s+profile\b|"
+    r"\brunde(?:n|t)\s+(?:dein|ihr)\s+profil\b[^.;\n]{0,20}?\bab\b|"
+    r"\bprofil\s+wird\s+abgerundet\b",
+    re.I,
+)
 _SOFT_REACH = 40  # characters read before and after the quote
 _CLAUSE_EDGE = re.compile(r"[.;\n]|\*\s")
 
@@ -104,6 +111,11 @@ def softened(quote, description, pattern: re.Pattern = SOFTENING) -> str | None:
     return hit.group(0) if hit else None
 
 
+def language_softened(quote, description) -> bool:
+    """True when the ad's own words make the quoted language demand optional."""
+    return bool(softened(quote, description) or softened(quote, description, ROUNDS_OFF))
+
+
 # The three patterns below read folded text (normalize_text: lower case, no diacritics).
 # A stated level, in the languages the stored ads are written in. Without one a newly read demand stays unconfirmed.
 LEVEL = re.compile(
@@ -125,7 +137,7 @@ _EXPLICIT_REACH = 40
 def _quote_verdict(quotes: list[str], description) -> str | None:
     """None when a verified quote may block a text the clause reader cannot read, else why it stays unconfirmed."""
     folded = [normalize_text(_plain(q)) for q in quotes]
-    if any(softened(q, description) or softened(f, normalize_text(_plain(description)), SOFTENING_OTHER) for q, f in zip(quotes, folded)):
+    if any(language_softened(q, description) or softened(f, normalize_text(_plain(description)), SOFTENING_OTHER) for q, f in zip(quotes, folded)):
         return UNCONFIRMED_SOFTENED
     if any(_ENGLISH_ALTERNATIVE.search(f) for f in folded):
         return UNCONFIRMED_ALTERNATIVE
@@ -188,7 +200,7 @@ def language_state(job: dict, intelligence: dict) -> dict:
         if not spoken:
             out["unconfirmed"].append({"language": name, "why": UNCONFIRMED_NO_LIST})
         elif any(eligibility.quote_in_text(q, description) for q in quotes.get(group, [])):
-            if any(softened(q, description) for q in quotes[group] if eligibility.quote_in_text(q, description)):
+            if any(language_softened(q, description) for q in quotes[group] if eligibility.quote_in_text(q, description)):
                 out["unconfirmed"].append({"language": name, "why": UNCONFIRMED_SOFTENED})
             else:
                 out["blocking"].append(name)

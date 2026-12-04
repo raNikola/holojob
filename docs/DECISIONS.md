@@ -3101,3 +3101,9 @@ Owner decision numbers as in the brief.
 Measured on the stored rows, on a scratch copy (production data not written): 116 rows newly Blocked (language 85, sponsorship 29, clearance 2), 32 no longer Blocked, Recommended 797 -> 776 (21 out, 0 in). The 169 Recommended rows whose required languages are all declared did not change.
 
 Open: (a) decision 1 above; (b) whether a currently blocked, undeclared language with no stated level (11 rows) should become unconfirmed, and whether declared languages should ever be compared by level; (c) the Jobgether regional case: US-located remote ads whose text names no territory are kept with a warning and stay in Recommended (regional rules not touched); (d) the US-city inference (kept); (e) bare clearance list items ("Active Secret clearance", "Eligible to obtain a German security clearance") stay unconfirmed: required or optional is not stated in the line.
+
+## "Rounds off your profile" is optional wording (2026-12-04, owner brief; language blocking only)
+
+- A required-language quote that says the languages round off the profile ("rounds out your profile", "runden dein / Ihr Profil ab", "Dein Profil wird abgerundet durch") is softened: unconfirmed, never Blocked (`blocking.ROUNDS_OFF`, read only by the language check; the clearance rule and the engine gate are unchanged).
+- Measured read only on the stored rows: 4 rows unblocked (E.ON, TDK-Micronas twice, Siemens Healthineers once), none newly blocked, Recommended unchanged.
+- Open, owner question: the HDI, ÖGK and Mendo ads and a second Siemens Healthineers ad stay Blocked (the optional word is on another bullet, not on the language line). The English TDK-Micronas ad is now unblocked although its note says applications without sufficient German skills may not be considered.
