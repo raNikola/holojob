@@ -99,9 +99,17 @@ _NOT_A_PLACE = re.compile(r"^(?:remote|worldwide|global|anywhere|hybrid|on-?site
 _STATE_BEFORE_US = re.compile(r",\s*(?:%s)(?:\s+\d{5})?(?=\s*,\s*(?:USA?|United States(?: of America)?)\b)" % "|".join(sorted(_US_STATES)))
 
 
+# "City, XX" and nothing else. Where XX is both a US state and a country code (CA, DE, IL, MD, AL, ...) the code alone cannot say which.
+_CITY_STATE = re.compile(r"^[^,;|/()]+,\s*(%s)(?:\s+\d{5})?$" % "|".join(sorted(_US_STATES)))
+
+
 def job_countries(job: dict) -> list[str]:
     """The countries the board's location names, in order. "Austin, TX" gives US (a state code with no country). Else the model's jobCountry."""
     location = _STATE_BEFORE_US.sub("", job.get("location") or "")
+    # LinkedIn writes a country by its name, so its "City, XX" is a US state; so is any board's when the ad was read as a US job.
+    if _CITY_STATE.match(location.strip()) and (str(job.get("site") or "").lower() == "linkedin"
+                                                 or str((job.get("llmFacts") or {}).get("jobCountry") or "").upper() == "US"):
+        return ["US"]
     found = _geo.resolve_countries(location)
     if not found:
         parts = [p.strip() for p in re.split(r"[,;|/()]", location) if p.strip()]
