@@ -528,6 +528,22 @@ _MUST_BE_IN_US = (
     re.compile(r"(?<![Ff]or )\bUS[- ](?i:based\s+(?:applicants|candidates)\s+only)\b"),  # "For US based candidates only - the salary is" restricts nothing
     re.compile(r"(?i:\bnot\s+considering\s+candidates\s+who\s+are\s+unable\s+to\s+(?:work\s+and\s+)?reside\s+)" + _IN_US),
 )
+# A remote role limited to US residents ("This is a remote role based in the USA", "candidates located anywhere in the continental US"):
+# the same demand in the ad's own wording (owner decision 2026-12-05). "Customers worldwide" and the like restrict and open nothing.
+_THE_US = rf"(?i:(?:the\s+)?(?:(?:continental|contiguous)\s+)?){_US}"
+_ROLE = r"(?:role|position|job|opportunity)"
+_US_REMOTE = (
+    re.compile(rf"(?i:\bremote\s+{_ROLE}\s+(?:that\s+is\s+)?(?:based|located)\s+(?:with)?in\s+){_THE_US}"),
+    re.compile(rf"\bUS[- ](?i:based,?\s+(?:fully[- ])?remote\s+{_ROLE}\b)"),
+    re.compile(rf"(?i:\b{_ROLE}\s+is\s+(?:fully\s+|100%\s+)?remote\s+(?:with)?in\s+){_THE_US}"),
+    re.compile(r"(?i:\b(?:remote|candidates?|applicants?|work(?:ing)?\s+from|located|based|live|living|reside|hir(?:e|ing))\b[^.;]{0,60}?"
+               r"\banywhere\s+(?:with)?in\s+)" + _THE_US),
+)
+# "For remote roles based in the US the salary is", "if this is a remote role": about a case, not about who may apply.
+_NOT_THIS_ROLE = re.compile(r"\b(?:for|if|whether)\b[^.;]{0,40}$", re.I)
+_PAY_NOTE = re.compile(r"\b(?:salary|compensation|pay\s+(?:range|scale|transparency))\b|\$\s?\d", re.I)
+_SOME_ROLES = re.compile(r"\bfor\s+(?:most|some|certain|many)\s+(?:positions|roles)\b", re.I)  # a hedge about other jobs, not this one
+_AND_ELSEWHERE = re.compile(r"^\s*(?:[,(]\s*)?(?:(?:and|&|\+)\s*(?:the\s+)?(?=[A-Z])|or\s+anywhere\b)")
 # "... in the US or Canada": the US is not the only place allowed.
 _OR_ELSEWHERE = re.compile(r"^\s*(?:,\s*)?(?:or\b|and/or\b|/)\s*(?!be\b|have\b|able\b|willing\b)", re.I)
 
@@ -566,6 +582,13 @@ def us_residence_demand(job: dict, prefs: dict) -> str | None:
         for pattern in _MUST_BE_IN_US:
             hit = pattern.search(sentence)
             if hit and not _OR_ELSEWHERE.search(sentence[hit.end():]):
+                return sentence
+        if _PAY_NOTE.search(sentence) or SOFTENING.search(sentence) or _SOME_ROLES.search(sentence):
+            continue
+        for pattern in _US_REMOTE:
+            hit = pattern.search(sentence)
+            rest = sentence[hit.end():] if hit else ""
+            if hit and not (_NOT_THIS_ROLE.search(sentence[:hit.start()]) or _OR_ELSEWHERE.search(rest) or _AND_ELSEWHERE.search(rest)):
                 return sentence
     return None
 
