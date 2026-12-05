@@ -457,6 +457,10 @@ DEMAND = re.compile(
 _SENTENCES = re.compile(r"\n\s*\n|(?<=[.!?])\s+|\s*\*\s+|\n")
 
 
+# _SENTENCES, but "U.S." does not end a sentence: "must hold an active U.S. Secret clearance" is one. The text is not rewritten, so quotes stay verbatim.
+_CLEARANCE_SENTENCES = re.compile(r"\n\s*\n|(?<=[.!?])(?<!\bU\.S\.)(?<!\bU\. S\.)(?<!\bU\.S\.A\.)\s+|\s*\*\s+|\n")
+
+
 def _mention(sentence: str, description) -> bool:
     """True when the sentence names a clearance / US status that nothing negates and the ad does not soften (a mention, not yet a demand)."""
     plain = _plain(sentence)
@@ -484,7 +488,7 @@ def clearance_state(job: dict) -> dict | None:
         if (req or {}).get("importance") == "must" and quote and CLEARANCE.search(_plain(quote)) \
                 and eligibility.quote_in_text(quote, description) and _demanded(quote, description):
             return {"kind": "security_clearance", "quote": quote[:300], "basis": "requirement"}
-    for part in _SENTENCES.split(re.sub(r"\*+|_{2,}", " ", _plain(description))):
+    for part in _CLEARANCE_SENTENCES.split(re.sub(r"\*+|_{2,}", " ", _plain(description))):
         sentence = " ".join(part.split())
         if 8 <= len(sentence) <= 600 and CLEARANCE.search(sentence) and _demanded(sentence, description):
             return {"kind": "security_clearance", "quote": sentence[:300], "basis": "ad_text"}
@@ -504,7 +508,7 @@ def clearance_unconfirmed(job: dict) -> dict | None:
         if (req or {}).get("importance") == "must" and quote and CLEARANCE.search(_plain(quote)) \
                 and eligibility.quote_in_text(quote, description) and _mention(quote, description):
             return {"quote": quote[:300]}
-    for part in _SENTENCES.split(re.sub(r"\*+|_{2,}", " ", _plain(description))):
+    for part in _CLEARANCE_SENTENCES.split(re.sub(r"\*+|_{2,}", " ", _plain(description))):
         sentence = " ".join(part.split())
         if 8 <= len(sentence) <= 600 and CLEARANCE.search(sentence) and _mention(sentence, description):
             return {"quote": sentence[:300]}
