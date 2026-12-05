@@ -70,7 +70,7 @@ LOCATION_RESULTS = {
 LANGUAGES = {
     "English": r"english|englesk\w*",
     "Serbian": r"serbian|srpsk\w*",
-    "Croatian": r"croatian|hrvatsk\w*",
+    "Croatian": r"(?<!serbo-)(?<!serbo )croatian|hrvatsk\w*",  # not the second half of "Serbo-Croatian"
     "Bosnian": r"bosnian|bosansk\w*",
     "Montenegrin": r"montenegrin|crnogorsk\w*",
     # "BCS" alone is the British Computer Society in a UK ad, so it counts only next to "language".
@@ -273,9 +273,10 @@ def required_languages(job: dict, requirements: list[dict] | None = None) -> set
 
 # Languages that count as one for the candidate: speaking any member covers all of them, and
 # `also` are covered too. Small on purpose; an entry is an owner decision (ENGINE_CONTRACT.md).
+# Croatian, Bosnian, Montenegrin and Macedonian are not covered (owner decision 2026-12-05): each needs its own entry in the profile.
+# "Serbo-Croatian" is a name that includes Serbian.
 LANGUAGE_COVERAGE = (
-    {"members": frozenset({"Serbian", "Croatian", "Bosnian", "Montenegrin", "Serbo-Croatian"}),
-     "also": frozenset({"Macedonian"})},  # the owner states he understands Macedonian
+    {"members": frozenset({"Serbian", "Serbo-Croatian"}), "also": frozenset()},
 )
 
 
