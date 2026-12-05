@@ -41,6 +41,13 @@ def ledger_of(*entries, **top):
 
 
 FOUND = entry(1, lastRunId=RUN, lastRunPos=0)
+SAME_TEXT = "One posting, listed twice with the very same words. " * 6
+
+
+def copy_of_one(n, text=SAME_TEXT, **fields):
+    made = entry(n, **fields)
+    made["job"] = {**made["job"], "title": "Product Manager", "description": text}
+    return made
 HELD = entry(2, lastRunId="r1", heldRunId=RUN)
 PROVEN = entry(3, lastRunId="r1", heldRunId=RUN, absentSince=NOW, absentRuns=1, lastAbsentRunId=RUN)
 NOT_RETURNED = entry(4, lastRunId="r1")
@@ -75,8 +82,8 @@ def test_every_kind_of_entry_gets_its_class():
 
 
 def test_a_cross_post_still_listed_under_another_copy_says_so():
-    copy_of_found = entry(8, lastRunId="r1", roleKey=FOUND["roleKey"])
-    answer = all_ads.build(ledger_of(FOUND, copy_of_found, NOT_RETURNED), None)
+    found = copy_of_one(1, lastRunId=RUN, lastRunPos=0)
+    answer = all_ads.build(ledger_of(found, copy_of_one(8, lastRunId="r1"), NOT_RETURNED), None)
     by_id = {row["jobId"]: row for row in answer["rows"]}
     assert by_id["j8"]["class"] == "absent" and by_id["j8"]["reason"].startswith("Still listed under another copy of this ad")
     assert by_id["j4"]["reason"].startswith("Not returned by the latest search")
@@ -295,7 +302,7 @@ def test_only_a_row_it_decided_counts_as_left_out():
 
 
 def test_a_cross_post_of_a_left_out_source_gives_the_source_reason():
-    answer = all_ads.build(ledger_of(FOUND, entry(11, lastRunId="r1", provider="workable", roleKey=FOUND["roleKey"])), None)
+    answer = all_ads.build(ledger_of(FOUND, entry(11, lastRunId="r1", provider="workable")), None)
     row = next(r for r in answer["rows"] if r["jobId"] == "j11")
     assert row["reason"] == "Its source was not part of the latest run" and answer["meta"]["diagnostics"]["absentListedElsewhere"] == 0
 
@@ -416,10 +423,13 @@ def test_every_row_has_the_same_fields_and_no_score():
     assert len(shapes) == 1 and all(row["matchScore"] is None for row in answer["rows"])
 
 
-def test_copies_of_one_role_share_a_copy_group_and_a_filtered_ad_has_none():
-    answer = all_ads.build(ledger_of(FOUND, entry(8, lastRunId="r1", roleKey=FOUND["roleKey"]), entry(9, roleKey=None), entry(10, roleKey="")), store_of(a=record(1)))
+def test_only_one_posting_shares_a_copy_group_and_a_filtered_ad_has_none():
+    """The stored roleKey of an older ledger (title and company) is not read: a different text under the same title is another posting."""
+    answer = all_ads.build(ledger_of(copy_of_one(1, lastRunId=RUN, roleKey="tc:old"), copy_of_one(8, roleKey="tc:old"),
+                                     copy_of_one(9, text="Another posting entirely, in other words. " * 6, roleKey="tc:old"), entry(10)), store_of(a=record(1)))
     groups = {row["jobId"]: row["copyGroup"] for row in answer["rows"]}
-    assert groups == {"j1": FOUND["roleKey"], "j8": FOUND["roleKey"], "j9": None, "j10": None, "a": None}
+    assert groups["j1"] and groups["j1"] == groups["j8"] and groups["j9"] not in (None, groups["j1"])
+    assert groups["j10"] is None and groups["a"] is None
 
 
 def test_an_entry_with_no_ad_is_left_out_and_counted():

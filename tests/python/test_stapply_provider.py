@@ -96,9 +96,10 @@ def test_an_ad_the_ledger_holds_is_never_returned_whatever_its_url_looks_like(mo
     known = StapplyProvider._canonical(row(1))
     write_ledger(tmp_path, {
         known["jobId"]: {"job": known},  # the same job id
-        "otherid": {"job": {"jobUrl": "https://elsewhere.example.com/a", "title": "Senior Product Manager", "company": "Company 2", "location": "x"}},  # same title and company
+        "otherid": {"job": {**StapplyProvider._canonical(row(2)), "jobId": "otherid", "jobUrl": "https://elsewhere.example.com/a",
+                            "description": "The very same posting text. " * 12}},  # the same posting at another address
     })
-    provider = provider_with(tmp_path, [row(1), row(2), row(3)])
+    provider = provider_with(tmp_path, [row(1), row(2, description="The very same posting text. " * 12), row(3)])
     ads = run(provider)
     assert [a["company"] for a in ads] == ["Company 3"]
     assert provider.last_outcome.engine["knownInLedger"] == 2

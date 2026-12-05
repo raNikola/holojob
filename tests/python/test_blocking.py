@@ -517,7 +517,7 @@ def test_a_demand_to_be_in_the_us_already_blocks(sentence):
 
 
 @pytest.mark.parametrize("sentence", [
-    "This is a US-based remote position.",
+    "We are a US-based remote company.",
     "You are based in Europe or on the US East Coast.",
     "Candidates must be located in the US or Canada.",
     "For US based candidates only - the base salary is listed below.",

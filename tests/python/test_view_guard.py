@@ -25,7 +25,7 @@ import run_scoring
 import staging
 import view_guard
 from conftest import select_provider
-from dedupe_jobs import _crosspost_key, dedupe_jobs
+from dedupe_jobs import posting_key, dedupe_jobs
 from export_jobs import discovered_payload
 from match_engine import shadow
 from test_import import Prov, canon, hand_run, latest, load, OK
@@ -106,7 +106,7 @@ def test_the_real_18_mb_ledger_shape_migrates_without_a_manual_step(tmp_path, mo
     old_ad = canon(1)
     legacy = job_history.empty_ledger()
     job_history.apply_run(legacy, [old_ad], now="2026-10-01T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k",
-                          role_key=_crosspost_key)
+                          role_key=posting_key)
     ledger.write_text(json.dumps(legacy, indent=2))
     jobs.write_text(json.dumps({"meta": {"generatedAt": "2026-10-01T10:00:00+00:00"}, "jobs": [old_ad]}, indent=2))
     assert view_guard.ensure(jobs, ledger)["regenerated"] is False, "readable as it is"
@@ -525,7 +525,7 @@ def test_a_pre_s4a_ledger_is_enriched_the_old_way_but_ledger_first(tmp_path, mon
     ad = canon(1)
     jobs.write_text(json.dumps({"meta": {}, "jobs": [ad]}))
     legacy = job_history.empty_ledger()
-    job_history.apply_run(legacy, [ad], now="2026-10-01T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=_crosspost_key)
+    job_history.apply_run(legacy, [ad], now="2026-10-01T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=posting_key)
     ledger.write_text(json.dumps(legacy, indent=2))
     intel = tmp_path / "intel.json"
     intel.write_text(json.dumps({}))
@@ -565,7 +565,7 @@ def old_commit(ledger_before, previous, run, providers, now):
     seen = {j["jobId"]: written for j in (previous or {}).get("jobs", []) if j.get("jobId") and written}
     ledger = copy.deepcopy(ledger_before)
     to_write, stats = job_history.apply_run(
-        ledger, deduped, now=now, providers_returned=counts, key=run.manifest["searchKey"], role_key=_crosspost_key,
+        ledger, deduped, now=now, providers_returned=counts, key=run.manifest["searchKey"], role_key=posting_key,
         previous_facts=facts, seen_before=seen, failed_boards=failed, empty_boards=empty, sources_not_run=not_run,
     )
     m = run.manifest
@@ -677,17 +677,17 @@ def test_retention_keeps_the_last_three_imported_runs_and_never_one_that_waits(t
 def test_the_ninety_day_ledger_prune_is_off_for_an_import_and_still_there_for_a_direct_apply_run(tmp_path, monkeypatch):
     old = canon(9)
     ledger = job_history.empty_ledger()
-    job_history.apply_run(ledger, [old], now="2026-06-01T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=_crosspost_key)
+    job_history.apply_run(ledger, [old], now="2026-06-01T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=posting_key)
     evidence = {"greenhouse": {"acme": {"complete": True, "listed": set()}}}
-    job_history.apply_run(ledger, [canon(1)], now="2026-06-02T09:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=_crosspost_key, board_evidence=evidence)
-    job_history.apply_run(ledger, [canon(1)], now="2026-06-02T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", board_evidence=evidence, role_key=_crosspost_key)
+    job_history.apply_run(ledger, [canon(1)], now="2026-06-02T09:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=posting_key, board_evidence=evidence)
+    job_history.apply_run(ledger, [canon(1)], now="2026-06-02T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", board_evidence=evidence, role_key=posting_key)
     assert ledger["jobs"][old["jobId"]]["closedAt"] is not None, "closed long ago"
     run = hand_run(tmp_path, "r1", {"greenhouse": ([canon(1)], OK)})
     kept = importer.plan_import(run, copy.deepcopy(ledger), None, now="2026-11-03T10:00:00+00:00")
     assert old["jobId"] in kept.ledger["jobs"], "nothing is deleted automatically"
     assert old["jobId"] not in [j["jobId"] for j in kept.view["jobs"]], "and it is not shown after 14 days"
     pruned = copy.deepcopy(ledger)
-    job_history.apply_run(pruned, [canon(1)], now="2026-11-03T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=_crosspost_key)
+    job_history.apply_run(pruned, [canon(1)], now="2026-11-03T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=posting_key)
     assert old["jobId"] not in pruned["jobs"], "apply_run's own default is unchanged for its other callers"
 
 

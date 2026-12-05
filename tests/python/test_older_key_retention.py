@@ -8,7 +8,7 @@ import pytest
 import job_history as jh
 import older_key_retention as retention
 import view_guard
-from dedupe_jobs import _crosspost_key
+from dedupe_jobs import posting_key
 from providers.base_provider import build_canonical_job
 
 NOW = datetime(2027, 6, 1, 12, 0, tzinfo=timezone.utc)
@@ -24,7 +24,7 @@ def ad(n, provider="jobspy"):
 
 
 def apply(ledger, jobs, days_ago, key, run_id):
-    return jh.apply_run(ledger, jobs, now=iso(days_ago), providers_returned={"jobspy": len(jobs)}, key=key, role_key=_crosspost_key,
+    return jh.apply_run(ledger, jobs, now=iso(days_ago), providers_returned={"jobspy": len(jobs)}, key=key, role_key=posting_key,
                         run_id=run_id, prune=False)
 
 

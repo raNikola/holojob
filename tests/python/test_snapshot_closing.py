@@ -11,7 +11,7 @@ import importer
 import job_history as jh
 import run_discovery
 import staging
-from dedupe_jobs import _crosspost_key
+from dedupe_jobs import posting_key
 from providers import ashby_provider, greenhouse_provider, lever_provider
 from providers.base_provider import board_read, build_canonical_job
 from view_guard import derive_view, state as view_state
@@ -40,7 +40,7 @@ def unproven(*listed):
 
 def apply(ledger, jobs, day, *, evidence=None, run_id=None, key=KEY, **kw):
     return jh.apply_run(ledger, jobs, now=iso(day), providers_returned={p: 1 for p in ("greenhouse", "lever", "ashby", "jobspy")}, key=key,
-                        role_key=_crosspost_key, board_evidence=evidence, run_id=run_id or f"run{day}", prune=False, **kw)
+                        role_key=posting_key, board_evidence=evidence, run_id=run_id or f"run{day}", prune=False, **kw)
 
 
 def seen(*jobs):
@@ -202,8 +202,8 @@ def test_an_ad_of_another_search_on_an_unproven_board_stays_out_of_the_output_as
 
 def test_no_minimum_gap_between_the_two_fetches_d5():
     ledger = seen(GONE)
-    jh.apply_run(ledger, [], now="2026-11-02T10:00:00+00:00", providers_returned={}, key=KEY, role_key=_crosspost_key, board_evidence=BOARD, run_id="a")
-    jh.apply_run(ledger, [], now="2026-11-02T10:00:01+00:00", providers_returned={}, key=KEY, role_key=_crosspost_key, board_evidence=BOARD, run_id="b")
+    jh.apply_run(ledger, [], now="2026-11-02T10:00:00+00:00", providers_returned={}, key=KEY, role_key=posting_key, board_evidence=BOARD, run_id="a")
+    jh.apply_run(ledger, [], now="2026-11-02T10:00:01+00:00", providers_returned={}, key=KEY, role_key=posting_key, board_evidence=BOARD, run_id="b")
     assert ledger["jobs"][ID]["closedAt"] == "2026-11-02T10:00:01+00:00"
 
 

@@ -7,7 +7,7 @@ import pytest
 
 import job_history as jh
 import source_settings
-from dedupe_jobs import _crosspost_key
+from dedupe_jobs import posting_key
 from providers import joberty_provider
 
 T0 = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -21,7 +21,7 @@ def ad(description="", job_id="j1"):
 
 def scan(ledger, jobs, day, retry_max=2):
     _, stats = jh.apply_run(ledger, jobs, now=(T0 + timedelta(days=day)).isoformat(), providers_returned={"jobspy": len(jobs)},
-                            key="k", role_key=_crosspost_key, retry_max=retry_max)
+                            key="k", role_key=posting_key, retry_max=retry_max)
     return stats
 
 
@@ -43,7 +43,7 @@ def test_an_empty_description_never_closes_or_hides_the_ad():
     ledger = jh.empty_ledger()
     for day in range(5):
         written, _ = jh.apply_run(ledger, [ad()], now=(T0 + timedelta(days=day)).isoformat(), providers_returned={"jobspy": 1},
-                                  key="k", role_key=_crosspost_key, retry_max=2)
+                                  key="k", role_key=posting_key, retry_max=2)
         assert [row["jobId"] for row in written] == ["j1"] and not written[0]["isClosed"]
     assert not ledger["jobs"]["j1"].get("closedAt")
 

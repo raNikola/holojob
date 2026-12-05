@@ -170,7 +170,7 @@ describe('what a run shows', () => {
     expect(run.paid.groups.backlog.classification).toEqual({ candidates: 30, done: 18, failed: 1, waiting: 12, stopped: 'run_usd', spentUsd: 0.2, ads: 18 })
     expect(run.paid.groups.new.reading.stopped).toBeNull()
     expect(run.paid.groups.all.engine).toMatchObject({ stopped: 'engine_not_allowed', waiting: null })
-    expect(Object.keys(run.paid.groups)).toEqual(['new', 'existing', 'backlog', 'all'])
+    expect(Object.keys(run.paid.groups)).toEqual(['protected', 'new', 'existing', 'backlog', 'all'])
     expect(Object.keys(run.paid.groups.new)).toEqual(['classification', 'reading', 'fit', 'jobops', 'engine'])
     expect(JSON.stringify(run)).not.toContain('CANARY')
     expect(run.issues.map((i) => i.message).slice(0, 3)).toEqual([

@@ -14,7 +14,7 @@ import job_derived  # noqa: E402
 import job_history as jh  # noqa: E402
 import description_overlay  # noqa: E402
 import pasted_descriptions  # noqa: E402
-from dedupe_jobs import _crosspost_key  # noqa: E402
+from dedupe_jobs import posting_key  # noqa: E402
 from job_fingerprint import job_fingerprint  # noqa: E402
 from match_engine import fit3  # noqa: E402
 from providers import role_filter  # noqa: E402
@@ -28,7 +28,7 @@ def ad(title, description, job_id="a1"):
 
 
 def apply(ledger, job, pasted=None):
-    return jh.apply_run(ledger, [job], now=NOW, providers_returned={"jobspy": 1}, key="k", role_key=_crosspost_key, pasted=pasted)
+    return jh.apply_run(ledger, [job], now=NOW, providers_returned={"jobspy": 1}, key="k", role_key=posting_key, pasted=pasted)
 
 
 def test_the_stamps_equal_the_tally_and_a_re_evaluation_removes_a_stale_one():

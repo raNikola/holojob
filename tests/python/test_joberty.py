@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from dedupe_jobs import _crosspost_key, dedupe_jobs
+from dedupe_jobs import posting_key, dedupe_jobs
 from providers import joberty_client, joberty_provider
 from providers.provider_registry import PROVIDER_CLASSES, PROVIDER_GROUPS, resolve_providers
 
@@ -284,19 +284,19 @@ def test_a_list_may_mix_a_group_and_a_name():
 
 
 def _role(company):
-    return {"title": "Senior Product Manager", "company": company, "location": "Belgrade", "jobUrl": f"https://x/{company}"}
+    return {"title": "Senior Product Manager", "company": company, "location": "Belgrade", "jobUrl": f"https://x/{company}", "description": "The same full ad text. " * 12}
 
 
 def test_a_country_suffix_does_not_defeat_the_title_and_company_key():
-    assert _crosspost_key(_role("Fivetran Serbia")) == _crosspost_key(_role("Fivetran"))
-    assert _crosspost_key(_role("Acme North Macedonia")) == _crosspost_key(_role("Acme"))
+    assert posting_key(_role("Fivetran Serbia")) == posting_key(_role("Fivetran"))
+    assert posting_key(_role("Acme North Macedonia")) == posting_key(_role("Acme"))
     assert len(dedupe_jobs([_role("Fivetran Serbia"), _role("Fivetran")])) == 1
 
 
 def test_a_name_that_is_only_or_of_a_country_is_left_whole():
-    assert _crosspost_key(_role("Serbia")).endswith("|serbia")
-    assert _crosspost_key(_role("Bank of Serbia")).endswith("|bank of serbia")
-    assert _crosspost_key(_role("Fivetran")).endswith("|fivetran")
+    assert posting_key(_role("Serbia")).split("|")[1] == "serbia"
+    assert posting_key(_role("Bank of Serbia")).split("|")[1] == "bank of serbia"
+    assert posting_key(_role("Fivetran")).split("|")[1] == "fivetran"
 
 
 # --- the text check's tally (owner 2026-11-27) --------------------------------

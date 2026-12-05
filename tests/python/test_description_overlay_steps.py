@@ -22,7 +22,7 @@ import extract_ledger_ads
 import job_history as jh
 import pasted_descriptions as pd
 from conftest import select_provider
-from dedupe_jobs import _crosspost_key
+from dedupe_jobs import posting_key
 from providers import joberty_provider, role_filter
 
 THIN = "Product role."
@@ -83,7 +83,7 @@ def test_joberty_asks_no_detail_for_an_ad_with_the_owner_text(tmp_path):
 
 def scan(ledger, jobs, day, pasted=None):
     return jh.apply_run(ledger, jobs, now=(T0 + timedelta(days=day)).isoformat(), providers_returned={"jobspy": len(jobs)},
-                        key="k", role_key=_crosspost_key, pasted=pasted)
+                        key="k", role_key=posting_key, pasted=pasted)
 
 
 def test_facts_read_on_the_owner_text_survive_the_next_scan():

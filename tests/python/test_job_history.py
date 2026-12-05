@@ -10,7 +10,7 @@ import requests
 import enrich_jobs
 from conftest import fail_replacing, select_provider
 import job_history as jh
-from dedupe_jobs import _crosspost_key
+from dedupe_jobs import posting_key
 from job_fingerprint import job_fingerprint
 from providers import ashby_provider, greenhouse_provider, lever_provider
 
@@ -38,7 +38,7 @@ def facts_for(j):
 def run(ledger, jobs, day=0, returned=None, key=KEY, previous_facts=None, evidence=None):
     returned = returned if returned is not None else {p: 1 for p in ("greenhouse", "lever", "ashby", "jobspy")}
     return jh.apply_run(ledger, jobs, now=iso(day), providers_returned=returned, key=key,
-                        role_key=_crosspost_key, previous_facts=previous_facts, board_evidence=evidence)
+                        role_key=posting_key, previous_facts=previous_facts, board_evidence=evidence)
 
 
 def proven(*boards, provider="greenhouse"):
@@ -367,7 +367,7 @@ def test_jobs_inherited_from_the_replaced_file_are_not_new_but_truly_new_ones_ar
 
 def run_seeded(ledger, jobs, seen_before, day=0):
     return jh.apply_run(ledger, jobs, now=iso(day), providers_returned={"greenhouse": 1}, key=KEY,
-                        role_key=_crosspost_key, seen_before=seen_before)
+                        role_key=posting_key, seen_before=seen_before)
 
 
 # --- a failed board closes nothing --------------------------------------------------------------
@@ -388,7 +388,7 @@ def two_boards(provider="greenhouse"):
 
 def run_failed(ledger, jobs, failed, day=1, returned=None, key=KEY, evidence=None):
     return jh.apply_run(ledger, jobs, now=iso(day), providers_returned=returned or {"greenhouse": 1}, key=key,
-                        role_key=_crosspost_key, failed_boards=failed, board_evidence=evidence)
+                        role_key=posting_key, failed_boards=failed, board_evidence=evidence)
 
 
 def test_a_failed_board_changes_nothing_while_another_board_succeeds():
@@ -443,13 +443,17 @@ def test_an_entry_with_no_board_name_is_held_when_its_provider_has_a_failed_boar
     assert stats["closed"] == 0 and ledger["jobs"]["b1"]["closedAt"] is None
 
 
+POSTING_TEXT = "The same posting, word for word, on another board. " * 6
+
+
 def test_a_failed_boards_ad_is_not_held_after_the_search_changed_or_when_listed_under_another_copy():
     ledger, jobs = two_boards()
     out, _ = run_failed(ledger, [jobs[0]], {"greenhouse": {"bad"}}, key="search-b")
     assert "b1" not in {j["jobId"] for j in out}  # as for any ad of another search
 
     ledger, jobs = two_boards()
-    copy_elsewhere = {**board_job("l9", "acme", "lever"), "title": jobs[1]["title"]}
+    ledger["jobs"]["b1"]["job"]["description"] = POSTING_TEXT
+    copy_elsewhere = {**ledger["jobs"]["b1"]["job"], "jobId": "l9", "provider": "lever", "source": "acme"}
     out, stats = run_failed(ledger, [jobs[0], copy_elsewhere], {"greenhouse": {"bad"}})
     assert "b1" not in {j["jobId"] for j in out} and stats["keptFailedBoard"] == 0
     assert ledger["jobs"]["b1"]["closedAt"] is None
@@ -565,7 +569,7 @@ def test_from_a_failing_board_to_the_ledger_nothing_of_that_board_closes(monkeyp
 
 def run_empty(ledger, jobs, empty, day=1, returned=None, failed=None, key=KEY, evidence=None):
     return jh.apply_run(ledger, jobs, now=iso(day), providers_returned=returned or {"greenhouse": 1}, key=key,
-                        role_key=_crosspost_key, failed_boards=failed, empty_boards=empty, board_evidence=evidence)
+                        role_key=posting_key, failed_boards=failed, empty_boards=empty, board_evidence=evidence)
 
 
 def test_an_empty_board_holds_its_ads_while_another_board_returns_jobs():
@@ -635,7 +639,7 @@ def test_a_provider_names_the_board_that_answered_empty(monkeypatch, name):
 
 def run_not_run(ledger, jobs, not_run, day=1, returned=None, key=KEY, evidence=None):
     return jh.apply_run(ledger, jobs, now=iso(day), providers_returned=returned or {}, key=key,
-                        role_key=_crosspost_key, sources_not_run=not_run, board_evidence=evidence)
+                        role_key=posting_key, sources_not_run=not_run, board_evidence=evidence)
 
 
 @pytest.mark.parametrize("provider", ["infostud", "joberty", "workable", "jobspy", "wellfound", "greenhouse"])
@@ -666,7 +670,8 @@ def test_a_board_provider_that_did_not_run_never_closes_even_with_a_count_above_
 
 def test_an_ad_of_a_source_that_did_not_run_is_not_kept_when_listed_under_another_copy():
     ledger, jobs = two_boards("infostud")
-    copy_elsewhere = {**board_job("l9", "acme", "lever"), "title": jobs[1]["title"]}
+    ledger["jobs"]["b1"]["job"]["description"] = POSTING_TEXT
+    copy_elsewhere = {**ledger["jobs"]["b1"]["job"], "jobId": "l9", "provider": "lever", "source": "acme"}
     out, stats = run_not_run(ledger, [copy_elsewhere], {"infostud"})
     assert "b1" not in {j["jobId"] for j in out} and stats["keptSourceNotRun"] == 1
 

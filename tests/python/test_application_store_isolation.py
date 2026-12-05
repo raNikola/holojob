@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import job_history as jh
-from dedupe_jobs import _crosspost_key
+from dedupe_jobs import posting_key
 
 REPO = Path(__file__).resolve().parents[2]
 T0 = datetime(2026, 10, 1, 12, 0, tzinfo=timezone.utc)
@@ -34,7 +34,7 @@ def test_an_application_survives_the_ledger_pruning_its_job(tmp_path):
     providers = {"greenhouse": 1}
     for days, jobs in ((0, [job]), (1, []), (2, []), (2 + jh.PRUNE_AFTER_DAYS + 1, [])):
         jh.apply_run(ledger, jobs, now=(T0 + timedelta(days=days)).isoformat(), providers_returned=providers,
-                     key="search-a", role_key=_crosspost_key, board_evidence={"greenhouse": {None: {"complete": True, "listed": set()}}})
+                     key="search-a", role_key=posting_key, board_evidence={"greenhouse": {None: {"complete": True, "listed": set()}}})
         jh.save(ledger_file, ledger)
 
     assert "g1" not in jh.load(ledger_file)["jobs"]

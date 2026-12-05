@@ -689,7 +689,7 @@ def test_rescrape_has_the_job_ops_step_and_no_p3_step():
         order = [name for g, name in passes if g == group]
         assert order.index("jobops") < order.index("classification") < order.index("reading") < order.index("engine"), "a class must exist before an ad is read"
     assert [name for g, name in passes if g == "existing"] == ["reading", "engine"], "the existing Strong / Possible ads are read as before"
-    assert set(run_rescrape.LINE_GROUPS) == {"new", "backlog"}, "the fit line never limits the existing pass"
+    assert set(run_rescrape.LINE_GROUPS) == {"protected", "new", "backlog"}, "the fit line never limits the existing pass"
 
 
 def test_the_backlog_gets_no_paid_step_before_this_runs_new_ads_have_been_through_all_of_them():

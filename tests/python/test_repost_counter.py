@@ -57,9 +57,9 @@ def test_simhash_is_a_note_only():
     assert rc.count_reposts(short, with_similar=True)["similarText"] == []
 
 
-def test_crosspost_loser_url_is_kept_and_nothing_else_of_it():
-    rich = {"jobId": "1", "title": "PM", "company": "Acme", "jobUrl": "https://a.com/1", "description": "long text " * 20}
-    poor = {"jobId": "2", "title": "PM", "company": "Acme", "jobUrl": "https://b.com/2", "description": "", "salary": "secret"}
+def test_crosspost_loser_url_is_kept_and_none_of_its_other_fields():
+    rich = {"scrapedAt": "2026-12-01", "jobId": "1", "title": "PM", "company": "Acme", "jobUrl": "https://a.com/1", "description": "long text " * 30}
+    poor = {"jobId": "2", "title": "PM", "company": "Acme", "jobUrl": "https://b.com/2", "description": "long text " * 30, "salary": "secret"}
     out = dedupe_jobs.dedupe_jobs([poor, rich])
     assert len(out) == 1 and out[0]["jobUrl"] == "https://a.com/1"
     assert out[0]["alsoListedAt"] == ["https://b.com/2"] and "salary" not in out[0]

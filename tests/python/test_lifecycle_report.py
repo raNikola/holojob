@@ -9,7 +9,7 @@ import pytest
 import import_run
 import lifecycle_report as lr
 import staging
-from dedupe_jobs import _crosspost_key
+from dedupe_jobs import posting_key
 from test_import import canon, snapshot
 
 BASE = datetime(2026, 11, 1, 10, tzinfo=timezone.utc)
@@ -26,7 +26,7 @@ def ad(n, provider="greenhouse", board="acme"):
 def entry(job, seen=0, key="k", closed=None):
     return {
         "firstSeen": at(seen), "lastSeen": at(seen), "closedAt": closed, "llmFacts": None, "provider": job["provider"],
-        "roleKey": _crosspost_key(job), "seenUnder": key, "job": job,
+        "roleKey": posting_key(job), "seenUnder": key, "job": job,
     }
 
 
@@ -174,7 +174,7 @@ def test_a_cross_post_still_listed_is_no_miss(clock):
     copy_a = ad(2)
     copy_b = {**ad(3), "title": copy_a["title"], "company": copy_a["company"]}
     start = ledger(entry(copy_a))
-    start["jobs"][copy_a["jobId"]]["roleKey"] = _crosspost_key(copy_b)
+    start["jobs"][copy_a["jobId"]]["roleKey"] = posting_key(copy_b)
     runs = [clock.run({"greenhouse": full([copy_b])}), clock.run({"greenhouse": full([copy_b])})]
     sim = simulate(start, runs)
     assert counts(sim, "snapshot")["crossPostListed"] == 1 and sim["entries"][copy_a["jobId"]]["closedAt"] is None

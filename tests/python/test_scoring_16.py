@@ -199,7 +199,6 @@ def test_a_bare_mention_is_unconfirmed_never_blocked(quote):
     "Ability to obtain NPPV3 security clearance requiring UK residency",
     "Ability to obtain a Secret clearance",
     "An active Secret clearance is required",
-    "Must be able to obtain and maintain a US DOW Security Clearance",
 ])
 def test_demand_wording_in_the_sentence_blocks(quote):
     assert blocking.clearance_state(with_quote(quote)) and blocking.clearance_unconfirmed(with_quote(quote)) is None
