@@ -122,7 +122,7 @@ describe('what a run shows', () => {
     plant(1, { sources: [
       { name: 'jobspy', status: 'partial', read: 100, kept: 40, new: 3, error: null, boardsFailed: [], skipReason: null, searchStates: states, searches: [
         { term: 'Product Manager', location: 'Europe', kind: 'base', parent: null, state: 'capped', read: 50, kept: 40, windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false, splitBy: 'location', pieces: 1, piecesSkipped: 0, startedAt: 'x', extra: 'CANARY-EXTRA-FIELD' },
-        { term: 'Product Manager', location: 'Germany', kind: 'split', parent: 0, state: 'rate_limited', read: 10, kept: 4, windowHours: 30, windowBasis: 'since_last', retried: true, roundCount: true },
+        { term: 'Product Manager', location: 'Germany', kind: 'split', parent: 0, state: 'rate_limited', read: 10, kept: 4, new: 2, picked: 're-check', windowHours: 30, windowBasis: 'since_last', retried: true, roundCount: true },
         { term: 'bad\u0000term', location: 'Berlin', state: 'complete' },
         { term: 'Lead', location: 'Berlin', kind: 'base', state: 'something-new', read: 'many' },
       ] },
@@ -134,7 +134,7 @@ describe('what a run shows', () => {
     expect(jobspy.searchStates).toEqual(states)
     expect(jobspy.searches).toHaveLength(3)
     expect(jobspy.searches[0]).toEqual({ term: 'Product Manager', location: 'Europe', kind: 'base', state: 'capped', read: 50, kept: 40, windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false, splitBy: 'location', pieces: 1, piecesSkipped: 0 })
-    expect(jobspy.searches[1]).toMatchObject({ kind: 'split', state: 'rate_limited', retried: true, roundCount: true })
+    expect(jobspy.searches[1]).toMatchObject({ kind: 'split', state: 'rate_limited', retried: true, roundCount: true, new: 2, picked: 're-check' })
     expect(jobspy.searches[2]).toMatchObject({ state: 'unknown', read: null })
     expect(ashby.harvested).toEqual({ boards: 4, failed: 1, read: 20, kept: 5 })
     expect(ashby.searches).toEqual([])

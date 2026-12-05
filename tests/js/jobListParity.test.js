@@ -255,7 +255,11 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     const viewJobs = overlayTracking(withServerState(input.stored, input.jobStateDoc), ref.store, ref.settings)
     const counts = first.counts
     const min = validMinFitScore(query.minFitScore)
-    expect(counts.stats).toEqual({ ...computeJobStats(viewJobs, { minFitScore: min }), ...trackerStats(ref.store, ref.settings) })
+    // The Recommended card is the Jobs list's Recommended view with no filter picked, whatever the list shows now (owner decision 2026-12-05): hidden copies
+    // and archived rows are not counted.
+    const recommendedList = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, minFitScore: query.minFitScore, mode: 'active', filters: { fitView: 'recommended' }, offset: 0, limit: 1, today })
+    const recommended = recommendedList.fitView.applied ? recommendedList.total : 0
+    expect(counts.stats).toEqual({ ...computeJobStats(viewJobs, { minFitScore: min }), ...trackerStats(ref.store, ref.settings), recommended })
     expect(counts.fit).toEqual({ ...fitBandCounts(ref.beforeFitView, min), shown: ref.filtered.length, all: ref.beforeFitView.length })
     // the recommended view only cuts: every row it shows is in All active, and the counts add up
     expect(ref.filtered.every((row) => ref.beforeFitView.includes(row))).toBe(true)

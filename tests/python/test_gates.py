@@ -156,9 +156,10 @@ SERBIAN = cand_gates(languages=["Serbian (native)", "English (fluent)"])
     ("Fluent German or English required.", "pass"),
     ("Fluent English and/or Russian required.", "pass"),
     ("Fluent German or French required.", "fail"),
-    ("Fluent Croatian required.", "pass"),
-    ("Native Macedonian required.", "pass"),
-    ("Montenegrin or Bosnian, fluent.", "pass"),
+    ("Fluent Croatian required.", "fail"),
+    ("Native Macedonian required.", "fail"),
+    ("Montenegrin or Bosnian, fluent.", "fail"),
+    ("Fluent Serbo-Croatian required.", "pass"),
     ("Our customers are mainly German companies.", "unknown"),
 ])
 def test_language_gate_with_the_closed_list(text, expected):
@@ -193,9 +194,9 @@ def test_where_required_in_a_sentence_about_postings_is_not_a_language_requireme
 def test_language_relatives_follow_the_spoken_list():
     from match_engine.gates import covered_languages
 
-    assert covered_languages({"Serbian"}) >= {"Croatian", "Bosnian", "Montenegrin", "Serbo-Croatian", "Macedonian"}
+    # owner decision 2026-12-05: Croatian, Bosnian, Montenegrin and Macedonian are not covered
+    assert covered_languages({"Serbian"}) == {"Serbian", "Serbo-Croatian"}
     assert covered_languages({"English"}) == {"English"}
-    assert "Macedonian" not in covered_languages({"English", "German"})
 
 
 def test_role_family_unknown_for_other_or_a_track_without_evidence():

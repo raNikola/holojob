@@ -51,8 +51,9 @@ def test_optional_alternative_covered_or_mentioned_languages_are_no_gap(intellig
     assert gap(score_job(ad(extra), intelligence)) == []
 
 
-def test_a_language_the_profile_lists_or_a_close_relative_is_no_gap(intelligence):
-    assert gap(score_job(ad("* Fluent Serbian and Croatian"), intelligence)) == []
+def test_a_language_the_profile_lists_is_no_gap_and_a_relative_is_one(intelligence):
+    assert gap(score_job(ad("* Fluent Serbian and Serbo-Croatian"), intelligence)) == []
+    assert gap(score_job(ad("* Fluent Serbian and Croatian"), intelligence)) == ["Croatian"]  # owner decision 2026-12-05
 
 
 def test_text_under_the_thresholds_is_no_gap(intelligence):

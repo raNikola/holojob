@@ -89,3 +89,23 @@ def test_a_bad_owner_override_falls_back_to_the_defaults(tmp_path, key):
 ])
 def test_a_us_state_code_before_the_us_is_not_a_country(location, countries):
     assert rr.job_countries({"location": location}) == countries
+
+
+def test_a_sentence_saying_the_role_is_remote_overrides_an_inferred_onsite_mode():
+    """Walpole (Siemens Healthineers): a US city in the location, "This is a remote role" in the text."""
+    job = {"location": "Walpole, Massachusetts, United States of America", "title": "Project Manager"}
+    said = run({**job, "description": "This is a remote role well suited to an ambitious professional."})
+    assert (said["mode"], said["modeBasis"]) == ("remote", "stated") and said["outcome"] != rr.EXCLUDE
+    for unsure in ("This is not a remote role.", "This role is remote or hybrid.", "If this role is remote, the range below applies."):
+        assert run({**job, "description": unsure})["outcome"] == rr.EXCLUDE, unsure
+    assert run({**job, "description": "This is a remote role.", "workMode": "onsite"})["outcome"] == rr.EXCLUDE  # a stated mode stands
+
+
+@pytest.mark.parametrize("job, countries", [
+    ({"location": "San Francisco, CA", "site": "linkedin"}, ["US"]),
+    ({"location": "Chicago, IL", "site": "linkedin"}, ["US"]),
+    ({"location": "Newark, DE", "site": "workday", "llmFacts": {"jobCountry": "US"}}, ["US"]),
+    ({"location": "Hamburg, DE", "site": "zoho_recruit"}, ["DE"]),  # another board may write a country code
+])
+def test_a_city_with_an_ambiguous_two_letter_code(job, countries):
+    assert rr.job_countries(job) == countries

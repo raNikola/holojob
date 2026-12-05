@@ -331,10 +331,26 @@ DANISH = ("Bear in mind, that we need you to confirm that you can obtain a secur
           "Service, and that all adults in your household are not posing any risk to the related risk-evaluation.")
 
 
-def test_we_need_you_to_confirm_you_can_obtain_a_clearance_is_a_demand():
+def test_terma_asking_to_confirm_a_clearance_can_be_obtained_is_unconfirmed():
+    """Owner decision 2026-12-05 (replaces decision 9 of 2026-12-04)."""
     job = ad("Warsaw, Poland", extra=DANISH)
-    assert blocking.clearance_state(job)["quote"] == DANISH
-    assert [b["kind"] for b in scored(job)["blockedBy"]] == ["security_clearance"]
+    assert blocking.clearance_state(job) is None
+    assert blocking.clearance_unconfirmed(job)["quote"] == DANISH
+    assert scored(job)["blockedBy"] == []
+
+
+@pytest.mark.parametrize("sentence, state", [
+    ("Active Secret clearance", "unconfirmed"),
+    ("Eligible to obtain a German security clearance", "unconfirmed"),
+    ("You must hold an active security clearance.", "blocked"),
+    ("Candidates must hold an active U.S. Secret clearance.", "blocked"),  # "U.S." does not end the sentence
+    ("Applicants are required to be a U.S. citizen.", "blocked"),
+])
+def test_a_clearly_required_clearance_blocks_and_a_bare_line_stays_unconfirmed(sentence, state):
+    job = ad("Warsaw, Poland", extra=sentence)
+    found = blocking.clearance_state(job)
+    assert bool(found) == (state == "blocked")
+    assert (found or blocking.clearance_unconfirmed(job))["quote"] == sentence
 
 
 @pytest.mark.parametrize("sentence", [

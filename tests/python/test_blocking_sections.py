@@ -54,3 +54,33 @@ def test_the_mandatory_section_ends_at_the_next_heading():
 ])
 def test_a_required_and_or_list_is_not_satisfied_by_english_alone(line, names):
     assert lang_of("**Qualifications**", line)["blocking"] == names
+
+
+# --- 2026-12-05: "or above" is a level, and a sub-heading does not end the mandatory section ---------------------------
+
+@pytest.mark.parametrize("line", [
+    "* Fluent in English and Russian - both written and spoken (B2+ or higher).",  # Neo Group
+    "* Excellent communication in English and German (B2 or above) is required.",  # immowelt
+    "* Fluent communication skills in English alongside professional working German proficiency at C1 level or above.",  # Plantura
+    "* Fluent English and German at C1 level or higher, as many of our customers work in German.",  # SANOVIO
+    "* Fluent English and German (B2 or C1) required.",
+])
+def test_a_level_or_above_is_not_an_alternative_between_the_languages(line):
+    from match_engine import gates as g
+
+    other = "Russian" if "Russian" in line else "German"
+    groups = [group for group, level in g.language_demands({"description": line}) if level == g.REQUIRED]
+    assert frozenset({other}) in groups and not any({"English", other} <= group for group in groups)
+    assert lang_of("**Requirements**", line)["blocking"] == [other]
+
+
+@pytest.mark.parametrize("lines", [
+    ("**Requirements**", "**Experience**", "* You speak fluent English and German (C1 or above)."),  # JUPUS
+    ("Experience required-", "2-4 years", "**Language -**", "Fluent Danish"),  # HCLTech
+])
+def test_a_heading_directly_under_a_mandatory_heading_does_not_end_the_section(lines):
+    assert lang_of(*lines)["blocking"] == ["German" if "German" in lines[-1] else "Danish"]
+
+
+def test_an_optional_heading_directly_under_a_mandatory_heading_still_ends_it():
+    assert lang_of("**Requirements**", "**Nice to have**", "* Fluent in German")["blocking"] == []

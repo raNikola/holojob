@@ -304,8 +304,15 @@ def test_a_required_language_the_list_does_not_cover_is_missing():
     assert '"r3"' not in fake.prompts[0]
 
 
-@pytest.mark.parametrize("text", ["Croatian", "Bosnian", "Serbo-Croatian", "Macedonian"])
-def test_a_relative_of_a_spoken_language_is_met(text):
+@pytest.mark.parametrize("text", ["Croatian", "Bosnian", "Montenegrin", "Macedonian"])
+def test_a_relative_of_a_spoken_language_is_not_covered(text):
+    """Owner decision 2026-12-05: Serbian covers none of these."""
+    _, outcome = _lang_run(f"Fluent {text}", ["Serbian (native)"])
+    assert _language(outcome)["status"] == "CONTRADICTED"
+
+
+@pytest.mark.parametrize("text", ["Serbian", "Serbo-Croatian"])
+def test_the_spoken_language_under_its_own_or_common_name_is_met(text):
     _, outcome = _lang_run(f"Fluent {text}", ["Serbian (native)"])
     assert (_language(outcome)["status"], _language(outcome)["quoteVerified"]) == ("MET", True)
     assert _language(outcome)["evidenceQuote"] == "Serbian (native)"
