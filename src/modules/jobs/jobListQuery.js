@@ -43,6 +43,16 @@ function selectableKeys(rows) {
 }
 
 /**
+ * The Analytics card "Recommended" (owner decision 2026-12-05): what the Jobs list's Recommended view holds with no filter picked. The same Active rows
+ * (one copy per ad, nothing archived), the same ranking layer and the same cut as `queryJobList`; 0 without a line.
+ * @param {object[]} active  the composed Active rows, with the server's statuses and the tracking laid over
+ */
+export function recommendedCountOf(active, { ranking = null, reference, minFitScore = null, appliedIds }) {
+  const layer = applyRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, { reference, minFitScore: validMinFitScore(minFitScore) })
+  return fitViewApplies('recommended', layer.line) ? fitViewCut(layer.rows, 'recommended', layer.line).length : 0
+}
+
+/**
  * @param {object} input
  * @param {object[]} input.stored          the stored rows (the scored list as `importJobsFromFile` makes it, and the owner's worked rows)
  * @param {object[]|null} input.server     the rows of GET /api/jobs/all, or null
@@ -103,7 +113,11 @@ export function queryJobList({
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"
       // the stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01)
-      stats: { ...computeJobStats(stampRanking(overlayTracking(withServerState(stored, jobStateDoc), store, settings), ranking, reference), { minFitScore: line }), ...trackerStats(store, settings) },
+      stats: {
+        ...computeJobStats(stampRanking(overlayTracking(withServerState(stored, jobStateDoc), store, settings), ranking, reference), { minFitScore: line }),
+        ...trackerStats(store, settings),
+        recommended: recommendedCountOf(overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow), { ranking, reference, minFitScore: min, appliedIds: appliedJobIds(store) }),
+      },
       fit: { ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,

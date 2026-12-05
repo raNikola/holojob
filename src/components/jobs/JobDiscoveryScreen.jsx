@@ -21,6 +21,7 @@ import JobTable from './JobTable'
 import JobListControls from './JobListControls'
 import { useDemoBootstrapContext } from '../demo/DemoBootstrapGate'
 import { composeJobList, stripDisplayFields } from '../../modules/jobs/allAds'
+import { recommendedCountOf } from '../../modules/jobs/jobListQuery'
 import { isClosedAd } from '../../modules/jobs/jobHistory'
 import { fitBandCounts, validMinFitScore } from '../../modules/jobs/fitTier'
 import { useAllAds } from '../../modules/jobs/useAllAds'
@@ -311,11 +312,18 @@ export default function JobDiscoveryScreen() {
   )
   const beforeFitView = layer ? layer.rows : null
   const localLine = layer ? layer.line : null
-  // The stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01).
+  // The stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01). The Recommended card counts the
+  // list's own rows (owner decision 2026-12-05); without the composed list (no route) it counts the stored rows, as the list does then.
   const localStats = useMemo(
     // The tracker cards count applications from the store, whether or not their ad still has a row.
-    () => ({ ...computeJobStats(stampRanking(viewJobs, localRanking, reference), { minFitScore: localLine }), ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings) }),
-    [viewJobs, localLine, localRanking, reference, applications.status, applications.store, applications.settings],
+    () => ({
+      ...computeJobStats(stampRanking(viewJobs, localRanking, reference), { minFitScore: localLine }),
+      ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings),
+      ...(composed ? {
+        recommended: recommendedCountOf(overlayTracking(withServerState(composed.active, jobState.doc), applicationStore, applications.settings), { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds }),
+      } : {}),
+    }),
+    [viewJobs, localLine, localRanking, reference, applications.status, applications.store, applications.settings, composed, jobState.doc, applicationStore, localMinFitScore, appliedIds],
   )
   const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
   const filteredJobs = useMemo(
