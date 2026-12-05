@@ -439,9 +439,10 @@ CLEARANCE = re.compile(
 )
 _CLEARANCE_NEGATION = re.compile(r"\b(?:no|not|without|never|neither|nor)\b[^.;\n]{0,25}$", re.I)
 _CLEARANCE_NEGATION_AFTER = re.compile(r"^[^.;\n]{0,25}\b(?:not\s+(?:required|needed|necessary)|isn't\s+required|is\s+not\s+a\s+requirement)\b", re.I)
+# "We need you to confirm that you can obtain a security clearance" is not a demand here: Unconfirmed (owner decision 2026-12-05).
 # The sentence must SAY the ad requires it. A bare "Security clearance." or a benefits-list line is a mention, not a demand (owner rule 2026-11-19).
 DEMAND = re.compile(
-    r"\b(?:requires?|required|requiring|must|mandatory|need(?:s|ed)?\s+(?:you\s+)?to|essential|prerequisite|ability\s+to|able\s+to|strictly|necessary)\b",
+    r"\b(?:requires?|required|requiring|must|mandatory|need(?:s|ed)?\s+to|essential|prerequisite|ability\s+to|able\s+to|strictly|necessary)\b",
     re.I,
 )
 _SENTENCES = re.compile(r"\n\s*\n|(?<=[.!?])\s+|\s*\*\s+|\n")
