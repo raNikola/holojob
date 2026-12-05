@@ -28,7 +28,8 @@ As of 2026-11-23. The deployed image is built from `4a64657` (tag `release-20261
 ## Open items
 
 - **"Rounds off your profile" is optional (2026-12-04):** built, not deployed; the HDI, ÖGK, Mendo and second Siemens Healthineers ads are an open owner question (DECISIONS, same title). The English TDK-Micronas case is decided (second round, decision 1).
-- **Blocking corrections (2026-12-04):** built, not deployed (decisions 5, 6, 7, 9). Open owner questions, including the NOT EVIDENCED ceiling: DECISIONS "Blocking rules corrected".
+- **NOT EVIDENCED no longer lowers a score (2026-12-05):** built, not deployed; the engine ceiling counts CONTRADICTED only. The stored rows change at the next local re-score (DECISIONS, same title).
+- **Blocking corrections (2026-12-04):** built, not deployed (decisions 5, 6, 7, 9). Open owner questions: DECISIONS "Blocking rules corrected".
 - **Blocking, second round (2026-12-04):** built, not deployed (decisions 1-5 and the US state code fix). Open owner questions: bare fluency wording, borderline residence and restriction wordings (DECISIONS "Blocking, second round").
 - **Blocking, third round (2026-12-04):** built, not deployed (language demands under a mandatory heading; required "and/or ... and" lists). Open owner questions: generic profile headings, non-English ads, the Analytics "Recommended" card, hidden recommended copies (DECISIONS "Blocking, third round").
 

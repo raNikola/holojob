@@ -105,7 +105,7 @@ key gets that key from the defaults, in the UI and in the scorer.
 **Verdict, ceilings and tiers** (`SCORING_VERSION` 1.7, `scorer.py`). Work authorization, language and place are states beside the score, not caps
 (1.5). A confirmed blocker (sponsorship refused, a required language with a quote from the ad, a place outside `allowedLocations`, a required
 security clearance or US status; `blocking.py`) sets the verdict to Blocked and never changes the number. `ceilings.py` lowers a score by role class
-"other" (54) and, for ads with a current engine answer, by unmet requirements (69); an ad without one says "Ceiling not evaluated". The Fit 3 role
+"other" (54) and, for ads with a current engine answer, by contradicted must requirements (69; NOT_EVIDENCED never counts); an ad without one says "Ceiling not evaluated". The Fit 3 role
 class (target / adjacent / other / not available) is stamped before scoring, and a "target" class is on-track for the engine gate and the
 off-track and unrelated-title caps (1.7). The Jobs list shows three coarse tiers from the score (Strong fit 70+, Possible fit 55-69, Weak fit
 below 55 or a Skip verdict; `src/modules/jobs/fitTier.js`) and claims no order inside a tier. Rules: `.claude/rules/scoring.md`; history:
