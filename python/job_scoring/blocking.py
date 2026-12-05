@@ -238,10 +238,12 @@ _AND = re.compile(r"\band\b(?!\s*/)|&|\bas well as\b|\bplus\b|\bund\b")
 
 
 def sections(description) -> list[tuple[str, str | None]]:
-    """(raw line, the mandatory heading above it or None). Any other heading ends the mandatory section."""
+    """(raw line, the mandatory heading above it or None). Any other heading ends the mandatory section, except one that follows a
+    mandatory heading with no content line between them (a sub-heading, or a short line read as one): only an optional one ends it there
+    (owner decision 2026-12-05)."""
     from match_engine import gates as g
 
-    out, mandatory = [], None
+    out, mandatory, empty = [], None, False  # empty: the mandatory section has no content line yet
     for line in g._LINE_BREAK.split(html.unescape(description or "")):
         text = normalize_text(line)
         if not text:
@@ -251,8 +253,12 @@ def sections(description) -> list[tuple[str, str | None]]:
         # A short unpunctuated line that names a language is content ("Fluent in French and English"), not a heading.
         if g._is_heading(line, bare) and (titled or _MANDATORY_HEADING.search(bare) or not g._languages_in(bare)):
             optional = g._OPTIONAL.search(bare) or SOFTENING.search(bare) or _OPTIONAL_HEADING.search(bare)
-            mandatory = " ".join(line.split()).strip(" *_#:") if _MANDATORY_HEADING.search(bare) and not optional else None
+            if _MANDATORY_HEADING.search(bare) and not optional:
+                mandatory, empty = " ".join(line.split()).strip(" *_#:"), True
+            elif optional or not empty:
+                mandatory = None
             continue
+        empty = False
         out.append((line, mandatory))
     return out
 
