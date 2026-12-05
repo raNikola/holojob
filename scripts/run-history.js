@@ -404,7 +404,7 @@ function projectImport(imported) {
 const STOP_CODES = ['run_usd', 'run_ads', 'daily', 'monthly', 'call_cap', 'failures', 'unset', 'gate', 'engine_not_allowed', 'fit_not_allowed', 'jobops_not_allowed', 'not_sent', 'no_report', 'cap']
 const PAID_STEP_KEYS = ['classification', 'reading', 'fit', 'jobops', 'engine']
 // The priority groups of a Re-scrape's paid passes (python run_rescrape.STEP_PASSES); `all` holds a step skipped for every group at once.
-const PAID_GROUP_KEYS = ['new', 'existing', 'backlog', 'all']
+const PAID_GROUP_KEYS = ['protected', 'new', 'existing', 'backlog', 'all']
 const usd = (value) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1000 ? Math.round(value * 10000) / 10000 : null)
 
 /** The Re-scrape's paid steps (python run_rescrape.PaidBudget): the run's limit, what was spent, and per step counts, spend, ads waiting, a fixed stop code. */
@@ -421,7 +421,7 @@ function projectPaid(block) {
     }]
   }))]))
   const fitOf = (one) => (one && typeof one === 'object' ? { line: count(one.line), applied: one.applied === true, scored: count(one.scored), atOrAbove: count(one.atOrAbove) } : null)
-  const fit = block.fitLine && typeof block.fitLine === 'object' ? Object.fromEntries(['new', 'backlog'].filter((group) => fitOf(block.fitLine[group])).map((group) => [group, fitOf(block.fitLine[group])])) : null
+  const fit = block.fitLine && typeof block.fitLine === 'object' ? Object.fromEntries(['protected', 'new', 'backlog'].filter((group) => fitOf(block.fitLine[group])).map((group) => [group, fitOf(block.fitLine[group])])) : null
   return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups, ...(fit && Object.keys(fit).length ? { fitLine: fit } : {}) }
 }
 

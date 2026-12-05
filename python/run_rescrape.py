@@ -248,14 +248,16 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 # `fit-line` step, once per group after its job-ops pass). THIS RUN'S NEW ADS GO THROUGH ALL OF IT BEFORE THE BACKLOG GETS ANY JOB-OPS, CLASSIFICATION OR READING, so a
 # backlog of thousands of unscored ads can never starve the new ones. The existing Strong / Possible ads are read between the two, as before, with no line. Engine fill,
 # when Settings allow it, comes last in each group. The paid steps still share ONE budget; only the order in which it is spent changed.
+# Before all of it (owner decision 2026-12-05): the Applied, Saved and Keep ads without a job-ops score, as their own `protected` pass; no other pass takes them.
 STEP_PASSES = (
+    ("protected", "jobops"), ("protected", "classification"), ("protected", "reading"),
     ("new", "jobops"), ("new", "classification"), ("new", "reading"),
     ("existing", "reading"),
     ("backlog", "jobops"), ("backlog", "classification"), ("backlog", "reading"),
-    ("new", "engine"), ("existing", "engine"), ("backlog", "engine"),
+    ("protected", "engine"), ("new", "engine"), ("existing", "engine"), ("backlog", "engine"),
 )
-LINE_GROUPS = ("new", "backlog")  # the groups whose classification and reading are limited to the ads at or above the fit line
-GROUP_WORDS = {"new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog"}
+LINE_GROUPS = ("protected", "new", "backlog")  # the groups whose classification and reading are limited to the ads at or above the fit line
+GROUP_WORDS = {"protected": "Applied, Saved and Keep ads", "new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog"}
 SKIP_GROUP = "all"  # a step skipped for every group at once (no limit set, engine fill not allowed)
 
 
@@ -289,6 +291,22 @@ class PaidBudget:
         self.backlog_file = scratch / "backlog-ads.json"
         self.backlog_count: int | None = None  # ledger-only ads of the Active list offered to the backlog pass; None = not asked
         self.groups: dict[str, dict[str, dict]] = {}
+        self.protected_file = scratch / "protected-ads.json"
+        self.protected: set[str] = set()
+
+    def prepare_protected(self) -> None:
+        """The Applied, Saved and Keep ads without a job-ops score (current or stale), less those the last list shows closed or Blocked: job-ops never
+        scores those, so they stay in the pass they were in before. Ids only."""
+        import jobops_fit  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
+
+        if not self.active_ok:  # the Active list could not be built: no `protected` pass (the backlog warning already says so)
+            return
+        prior = self.rb.prior_view(ROOT / "data" / "jobs" / "scored_jobs.json")
+        done = jobops_fit.stored_job_ids(jobops_fit.read_store(ROOT / "data" / "cache" / "jobops-fit.json"))
+        self.protected = {i for i in self.rb.protected_ids(json.loads(self.active_file.read_text(encoding="utf-8"))) - done
+                          if not self.rb.is_blocked(prior.get(i)) and not (prior.get(i) or {}).get("isClosed")}
+        self.protected_file.write_text(json.dumps(sorted(self.protected)), encoding="utf-8")
+        os.chmod(self.protected_file, 0o600)
 
     def prepare_backlog(self, record: dict) -> None:
         """Owner decision 2026-11-28 (rule A): the backlog pass also offers the ledger-only ads of the Active list. The Active list is the screen's own function
@@ -318,6 +336,8 @@ class PaidBudget:
         """The remainder of the run's budget and the priority group as the flags of the next step. Unset limits pass no limit flag: the step then finds
         them unset itself and only counts."""
         extra = ["--backlog-ids", str(self.backlog_file)] if group == "backlog" and self.backlog_count is not None else []
+        if self.protected:
+            extra = [*extra, "--protected-ids", str(self.protected_file)]
         if self.limits is None:
             return ["--group", group, *extra]
         usd, ads = self.rb.usage_since(self.started)
@@ -388,11 +408,14 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
     with tempfile.TemporaryDirectory(prefix="holojob-rescrape-") as scratch:
         budget = PaidBudget(record, Path(scratch))
         budget.prepare_backlog(record)
+        budget.prepare_protected()
         scored_view = Path(scratch) / "scored-for-engine.json"
         view_ready = False
         stale = True  # the view must be (re)made before the next engine pass
         fit_state: dict[str, bool] = {}  # per group: True ids written, the line applies; False no line (job-ops cannot run, or the step could not tell)
         for group, name in STEP_PASSES:
+            if group == "protected" and not budget.protected:
+                continue
             if run_log.cancel_requested(record):
                 run_log.event(record, "step_skipped", step=name, reason="cancelled")
                 continue

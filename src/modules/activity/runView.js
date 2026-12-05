@@ -88,8 +88,8 @@ const STOP_WORDS = {
   cap: 'the spending cap or the ad limit was reached',
 }
 // The priority groups, in the order the passes run: the same one budget is spent on them in this order.
-const GROUP_ORDER = ['new', 'existing', 'backlog', 'all']
-const GROUP_TITLES = { new: 'New ads', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
+const GROUP_ORDER = ['protected', 'new', 'existing', 'backlog', 'all']
+const GROUP_TITLES = { protected: 'Applied, Saved and Keep ads', new: 'New ads', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
 const STEP_TITLES = { classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', jobops: 'job-ops fit score', engine: 'Engine fill' }
 const DONE_WORDS = { classification: 'classified', reading: 'read', fit: 'assessed', jobops: 'scored', engine: 'filled' }
 const adWord = (n) => `${n.toLocaleString()} ${n === 1 ? 'ad' : 'ads'}`

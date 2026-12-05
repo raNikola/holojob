@@ -269,8 +269,13 @@ def reason_of(text: str) -> str:
 
 
 # --- which ads ---------------------------------------------------------------------------------------------------------------------------------------
+def stored_job_ids(entries: dict) -> set[str]:
+    """The ads that carry a stored answer, current or stale."""
+    return {str(e.get("jobId")) for e in entries.values() if isinstance(e, dict)}
+
+
 def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | None, *, rescrape: bool = False, group: str | None = None,
-         run_start: str | None = None) -> dict:
+         run_start: str | None = None, protected: set[str] | None = None) -> dict:
     """todo: [(key, row)] one per key, without a current answer. Counted apart: current, closed, Blocked, no text, outside Active.
 
     `rescrape`: only ads with no stored answer under their jobId are asked (a stale answer is kept and never re-paid here, counted as `staleKept`), and only
@@ -281,7 +286,7 @@ def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | N
     stored_jobs = {e.get("jobId") for e in entries.values() if isinstance(e, dict)}
     for row in rows:
         job_id = str(row.get("jobId"))
-        if rescrape and group and run_budget.first_seen_after(row, run_start) != (group == "new"):
+        if rescrape and group and not run_budget.in_group(row, group, {}, run_start, protected):
             out["otherGroup"] += 1
             continue
         if active_ids is not None and job_id not in active_ids:
@@ -607,7 +612,8 @@ def _main(args) -> int:
         path = args.store or store_path()
         entries = read_store(path)
         rows = scored_rows(args.scored)
-        groups = plan(rows, entries, ctx, active_ids_of(args.active_json), rescrape=args.rescrape, group=args.group, run_start=args.run_start)
+        groups = plan(rows, entries, ctx, active_ids_of(args.active_json), rescrape=args.rescrape, group=args.group, run_start=args.run_start,
+                      protected=run_budget.read_only_ids(args.protected_ids))
         if args.rescrape:  # the likeliest good ads first (old Fit Score tier), so a small limit is spent where it matters
             prior = run_budget.prior_view(args.scored)
             groups["todo"].sort(key=lambda item: run_budget.tier_rank(prior.get(str(item[1].get("jobId")))))

@@ -50,7 +50,7 @@ class Captured(LlmUnavailable):
 
 
 def build(jobs_path: Path, max_ads: int | None, first_ids: set | None = None, *, rescrape: bool = False, run_start: str | None = None, group: str | None = None,
-          backlog_ids: Path | None = None):
+          backlog_ids: Path | None = None, protected_ids: Path | None = None):
     """(engine, jobs, send ids): the production shadow engine in judge mode, over the scored rows, with the plan of what it would send.
 
     rescrape: only Strong and Possible rows are planned (Weak and Blocked are skipped), this run's ads first (`first`), then by the engine's own order."""
@@ -72,7 +72,7 @@ def build(jobs_path: Path, max_ads: int | None, first_ids: set | None = None, *,
                 if str(j.get("jobId")) in chosen and not j.get("isClosed"):
                     j[row_state.BACKLOG_MARK] = True
         own = {str(j.get("jobId")): j for j in jobs}  # the rows are scored rows: they carry their own tier
-        jobs = [j for j in jobs if run_budget.in_group(j, group, own, run_start)]
+        jobs = [j for j in jobs if run_budget.in_group(j, group, own, run_start, run_budget.read_only_ids(protected_ids))]
         engine.first = {str(j.get("jobId")) for j in jobs if run_budget.first_seen_after(j, run_start)}
     else:
         jobs = jobs + ledger_rows(jobs_path, {str(j.get("jobId")) for j in jobs}, first_ids)
@@ -220,7 +220,7 @@ def rescrape_main(args) -> int:
     try:
         try:
             engine, jobs, send, profile, selection = build(args.jobs, None, None, rescrape=True, run_start=args.run_start, group=args.group,
-                                                        backlog_ids=args.backlog_ids)
+                                                        backlog_ids=args.backlog_ids, protected_ids=args.protected_ids)
         except SystemExit as exc:
             print(f"engine: skipped, {exc}")
             print(_summary(0, 0, 0, None, run_budget.STOP_NOT_SENT))

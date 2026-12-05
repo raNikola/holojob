@@ -377,7 +377,7 @@ def _main(args) -> int:
             limits = run_budget.resolve_limits(args.max_usd, args.max_ads)
             prior = run_budget.prior_view(args.scored)
             if args.group:  # one priority pass of Re-scrape: only its ads are candidates, and only they are counted as waiting
-                groups["todo"] = [item for item in groups["todo"] if run_budget.in_group(item[1], args.group, prior, args.run_start)]
+                groups["todo"] = [item for item in groups["todo"] if run_budget.in_group(item[1], args.group, prior, args.run_start, run_budget.read_only_ids(args.protected_ids))]
             only = run_budget.read_only_ids(args.only_ids)  # the fit line (job-ops first): an ad below it is left for a later run, counted apart and never as waiting
             args.below_line = None
             if only is not None:

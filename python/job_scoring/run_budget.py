@@ -91,16 +91,27 @@ def resolve_limits(max_usd: float | None, max_ads: int | None, settings: dict | 
 #   new       the ads this run found: classify, read, engine fill
 #   existing  ads classified before this run, Strong or Possible, still unread or without an engine answer: read, then engine fill
 #   backlog   everything older: classify the unclassified, then read and engine-fill those that turn out Target / Adjacent, with what budget remains
-GROUPS = ("new", "existing", "backlog")
+# Before all of them (owner decision 2026-12-05):
+#   protected Applied, Saved and Keep ads with no job-ops score. Keep is a protection, not a fit signal: the fit line limits them like any other ad.
+GROUPS = ("protected", "new", "existing", "backlog")
 
 
-def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: str | None) -> bool:
+def protected_ids(active: list[dict]) -> set[str]:
+    """The ids of the Active rows the owner applied to, Saved or Kept (`ownerProtected` of `list-active-groups.js --detail`). The Node side reads the stores."""
+    return {str(row.get("id")) for row in active if row.get("ownerProtected")}
+
+
+def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: str | None, protected: set[str] | None = None) -> bool:
     """Is this ad part of the pass `group`? No group means every ad (a standalone run). `prior` is the last scored view (jobId -> fields), which gives the tier.
 
     A pass of `existing` runs before the backlog is classified, so every Strong or Possible ad it can see was classified before this run: the group
     needs no snapshot. `backlog` is every ad of an older run, whatever its tier (Strong first, Weak last by the order)."""
     if group is None:
         return True
+    if str(job.get("jobId")) in (protected or set()):
+        return group == "protected"
+    if group == "protected":
+        return False
     is_new = first_seen_after(job, run_start)
     if group == "new":
         return is_new
@@ -145,6 +156,7 @@ def backlog_candidates(active: list[dict], *, ledger: dict, list_ids: set[str], 
 def add_args(ap) -> None:
     """The flags every paid step shares when it runs inside Re-scrape."""
     ap.add_argument("--group", choices=GROUPS, default=None, help="only the ads of this priority group (Re-scrape works new, existing, backlog in that order)")
+    ap.add_argument("--protected-ids", type=Path, default=None, help="a JSON list of Applied / Saved / Keep ads without a job-ops score: they are the `protected` pass and no other")
     ap.add_argument("--run-start", default=None, help="ISO time the run began: ads first seen after it are processed first")
     ap.add_argument("--backlog-ids", type=Path, default=None, help="a JSON list of ledger-only ads of the Active list (`backlog_candidates`): with --group backlog they are candidates too")
     ap.add_argument("--counted-ids", type=Path, default=None, help="a JSON list of ad ids this run already counted; they do not use the ads limit again")

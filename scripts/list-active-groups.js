@@ -8,14 +8,14 @@
  *
  * `--root DIR` is the folder that holds `data/` (default: $HOLOJOB_ROOT, else /srv/holojob; Re-scrape passes its own root).
  * `--detail` writes one object per ad instead of a pair, with the marks the paid backlog pass (`run_budget.backlog_candidates`) needs and nothing else:
- * { id, group, historyState, protectedAd, worked, manualEntry, filtered, closed }. `worked` is the owner's work on the ad (any status but new, Keep,
+ * { id, group, historyState, protectedAd, worked, manualEntry, filtered, closed, ownerProtected }. `worked` is the owner's work on the ad (any status but new, Keep,
  * an application, notes, assets), as `hasUserData` and the application overlay already say it. No text, title or company is written.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
-import { hasUserData, importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
+import { hasUserData, importJobsFromFile, jobMatchKey } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { listGroupOf } from '../src/modules/jobs/fitTier.js'
 import { isClosedAd } from '../src/modules/jobs/jobHistory.js'
@@ -30,14 +30,23 @@ const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', D
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null
 if (!(answer?.ok === true && Array.isArray(answer.rows))) { console.error('all_ads.py gave no rows'); process.exit(1) }
 const scored = read('data/jobs/scored_jobs.json')
+const stateDoc = loadState(DATA_ROOT).doc
+const store = loadStore(DATA_ROOT)
 const result = queryJobList({
   stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,
   server: answer.rows,
-  jobStateDoc: loadState(DATA_ROOT).doc,
-  applications: { status: 'ready', store: loadStore(DATA_ROOT), settings: loadApplicationSettings(DATA_ROOT) },
+  jobStateDoc: stateDoc,
+  applications: { status: 'ready', store, settings: loadApplicationSettings(DATA_ROOT) },
   reference: Date.now(), mode: 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false,
   activeWindowDays: (fs.existsSync(`${DATA_ROOT}/data/ai/settings.json`) ? read('data/ai/settings.json').activeWindowDays : null) ?? 14, // the default of ai_gate.DEFAULT_SETTINGS when Settings holds none
 })
+// Applied, Saved or Keep (owner decision 2026-12-05): these go first in the paid steps. Rejected is not one of them.
+const appliedIds = new Set(Object.values(store?.applications ?? {}).map((app) => app.posting?.jobId).filter(Boolean))
+const PROTECTED = new Set(['saved', 'applied_manually'])
+const ownerProtected = (row) => {
+  const state = stateDoc?.jobs?.[jobMatchKey(row)]
+  return appliedIds.has(row.jobId) || state?.keep === true || row.keptByUser === true || PROTECTED.has(state?.status ?? row.status)
+}
 const detail = (row) => ({
   id: row.jobId,
   group: listGroupOf(row),
@@ -47,5 +56,6 @@ const detail = (row) => ({
   manualEntry: row.manualEntry === true,
   filtered: row.serverOnly === true && row.from === 'filtered',
   closed: isClosedAd(row),
+  ownerProtected: ownerProtected(row),
 })
 console.log(JSON.stringify(result.rows.map((row) => (DETAIL ? detail(row) : [row.jobId, listGroupOf(row)]))))

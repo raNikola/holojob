@@ -701,7 +701,7 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
         if row.get("roleClass") not in wanted or settled_block:
             skipped += 1
             continue
-        if not run_budget.in_group(job, getattr(args, "group", None), prior, args.run_start):
+        if not run_budget.in_group(job, getattr(args, "group", None), prior, args.run_start, run_budget.read_only_ids(getattr(args, "protected_ids", None))):
             continue  # another priority pass of Re-scrape reads it (counted there)
         if only is not None and str(job.get("jobId")) not in only:
             below += 1  # under the fit line (job-ops first): left for a later run, counted apart and never as waiting
