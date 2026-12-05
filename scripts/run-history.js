@@ -257,6 +257,7 @@ const SEARCH_STATE_COUNT_KEYS = ['base', 'narrower', 'complete', 'capped', 'rate
 const MAX_SEARCH_ROWS = 300
 const searchText = (value) => typeof value === 'string' && value.length >= 1 && value.length <= 80 && [...value].every((ch) => ch.charCodeAt(0) >= 32)
 const SPLIT_BY = ['location', 'term']
+const PICKED = ['coverage', 'yield', 'new place', 're-check'] // why an extra search was chosen
 
 function projectSearchStates(raw) {
   if (!raw || typeof raw !== 'object') return null
@@ -281,6 +282,9 @@ function projectSearches(raw) {
       state: pick(row.state, SEARCH_STATES, 'unknown'),
       read: count(row.read),
       kept: count(row.kept),
+      // Only where the record has them: `new` since 2026-12-03, `picked` on extra searches.
+      ...(count(row.new) === null ? {} : { new: count(row.new) }),
+      ...(PICKED.includes(row.picked) ? { picked: row.picked } : {}),
       windowHours: count(row.windowHours),
       windowBasis: pick(row.windowBasis, ['default', 'since_last'], null),
       retried: row.retried === true,

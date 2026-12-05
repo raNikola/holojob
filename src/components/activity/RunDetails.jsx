@@ -84,7 +84,7 @@ function SearchDetails({ source }) {
           <summary className="cursor-pointer">Every search ({rows.length})</summary>
           <table className="mt-1 w-full min-w-[40rem] text-left">
             <thead className={muted}>
-              <tr><th className="pr-3 font-medium">Search</th><th className="pr-3 font-medium">State</th><th className="pr-3 font-medium">Read</th><th className="pr-3 font-medium">Kept</th><th className="font-medium">Window</th></tr>
+              <tr><th className="pr-3 font-medium">Search</th><th className="pr-3 font-medium">State</th><th className="pr-3 font-medium">Read</th><th className="pr-3 font-medium">Kept</th><th className="pr-3 font-medium">New</th><th className="pr-3 font-medium">Picked</th><th className="font-medium">Window</th></tr>
             </thead>
             <tbody>
               {rows.map((row, index) => (
@@ -100,6 +100,8 @@ function SearchDetails({ source }) {
                   </td>
                   <td className="py-1 pr-3 tabular-nums">{show(row.read)}</td>
                   <td className="py-1 pr-3 tabular-nums">{show(row.kept)}</td>
+                  <td className="py-1 pr-3 tabular-nums">{show(row.new)}</td>
+                  <td className="py-1 pr-3">{show(row.picked)}</td>
                   <td className="py-1">{searchWindowText(row)}</td>
                 </tr>
               ))}
