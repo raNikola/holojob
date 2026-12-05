@@ -4,6 +4,7 @@
 For each capped ad of the partial-strong experiment: every must requirement the ceiling counts as unmet (variant B: CONTRADICTED + NOT_EVIDENCED), with the
 requirement text, the ad wording that makes it a must (a marker word in the quote's sentence, else in the nearest heading line above it, else "no marker"),
 its status and the evidence item the engine offered for it. Also the replay of the ceiling with variant A (CONTRADICTED only) from the stored answers.
+This analyses the caps of variant B, production until 2026-12-05; since then only CONTRADICTED counts (variant A).
 No model call, no write to data. Stdout carries ad titles, requirement phrases from the ad, ids, statuses and counts; the profile evidence TEXT goes only to the
 mode-600 file given with --out (it is the owner's private data).
 

@@ -4,7 +4,7 @@
                  "not available" never lowers a score: unknown does not lower (owner decision 2026-11-19). The class is stamped after
                  scoring (role_class.ceiling), so this runs there.
   LOCATION_CAP   an onsite or hybrid job outside the profile's relocation scope: Weak, not Blocked (scorer.py).
-  UNMET_CAP      the share of the ad's must requirements the evidence engine marks unmet reaches theta: Good. Applied after the engine
+  UNMET_CAP      the share of the ad's must requirements the evidence engine marks CONTRADICTED reaches theta: Good. Applied after the engine
                  answers are read (run_scoring), only while a theta is set; an ad with no engine answers is never capped.
 
 A cap lowers the number and recomputes the band label and the verdict; `scoreBeforeCaps` keeps the uncapped number. Nothing is hidden.
@@ -24,9 +24,10 @@ DISABLED_FIXES: set[str] = set()
 
 # Fix 5 (engine statuses). Chosen by the pre-registered rule (2026-11-19): both variants passed the guard, B had the higher dev pair concordance
 # (0.7024 against 0.7007), and its smallest passing theta is 0.3. Variant "A" counts CONTRADICTED, "B" counts CONTRADICTED and NOT_EVIDENCED.
-# It acts only on ads that have engine answers (unknown does not lower); theta None = off.
+# Owner decision 2026-12-05: production is "A" (NOT_EVIDENCED and UNKNOWN are never unmet); "B" stays for the measurement scripts only.
+# NOT_EVIDENCED stays a decided must (the denominator is unchanged); theta is unchanged. It acts only on ads that have engine answers (unknown does not lower); theta None = off.
 UNMET_THETA: float | None = 0.3
-UNMET_VARIANT = "B"
+UNMET_VARIANT = "A"
 UNMET_STATUSES = {"A": ("CONTRADICTED",), "B": ("CONTRADICTED", "NOT_EVIDENCED")}
 UNMET_MIN_DECIDED = 3
 DECIDED_STATUSES = ("MET", "PARTIAL", "CONTRADICTED", "NOT_EVIDENCED")
@@ -78,7 +79,7 @@ def apply_unmet_ceiling(rows: list[dict], theta: float | None = None, variant: s
     for row in rows:
         info = unmet_share(row, variant)
         if info and info["share"] >= theta and cap_row(
-                row, UNMET_CAP, f"Capped: {info['unmet']} of {info['decided']} must requirements are not met by your profile (evidence engine), so no score above {UNMET_CAP}"):
+                row, UNMET_CAP, f"Capped: {info['unmet']} of {info['decided']} must requirements are contradicted by your profile (evidence engine), so no score above {UNMET_CAP}"):
             lowered += 1
     return lowered
 

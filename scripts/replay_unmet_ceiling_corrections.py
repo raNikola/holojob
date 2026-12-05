@@ -3,7 +3,7 @@
 
 For each ad it asks, from the stored must statuses and the real ceiling code (python/job_scoring/ceilings.py: unmet_share, UNMET_THETA,
 UNMET_MIN_DECIDED, UNMET_CAP, imported, not re-implemented), whether the ceiling would apply under:
-  A / B            variant A (CONTRADICTED) and B (CONTRADICTED + NOT_EVIDENCED), as stored
+  A / B            variant A (CONTRADICTED, production since 2026-12-05) and B (CONTRADICTED + NOT_EVIDENCED, production before), as stored
   collapse         musts that share a normalized source quote (or a normalized requirement text) in one ad count once, with the worst status of the group
   marked           musts with no explicit marker in the ad are left out
   combined         collapse + marked
@@ -41,6 +41,8 @@ from list_unmet_musts_of_capped import marker_for  # noqa: E402  (the marker tes
 DEFAULT_OUT = DATA / "analytics" / "experiments" / "ceiling-replay-20261128"
 SEVERITY = {"CONTRADICTED": 3, "NOT_EVIDENCED": 2, "PARTIAL": 1, "MET": 0}
 THETA = ceilings.UNMET_THETA
+CURRENT = ceilings.UNMET_VARIANT  # the production variant: "A" since 2026-12-05; sections 2 to 5 analyse the earlier "B" caps
+OLD_REASON = "not met by your profile"  # the engine-cap reason text of a row scored under variant B
 BINS = [(0.0, 0.0, "0 (none)"), (0.0, 0.1, "(0, 0.1)"), (0.1, 0.2, "[0.1, 0.2)"), (0.2, 0.25, "[0.2, 0.25)"), (0.25, 0.3, "[0.25, 0.3)"),
         (0.3, 0.35, "[0.3, 0.35)"), (0.35, 0.4, "[0.35, 0.4)"), (0.4, 0.5, "[0.4, 0.5)"), (0.5, 1.01, ">= 0.5")]
 
@@ -111,7 +113,7 @@ def main() -> int:
     rows = json.loads((DATA / "jobs" / "scored_jobs.json").read_text(encoding="utf-8"))["jobs"]
     ads = [r for r in rows if (r.get("engineShadow") or {}).get("requirements")]
 
-    VARIANTS = {"A": ("A", False, False), "B (current)": ("B", False, False), "A collapse": ("A", True, False), "B collapse": ("B", True, False),
+    VARIANTS = {"A": ("A", False, False), "B": ("B", False, False), "A collapse": ("A", True, False), "B collapse": ("B", True, False),
                 "A marked": ("A", False, True), "B marked": ("B", False, True), "A combined": ("A", True, True), "B combined": ("B", True, True)}
     per: list[dict] = []
     for row in ads:
@@ -134,16 +136,19 @@ def main() -> int:
                     "other_caps": other_caps, "stored_cap": stored_cap})
 
     n = len(per)
-    cur = {p["row"]["jobId"]: capped(p["res"]["B (current)"]) for p in per}
+    cur = {p["row"]["jobId"]: capped(p["res"][CURRENT]) for p in per}
+    # The stored rows carry the variant they were scored with until the next re-score; the reason text says which.
+    stored_variant = "B" if any(OLD_REASON in x for r in ads for x in r.get("reasons") or []) else CURRENT
+    old = {p["row"]["jobId"]: capped(p["res"]["B"]) for p in per}
     print(f"# Engine ceiling replay (theta {THETA}, min decided {ceilings.UNMET_MIN_DECIDED}, cap {ceilings.UNMET_CAP})\n")
     print(f"{n} ads with stored engine answers (of {len(rows)} scored). Pre-cap score = scoreBeforeCaps (matchScore when absent).\n")
     eff = [p for p in per if (p["pre"] or 0) > ceilings.UNMET_CAP]  # cap_row stamps no reason on an ad already at or below the cap
-    mism = sum(1 for p in eff if cur[p["row"]["jobId"]] != p["stored_cap"])
-    print(f"Check: replay of current B equals the stored engine-cap reason on {len(eff) - mism} of {len(eff)} ads with pre-cap score above {ceilings.UNMET_CAP} ({mism} differ). "
+    mism = sum(1 for p in eff if capped(p["res"][stored_variant]) != p["stored_cap"])
+    print(f"Check: replay of variant {stored_variant} (the stored rows' own) equals the stored engine-cap reason on {len(eff) - mism} of {len(eff)} ads with pre-cap score above {ceilings.UNMET_CAP} ({mism} differ). "
           f"\"Ads capped\" below counts every ad the ceiling flags; \"effective\" only those with pre-cap >= 70, where the cap lowers the tier.\n")
 
     print("## 1. Per variant\n")
-    print("| variant | ads capped | effective (pre-cap >= 70) | pre-cap >= 70 ads that keep Strong | ads whose cap differs from current B | newly uncapped | newly capped |")
+    print(f"| variant | ads capped | effective (pre-cap >= 70) | pre-cap >= 70 ads that keep Strong | ads whose cap differs from production ({CURRENT}) | newly uncapped | newly capped |")
     print("|---|---|---|---|---|---|---|")
     for name in VARIANTS:
         c = [capped(p["res"][name]) for p in per]
@@ -157,7 +162,7 @@ def main() -> int:
     strong_other = sum(1 for p in per if (p["pre"] or 0) >= 70 and p["other_caps"])
     print(f"\nPre-cap >= 70: {strong} ads ({strong_other} of them also carry a role/location cap, so never keep Strong).\n")
 
-    capped_b = [p for p in per if cur[p["row"]["jobId"]]]
+    capped_b = [p for p in per if old[p["row"]["jobId"]]]
     only_ne = [p for p in capped_b if not capped(p["res"]["A"])]
 
     def unmet_idx(p: dict) -> list[int]:
@@ -167,9 +172,9 @@ def main() -> int:
     with_unm = [p for p in capped_b if any(p["unmarked"][i] for i in unmet_idx(p))]
     with_any = [p for p in capped_b if p in with_rep or p in with_unm]
     survive = [p for p in capped_b if capped(p["res"]["B combined"])]
-    print("## 2. Where the current B caps come from\n")
-    print("| of the current B caps | ads |\n|---|---|")
-    print(f"| current B caps | {len(capped_b)} |")
+    print("## 2. Where the variant B caps come from\n")
+    print("| of the variant B caps | ads |\n|---|---|")
+    print(f"| variant B caps | {len(capped_b)} |")
     print(f"| caused only by NOT_EVIDENCED (variant A would not cap) | {len(only_ne)} |")
     print(f"| involve at least one repeated group among the counted-unmet musts | {len(with_rep)} |")
     print(f"| involve at least one unmarked must among the counted-unmet musts | {len(with_unm)} |")
@@ -180,8 +185,8 @@ def main() -> int:
     print(f"| ... of those, fall under {ceilings.UNMET_MIN_DECIDED} decided musts after correction (no ceiling evaluated) | {len(fell_short)} |")
 
     print("\n## 3. Unmet share around theta (all ads with answers; None = under the minimum decided)\n")
-    print("| unmet share | B current | B combined | A current | A combined |\n|---|---|---|---|---|")
-    names = ["B (current)", "B combined", "A", "A combined"]
+    print("| unmet share | B | B combined | A current | A combined |\n|---|---|---|---|---|")
+    names = ["B", "B combined", "A", "A combined"]
     for lo, hi, label in BINS:
         cells = []
         for nm in names:
@@ -193,7 +198,7 @@ def main() -> int:
     print("| None (< min decided) | " + " | ".join(str(sum(1 for p in per if p["res"][nm] is None)) for nm in names) + " |")
 
     print("\nSensitivity: ads capped at other thetas (same stored statuses)\n")
-    print("| theta | B current | B combined | A current | A combined |\n|---|---|---|---|---|")
+    print("| theta | B | B combined | A current | A combined |\n|---|---|---|---|---|")
     for th in (0.2, 0.25, 0.3, 0.35, 0.4, 0.5):
         print(f"| {th}{' (production)' if th == THETA else ''} | " + " | ".join(str(sum(capped(p['res'][nm], th) for p in per)) for nm in names) + " |")
 
@@ -205,7 +210,7 @@ def main() -> int:
     nf = sum(sum(p["not_found"]) for p in per)
     print(f"Decided musts overall: {all_musts} in {n} ads. Repeated groups (size > 1): {len(rep_groups)} covering {rep_musts} musts (collapse removes {rep_musts - len(rep_groups)}). "
           f"Unmarked musts: {unm} ({unm / all_musts:.1%}). Marker not checkable (quote not found / absent), kept as marked: {nf}.\n")
-    print("| | overall ads | capped ads (current B) |\n|---|---|---|")
+    print("| | overall ads | capped ads (variant B) |\n|---|---|---|")
     ca = capped_b
 
     def row_stat(label: str, fn) -> None:
@@ -221,7 +226,7 @@ def main() -> int:
         print(f"\nPer capped ad: unmet musts {sum(len(unmet_idx(p)) for p in ca) / len(ca):.1f} on average of {sum(len(p['musts']) for p in ca) / len(ca):.1f} decided; "
               f"max repeated groups in one capped ad {max(sum(1 for g in p['groups'] if len(g) > 1) for p in ca)}, max unmarked musts {max(sum(p['unmarked']) for p in ca)}.")
 
-    print("\n## 5. Capped ads whose cap goes away, by correction (current B capped -> not capped)\n")
+    print("\n## 5. Capped ads whose cap goes away, by correction (variant B capped -> not capped)\n")
     print("| correction | caps lost |\n|---|---|")
     for nm in ("A", "B collapse", "B marked", "B combined"):
         print(f"| {nm} | {sum(1 for p in capped_b if not capped(p['res'][nm]))} |")
@@ -234,7 +239,7 @@ def main() -> int:
     written = 0
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["ad_id", "title", "must_text", "status", "flag", "repeated_group_size", "counts_as_unmet_B", "ad_capped_now_B", "ad_capped_B_combined", "marker_note"])
+        w.writerow(["ad_id", "title", "must_text", "status", "flag", "repeated_group_size", "counts_as_unmet_B", "ad_capped_B", "ad_capped_B_combined", "marker_note"])
         for p in per:
             row = p["row"]
             gsize = {i: len(g) for g in p["groups"] for i in g}
@@ -243,7 +248,7 @@ def main() -> int:
                 if not fl:
                     continue
                 w.writerow([row["jobId"], re.sub(r"\s+", " ", row.get("title") or ""), re.sub(r"\s+", " ", q.get("text") or ""), q["status"], "+".join(fl),
-                            gsize[i] if p["in_repeat"][i] else "", q["status"] in ceilings.UNMET_STATUSES["B"], cur[row["jobId"]], capped(p["res"]["B combined"]),
+                            gsize[i] if p["in_repeat"][i] else "", q["status"] in ceilings.UNMET_STATUSES["B"], old[row["jobId"]], capped(p["res"]["B combined"]),
                             marker_for(row.get("description"), q.get("postingQuote") or "") if p["unmarked"][i] else ""])
                 written += 1
     os.chmod(path, 0o600)

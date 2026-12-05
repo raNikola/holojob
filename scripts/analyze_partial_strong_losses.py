@@ -31,7 +31,6 @@ import eligibility  # noqa: E402
 
 STRONG_FROM = 70
 FIELD = {"sponsorship_refused": "work rights (authorized countries)", "language": "spoken languages", "location": "allowed locations"}
-UNMET = ceilings.UNMET_STATUSES[ceilings.UNMET_VARIANT]
 
 
 def norm(text: str) -> str:
@@ -46,7 +45,9 @@ def short(text: str, n: int = 90) -> str:
 def unmet_musts(row: dict) -> tuple[list[dict], int]:
     reqs = (row.get("engineShadow") or {}).get("requirements") or []
     musts = [r for r in reqs if isinstance(r, dict) and r.get("importance") == "must" and r.get("status") in ceilings.DECIDED_STATUSES]
-    return [r for r in musts if r["status"] in UNMET], len(musts)
+    # A row scored before 2026-12-05 was capped under variant B; its reason text says so.
+    variant = "B" if any("not met by your profile" in x for x in row.get("reasons") or []) else ceilings.UNMET_VARIANT
+    return [r for r in musts if r["status"] in ceilings.UNMET_STATUSES[variant]], len(musts)
 
 
 def explain(row: dict, before: dict, tier: str) -> dict:

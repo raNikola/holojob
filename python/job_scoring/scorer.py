@@ -39,7 +39,7 @@ DEFAULT_WEIGHTS = json.loads(WEIGHTS_FILE.read_text(encoding="utf-8"))
 # Stamped on every scored row. 1.6 (owner briefs 2026-11-18 and 2026-11-19; the fixes that passed the pre-registered guard): role class other caps
 # at Weak (ceilings.py, applied by role_class.ceiling); a security clearance or US-status requirement is a blocker; an onsite or hybrid job outside the
 # relocation scope is capped at Weak; clear remote wording in the ad wins over a structured onsite field; an ad whose engine answers mark 30% or more of its
-# decided must requirements unmet or not evidenced is capped at Good (ceilings.py, applied by run_scoring where engine answers exist). The Skill-dimension
+# decided must requirements contradicted (not evidenced never counts, owner 2026-12-05) is capped at Good (ceilings.py, applied by run_scoring where engine answers exist). The Skill-dimension
 # change (role-title tokens out) failed the guard and is off. 1.5: the visa caps (25 / 40 / 45) and the language cap are gone from matchScore and
 # shown as eligibility states beside it; "Not read" ads get no Fit Score and the cap-5 insufficient rule is replaced by
 # read status; a profile with no skills gets no score above 50; extraction facts of an unknown shape count as no facts.
