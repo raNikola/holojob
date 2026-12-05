@@ -344,8 +344,17 @@ def test_the_failed_skill_change_changes_nothing_unless_a_measurement_switches_i
     assert "Product Manager" in off["matchedSkills"] and "Product Manager" not in on["matchedSkills"]
 
 
-def test_the_engine_ceiling_is_variant_b_at_theta_0_3():
-    assert (ceilings.UNMET_VARIANT, ceilings.UNMET_THETA) == ("B", 0.3)
+def test_the_engine_ceiling_is_variant_a_at_theta_0_3():
+    assert (ceilings.UNMET_VARIANT, ceilings.UNMET_THETA) == ("A", 0.3)
+
+
+def test_not_evidenced_and_unknown_musts_never_cap_in_production():
+    for statuses in (["NOT_EVIDENCED"] * 6, ["UNKNOWN"] * 6, ["NOT_EVIDENCED", "UNKNOWN", "MET"] * 3):
+        row = engine_row(statuses)
+        assert ceilings.apply_unmet_ceiling([row]) == 0 and row["matchScore"] == 80 and row["reasons"] == []
+    contradicted = engine_row(["CONTRADICTED", "CONTRADICTED", "NOT_EVIDENCED", "MET"])
+    assert ceilings.apply_unmet_ceiling([contradicted]) == 1
+    assert contradicted["reasons"][0].startswith("Capped: 2 of 4 must requirements")
 
 
 # --- engine coverage: an ad with no current engine answer says so instead of silently passing the ceiling -----------------------------
