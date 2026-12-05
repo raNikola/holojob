@@ -470,7 +470,9 @@ The profile's spoken-languages list is closed: the owner is not asked to list th
 
 | Members (speaking any covers all of them) | Also covered |
 |---|---|
-| Serbian, Croatian, Bosnian, Montenegrin, Serbo-Croatian (BCS / BCMS) | Macedonian (the owner states he understands it) |
+| Serbian, Serbo-Croatian (BCS / BCMS) | none |
+
+Croatian, Bosnian, Montenegrin and Macedonian are covered only when the profile lists them (owner decision 2026-12-05).
 
 "BCS" alone is not read in ad text (it is the British Computer Society in UK ads); it counts only as "BCS language".
 
