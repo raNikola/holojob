@@ -166,6 +166,12 @@ def mode_of(job: dict, rules: dict, remote_fn=None, mode_fn=None) -> tuple[str, 
     return "unknown", "none"
 
 
+# The ad's own sentence about this very role; it overrides an on-site mode that was only inferred from a city (text stage only).
+_REMOTE_ROLE = re.compile(
+    r"(?<!\bif )(?<!\bwhether )\bthis\s+(?:is\s+an?\s+(?:fully[- ]|100%\s+)?remote\s+(?:role|position|job|opportunity)\b|"
+    r"(?:role|position|job)\s+is\s+(?:fully\s+|100%\s+)?remote(?![-\w/]))(?!\s*(?:or\b|and/or\b|/))", re.I)  # "remote or hybrid" and "if this role is remote" say neither
+
+
 # --- what the text says --------------------------------------------------------------------------------------------------------
 
 _SENT = re.compile(r"\n\s*\n|(?<=[.!?])\s+|\s*\*\s+|\n")
@@ -331,6 +337,8 @@ def classify(job: dict, prefs: dict, rules: dict | None = None, *, text: bool = 
     if basis == "inferred" and not text and not rules.get("preFetchExcludeInferred", True):
         # Before the fetch an inferred mode is not trusted for an exclusion: the text may call the role remote.
         mode, basis = "unknown", "none"
+    if basis == "inferred" and text and _REMOTE_ROLE.search(description):
+        mode, basis = "remote", "stated"
     results = [_one(c, job, prefs, rules, mode, basis, signals, holds) for c in countries]
     if text and signals is None:
         # Text asked for but the ad has none: whatever needed it is Unconfirmed (never blocked, never excluded on a guess).
