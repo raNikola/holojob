@@ -471,9 +471,29 @@ def _mention(sentence: str, description) -> bool:
     return False
 
 
+# Conditional wording asks for nothing the candidate must already hold: Unconfirmed, never Blocked (owner decision 2026-12-05).
+_CONDITIONAL_CLEARANCE = re.compile(
+    r"\bmay\s+be\s+required\b|"
+    r"\brequired\s+for\s+(?:all\s+positions\s+with\s+[^.;]{0,60}?\s+and\s+)?(?:certain|some)\s+(?:\w+\s+){0,2}?(?:positions?|roles?)\b|"
+    r"\b(?:able|ability|eligible)\s+to\s+obtain\s*(?:,\s*)?(?:and/or|and|&|/)\s*(?:to\s+)?(?:maintain|hold|keep)\b",
+    re.I,
+)
+# In the same sentence these still state an unmet demand beside the conditional wording: a clearance held now, or citizenship outright.
+_HELD_OR_STATUS = re.compile(
+    r"\b(?:active|current(?:ly)?\s+(?:hold\w*|possess\w*)|must\s+(?:currently\s+)?(?:hold|possess)|clearance\s+required\s+for\s+start|"
+    r"must\s+be\s+(?:an?\s+)?(?:u\.?s\.?|united\s+states)\s+(?:citizen|person|national)s?|"
+    r"(?:u\.?s\.?|united\s+states)\s+citizenship\s+(?:is\s+)?required(?!\s+for\b)|"
+    r"(?:u\.?s\.?|united\s+states)\s+citizen(?:ship)?\s+(?:and|with)\s+(?:the\s+)?(?:be\s+)?(?:able|ability|eligible)\b)",
+    re.I,
+)
+
+
 def _demanded(sentence: str, description) -> bool:
-    """True when the sentence REQUIRES a clearance / US status: a mention, in demand wording."""
-    return _mention(sentence, description) and bool(DEMAND.search(_plain(sentence)))
+    """True when the sentence REQUIRES a clearance / US status: a mention, in demand wording that is not conditional."""
+    plain = _plain(sentence)
+    if _CONDITIONAL_CLEARANCE.search(plain) and not _HELD_OR_STATUS.search(plain):
+        return False
+    return _mention(sentence, description) and bool(DEMAND.search(plain))
 
 
 def clearance_state(job: dict) -> dict | None:
