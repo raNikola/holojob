@@ -127,6 +127,17 @@ _LANGUAGE_FOLLOWERS = frozenset(
 _OPTIONAL = re.compile(
     r"\b(?:plus|advantage|bonus|nice[- ]to[- ]haves?|preferred|desirable|prednost|an asset|beneficial|ideally|optional|"
     r"highly recommended|(?:would be )?fantastic if)\b")
+# "B2 or above", "C1 oder höher", "B2 or C1" say a level, not a second language (owner decision 2026-12-05). Removed before an "or" is read
+# as an alternative between languages. Matches raw and folded text.
+_LEVEL_OR = re.compile(
+    r"(?:\b(?:and/or|or|oder|ili)\b|/)\s*(?:above|higher|better|more|greater|upwards|h(?:ö|oe|o)her|besser|mehr|vi[sš]e)\b"
+    r"|(?<=\b[abc][12])\+?\s*(?:\bor\b|\boder\b|\bili\b|/)\s*(?=[abc][12]\b)", re.I)
+
+
+def without_level_or(text: str) -> str:
+    return _LEVEL_OR.sub(" ", text)
+
+
 # "German or English", "English and/or Russian": any one of the named languages will do.
 _ALTERNATIVE = re.compile(r"\b(?:or|and/or|ili)\b|/")
 # Clauses are cut from the raw ad, before normalize_text collapses its line
@@ -193,7 +204,7 @@ def _requirement_groups(req: dict) -> list[frozenset]:
     named = _languages_in(text)
     if not named:
         return []
-    return [frozenset(named)] if _ALTERNATIVE.search(text) else [frozenset({lang}) for lang in named]
+    return [frozenset(named)] if _ALTERNATIVE.search(without_level_or(text)) else [frozenset({lang}) for lang in named]
 
 
 def must_language_quotes(requirements: list[dict] | None) -> dict[frozenset, list[str]]:
@@ -245,7 +256,7 @@ def language_demands(job: dict, requirements: list[dict] | None = None) -> list[
         # The extraction already says how the ad treats a language it extracted; the clause is not read again.
         named = _languages_in(clause) - extracted
         asked &= named
-        if len(named) > 1 and _ALTERNATIVE.search(clause) and asked:
+        if len(named) > 1 and _ALTERNATIVE.search(without_level_or(clause)) and asked:
             add(named, OPTIONAL if optional else REQUIRED)
             continue
         for lang in named:
@@ -317,7 +328,7 @@ def settle_language(req: dict, candidate: dict) -> dict | None:
         return _resolved(req, "UNKNOWN", None, None, False, 0)
     spoken = _spoken(gates)
     covered = covered_languages(set(spoken))
-    ok = bool(named & covered) if _ALTERNATIVE.search(text) else named <= covered
+    ok = bool(named & covered) if _ALTERNATIVE.search(without_level_or(text)) else named <= covered
     if ok:
         entries = {spoken[lang] for lang in spoken if named & covered_languages({lang})}
         return _resolved(req, "MET", LANGUAGES_EVIDENCE_ID, "; ".join(sorted(entries)), True, CONFIRMED_FACT_STRENGTH)

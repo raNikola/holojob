@@ -277,6 +277,9 @@ def language_groups(part: str) -> tuple[list[frozenset], bool]:
     "or" binds its two neighbours, "and" separates them, a bare comma takes the next connector of the list:
     "Dutch and/or French and English" is (Dutch or French) and English; "Dutch, French or English" is any one of them.
     """
+    from match_engine import gates as g
+
+    part = g.without_level_or(part)
     names = _named(part)
     if not names:
         return [], False
