@@ -36,7 +36,7 @@ Filtered ads come from filtered_ads.json. An ad the ledger holds shows once, fro
 with no title or no web address is left out and only counted: it stays in the file as a diagnostic. An ad dropped because its
 full text was not read (`INCOMPLETE`) is `filtered_incomplete`.
 
-`copyGroup` is the entry's `roleKey`: copies of one role share it, so the browser can show one of them. Null on a filtered ad.
+`copyGroup` is `dedupe_jobs.posting_key` of the stored ad: copies of one posting share it, so the browser can show one of them. Null on a filtered ad.
 
 No row has a score: `matchScore` is always null, and S5e3 shows "Not scored" unless the browser's stored row has one.
 """
@@ -53,6 +53,15 @@ from pathlib import Path
 _spec = importlib.util.spec_from_file_location("_all_ads_stale_rule", Path(__file__).resolve().parents[1] / "job_scoring" / "stale_rule.py")
 stale_rule = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stale_rule)
+_dedupe_spec = importlib.util.spec_from_file_location("_all_ads_dedupe", Path(__file__).with_name("dedupe_jobs.py"))
+_dedupe = importlib.util.module_from_spec(_dedupe_spec)
+_keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True  # this reader writes nothing, no cache file either
+try:
+    _dedupe_spec.loader.exec_module(_dedupe)
+finally:
+    sys.dont_write_bytecode = _keep
+posting_key = _dedupe.posting_key
+
 _derived_spec = importlib.util.spec_from_file_location("_all_ads_job_derived", Path(__file__).resolve().parents[1] / "job_scoring" / "job_derived.py")
 job_derived = importlib.util.module_from_spec(_derived_spec)
 _derived_spec.loader.exec_module(job_derived)
@@ -203,7 +212,9 @@ def build(ledger: dict | None, store: dict | None, filtered_state: str = "ok", r
     rows = []
     no_ad = elsewhere = left_out = 0
     reposts = job_derived.repost_counts(ledger["jobs"], repost_window)
-    found_roles = {e.get("roleKey") for e in ledger["jobs"].values() if isinstance(e, dict) and run_id and e.get("lastRunId") == run_id and e.get("roleKey")}
+    # computed from the stored ad, so a ledger that keyed copies by title and company alone groups them correctly on read
+    groups = {i: posting_key(e["job"]) for i, e in ledger["jobs"].items() if isinstance(e, dict) and isinstance(e.get("job"), dict)}
+    found_roles = {groups[i] for i, e in ledger["jobs"].items() if groups.get(i) and run_id and e.get("lastRunId") == run_id}
     for job_id, entry in ledger["jobs"].items():
         job = entry.get("job") if isinstance(entry, dict) else None
         if not isinstance(job, dict):
@@ -211,13 +222,13 @@ def build(ledger: dict | None, store: dict | None, filtered_state: str = "ok", r
             continue
         kind = classify(entry, run_id, key, providers, source_runs)
         counts[kind] += 1
-        listed_elsewhere = kind == "absent" and not entry.get("absentSince") and entry.get("roleKey") in found_roles
+        listed_elsewhere = kind == "absent" and not entry.get("absentSince") and groups.get(job_id) in found_roles
         elsewhere += listed_elsewhere
         source_left_out = kind == "unclassified" and _source_left_out(entry, providers)
         left_out += source_left_out
         rows.append(_row(job_id, kind, ledger_reason(kind, entry, listed_elsewhere, source_left_out, source_runs), None, "ledger", job.get("title"), job.get("company"), job.get("location"), job.get("jobUrl"),
                          entry.get("provider") or job.get("provider"), job.get("site"), job.get("isRemote"), job.get("datePosted"),
-                         entry.get("firstSeen"), entry.get("lastSeen"), entry.get("closedAt"), entry.get("absentSince"), entry.get("roleKey") or None,
+                         entry.get("firstSeen"), entry.get("lastSeen"), entry.get("closedAt"), entry.get("absentSince"), groups.get(job_id),
                          job.get("salary") or None, job.get("expiresAt") or None))
         if reposts.get(job_id):
             rows[-1]["repostCount"] = reposts[job_id]

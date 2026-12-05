@@ -55,12 +55,12 @@ class StoredText:
         return description if len(description) >= THIN else ""
 
     def is_new(self, job: dict) -> bool | None:
-        """Would this ad be new to the ledger, by its id and the importer's cross-post key? None when no ledger was read (then nothing can be said)."""
+        """Would this ad be new to the ledger, by its id and the importer's posting key? None when no ledger was read (then nothing can be said)."""
         if not self._jobs:
             return None
         if self._cross is None:
-            self._cross = {key for entry in self._jobs.values() if (key := dedupe_jobs._crosspost_key((entry or {}).get("job") or {}))}
-        return job.get("jobId") not in self._jobs and dedupe_jobs._crosspost_key(job) not in self._cross
+            self._cross = {key for entry in self._jobs.values() if (key := dedupe_jobs.posting_key((entry or {}).get("job") or {}))}
+        return job.get("jobId") not in self._jobs and dedupe_jobs.posting_key(job) not in self._cross
 
     def gave_up(self, job_id: str) -> bool:
         return bool((self._jobs.get(job_id) or {}).get("descriptionGaveUp"))

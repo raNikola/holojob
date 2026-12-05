@@ -26,7 +26,7 @@ from pathlib import Path
 
 import importer
 import staging
-from dedupe_jobs import _collapse, _crosspost_key, _exact_key
+from dedupe_jobs import _collapse, posting_key, _exact_key
 
 SNAPSHOT = frozenset({"greenhouse", "lever", "ashby"})
 UNCLASSIFIED = frozenset({"infostud"})
@@ -138,14 +138,14 @@ def source_facts(run: staging.RunStage) -> tuple[dict, list, set]:
             entry.boards.setdefault(part, Board()).failed = True
         for part in (footer or {}).get("boardsEmpty") or []:
             entry.boards.setdefault(part, Board()).empty = True
-    deduped = _collapse(_collapse(ads, _exact_key), _crosspost_key)
-    return facts, deduped, {_crosspost_key(job) for job in deduped}
+    deduped = _collapse(_collapse(ads, _exact_key), posting_key)
+    return facts, deduped, {key for job in deduped if (key := posting_key(job))}
 
 
 def _new_entry(job: dict, moment: str, key: str, run_id: str) -> dict:
     return {
         "firstSeen": moment, "lastSeen": moment, "closedAt": None, "llmFacts": None, "provider": job.get("provider"),
-        "roleKey": _crosspost_key(job), "seenUnder": key, "job": job, "lastRunId": run_id,
+        "roleKey": posting_key(job), "seenUnder": key, "job": job, "lastRunId": run_id,
     }
 
 
@@ -194,7 +194,7 @@ def simulate(start_ledger: dict, runs: list, *, trust_balanced: bool) -> dict:
             if state[job_id]["staleSince"]:
                 bump(cls, "staleCleared")
             entry = entries[job_id]
-            entry.update(lastSeen=moment, seenUnder=key, job=job, provider=job.get("provider"), roleKey=_crosspost_key(job))
+            entry.update(lastSeen=moment, seenUnder=key, job=job, provider=job.get("provider"), roleKey=posting_key(job))
             state[job_id].update(absentRuns=0, absentSince=None, staleSince=None, found=True, last="found",
                                  seenAt=source_runs.get((job.get("provider"), key), 0))
 
@@ -209,7 +209,7 @@ def simulate(start_ledger: dict, runs: list, *, trust_balanced: bool) -> dict:
                 one["last"] = "closed"
                 bump(cls, "closedTotal")
                 continue
-            if entry.get("roleKey") in found_roles:
+            if posting_key(entry.get("job") or {}) in found_roles:
                 one["last"] = "crossPost"
                 bump(cls, "crossPostListed")
                 continue

@@ -222,6 +222,16 @@ def _count_description_retry(entry: dict, existed: bool, stored_thin: bool, fina
         entry["descriptionGaveUp"] = True
 
 
+def _also_posted(job: dict, stored: dict) -> list[dict]:
+    out, seen = [], {(job.get("jobId"), job.get("location"))}
+    for record in [*(job.get("alsoPosted") or []), *(stored.get("alsoPosted") or [])]:
+        mark = (record.get("jobId") or record.get("jobUrl"), record.get("location"))
+        if mark not in seen:
+            seen.add(mark)
+            out.append(record)
+    return out
+
+
 def found_ad(entries: dict, job: dict, position: int, *, now: str, moment: datetime, key: str, role_key, run_id: str | None,
              previous_facts: dict, seen_before: dict, stats: dict, retry_max: int = DEFAULT_RETRY_MAX_TOTAL,
              pasted: dict | None = None) -> tuple[dict, dict]:
@@ -294,6 +304,9 @@ def found_ad(entries: dict, job: dict, position: int, *, now: str, moment: datet
     else:
         _count_description_retry(entry, existed, len(stored_description.strip()) < THIN_DESCRIPTION_CHARS,
                                  len((job.get("description") or "").strip()) < THIN_DESCRIPTION_CHARS, retry_max, stats)
+    posted = _also_posted(job, stored_job)
+    if posted:  # the other ads of this posting that an earlier run saw stay on record (owner decision 2026-12-05)
+        job = {**job, "alsoPosted": posted}
     entry.update(provider=job.get("provider"), roleKey=role_key(job), companyKey=company_key(job.get("company")), seenUnder=key, job=_snapshot(job))
     if run_id is not None:
         entry.update(lastRunId=run_id, lastRunPos=position)
@@ -419,14 +432,16 @@ def apply_run(
             entries, job, position, now=now, moment=moment, key=key, role_key=role_key, run_id=run_id,
             previous_facts=previous_facts, seen_before=seen_before, stats=stats, retry_max=retry_max, pasted=pasted,
         )
-        found_roles.add(role_key(job))
+        if role_key(job):
+            found_roles.add(role_key(job))
         out.append(record)
 
     for job_id, entry in entries.items():
         if job_id in found_ids or entry.get("closedAt"):
             continue
         provider = entry.get("provider")
-        if entry.get("roleKey") in found_roles:  # still listed under another copy
+        # Read from the snapshot, not the stored key: a ledger written before 2026-12-05 keyed copies by title and company alone.
+        if found_roles and role_key(entry.get("job") or {}) in found_roles:  # still listed under another copy
             continue
         if provider in sources_not_run:
             keep_shown(entry, "keptSourceNotRun")

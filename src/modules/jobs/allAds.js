@@ -21,7 +21,7 @@ export const ROUTE_FIELDS = ['class', 'reason', 'reasonCode', 'from', 'copyGroup
 export const AD_FIELDS = ['title', 'company', 'location', 'jobUrl', 'provider', 'site', 'isRemote', 'datePosted', 'salary', 'expiresAt']
 
 /** On a composed row for display, and never on a stored one. */
-export const DISPLAY_ONLY_FIELDS = ['class', 'reason', 'reasonCode', 'from', 'copyGroup', 'serverOnly', 'appliedOtherCopy', 'historyState', 'historyReason', 'repostCount', 'rankScore', 'rankAdjustments', 'rankExcluded']
+export const DISPLAY_ONLY_FIELDS = ['class', 'reason', 'reasonCode', 'from', 'copyGroup', 'serverOnly', 'appliedOtherCopy', 'otherCopies', 'historyState', 'historyReason', 'repostCount', 'rankScore', 'rankAdjustments', 'rankExcluded']
 
 /** A composed row without what must not be stored or sent on. */
 export function stripDisplayFields(row) {
@@ -229,6 +229,7 @@ export function composeJobList({ stored = [], server = null, applications = null
   const appliedGroups = new Set(entries.filter((entry) => entry.applied && entry.row.copyGroup).map((entry) => entry.row.copyGroup))
   const marked = (entry) => (!entry.applied && appliedGroups.has(entry.row.copyGroup) ? { ...entry.shownRow, appliedOtherCopy: true } : entry.shownRow)
   let shown = candidates
+  const others = new Map() // the shown copy of a posting -> where and when its hidden copies were listed
   if (state === 'ready') {
     const groups = new Map()
     for (const entry of candidates) {
@@ -238,12 +239,17 @@ export function composeJobList({ stored = [], server = null, applications = null
     const hidden = new Set()
     for (const copies of groups.values()) {
       const keep = new Set(copiesToShow(copies))
-      for (const copy of copies) if (!keep.has(copy)) hidden.add(copy)
+      const dropped = copies.filter((copy) => !keep.has(copy))
+      for (const copy of dropped) hidden.add(copy)
+      const shownCopy = [...keep][0]
+      if (shownCopy && dropped.length) {
+        others.set(shownCopy, dropped.map(({ row }) => ({ jobId: row.jobId, location: row.location ?? null, firstSeen: row.firstSeen ?? null, lastSeen: row.lastSeen ?? null, jobUrl: row.jobUrl ?? null })))
+      }
     }
     shown = candidates.filter((entry) => !hidden.has(entry))
   }
   return {
-    active: shown.map(marked),
+    active: shown.map((entry) => (others.has(entry) ? { ...marked(entry), otherCopies: others.get(entry) } : marked(entry))),
     all: entries.map((entry) => entry.shownRow),
     copies: { state: state === 'ready' ? 'collapsed' : state === 'failed' ? 'failed' : 'waiting', hidden: candidates.length - shown.length },
   }

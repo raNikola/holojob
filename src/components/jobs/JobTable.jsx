@@ -10,7 +10,7 @@ import KeepAdButton from './KeepAdButton'
 import { JOB_STATUSES } from '../../modules/jobs/jobStorage'
 import { hasMatchScores } from '../../modules/jobs/matchScore'
 import { groupHeading } from '../../modules/jobs/listRanking'
-import { displayLocation } from '../../modules/jobs/locationDisplay'
+import { displayLocation, otherLocations } from '../../modules/jobs/locationDisplay'
 import { getJobProvider } from '../../modules/jobs/jobFilters'
 import { historyBadges } from '../../modules/jobs/jobHistory'
 import { repostBadge } from '../../modules/jobs/adDerived'
@@ -85,7 +85,9 @@ function FilteredRowActions({ job, onAddFromRow }) {
 
 function LocationText({ job }) {
   if (!job.location) return <span>—</span>
-  return <span className="line-clamp-2" title={job.location}>{displayLocation(job.location) || job.location}</span>
+  const others = otherLocations(job)
+  const also = others.length ? ` · also ${others.join(' · ')}` : ''
+  return <span className="line-clamp-2" title={`${job.location ?? ''}${also}`}>{displayLocation(job.location) || job.location}{others.length > 0 && ` +${others.length} more`}</span>
 }
 
 const NOT_SPECIFIED = <span className="text-stone-400 dark:text-stone-500">Not specified</span>

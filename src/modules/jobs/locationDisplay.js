@@ -29,3 +29,9 @@ export function displayLocation(raw) {
   }
   return out.join(', ')
 }
+
+/** The other places this posting is listed in: its hidden copies and the ads merged into it at import, without the row's own place. */
+export function otherLocations(job) {
+  const names = [...(job?.otherCopies ?? []), ...(job?.alsoPosted ?? [])].map((copy) => copy.location).filter(Boolean)
+  return [...new Set(names)].filter((name) => name !== job?.location)
+}

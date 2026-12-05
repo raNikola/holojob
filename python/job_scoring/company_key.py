@@ -3,7 +3,7 @@
 Stored as `companyKey` on ledger entries (`job_history.found_ad`) and on `filtered_ads.json` records when they are written; a row
 written before package 3 has none, so a reader takes `key_of(row)`: the stored value, else one computed from the company name
 (career-ops `detect-reposts.mjs` `companyKey`, same fallback order). Stdlib only, pure. Nothing reads it for dedup or scoring yet:
-`dedupe_jobs._crosspost_key` is unchanged, the repost counter (package 7) is its first user.
+`dedupe_jobs.posting_key` is unchanged, the repost counter (package 7) is its first user.
 
 Rule (career-ops `invite-match.mjs` `normalizeCompanyName`, with two holojob additions):
 1. NFKC, lower case, Serbian Latin diacritics folded ("Nordeus d.o.o." and "NORDEUS DOO" give the same key);

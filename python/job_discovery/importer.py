@@ -30,7 +30,7 @@ import import_meta
 import proof_reasons as proof
 import source_settings
 import staging
-from dedupe_jobs import _collapse, _crosspost_key, _exact_key
+from dedupe_jobs import _collapse, posting_key, _exact_key
 
 _SCORING = Path(__file__).resolve().parents[1] / "job_scoring"
 
@@ -361,7 +361,7 @@ def _plan_partial(result: "ImportResult", report: dict, run: staging.RunStage, m
         if job["jobId"] not in ledger["jobs"]:
             result.new_by_provider[job.get("provider")] = result.new_by_provider.get(job.get("provider"), 0) + 1
             result.new_ids.add(job["jobId"])
-    stats = job_history.apply_partial(ledger, deduped, now=moment, key=key, role_key=_crosspost_key, list_run_id=info["runId"], retry_max=_retry_max(), pasted=pasted)
+    stats = job_history.apply_partial(ledger, deduped, now=moment, key=key, role_key=posting_key, list_run_id=info["runId"], retry_max=_retry_max(), pasted=pasted)
     ledger["partialRuns"] = ((ledger.get("partialRuns") or []) + [run.run_id])[-PARTIAL_RUNS_KEPT:]
     # Wave 4 (n): `lastImport` keeps describing the last COMPLETE import. The latest cancelled run that saved ads is recorded beside it,
     # where no lifecycle code reads it, so Activity can say the newest attempt is later than the list's.
@@ -571,7 +571,7 @@ def plan_import(
         report["unlistedSourceFiles"] = extra  # files the run's manifest does not name: ignored
 
     after_exact = _collapse(all_jobs, _exact_key)
-    deduped = _collapse(after_exact, _crosspost_key, keep_urls=True)
+    deduped = _collapse(after_exact, posting_key, keep_urls=True)
     report["duplicatesRemoved"] = len(all_jobs) - len(after_exact)
     report["crosspostsMerged"] = len(after_exact) - len(deduped)
 
@@ -606,7 +606,7 @@ def plan_import(
             result.new_ids.add(job["jobId"])
     to_write, stats = job_history.apply_run(
         result.ledger, deduped, now=moment, providers_returned=provider_counts, key=manifest.get("searchKey") or "",
-        role_key=_crosspost_key, previous_facts=previous_facts, seen_before=seen_before, failed_boards=failed_boards,
+        role_key=posting_key, previous_facts=previous_facts, seen_before=seen_before, failed_boards=failed_boards,
         empty_boards=empty_boards, sources_not_run=not_run, run_id=run.run_id, prune=False, board_evidence=evidence,
         skipped_sources={p for p in manifest.get("skippedProviders") or [] if isinstance(p, str)}, retry_max=_retry_max(), pasted=pasted,
     )

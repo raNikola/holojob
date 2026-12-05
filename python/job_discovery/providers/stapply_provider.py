@@ -217,7 +217,7 @@ def ad_moment(row: dict, now: datetime) -> tuple[datetime | None, str]:
 
 
 class LedgerKeys:
-    """What the ledger already holds, by the importer's own keys (dedupe_jobs): job id, the lower-cased URL, and title plus company."""
+    """What the ledger already holds, by the importer's own keys (dedupe_jobs): job id, the lower-cased URL, and the same posting (title, company and text)."""
 
     def __init__(self, jobs: dict | None = None) -> None:
         self.ids = set(jobs or {})
@@ -226,12 +226,12 @@ class LedgerKeys:
         for entry in (jobs or {}).values():
             job = (entry or {}).get("job") or {}
             self.exact.add(dedupe_jobs._exact_key(job))
-            cross = dedupe_jobs._crosspost_key(job)
+            cross = dedupe_jobs.posting_key(job)
             if cross:
                 self.cross.add(cross)
 
     def holds(self, job: dict) -> bool:
-        cross = dedupe_jobs._crosspost_key(job)
+        cross = dedupe_jobs.posting_key(job)
         return job["jobId"] in self.ids or dedupe_jobs._exact_key(job) in self.exact or bool(cross and cross in self.cross)
 
     @classmethod
