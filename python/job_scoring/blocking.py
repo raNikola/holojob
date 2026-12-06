@@ -697,6 +697,70 @@ def us_residence_demand(job: dict, prefs: dict) -> str | None:
                 return sentence
     return None
 
+# --- a nationality or residence the ad states outright, outside the US (owner standing rule 2026-12-06, edge cases decided by Code) -------------------
+# "must be a German citizen", "UK CITIZENSHIP REQUIRED", "Sole UK Nationals only", "requiring UK residency": a clearly stated mandatory requirement the candidate
+# does not meet. The profile holds right-to-work places, no citizenship, so a place the profile holds a right for counts as met; with no right to work in the
+# profile the rule is dormant (as `us_residence_demand`). An alternative ("German or EU citizen", "or hold the right to work"), a preference, a negation and a
+# relocation offer leave the ad Unconfirmed. US status is the clearance rule's.
+_NATIONS = {
+    "british": "GB", "uk": "GB", "english": "GB", "scottish": "GB", "irish": "IE", "german": "DE", "french": "FR", "dutch": "NL", "norwegian": "NO",
+    "swedish": "SE", "danish": "DK", "finnish": "FI", "australian": "AU", "canadian": "CA", "swiss": "CH", "italian": "IT", "spanish": "ES",
+    "polish": "PL", "belgian": "BE", "austrian": "AT", "indian": "IN", "new zealand": "NZ", "singaporean": "SG", "japanese": "JP", "eu": "EU",
+    "european union": "EU",
+}
+_PLACES = {
+    "uk": "GB", "u.k.": "GB", "united kingdom": "GB", "britain": "GB", "great britain": "GB", "england": "GB", "scotland": "GB", "ireland": "IE", "germany": "DE",
+    "france": "FR", "netherlands": "NL", "norway": "NO", "sweden": "SE", "denmark": "DK", "finland": "FI", "australia": "AU", "canada": "CA",
+    "switzerland": "CH", "italy": "IT", "spain": "ES", "poland": "PL", "belgium": "BE", "austria": "AT", "india": "IN", "new zealand": "NZ",
+    "singapore": "SG", "japan": "JP", "the eu": "EU", "eu": "EU", "european union": "EU",
+}
+_NAT = "(?P<nat>" + "|".join(sorted(map(re.escape, _NATIONS), key=len, reverse=True)) + ")"
+_PLACE = "(?P<place>" + "|".join(sorted(map(re.escape, _PLACES), key=len, reverse=True)) + ")"
+_NATIONALITY_DEMAND = (
+    re.compile(rf"\b(?:must|has\s+to|have\s+to|needs?\s+to|required\s+to|will\s+need\s+to)\s+(?:also\s+)?(?:be|hold|have)\s+(?:an?\s+|the\s+)?(?:sole\s+)?"
+               rf"{_NAT}\s+(?:citizens?|nationals?|citizenship|nationality)\b", re.I),
+    re.compile(rf"\b{_NAT}\s+(?:citizenship|nationality)\s*(?:is\s+|:\s*|[\u2013\u2014-]\s*)?(?:required|mandatory)\b(?!\s*(?:for\s+this\s+\w+\s*)?:\s*no\b)", re.I),
+    re.compile(rf"\b(?:sole\s+)?{_NAT}\s+nationals?\s+only\b", re.I),
+    re.compile(rf"\b(?:requires?|requiring)\s+(?:you|candidates?|applicants?)\s+to\s+be\s+(?:an?\s+)?(?:sole\s+)?{_NAT}\s+(?:citizens?|nationals?)\b", re.I),
+)
+_NATIONALITY_LINE = re.compile(rf"^\W*(?:be|you\s+are|you\s+hold)\s+(?:an?\s+)?(?:sole\s+)?{_NAT}\s+(?:citizens?|nationals?)\b", re.I)  # a bullet under a mandatory heading
+_RESIDENCE_DEMAND = (
+    re.compile(rf"\b(?:requir\w+|must\s+(?:have|hold|be)|needs?)\b[^.;]{{0,40}}?\b{_PLACE}\s+residen(?:cy|t)s?\b", re.I),
+    re.compile(rf"\b{_PLACE}\s+residency\s+(?:is\s+)?(?:required|mandatory)\b", re.I),
+    re.compile(rf"\bmust\s+(?:currently\s+|already\s+)?(?:be\s+(?:a\s+)?resident|reside|live)\s+(?:in|within)\s+(?:the\s+)?{_PLACE}\b", re.I),
+)
+_MOVE_OK = re.compile(r"relocat|\b(?:from|by|at|upon|after)\s+(?:the\s+)?(?:start|joining|starting|commenc\w+)", re.I)
+_ALTERNATIVE = re.compile(r"^[^.;]{0,50}\b(?:or|and/or)\b", re.I)
+
+
+def _held(places: list[str], prefs: dict) -> bool:
+    return any(covers(right, place) for right in wa._holds(prefs) for place in places)
+
+
+def nationality_demand(job: dict, prefs: dict) -> str | None:
+    """The sentence that says a candidate must hold a non-US citizenship or residence the profile has no right for, else None."""
+    if not wa._holds(prefs):
+        return None
+    description = job.get("description")
+    lines = [line for line, heading in sections(description) if heading]
+    for sentence in _statements(description):
+        if _PAY_NOTE.search(sentence) or SOFTENING.search(sentence) or _NOT_REQUIRED_NOW.search(sentence):
+            continue
+        for pattern, table in [(p, _NATIONS) for p in _NATIONALITY_DEMAND] + [(p, _PLACES) for p in _RESIDENCE_DEMAND]:
+            hit = pattern.search(sentence)
+            if not hit or _ALTERNATIVE.search(sentence[hit.end():]):
+                continue
+            if re.search(r"residen|resid|live", hit.group(0), re.I) and _MOVE_OK.search(sentence):  # moving there is offered or timed from the start: not "already"
+                continue
+            if not _held([table[(hit.group("nat") if "nat" in pattern.groupindex else hit.group("place")).lower()]], prefs):
+                return sentence
+    for line in lines:
+        text = " ".join(_plain(line).split())
+        hit = _NATIONALITY_LINE.search(re.sub(r"\*+|_{2,}", " ", text))
+        if hit and not (SOFTENING.search(text) or _ALTERNATIVE.search(text[hit.end():])) and not _held([_NATIONS[hit.group("nat").lower()]], prefs):
+            return text
+    return None
+
 
 def work_restriction(job: dict, prefs: dict, found: dict | None = None) -> tuple[str, str] | None:
     """(kind, sentence) for an explicit state or right-to-work restriction the candidate does not meet, else None.
@@ -729,6 +793,9 @@ def restrictions(job: dict, prefs: dict, found: dict | None = None) -> list[dict
     residence = us_residence_demand(job, prefs)
     if residence:
         out.append({"kind": "us_residence", "text": f"the employer requires a candidate already in the US: \"{residence[:300]}\""})
+    nationality = nationality_demand(job, prefs)
+    if nationality:
+        out.append({"kind": "nationality", "text": f"the ad requires a citizenship or residence you do not hold: \"{nationality[:300]}\""})
     restricted = work_restriction(job, prefs, found)
     if restricted:
         out.append({"kind": restricted[0], "text": f"the ad restricts who may apply and you do not meet it: \"{restricted[1][:300]}\""})
