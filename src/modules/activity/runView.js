@@ -115,8 +115,8 @@ export function paidSummary(run) {
   }))
   const line = Object.entries(paid.fitLine ?? {}).map(([group, fit]) => {
     const where = GROUP_TITLES[group] ?? group
-    return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it go on to classification and reading.`
-      : ` ${where}: no fit line applied (job-ops could not score, so classification and reading ran as before).`
+    return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it go on to reading (and classification).`
+      : ` ${where}: no fit line applied (no stored job-ops scores: classification ran as before, reading read nothing).`
   }).join('')
   return { headline: `${limit}${spent}${line}`, lines }
 }

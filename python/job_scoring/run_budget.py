@@ -125,6 +125,9 @@ def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: st
 BACKLOG_TIERS = ("strong", "possible")
 # With the fit assessment on, the list's tiers come from its answers, so an Active ad without one is in the Not read group: the backlog then offers every
 # Active ad that is not Blocked or closed (owner decision 2026-11-30, "ads in Active without a current answer").
+# Reading is gated by the job-ops score alone (owner 2026-12-06), so its backlog offer is every open Active ad (Weak and unscored by the old Fit Score too);
+# the fit line then keeps the ones under Settings minFitScore out. Classification keeps BACKLOG_TIERS.
+READING_BACKLOG_TIERS = ("strong", "possible", "weak", "unscored", "notRead")
 FIT_BACKLOG_TIERS = ("excellent", "strong", "possible", "weak", "notRead")
 
 

@@ -665,10 +665,10 @@ def test_a_full_run_ends_ok_with_every_event_and_frees_the_lock(fake):
     assert not (fake.marks / "discovery-no-lock").exists(), "the step used the lock it was handed"
     saved = on_disk(RUN_ID)
     assert saved["status"] == "ok" and saved["finishedAt"] and saved["trigger"] == "manual"
-    assert [(s["name"], s["status"]) for s in saved["steps"]] == [("discovery", "ok"), ("classification", "ok"), ("reading", "ok"), ("reading", "ok"), ("classification", "ok"), ("reading", "ok"), ("scoring", "ok")]
+    assert [(s["name"], s["status"]) for s in saved["steps"] if s["name"] not in ("scoring-prepare", "fit-line")] == [("discovery", "ok"), ("classification", "ok"), ("reading", "ok"), ("reading", "ok"), ("classification", "ok"), ("reading", "ok"), ("scoring", "ok")]
     assert [s["name"] for s in saved["sources"]] == ["greenhouse"], "the record the step filled is the one finished"
     # two skips for the whole run: the job-ops step and the engine fill (no run limit set). There is no fit step (owner decision 2026-12-01: P3 retired)
-    assert [e["type"] for e in events_of(saved)] == ["run_start", "step_start", "step_end"] + ["step_skipped"] + ["step_start", "step_end"] * 5 + ["step_skipped"] + ["step_start", "step_end"] + ["run_end"]
+    assert [e["type"] for e in events_of(saved) if e.get("step") not in ("scoring-prepare", "fit-line")] == ["run_start", "step_start", "step_end"] + ["step_skipped"] + ["step_start", "step_end"] * 5 + ["step_skipped"] + ["step_start", "step_end"] + ["run_end"]
     assert lock_is_free()
 
 
@@ -687,9 +687,9 @@ def test_rescrape_has_the_job_ops_step_and_no_p3_step():
     assert ("existing", "jobops") not in passes and ("new", "jobops") in passes and ("backlog", "jobops") in passes
     for group in ("new", "backlog"):
         order = [name for g, name in passes if g == group]
-        assert order.index("jobops") < order.index("classification") < order.index("reading") < order.index("engine"), "a class must exist before an ad is read"
+        assert order.index("jobops") < order.index("classification") < order.index("reading") < order.index("engine"), "job-ops, then the line, then the paid steps"
     assert [name for g, name in passes if g == "existing"] == ["reading", "engine"], "the existing Strong / Possible ads are read as before"
-    assert set(run_rescrape.LINE_GROUPS) == {"protected", "new", "backlog"}, "the fit line never limits the existing pass"
+    assert set(run_rescrape.LINE_GROUPS) == {"protected", "new", "existing", "backlog"}, "reading is gated by the job-ops score in every group (owner 2026-12-06)"
 
 
 def test_the_backlog_gets_no_paid_step_before_this_runs_new_ads_have_been_through_all_of_them():
@@ -827,7 +827,7 @@ def paid_calls(fake):
 
 
 def order(fake):
-    return [(c["step"], c["group"]) for c in paid_calls(fake)]
+    return [(c["step"], c["group"]) for c in paid_calls(fake) if c["step"] != "fit-line"]  # the fit line is a free local step, not a paid pass
 
 
 def call(fake, step, group):
@@ -924,7 +924,7 @@ def test_engine_fill_follows_each_group_and_the_scratch_scoring_is_made_only_whe
                            ("engine", "new"), ("engine", "existing"), ("engine", "backlog")]
     saved = on_disk(RUN_ID)
     names = [s["name"] for s in saved["steps"]]
-    assert names.count("scoring-prepare") == 1, "one scratch scoring: reading the new ad changed what scoring reads, nothing after it did"
+    assert names.count("scoring-prepare") == 1, "one scratch scoring: reading the new ad changed what scoring reads, nothing after it did (the free fit line adds none)"
     assert names.index("scoring-prepare") < names.index("scoring") and names[-1] == "scoring"
     engine = call(fake, "engine", "existing")
     assert "--jobs" in engine["argv"] and "scored_jobs.json" not in flag(engine, "--jobs"), "the engine reads the scratch scoring, never scored_jobs.json"
@@ -1005,16 +1005,16 @@ def calls_of(fake, step, group=None):
     return [c for c in lines if c["step"] == step and (group is None or c["group"] == group)]
 
 
-def test_classification_and_reading_of_new_and_backlog_ads_get_only_the_ads_at_or_above_the_fit_line_and_the_existing_pass_does_not(fake, tmp_path):
+def test_classification_and_reading_of_new_and_backlog_ads_get_only_the_ads_at_or_above_the_fit_line(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True, minFitScore=64)
     plan = {"classification:new": {"ids": ["n1"], "each": 0.01, "below": 7}, "reading:new": {"ids": ["n1"], "each": 0.01, "below": 3}}
     assert fake.start(FAKE_PAID=json.dumps(plan), FAKE_FIT_IDS=json.dumps(["n1", "b1"])).wait(30) == 0
     fit = calls_of(fake, "fit-line")
-    assert len(fit) == 2 and {flag(c, "--min-fit-score") for c in fit} == {"64"}, "the line is Settings minFitScore, read at run time, made once per group"
+    assert len(fit) == 3 and {flag(c, "--min-fit-score") for c in fit} == {"64"}, "the line is Settings minFitScore, read at run time, made once per group"
     for group in ("new", "backlog"):
         for step in ("classification", "reading"):
             assert calls_of(fake, step, group)[0]["only"] == ["n1", "b1"], f"{step} of {group} is limited to the ads at or above the line"
-    assert calls_of(fake, "reading", "existing")[0]["only"] is None, "the existing Strong / Possible ads are read as today, with no line"
+    assert calls_of(fake, "reading", "existing")[0]["only"] == ["n1", "b1"], "the existing ads are read only at or above the line too: no class condition, the score is the gate"
     saved = on_disk(RUN_ID)
     assert saved["paid"]["fitLine"]["new"] == {"line": 64, "applied": True, "scored": 7, "atOrAbove": 2}
     assert saved["paid"]["groups"]["new"]["classification"]["belowLine"] == 7 and saved["paid"]["groups"]["new"]["reading"]["belowLine"] == 3
@@ -1026,19 +1026,27 @@ def test_the_fit_line_is_made_once_per_group_after_its_job_ops_pass_and_before_i
     assert fake.start(FAKE_FIT_IDS=json.dumps([])).wait(30) == 0
     saved = on_disk(RUN_ID)
     names = [s["name"] for s in saved["steps"]]
-    assert names.count("fit-line") == 2
-    first, second = [i for i, n in enumerate(names) if n == "fit-line"]
+    assert names.count("fit-line") == 3
+    first, _existing, second = [i for i, n in enumerate(names) if n == "fit-line"]
     classifications = [i for i, n in enumerate(names) if n == "classification"]
     assert names.index("jobops") < first < classifications[0] and first < second < classifications[1], "new ads: job-ops, line, classification; then the backlog the same"
     assert names.count("scoring-prepare") == 1, "one scratch scoring before job-ops and none after reading when the engine is off"
     assert saved["paid"]["fitLine"]["new"]["atOrAbove"] == 0
 
 
-def test_without_job_ops_there_is_no_line_and_classification_and_reading_run_as_before(fake, tmp_path):
-    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50)  # allowJobopsFit is off: no job-ops score can exist for the new ads
+def test_with_job_ops_off_the_stored_scores_still_gate_reading(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50)  # allowJobopsFit is off, but answers already stored count: the line is free and sends nothing
     assert fake.start(FAKE_FIT_IDS=json.dumps(["n1"])).wait(30) == 0
-    assert not calls_of(fake, "fit-line"), "no fit-line step when job-ops cannot run"
-    assert all(c["only"] is None for c in calls_of(fake, "classification") + calls_of(fake, "reading")), "no line: today's behaviour, said in the record"
+    assert calls_of(fake, "fit-line"), "the fit line is a free local step: it runs on the stored answers"
+    assert not calls_of(fake, "jobops"), "job-ops itself sends nothing while Settings keep it off"
+    assert all(c["only"] == ["n1"] for c in calls_of(fake, "reading")), "reading is limited to the stored scores at or above the line"
+
+
+def test_with_no_stored_scores_classification_runs_as_before_and_reading_reads_nothing(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50)  # no FAKE_FIT_IDS: the fit-line step reports that it applied no line
+    assert fake.start().wait(30) == 0
+    assert all(c["only"] is None for c in calls_of(fake, "classification")), "no line: classification as before, said in the record"
+    assert all("--no-fit-line" in c["argv"] for c in calls_of(fake, "reading")), "reading has no score to gate on, so it reads nothing"
     saved = on_disk(RUN_ID)
     assert saved["paid"]["fitLine"]["new"]["applied"] is False
 

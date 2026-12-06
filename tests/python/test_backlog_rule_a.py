@@ -246,3 +246,10 @@ def test_rescrape_offers_no_ledger_only_ad_when_active_cannot_be_built(monkeypat
     budget.prepare_backlog(record)
     assert budget.backlog_count is None and "--backlog-ids" not in budget.flags("backlog")
     assert any("Active list could not be built" in str(issue) for issue in record.get("issues", []))
+
+
+def test_reading_offer_takes_every_open_active_ad_not_only_strong_and_possible():
+    """Owner 2026-12-06: reading is gated by the job-ops score alone, so a Weak or unscored (old Fit Score) ad at or above the line must be offered; closed and Blocked never."""
+    rows = [active("w1", "weak"), active("x1", "unscored"), active("s1"), active("b1", "blocked"), active("c1", "closed")]
+    assert candidates(rows, tiers=run_budget.READING_BACKLOG_TIERS) == ["w1", "x1", "s1"]
+    assert candidates(rows) == ["s1"], "classification keeps the Strong / Possible offer"

@@ -109,3 +109,13 @@ def test_reading_with_an_empty_or_unreadable_list_reads_nothing(monkeypatch, tmp
 def test_the_two_steps_share_one_reading_of_the_list(tmp_path):
     assert run_budget.read_only_ids(None) is None
     assert run_budget.read_only_ids(ids(tmp_path, ["a"])) == {"a"}
+
+
+def test_reading_ignores_the_role_class_and_reads_nothing_without_a_fit_line(monkeypatch, tmp_path):
+    """Owner 2026-12-06: the job-ops score is the only gate of reading; no class (here `other`) keeps an ad out, and no line means nothing is read."""
+    monkeypatch.setattr(role_class, "label", lambda rows: [r.update(roleClass="other") for r in rows])
+    args = SimpleNamespace(max_usd=0.5, max_ads=10, scored=tmp_path / "scored.json", group=None, run_start=None, counted_ids=None, only_ids=ids(tmp_path, ["n1"]))
+    pending = [(i, {"jobId": f"n{i}", "title": "Gardener"}) for i in (1, 2)]
+    assert [j["jobId"] for _, j in enrich_jobs._plan_rescrape(args, pending)[0]] == ["n1"]
+    args.only_ids, args.no_fit_line = None, True
+    assert enrich_jobs._plan_rescrape(args, pending)[0] == []

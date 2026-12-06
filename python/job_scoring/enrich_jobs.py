@@ -669,6 +669,7 @@ def parse_args() -> argparse.Namespace:
                                                           "under --max-usd / --max-ads (omitted: Settings), and a summary line; a limit stop exits 0")
     p.add_argument("--max-ads", type=int, default=None, help="with --rescrape: at most this many distinct ads (omitted: Settings runLimitAds; 0 = used up)")
     p.add_argument("--scored", type=Path, default=None, help="with --rescrape: the last scored list, read only to order the work (default data/jobs/scored_jobs.json)")
+    p.add_argument("--no-fit-line", action="store_true", help="with --rescrape: the fit line could not be applied (no job-ops score to gate on): read nothing, count every candidate as below the line")
     run_budget.add_args(p)
     return p.parse_args()
 
@@ -676,30 +677,25 @@ def parse_args() -> argparse.Namespace:
 def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
     """Re-scrape's reading plan: (ads to read, candidates, ads over the ads limit, limits, ads skipped for their class or a block).
 
-    Only ads whose role class is target or adjacent are read (an ad of another class is never sent for reading), minus an ad whose last scored row is
-    already blocked by a fact that needs no reading (a place outside the allowed ones). Weak ads stay in, last: an unread ad can look weak only
-    because it is unread. This run's ads come first, then the backlog; inside each Strong, Possible, not scored, Weak.
+    The gate is the job-ops score (owner decision 2026-12-06): with `--only-ids` (the open ads at or above Settings minFitScore, written by the free fit-line step)
+    an ad is read whatever its role class, and the classification is no condition. An ad whose last scored row is already blocked by a fact that needs no
+    reading (a place outside the allowed ones) is not read. This run's ads come first, then the backlog; inside each Strong, Possible, not scored, Weak
+    (`run_budget.tier_rank`, the old Fit Score: ordering only).
     """
-    import role_class  # noqa: PLC0415 - only Re-scrape needs the class store
-
     limits = run_budget.resolve_limits(args.max_usd, args.max_ads)
     prior = run_budget.prior_view(args.scored or ROOT / "data" / "jobs" / "scored_jobs.json")
-    stamped = [dict(job) for _, job in pending]
-    role_class.label(stamped)  # on copies: nothing is written back to the jobs
-    fit_on = ai_gate.fit_assessment_allowed()
     only = run_budget.read_only_ids(getattr(args, "only_ids", None))
+    if getattr(args, "no_fit_line", False):
+        only = set()  # reading is gated by the job-ops score alone: with none to gate on, no ad is read, none counted as waiting
     below = 0
     args.below_line = None if only is None else 0
     keep, skipped = [], 0
-    for (index, job), row in zip(pending, stamped):
+    for index, job in pending:
         before = prior.get(str(job.get("jobId")))
         # A block that needs no reading (a place outside the allowed ones) is settled. A row that was read before and carries a block may owe it to that
         # reading (sponsorship, language); its text has changed since, so it is read again.
         settled_block = run_budget.is_blocked(before) and not ((before or {}).get("llmFacts") or {}).get("_fingerprint")
-        # With the fit assessment on (owner 2026-11-30) the reading comes before P3, which gives the class: an ad without a class is read too; an ad the
-        # classifier already called another class is not.
-        wanted = ("target", "adjacent", "not available", None) if fit_on else ("target", "adjacent")
-        if row.get("roleClass") not in wanted or settled_block:
+        if settled_block:
             skipped += 1
             continue
         if not run_budget.in_group(job, getattr(args, "group", None), prior, args.run_start, run_budget.read_only_ids(getattr(args, "protected_ids", None))):
@@ -814,8 +810,8 @@ def enrich(args: argparse.Namespace) -> int:
     if args.rescrape:
         pending, candidates, over_limit, limits, skipped_class = _plan_rescrape(args, pending)
         plan_info = (candidates, over_limit, limits)
-        print(f"  Re-scrape reading plan: {candidates} Target / Adjacent ads unread, {len(pending)} within the limits, "
-              f"{over_limit} over the ads limit, {skipped_class} not read (other class or already blocked)", flush=True)
+        print(f"  Re-scrape reading plan: {candidates} ads unread, {len(pending)} within the limits, "
+              f"{over_limit} over the ads limit, {skipped_class} not read (already blocked)", flush=True)
         if limits.stop == run_budget.STOP_UNSET:
             print("reading: run limit not set in Settings; nothing was sent", flush=True)
 

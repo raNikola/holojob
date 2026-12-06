@@ -111,8 +111,8 @@ def test_the_paid_work_order_ignores_p3():
     assert [run_budget.tier_rank(prior[k]) for k in ("f", "o", "w", "p")] == [3, 0, 0, 1]
 
 
-# --- reading: only Target / Adjacent, never a blocked ad, weak last -------------------------------------------------------------------------------
-def test_reading_plan_takes_target_and_adjacent_only_skips_blocked_and_reads_weak_last(monkeypatch, tmp_path):
+# --- reading: no class condition (owner 2026-12-06), never an already blocked ad, weak last -------------------------------------------------------------------------------
+def test_reading_plan_ignores_the_role_class_skips_blocked_and_reads_weak_last(monkeypatch, tmp_path):
     import role_class
 
     classes = {"t1": "target", "a1": "adjacent", "o1": "other", "w1": "target", "b1": "target", "n1": "target"}
@@ -127,7 +127,7 @@ def test_reading_plan_takes_target_and_adjacent_only_skips_blocked_and_reads_wea
     args = type("A", (), {"max_usd": 1.0, "max_ads": 3, "scored": scored, "run_start": run_start, "counted_ids": None})()
     chosen, candidates, over, limits, skipped = enrich_jobs._plan_rescrape(args, pending)
     assert [j["jobId"] for _, j in chosen] == ["n1", "t1", "a1"], "this run's ad first, then Strong, Possible; the ads limit leaves the weak one waiting"
-    assert (candidates, over, skipped) == (4, 1, 2), "an ad of another class and an already blocked ad are never read"
+    assert (candidates, over, skipped) == (5, 2, 1), "an ad of class other is a candidate like any other (the job-ops score is the gate); only an already blocked ad is not read"
 
 
 def test_an_ad_read_before_keeps_its_block_unsettled_and_is_read_again(monkeypatch, tmp_path):

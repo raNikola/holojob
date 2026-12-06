@@ -421,7 +421,7 @@ function projectPaid(block) {
     }]
   }))]))
   const fitOf = (one) => (one && typeof one === 'object' ? { line: count(one.line), applied: one.applied === true, scored: count(one.scored), atOrAbove: count(one.atOrAbove) } : null)
-  const fit = block.fitLine && typeof block.fitLine === 'object' ? Object.fromEntries(['protected', 'new', 'backlog'].filter((group) => fitOf(block.fitLine[group])).map((group) => [group, fitOf(block.fitLine[group])])) : null
+  const fit = block.fitLine && typeof block.fitLine === 'object' ? Object.fromEntries(['protected', 'new', 'existing', 'backlog'].filter((group) => fitOf(block.fitLine[group])).map((group) => [group, fitOf(block.fitLine[group])])) : null
   return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups, ...(fit && Object.keys(fit).length ? { fitLine: fit } : {}) }
 }
 
