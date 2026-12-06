@@ -32,12 +32,22 @@ _spec.loader.exec_module(_history)
 THIN = _history.THIN_DESCRIPTION_CHARS
 
 
+def _copy_keys(job: dict) -> set[str]:
+    """What makes two ads copies of one posting in one place (`same_posting.keys`: the posting key and the exact address, each with the normalised location)."""
+    place = dedupe_jobs._norm(job.get("location"))
+    keys = {dedupe_jobs.posting_key(job)}
+    if (job.get("jobUrl") or "").strip():
+        keys.add(dedupe_jobs._exact_key(job))
+    return {f"{key}|loc:{place}" for key in keys if key}
+
+
 class StoredText:
     """What the ledger already holds, read only: the ad text per job id and the ads whose retries are used up."""
 
     def __init__(self, jobs: dict | None = None) -> None:
         self._jobs = jobs or {}
         self._cross: set[str] | None = None
+        self._remote_keys: set[str] | None = None
 
     @classmethod
     def load(cls, root: Path) -> tuple["StoredText", str | None]:
@@ -54,9 +64,19 @@ class StoredText:
         description = (((self._jobs.get(job_id) or {}).get("job") or {}).get("description") or "").strip()
         return description if len(description) >= THIN else ""
 
-    def remote(self, job_id: str) -> bool:
-        """The stored remote flag. It was read from the ad's text when the text was fetched; a search without descriptions cannot see it."""
-        return bool((((self._jobs.get(job_id) or {}).get("job")) or {}).get("isRemote"))
+    def remote(self, job_id: str, job: dict | None = None) -> bool:
+        """The stored remote flag. It was read from the ad's text when the text was fetched; a search without descriptions cannot see it.
+
+        Flags already lost in the ledger are repaired for the runs from now on, and nothing stored is rewritten (owner brief 2026-12-06): when `job` is given and
+        another ledger copy of the same posting in the same place (same title, company and text, same location: `same_posting.keys`) holds the flag, it counts
+        for this ad too. A copy in another city is never read: the detector also reads the ad's location."""
+        if bool((((self._jobs.get(job_id) or {}).get("job")) or {}).get("isRemote")):
+            return True
+        if job is None:
+            return False
+        if self._remote_keys is None:
+            self._remote_keys = {key for entry in self._jobs.values() if ((entry or {}).get("job") or {}).get("isRemote") for key in _copy_keys(entry["job"])}
+        return bool(_copy_keys(job) & self._remote_keys)
 
     def is_new(self, job: dict) -> bool | None:
         """Would this ad be new to the ledger, by its id and the importer's posting key? None when no ledger was read (then nothing can be said)."""

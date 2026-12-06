@@ -45,10 +45,18 @@ def test_a_preferred_level_line_blocks_nothing():
     assert clearance("Requirements:", "- Top Secret clearance preferred")[0] is None
 
 
-def test_requires_you_to_obtain_is_read_as_before():
-    # Ocean Infinity: "obtain" without able / ability / eligible is not the Unconfirmed wording; unchanged (owner decision 3 names only those).
-    state, _ = clearance("This role requires you to obtain and maintain the appropriate level of security clearance.")
-    assert state
+@pytest.mark.parametrize("line", [
+    "This role requires you to obtain and maintain the appropriate level of security clearance.",
+    "The successful candidate must obtain a Secret clearance.",
+])
+def test_requires_you_to_obtain_is_unconfirmed_like_able_to_obtain(line):
+    # Ocean Infinity (2026-12-06, edge case decided by Code): obtaining the clearance after hire is not a clearance already held.
+    state, flag = clearance(line)
+    assert state is None and flag
+
+
+def test_requires_you_to_obtain_with_citizenship_stated_outright_still_blocks():
+    assert clearance("This role requires you to obtain a security clearance and must be a U.S. citizen.")[0]
 
 
 # --- task 4: nationality and residence stated outright (outside the US) ---------------------------------------------------------------------------------
@@ -92,7 +100,7 @@ def test_an_unclear_conditional_or_preferred_nationality_stays_unconfirmed(text)
     assert not blocking.nationality_demand({"description": PAD + "\n" + text}, SERBIA)
 
 
-def test_a_right_the_profile_holds_meets_the_demand_and_no_profile_right_leaves_it_dormant():
+def test_a_right_to_work_is_not_proof_of_citizenship_and_no_profile_right_leaves_it_dormant():
     text = {"description": PAD + "\nMandatory Requirements\n* EU citizenship – mandatory."}
-    assert not blocking.nationality_demand(text, EU)
+    assert blocking.nationality_demand(text, EU)
     assert not blocking.nationality_demand(text, {})

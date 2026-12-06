@@ -523,7 +523,10 @@ def _existing(sentence: str, description) -> bool:
 _CONDITIONAL_CLEARANCE = re.compile(
     r"\bmay\s+be\s+required\b|"
     r"\brequired\s+for\s+(?:all\s+positions\s+with\s+[^.;]{0,60}?\s+and\s+)?(?:certain|some)\s+(?:\w+\s+){0,2}?(?:positions?|roles?)\b|"
-    r"\b(?:(?:able|ability|eligible|eligibility)\s+to\s+obtain|(?:capable|capability)\s+of\s+obtaining)\b"
+    r"\b(?:(?:able|ability|eligible|eligibility)\s+to\s+obtain|(?:capable|capability)\s+of\s+obtaining|"
+    # "requires you to obtain a clearance" (2026-12-06, edge case decided by Code): obtaining it is the work of the first months, like "able to obtain";
+    # not a clearance already held. A citizenship stated outright in the same sentence still blocks (`_US_STATUS_OUTRIGHT`).
+    r"(?:requires?|required|requiring|must|need(?:s|ed)?|will\s+need)\s+(?:(?:you|candidates?|applicants?|the\s+successful\s+candidate)\s+)?(?:to\s+)?(?:be\s+able\s+to\s+)?obtain(?:ing)?)\b"
     r"(?=[^;]{0,120}?(?:clearance|ts/sci|\bsci\b|top[- ]secret|public[- ]trust|\bone\b))",
     re.I,
 )
@@ -699,8 +702,8 @@ def us_residence_demand(job: dict, prefs: dict) -> str | None:
 
 # --- a nationality or residence the ad states outright, outside the US (owner standing rule 2026-12-06, edge cases decided by Code) -------------------
 # "must be a German citizen", "UK CITIZENSHIP REQUIRED", "Sole UK Nationals only", "requiring UK residency": a clearly stated mandatory requirement the candidate
-# does not meet. The profile holds right-to-work places, no citizenship, so a place the profile holds a right for counts as met; with no right to work in the
-# profile the rule is dormant (as `us_residence_demand`). An alternative ("German or EU citizen", "or hold the right to work"), a preference, a negation and a
+# does not meet. The profile holds right-to-work places, no citizenship, and a right to work is not proof of citizenship (owner 2026-12-06: the earlier proxy
+# "a held right stands for it" was inert on every stored ad and is gone); with no right to work in the profile the rule is dormant (as `us_residence_demand`). An alternative ("German or EU citizen", "or hold the right to work"), a preference, a negation and a
 # relocation offer leave the ad Unconfirmed. US status is the clearance rule's.
 _NATIONS = {
     "british": "GB", "uk": "GB", "english": "GB", "scottish": "GB", "irish": "IE", "german": "DE", "french": "FR", "dutch": "NL", "norwegian": "NO",
@@ -733,10 +736,6 @@ _MOVE_OK = re.compile(r"relocat|\b(?:from|by|at|upon|after)\s+(?:the\s+)?(?:star
 _ALTERNATIVE = re.compile(r"^[^.;]{0,50}\b(?:or|and/or)\b", re.I)
 
 
-def _held(places: list[str], prefs: dict) -> bool:
-    return any(covers(right, place) for right in wa._holds(prefs) for place in places)
-
-
 def nationality_demand(job: dict, prefs: dict) -> str | None:
     """The sentence that says a candidate must hold a non-US citizenship or residence the profile has no right for, else None."""
     if not wa._holds(prefs):
@@ -746,18 +745,17 @@ def nationality_demand(job: dict, prefs: dict) -> str | None:
     for sentence in _statements(description):
         if _PAY_NOTE.search(sentence) or SOFTENING.search(sentence) or _NOT_REQUIRED_NOW.search(sentence):
             continue
-        for pattern, table in [(p, _NATIONS) for p in _NATIONALITY_DEMAND] + [(p, _PLACES) for p in _RESIDENCE_DEMAND]:
+        for pattern in (*_NATIONALITY_DEMAND, *_RESIDENCE_DEMAND):
             hit = pattern.search(sentence)
             if not hit or _ALTERNATIVE.search(sentence[hit.end():]):
                 continue
             if re.search(r"residen|resid|live", hit.group(0), re.I) and _MOVE_OK.search(sentence):  # moving there is offered or timed from the start: not "already"
                 continue
-            if not _held([table[(hit.group("nat") if "nat" in pattern.groupindex else hit.group("place")).lower()]], prefs):
-                return sentence
+            return sentence
     for line in lines:
         text = " ".join(_plain(line).split())
         hit = _NATIONALITY_LINE.search(re.sub(r"\*+|_{2,}", " ", text))
-        if hit and not (SOFTENING.search(text) or _ALTERNATIVE.search(text[hit.end():])) and not _held([_NATIONS[hit.group("nat").lower()]], prefs):
+        if hit and not (SOFTENING.search(text) or _ALTERNATIVE.search(text[hit.end():])):
             return text
     return None
 
