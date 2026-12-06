@@ -2,7 +2,7 @@ import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import Badge from '../ui/Badge'
 import {
   NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SOURCE_NEW_NOTE, SOURCE_STATUS_TONES, completeReadText, filterReasonText, formatDuration, formatTime, ledgerText, proofView, savedText,
-  scoringText, show, sourceStatusLabel, stagingText,
+  pickedText, scoringText, show, sourceStatusLabel, stagingText,
   SEARCH_NOTE, SEARCH_STATE_LABELS, SEARCH_STATE_TONES, engineLines, harvestedText, searchStatesText, searchWindowText, watchedText,
 } from '../../modules/activity/runView.js'
 
@@ -101,7 +101,7 @@ function SearchDetails({ source }) {
                   <td className="py-1 pr-3 tabular-nums">{show(row.read)}</td>
                   <td className="py-1 pr-3 tabular-nums">{show(row.kept)}</td>
                   <td className="py-1 pr-3 tabular-nums">{show(row.new)}</td>
-                  <td className="py-1 pr-3">{show(row.picked)}</td>
+                  <td className="py-1 pr-3">{pickedText(row)}</td>
                   <td className="py-1">{searchWindowText(row)}</td>
                 </tr>
               ))}

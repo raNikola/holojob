@@ -452,7 +452,8 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                     fit_state[group] = False
                     if budget.limits is not None and budget.jobops_allowed and view_ready:
                         record, ok, line = run_step(record, "fit-line", [str(JOBOPS), "--emit-fit-ids", str(fit_ids), "--min-fit-score", str(budget.min_fit),
-                                                                        "--scored", str(scored_view)], lock)
+                                                                        "--scored", str(scored_view), "--group", group, "--run-start", budget.run_start,
+                                                                        *(["--protected-ids", str(budget.protected_file)] if budget.protected else [])], lock)
                         fit_state[group] = bool(ok and line and line.get("applied") is True)
                         budget.fit_line[group] = {"line": budget.min_fit, "applied": fit_state[group], "scored": int((line or {}).get("scored") or 0),
                                                   "atOrAbove": int((line or {}).get("atOrAbove") or 0)}

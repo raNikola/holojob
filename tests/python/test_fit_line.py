@@ -60,3 +60,29 @@ def test_a_step_limited_to_ids_never_widens_when_the_list_cannot_be_read(tmp_pat
     path = tmp_path / "ids.json"
     path.write_text(json.dumps(["a", 2]))
     assert run_budget.read_only_ids(path) == {"a", "2"}
+
+
+def test_the_counts_of_a_group_cover_only_its_own_ads(monkeypatch, tmp_path, capsys):
+    """Activity prints "<group>: N ads at or above the line": it was the whole list's count (872) for the 17 Applied, Saved and Keep ads."""
+    kept, other, fresh = row("kept"), row("other"), row("fresh", firstSeen="2026-12-06T13:00:00+00:00")
+    rows = [kept, other, fresh]
+    entries = {f"k{i}": entry(r, 90) for i, r in enumerate(rows)}
+    ctx = SimpleNamespace(cv={"sha256": "cv1"}, model_key="p/m")
+    monkeypatch.setattr(jobops_fit, "_context", lambda args: (ctx, {}, {}))
+    monkeypatch.setattr(jobops_fit, "scored_rows", lambda path: rows)
+    monkeypatch.setattr(jobops_fit, "read_store", lambda path: entries)
+    store = tmp_path / "store.json"
+    store.write_text("{}")
+    protected = tmp_path / "protected.json"
+    protected.write_text(json.dumps(["kept"]))
+
+    def counts(group):
+        args = SimpleNamespace(min_fit_score=70, emit_fit_ids=tmp_path / "ids.json", store=store, scored=tmp_path / "v.json", group=group,
+                               run_start="2026-12-06T12:00:00+00:00", protected_ids=protected)
+        assert jobops_fit.emit_fit_ids(args) == 0
+        return run_budget.parse_summary(capsys.readouterr().out, "fit-line")
+
+    assert counts("protected")["atOrAbove"] == 1
+    assert counts("new")["atOrAbove"] == 1
+    assert counts("backlog")["atOrAbove"] == 1
+    assert json.loads((tmp_path / "ids.json").read_text()) == ["fresh", "kept", "other"], "the ids file stays whole: each step narrows it to its group"

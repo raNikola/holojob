@@ -71,6 +71,19 @@ describe('search states and harvested boards', () => {
     expect(badges).toHaveLength(2)
     expect(badges.some((badge) => badge.startsWith('Complete'))).toBe(false)
   })
+
+  it('shows why a narrower search was picked (a text, which the number formatter turned into "Not recorded") and a base search as planned', async () => {
+    const states = { base: 1, narrower: 1, complete: 2, capped: 0, rate_limited: 0, failed: 0, roundCount: 0 }
+    const searches = [
+      { term: 'Product Manager', location: 'Europe', kind: 'base', state: 'complete', read: 50, kept: 40, new: 5, windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false },
+      { term: 'Product Manager', location: 'Berlin', kind: 'split', state: 'complete', read: 20, kept: 9, new: 2, picked: 'new place', windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false },
+    ]
+    const sources = [{ name: 'jobspy', status: 'ok', read: 70, kept: 49, new: 7, error: null, boardsFailed: [], skipReason: null, searchStates: states, searches }]
+    const screen = await mount(fakeFetch(api([record(1, { sources })])))
+    await screen.openAll()
+    const picked = [...container.querySelectorAll('[data-testid=search-details] tbody tr')].map((row) => row.cells[5].textContent)
+    expect(picked).toEqual(['Planned', 'new place'])
+  })
 })
 
 describe('the history', () => {

@@ -584,9 +584,16 @@ def emit_fit_ids(args) -> int:
     stamp(rows, ctx, read_store(path))
     scored = [r for r in rows if isinstance(r.get("jobopsScore"), int)]
     ids = sorted({str(r.get("jobId")) for r in scored if r["jobopsScore"] >= line and not r.get("isClosed") and not run_budget.is_blocked(r)})
-    write_ids(args.emit_fit_ids, ids)
-    print(f"job-ops fit line {line}: {len(scored)} ads carry a score, {len(ids)} open ads at or above it")
-    print(run_budget.summary_line("fit-line", line=line, applied=True, scored=len(scored), atOrAbove=len(ids)))
+    write_ids(args.emit_fit_ids, ids)  # every ad at or above the line: each step intersects it with its own group
+    # The counts the run record shows are the group's own (Activity labels them per group): the ids file above is not narrowed, the steps do that.
+    group, run_start = getattr(args, "group", None), getattr(args, "run_start", None)
+    protected = run_budget.read_only_ids(getattr(args, "protected_ids", None))
+    mine = lambda r: run_budget.in_group(r, group, {}, run_start, protected)  # noqa: E731
+    scored_in = [r for r in scored if mine(r)]
+    in_ids = {str(r.get("jobId")) for r in scored_in}
+    at_or_above = len(in_ids & set(ids))
+    print(f"job-ops fit line {line}: {len(scored_in)} ads carry a score, {at_or_above} open ads at or above it")
+    print(run_budget.summary_line("fit-line", line=line, applied=True, scored=len(scored_in), atOrAbove=at_or_above))
     return 0
 
 

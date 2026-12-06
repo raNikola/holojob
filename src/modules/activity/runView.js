@@ -280,6 +280,12 @@ export function searchWindowText(row) {
   return row.windowBasis === 'since_last' ? `${row.windowHours} h since the last complete run, with overlap` : `${row.windowHours} h (no earlier complete run)`
 }
 
+/** Why a search ran: a base search is a planned one (never picked); a narrower one carries the reason the extra-search ranking chose it. */
+export function pickedText(row) {
+  if (row.kind !== 'split') return 'Planned'
+  return typeof row.picked === 'string' && row.picked ? row.picked : NOT_RECORDED
+}
+
 /** "Harvested boards: 7 read, 1 failed; they held 120 postings and 4 passed the filters." */
 export function harvestedText(harvested) {
   if (!harvested) return null
