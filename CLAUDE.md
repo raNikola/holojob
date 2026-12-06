@@ -38,6 +38,13 @@ The owner decides product behavior; Code decides the technical approach.
 - **L (discovery pipeline, importer, migrations, AI scoring architecture):** Plan Mode, one approval, then autonomous implementation. Stop only for a blocking product decision or significant risk; one final report.
 - Skills and plugins must not add ceremony to S and M tasks.
 
+## Edge cases in blocking (owner standing rule 2026-12-06)
+
+- Code decides them, not the owner: a clearly stated mandatory requirement the candidate does not meet blocks; an unclear or conditional one stays Unconfirmed; a preferred one does not block.
+- Report every such decision in the final report with the rule it follows. Do not stop to ask first.
+- Stop and ask only when a change alters a product rule not already decided, or changes the order or cost of paid steps.
+- Look for the answer in the repo docs and stored data before asking.
+
 ## UI
 
 - `docs/design-system` has priority over any UI plugin guidance (UI UX Pro Max).
