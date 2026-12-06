@@ -431,6 +431,7 @@ class JobSpyProvider(JobProvider):
             stored_text = stored.text(job["jobId"])
             if stored_text:
                 job["description"] = stored_text  # the ledger's own text: the filter reads what it read before, and the ledger keeps it
+                job["isRemote"] = bool(job.get("isRemote")) or stored.remote(job["jobId"])  # and the flag that came with that text
                 judge(job, ext)
             elif job.get("site") != "linkedin" or not (ext or "").startswith("li-") or stored.gave_up(job["jobId"]):
                 judge(job, ext)

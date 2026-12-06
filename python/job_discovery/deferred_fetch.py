@@ -54,6 +54,10 @@ class StoredText:
         description = (((self._jobs.get(job_id) or {}).get("job") or {}).get("description") or "").strip()
         return description if len(description) >= THIN else ""
 
+    def remote(self, job_id: str) -> bool:
+        """The stored remote flag. It was read from the ad's text when the text was fetched; a search without descriptions cannot see it."""
+        return bool((((self._jobs.get(job_id) or {}).get("job")) or {}).get("isRemote"))
+
     def is_new(self, job: dict) -> bool | None:
         """Would this ad be new to the ledger, by its id and the importer's posting key? None when no ledger was read (then nothing can be said)."""
         if not self._jobs:
