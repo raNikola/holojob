@@ -18,11 +18,15 @@ _spec.loader.exec_module(_dedupe)
 
 
 def keys(row: dict) -> set[str]:
-    """What makes this row the same posting as another. Empty: it stands alone."""
+    """What makes this row the same posting as another. Empty: it stands alone.
+
+    Copies share one paid answer only when they also have the same location (owner decision 2026-12-06, task 3): the location is part of every key.
+    """
+    place = _dedupe._norm(row.get("location"))
     out = {_dedupe.posting_key(row)}
     if (row.get("jobUrl") or "").strip():
         out.add(_dedupe._exact_key(row))
-    return out - {None}
+    return {f"{key}|loc:{place}" for key in out if key}
 
 
 class Index:
