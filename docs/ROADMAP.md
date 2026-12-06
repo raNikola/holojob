@@ -30,6 +30,7 @@ As of 2026-11-23. The deployed image is built from `4a64657` (tag `release-20261
 - **List cleanup, owner decisions of 2026-12-05:** built, not deployed (DECISIONS, same title). Open owner question: 30 "City, XX" rows with an ambiguous code on other boards.
 - **US-resident remote ads, conditional clearance, protected-first paid order, one posting one row (2026-12-05, second set):** built, not deployed. Open owner questions: DECISIONS "Blocking, paid order and duplicates, second set of 2026-12-05".
 - **Held clearances, "able to obtain", pay once, the lost remote flag (2026-12-06):** built, not deployed. Open owner questions: DECISIONS, same title.
+- **Level-only clearance lines, same-location copies, nationality and residence (2026-12-06, second set):** built, not deployed. Edge cases decided by Code under the standing rule in `CLAUDE.md`; list in DECISIONS, same title.
 - **"Rounds off your profile" is optional (2026-12-04):** built, not deployed; the HDI, ÖGK, Mendo and second Siemens Healthineers ads are an open owner question (DECISIONS, same title). The English TDK-Micronas case is decided (second round, decision 1).
 - **NOT EVIDENCED no longer lowers a score (2026-12-05):** built, not deployed; the engine ceiling counts CONTRADICTED only. The stored rows change at the next local re-score (DECISIONS, same title).
 - **Blocking corrections (2026-12-04):** built, not deployed (decisions 5, 6, 7, 9). Open owner questions: DECISIONS "Blocking rules corrected".
