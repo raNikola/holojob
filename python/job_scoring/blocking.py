@@ -251,8 +251,8 @@ def sections(description) -> list[tuple[str, str | None]]:
         bare = text.strip(" *_#:")
         titled = line.strip().startswith("#") or line.strip().rstrip("*_ ").endswith(":")
         # A short unpunctuated line that names a language is content ("Fluent in French and English"), not a heading.
-        if g._is_heading(line, bare) and (titled or _MANDATORY_HEADING.search(bare) or not g._languages_in(bare)):
-            optional = g._OPTIONAL.search(bare) or SOFTENING.search(bare) or _OPTIONAL_HEADING.search(bare)
+        if g._is_heading(line, bare) and not _CLEARANCE_LEVEL.search(bare) and (titled or _MANDATORY_HEADING.search(bare) or not g._languages_in(bare)):
+            optional = g._OPTIONAL.search(bare) or SOFTENING.search(bare) or _OPTIONAL_HEADING.search(bare) or _NO_ANSWER.search(bare)
             if _MANDATORY_HEADING.search(bare) and not optional:
                 mandatory, empty = " ".join(line.split()).strip(" *_#:"), True
             elif optional or not empty:
@@ -443,7 +443,14 @@ def language_state(job: dict, intelligence: dict) -> dict:
 CLEARANCE = re.compile(
     r"\b(?:(?:top[- ]secret|secret|public[- ]trust|nato[- ]secret|ts/sci)(?:\s+security)?\s+clearance|security\s+clearance|ts/sci|top[- ]secret|"
     r"(?:u\.?s\.?|united\s+states)\s+(?:citizen(?:ship)?|national|person)s?|citizen(?:ship)?\s+of\s+the\s+(?:u\.?s\.?|united\s+states)|"
-    r"(?:citizen|national)s?\s+of\s+the\s+(?:u\.?s\.?|united\s+states))\b",
+    r"(?:citizen|national)s?\s+of\s+the\s+(?:u\.?s\.?|united\s+states)|"
+    r"clearance\s+(?:type|level)\s*:\s*(?:top[- ]secret|secret|public[- ]trust|nato[- ]secret|ts/sci))\b",
+    re.I,
+)
+# A line that names only a clearance LEVEL ("CLEARANCE TYPE: Top Secret", "- Secret Clearance", "TS/SCI"), no US status.
+_CLEARANCE_LEVEL = re.compile(
+    r"\b(?:(?:top[- ]secret|secret|public[- ]trust|nato[- ]secret|ts/sci)(?:\s+security)?\s+clearance|ts/sci|top[- ]secret|"
+    r"clearance\s+(?:type|level)\s*:\s*(?:top[- ]secret|secret|public[- ]trust|nato[- ]secret|ts/sci))\b",
     re.I,
 )
 _CLEARANCE_NEGATION = re.compile(r"\b(?:no|not|without|never|neither|nor)\b[^.;\n]{0,25}$", re.I)
@@ -541,6 +548,36 @@ def _demanded(sentence: str, description) -> bool:
     return _mention(sentence, description) and bool(DEMAND.search(plain))
 
 
+_REQUIRED_NEXT = re.compile(r"\b(?:required|mandatory|must)\b", re.I)
+
+
+def _level_line_demanded(description) -> str | None:
+    """The line that names only a clearance level and stands in a mandatory-requirements section or next to "required", else None.
+
+    Owner decision 2026-12-06 (task 2): "CLEARANCE TYPE: Top Secret" / "- Secret Clearance" block under a mandatory heading ("Requirements",
+    "Minimum qualifications") or beside a line that says "required"; anywhere else they stay Unconfirmed. Conditional, softened, optional-heading and
+    negated lines never block."""
+    from match_engine import gates as g
+
+    under = {raw: heading for raw, heading in sections(description)}
+    lines = [(raw, under.get(raw)) for raw in g._LINE_BREAK.split(html.unescape(description or "")) if raw.strip()]  # headings stay: "Clearance required: Yes"
+    for i, (raw, mandatory) in enumerate(lines):
+        plain = " ".join(re.sub(r"\*+|_{2,}", " ", _plain(raw)).split())
+        if not 8 <= len(plain) <= 600 or not _CLEARANCE_LEVEL.search(plain) or not _mention(plain, description):
+            continue
+        if _CONDITIONAL_CLEARANCE.search(plain) or _NOT_REQUIRED_NOW.search(plain) or _NOT_A_SECURITY_CLEARANCE.search(plain) \
+                or _under_optional(plain, description):
+            continue
+        near = [" ".join(_plain(lines[j][0]).split()) for j in (i - 1, i + 1) if 0 <= j < len(lines)]
+        beside = any("clearance" in n.lower() and _REQUIRED_NEXT.search(n) and not _NO_ANSWER.search(n) and not _NOT_REQUIRED_NOW.search(n) for n in near)
+        if mandatory or beside:
+            return plain
+    return None
+
+
+_NO_ANSWER = re.compile(r"\brequired[^.;\n]{0,15}:\s*no\b", re.I)
+
+
 def clearance_state(job: dict) -> dict | None:
     """{"kind": "security_clearance", "quote", "basis"} when the ad requires a clearance or US status, else None.
 
@@ -557,6 +594,9 @@ def clearance_state(job: dict) -> dict | None:
         sentence = " ".join(part.split())
         if 8 <= len(sentence) <= 600 and (CLEARANCE.search(sentence) or _EXISTING.search(sentence)) and _demanded(sentence, description):
             return {"kind": "security_clearance", "quote": sentence[:300], "basis": "ad_text"}
+    level = _level_line_demanded(description)
+    if level:
+        return {"kind": "security_clearance", "quote": level[:300], "basis": "ad_text"}
     return None
 
 
