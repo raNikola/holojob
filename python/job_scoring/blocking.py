@@ -475,7 +475,8 @@ def _mention(sentence: str, description) -> bool:
 _CONDITIONAL_CLEARANCE = re.compile(
     r"\bmay\s+be\s+required\b|"
     r"\brequired\s+for\s+(?:all\s+positions\s+with\s+[^.;]{0,60}?\s+and\s+)?(?:certain|some)\s+(?:\w+\s+){0,2}?(?:positions?|roles?)\b|"
-    r"\b(?:able|ability|eligible)\s+to\s+obtain\s*(?:,\s*)?(?:and/or|and|&|/)\s*(?:to\s+)?(?:maintain|hold|keep)\b",
+    r"\b(?:(?:able|ability|eligible|eligibility)\s+to\s+obtain|(?:capable|capability)\s+of\s+obtaining)\b"
+    r"(?=[^;]{0,120}?(?:clearance|ts/sci|\bsci\b|top[- ]secret|public[- ]trust))",
     re.I,
 )
 # In the same sentence these still state an unmet demand beside the conditional wording: a clearance held now, or citizenship outright.
@@ -483,7 +484,9 @@ _HELD_OR_STATUS = re.compile(
     r"\b(?:active|current(?:ly)?\s+(?:hold\w*|possess\w*)|must\s+(?:currently\s+)?(?:hold|possess)|clearance\s+required\s+for\s+start|"
     r"must\s+be\s+(?:an?\s+)?(?:u\.?s\.?|united\s+states)\s+(?:citizen|person|national)s?|"
     r"(?:u\.?s\.?|united\s+states)\s+citizenship\s+(?:is\s+)?required(?!\s+for\b)|"
-    r"(?:u\.?s\.?|united\s+states)\s+citizen(?:ship)?\s+(?:and|with)\s+(?:the\s+)?(?:be\s+)?(?:able|ability|eligible)\b)",
+    r"(?:u\.?s\.?|united\s+states)\s+citizen(?:ship)?\s+(?:(?:and|with)\s+(?:the\s+)?(?:be\s+)?)?(?:able|ability|eligible|capable)\b|"
+    r"(?:must\s+(?:have|hold)|requires?|requiring)\s+(?:an?\s+)?(?:u\.?s\.?|united\s+states)\s+citizen(?:ship)?\b|"
+    r"must\s+be\s+(?:an?\s+)?(?:australian|british|canadian|uk)\s+citizens?\b)",
     re.I,
 )
 
