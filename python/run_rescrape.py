@@ -465,7 +465,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
             if name == "engine":
                 cmd += ["--jobs", str(scored_view)]
             elif name == "jobops":  # the scratch scoring holds this run's new ads; the real list does not yet
-                cmd += ["--scored", str(scored_view)] + (["--active-json", str(budget.active_file)] if group == "backlog" else [])
+                cmd += ["--scored", str(scored_view), "--ledger-jobs", str(ROOT / "data" / "jobs" / "discovered_jobs.json")] + (["--active-json", str(budget.active_file)] if group == "backlog" else [])
             record, ok, summary = run_step(record, name, cmd, lock)
             if summary is None and ok:
                 budget.no_report(name, group)

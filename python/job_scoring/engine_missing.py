@@ -64,6 +64,7 @@ def build(jobs_path: Path, max_ads: int | None, first_ids: set | None = None, *,
     engine.limit = max_ads
     engine.first = set(first_ids or ())
     jobs = json.loads(jobs_path.read_text(encoding="utf-8"))["jobs"]
+    engine.pool = list(jobs)  # a copy outside the planned rows still counts as answered
     if rescrape:
         jobs = [j for j in jobs if run_budget.tier_rank(j) in (0, 1)]
         if group == "backlog":  # the ledger-only ads of the Active list the backlog pass selected (owner decision 2026-11-28): their rows are in the scratch scoring

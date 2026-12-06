@@ -274,6 +274,43 @@ def stored_job_ids(entries: dict) -> set[str]:
     return {str(e.get("jobId")) for e in entries.values() if isinstance(e, dict)}
 
 
+def share_answers(rows: list[dict], entries: dict, ctx: Context, pool) -> dict:
+    """{key: entry} for the ads whose posting already has a paid answer under another jobId (owner decision 2026-12-06: never paid twice).
+
+    A current answer is copied as current; with only a stale one, an ad that has none of its own gets it, still stale."""
+    if not ctx.model_key:
+        return {}
+    want = prompt_hash(ctx.cv["sha256"])
+    current: dict[str, dict] = {}
+    by_job: dict[str, dict] = {}
+    for entry in entries.values():
+        if not (isinstance(entry, dict) and isinstance(entry.get("score"), int)):
+            continue
+        job_id = str(entry.get("jobId"))
+        if job_id not in by_job or str(entry.get("at") or "") > str(by_job[job_id].get("at") or ""):
+            by_job[job_id] = entry
+        if entry.get("rawHash") and entry.get("model") == ctx.model_key and entry.get("cvSha") == ctx.cv["sha256"] and entry.get("promptHash") == want:
+            current[entry["rawHash"]] = entry
+    out: dict[str, dict] = {}
+    for row in rows:
+        if not (row.get("description") or "").strip() or raw_hash(row) in current:
+            continue
+        copies = pool.siblings(row)
+        if not copies:
+            continue
+        job_id = str(row.get("jobId"))
+        live = next((current[h] for h in map(raw_hash, copies) if h in current), None)
+        if live:
+            key = ctx.key(row)
+            if key not in entries:
+                out[key] = {**live, "jobId": job_id, "adHash": ctx.ad(row)["hash"], "rawHash": raw_hash(row), "source": "samePosting"}
+        elif job_id not in by_job:
+            old = max((by_job[i] for c in copies if (i := str(c.get("jobId"))) in by_job), key=lambda e: str(e.get("at") or ""), default=None)
+            if old:
+                out[f"samePosting:{job_id}"] = {**old, "jobId": job_id, "source": "samePosting"}
+    return out
+
+
 def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | None, *, rescrape: bool = False, group: str | None = None,
          run_start: str | None = None, protected: set[str] | None = None) -> dict:
     """todo: [(key, row)] one per key, without a current answer. Counted apart: current, closed, Blocked, no text, outside Active.
@@ -281,8 +318,10 @@ def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | N
     `rescrape`: only ads with no stored answer under their jobId are asked (a stale answer is kept and never re-paid here, counted as `staleKept`), and only
     the ads of `group` (new = first seen after `run_start`, backlog = the older ones; None = both)."""
     import run_budget
-    out = {"todo": [], "current": 0, "stale": 0, "closed": 0, "blocked": 0, "noText": 0, "notActive": 0, "staleKept": 0, "otherGroup": 0}
+    import same_posting
+    out = {"todo": [], "current": 0, "stale": 0, "closed": 0, "blocked": 0, "noText": 0, "notActive": 0, "staleKept": 0, "otherGroup": 0, "samePosting": 0}
     seen: set[str] = set()
+    postings: set[str] = set()
     stored_jobs = {e.get("jobId") for e in entries.values() if isinstance(e, dict)}
     for row in rows:
         job_id = str(row.get("jobId"))
@@ -308,9 +347,12 @@ def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | N
         if rescrape and job_id in stored_jobs:
             out["staleKept"] += 1
             continue
-        if key in seen:
+        mine = same_posting.keys(row)
+        if key in seen or mine & postings:
+            out["samePosting"] += 1  # one copy of a posting is asked; the others get its answer
             continue
         seen.add(key)
+        postings |= mine
         out["stale"] += 1 if job_id in stored_jobs else 0
         out["todo"].append((key, row))
     return out
@@ -490,6 +532,7 @@ def active_ids_of(path: Path | None) -> set[str] | None:
 def main(argv=None) -> int:
     import run_budget
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--ledger-jobs", type=Path, default=None, help="the discovered jobs file whose ledger holds the other copies of a posting (default: beside --scored)")
     ap.add_argument("--scored", type=Path, default=ROOT / "data" / "jobs" / "scored_jobs.json", help="the scored list: the ads and their Blocked / closed state")
     ap.add_argument("--profile", type=Path, default=PROFILE_PATH)
     ap.add_argument("--intelligence", type=Path, default=ROOT / "data" / "intelligence" / "candidate-intelligence.json")
@@ -612,6 +655,12 @@ def _main(args) -> int:
         path = args.store or store_path()
         entries = read_store(path)
         rows = scored_rows(args.scored)
+        import same_posting
+        pool = same_posting.pool(rows, args.ledger_jobs or args.scored.with_name("discovered_jobs.json"))
+        shared = share_answers(rows, entries, ctx, pool)
+        if shared and args.confirm:
+            merge_into_store(path, shared)  # free: nothing is sent
+        entries = {**entries, **shared}
         groups = plan(rows, entries, ctx, active_ids_of(args.active_json), rescrape=args.rescrape, group=args.group, run_start=args.run_start,
                       protected=run_budget.read_only_ids(args.protected_ids))
         if args.rescrape:  # the likeliest good ads first (old Fit Score tier), so a small limit is spent where it matters
@@ -677,6 +726,8 @@ def _main(args) -> int:
         else:
             result = run(send, requests, ctx, profile, guard, provider, model, tier=tier, reask=reask, workers=args.workers)
         added = merge_into_store(path, result["entries"])  # whatever was paid for is kept, also after a stop
+        if result["entries"]:
+            merge_into_store(path, share_answers(rows, read_store(path), ctx, pool))
         failed_n = sum(result["failed"].values()) - result["failed"].get("privacyRefused", 0)
         waiting = result["waiting"] + len(over_limit)
         stopped = run_budget.stop_code(result["stopped"]) or (run_budget.STOP_RUN_ADS if over_limit else None)

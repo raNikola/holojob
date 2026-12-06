@@ -35,6 +35,7 @@ import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import requirement_frames  # noqa: E402
 import row_state  # noqa: E402
+import same_posting  # noqa: E402
 import view_guard  # noqa: E402
 from atomic_write import PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, make_private_dirs  # noqa: E402
 from llm_client import GuardrailRefused, LlmRefused, LlmUnavailable, active_provider, preflight  # noqa: E402
@@ -108,6 +109,12 @@ def run(args) -> int:
     remap = mapper.remap if mapper else competency_mapping.load_remap()
     frames = requirement_frames.load()
     requirement_frames.apply_remap(frames, remap)
+    rows, copies = same_posting.one_each(rows, lambda job: job)  # one copy of a posting is read; the others get its facts (owner decision 2026-12-06)
+    pool = same_posting.pool([], JOBS_PATH)
+    already = {job["jobId"]: theirs for job in rows
+               if (theirs := next((c["llmFacts"] for c in pool.siblings(job) if (c.get("llmFacts") or {}).get("_fingerprint") == ej._fingerprint(c)), None))}
+    copies += [(job, job) for job in rows if job["jobId"] in already]
+    rows = [job for job in rows if job["jobId"] not in already]
     prompts = {j["jobId"]: ej.build_prompt(j, requirement_frames.previous_for(frames, j, remap), mapper) for j in rows}
 
     guard = ej.make_guard(args.max_usd if args.max_usd is not None else 1e9, provider, None)
@@ -118,15 +125,17 @@ def run(args) -> int:
     settings = ai_gate.load_settings()
     totals = ai_gate.totals(None, settings)
     print(f"budget: today {totals['today']['cost']:.4f} of {settings.get('dailyLimit')}; this month {totals['thisMonth']['cost']:.4f} of {settings.get('monthlyLimit')}")
-    if not args.confirm or not rows:
+    if copies:
+        print(f"duplicates of another ad of the same posting, not sent: {len(copies)}")
+    if not args.confirm or not (rows or already):
         print("nothing sent: add --max-usd N --confirm after the estimate is approved")
         return 0
     if worst > args.max_usd:
         print(f"stopped: estimate ${worst:.4f} is over the cap ${args.max_usd:.2f}; nothing was sent", file=sys.stderr)
         return 1
     with ai_gate.context(feature="enrichment"):
-        decision = preflight(max(len(p) for p in prompts.values()), provider, None)
-    if not decision.allowed:
+        decision = preflight(max((len(p) for p in prompts.values()), default=0), provider, None)
+    if rows and not decision.allowed:
         ai_gate.record_refused(decision, skipped=len(rows))
         print(f"stopped: AI gate refused: {decision.reason}", file=sys.stderr)
         return 1
@@ -157,6 +166,10 @@ def run(args) -> int:
             except (LlmUnavailable, LlmRefused) as exc:
                 print(f"{job['jobId']}: failed: {exc}", file=sys.stderr)
                 failed += 1
+    for first, copy in copies:
+        facts = already.get(copy["jobId"]) or facts_by_id.get(first["jobId"])
+        if facts:
+            facts_by_id[copy["jobId"]] = {**facts, "_fingerprint": ej._fingerprint(copy)}
     print(f"extraction spend: ${guard.spent():.4f} of the ${guard.cap:.2f} cap")
     if mapper:
         mapper.save()

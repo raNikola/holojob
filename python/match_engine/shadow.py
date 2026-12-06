@@ -32,6 +32,7 @@ from pathlib import Path
 
 from atomic_write import write_private_text
 from job_fingerprint import job_fingerprint
+import same_posting
 from competency_mapping import load_remap
 import row_state
 from llm_client import GuardrailRefused, complete_json
@@ -46,7 +47,7 @@ from .fit2 import UnitResolver, fit2
 from .fit21 import fit21
 from . import fit3 as fit3_mod
 from .gates import CHEAP_GATES, PASS, cheap_gate_report, gate_results
-from .matcher import EVIDENCE_FIELDS, cache_key, match_posting, overlay_answers, posting_from_job
+from .matcher import EVIDENCE_FIELDS, cache_key, match_posting, overlay_answers, posting_from_job, requirements_hash
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_PATH = ROOT / "data" / "cache" / "engine.json"
@@ -145,6 +146,10 @@ class ShadowEngine:
         self.refusal: str | None = None
         self._consecutive_failures = 0
         self.plan_order: list = []
+        # A confirmed duplicate is paid for once (owner decision 2026-12-06): every row of the list, for a step that plans over a part of it; and the answers
+        # of cached ads by posting and requirement set. The cache file and its keys are not changed.
+        self.pool: list[dict] | None = None
+        self._by_posting: dict[tuple[str, str], dict] = {}
         # Ads the cheap gates ruled out of the send, by gate (an ad failing two counts in both).
         self.excluded: dict[str, int] = {g: 0 for g in CHEAP_GATES}
         self._excluded_keys: set = set()
@@ -160,6 +165,20 @@ class ShadowEngine:
         return cache_key(job_fingerprint(posting), self.candidate["evidenceVersion"], self.select,
                          posting["facts"].get("requirements"))
 
+    def _posting_marks(self, job: dict, posting: dict) -> list[tuple[str, str]]:
+        wanted = requirements_hash(posting["facts"].get("requirements"))
+        return [(key, wanted) for key in sorted(same_posting.keys(job))]
+
+    def _answered_postings(self, jobs: list[dict]) -> None:
+        for job in jobs:
+            posting = self._posting(job)
+            if not posting["facts"].get("requirements"):
+                continue
+            raw = self._cache.get(self._cache_key(posting))
+            if raw is not None:
+                for mark in self._posting_marks(job, posting):
+                    self._by_posting.setdefault(mark, raw)
+
     def plan(self, jobs: list[dict]) -> set:
         """The jobs a judged run may send: uncached, with requirements, open, no confirmed fail on a cheap gate, the top `limit`.
 
@@ -170,12 +189,16 @@ class ShadowEngine:
         eligible = []
         self.excluded = {g: 0 for g in CHEAP_GATES}
         self._excluded_keys = set()
+        self._answered_postings(self.pool if self.pool is not None else jobs)
+        marks: dict = {}
         for job in jobs:
             posting = self._posting(job)
             if row_state.no_paid_call(job) or not posting["facts"].get("requirements"):
                 continue
-            if self._cache_key(posting) in self._cache:
+            mine = self._posting_marks(job, posting)
+            if self._cache_key(posting) in self._cache or any(m in self._by_posting for m in mine):
                 continue
+            marks[_key(job)] = mine
             failed, location = cheap_gate_report(job, self.candidate)
             if failed:
                 # A confirmed fail on a gate decided from the stored ad: not worth a
@@ -190,6 +213,13 @@ class ShadowEngine:
             eligible.append((_key(job) not in self.first, -local_score(job), location != PASS, ratio, -_posted(job),
                              job_fingerprint(posting), str(_key(job)), _key(job)))
         eligible.sort()
+        taken: set = set()
+        once = []
+        for row in eligible:  # one copy of a posting is asked, the best placed one
+            if not taken.intersection(marks[row[-1]]):
+                once.append(row)
+            taken.update(marks[row[-1]])
+        eligible = once
         chosen = eligible if self.limit is None else eligible[: max(0, self.limit)]
         self.plan_order = [row[-1] for row in chosen]  # the processing order of the plan (Re-scrape stops part-way, so the order is the strongest first)
         return {row[-1] for row in chosen}
@@ -215,6 +245,8 @@ class ShadowEngine:
         key = self._cache_key(posting)
         with self._lock:
             raw = self._cache.get(key)
+        if raw is None:
+            raw = next((self._by_posting[m] for m in self._posting_marks(job, posting) if m in self._by_posting), None)
         from_cache = raw is not None
         if raw is None:
             if not self.judge:
@@ -289,12 +321,17 @@ class ShadowEngine:
     def apply(self, jobs: list[dict]) -> list[dict]:
         """The same jobs, in the same order, each with engineShadow where there is an output."""
         send = self.plan(jobs) if self.judge else set()
+        self._answered_postings(jobs)
         if self.judge:
             print(f"engine (shadow): excluded before the send by a confirmed gate fail: "
                   + ", ".join(f"{g} {n}" for g, n in self.excluded.items())
                   + f" ({len(self._excluded_keys)} ads)", flush=True)
         with ThreadPoolExecutor(max_workers=max(1, self.workers)) as pool:
             results = list(pool.map(lambda job: self._one(job, send), jobs))
+        if send:  # what was just paid for also answers the other copies in this list
+            self._answered_postings(jobs)
+            results = [r if r is not None else self._one(job, set()) if any(m in self._by_posting for m in self._posting_marks(job, self._posting(job))) else r
+                       for job, r in zip(jobs, results)]
         return [{**job, "engineShadow": shadow} if shadow else job for job, shadow in zip(jobs, results)]
 
     def preview(self, jobs: list[dict]) -> dict:

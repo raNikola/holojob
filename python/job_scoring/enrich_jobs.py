@@ -45,7 +45,8 @@ import regional_scoring  # noqa: E402
 from atomic_write import write_private_text  # noqa: E402
 import backlog_rows  # noqa: E402
 import pipeline_lock  # noqa: E402
-import run_budget  # noqa: E402
+import run_budget
+import same_posting  # noqa: E402
 import job_history  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import row_state  # noqa: E402
@@ -710,6 +711,7 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
     if only is not None:
         args.below_line = below
     keep.sort(key=lambda item: run_budget.order_key(item[1], prior, args.run_start))
+    keep, args.copies = same_posting.one_each(keep, lambda item: item[1])  # one copy of a posting is read; the others get its facts
     candidates = len(keep)
     if limits.stop:
         return [], candidates, 0, limits, skipped
@@ -770,6 +772,8 @@ def enrich(args: argparse.Namespace) -> int:
     # job list: their facts go to the ledger entry below, like any read ad's, and the view is derived from the ledger as before.
     backlog = backlog_rows.for_group(getattr(args, "group", None), args.jobs, getattr(args, "backlog_ids", None))
     all_jobs = [*jobs, *backlog]
+    pool = same_posting.pool([pasted_descriptions.effective(j, overlay) for j in all_jobs], args.jobs)
+    shared = 0
     for index, original in enumerate(all_jobs, start=1):
         if only is not None and original.get("jobId") not in only:
             continue
@@ -785,6 +789,13 @@ def enrich(args: argparse.Namespace) -> int:
             skipped += 1
             from_ledger += 1
             continue
+        # A copy of this posting was already read and paid for (owner decision 2026-12-06): its facts are this ad's.
+        theirs = None if args.force else next((c["llmFacts"] for c in pool.siblings(job)
+                                              if (c.get("llmFacts") or {}).get("_fingerprint") == _fingerprint(c)), None)
+        if theirs:
+            original["llmFacts"] = {**theirs, "_fingerprint": _fingerprint(job)}
+            shared += 1
+            continue
         # This run did not find it: facts it already has are kept above, and it is not worth a new call.
         if row_state.not_found(job) and not job.get(row_state.BACKLOG_MARK):
             not_active += 1
@@ -797,6 +808,9 @@ def enrich(args: argparse.Namespace) -> int:
             break
 
     plan_info = None
+    args.copies = []
+    if not args.rescrape:
+        pending, args.copies = same_posting.one_each(pending, lambda item: item[1])
     if args.rescrape:
         pending, candidates, over_limit, limits, skipped_class = _plan_rescrape(args, pending)
         plan_info = (candidates, over_limit, limits)
@@ -894,6 +908,10 @@ def enrich(args: argparse.Namespace) -> int:
                 continue
             facts = job["llmFacts"]
             requirement_frames.remember(frames, job, facts)
+            for first, (position, copy) in args.copies:
+                if first[0] == index:
+                    copy["llmFacts"] = all_jobs[position - 1]["llmFacts"] = {**facts, "_fingerprint": _fingerprint(copy)}
+                    requirement_frames.remember(frames, copy, copy["llmFacts"])
             print(
                 f"[{index}/{len(jobs)}] {title}\n"
                 f"    mode={facts['workMode']} track={facts['roleTrack']} "
@@ -928,6 +946,8 @@ def enrich(args: argparse.Namespace) -> int:
         if changed:
             job_history.save(ledger_file, ledger)
         write_private_text(args.jobs, json.dumps(payload, indent=2))
+    if shared:
+        print(f"{shared} ads took the facts already read for another copy of their posting (no call)")
     print(f"\nextracted {done}, cached {skipped} ({from_ledger} from the ledger), failed {failed}"
           f", not read {outside} (outside your allowed locations), refused {refused} (AI budget gate)"
           f", not found by this run {not_active} (no call)")

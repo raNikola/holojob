@@ -54,7 +54,8 @@ import manual_jobs  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import role_class  # noqa: E402
-import run_budget  # noqa: E402
+import run_budget
+import same_posting  # noqa: E402
 import regional_scoring  # noqa: E402
 import row_state  # noqa: E402
 from atomic_write import write_text_atomic  # noqa: E402
@@ -122,6 +123,35 @@ def record_retries(path: Path, keys: set[str]) -> None:
     write_text_atomic(path, json.dumps({"version": 1, "retries": retries}, ensure_ascii=False), FILE_MODE)
 
 
+def share_classes(rows: list[dict], entries: dict, roles: dict, comps: list[dict], pool) -> tuple[dict, set[str]]:
+    """({key: entry}, the keys to replace): a class paid for on one copy of a posting is the other copies' class (owner decision 2026-12-06).
+    Call inside fit3.production_candidate()."""
+    def anchored(entry, row) -> bool:
+        return isinstance(entry, dict) and isinstance(entry.get("reply"), dict) and bool(
+            fit3.anchor(entry["reply"], row.get("description") or "", roles, comps, row.get("title") or "")["role"].get("class"))
+
+    new, replace = {}, set()
+    for row in rows:
+        if not (row.get("description") or "").strip():
+            continue
+        copies = pool.siblings(row)
+        if not copies:
+            continue
+        key = fit3.classification_key(row, roles, comps)
+        own = entries.get(key)
+        if anchored(own, row):
+            continue
+        theirs = [e for c in copies if isinstance(e := entries.get(fit3.classification_key(c, roles, comps)), dict) and isinstance(e.get("reply"), dict)]
+        good = next((e for e in theirs if anchored(e, row)), None)
+        if good:
+            new[key] = good
+            if own is not None:
+                replace.add(key)
+        elif own is None and theirs:
+            new[key] = theirs[0]
+    return new, replace
+
+
 def plan(rows: list[dict], entries: dict, roles: dict, comps: list[dict], retries: dict | None = None, max_retries: int = 0) -> dict:
     """Group the scoring rows. Call inside fit3.production_candidate(): the key carries the prompt version.
 
@@ -132,6 +162,7 @@ def plan(rows: list[dict], entries: dict, roles: dict, comps: list[dict], retrie
     that, `row_state.no_paid_call`), an ad with no text."""
     out = {"todo": [], "anchoringFailed": [], "retry": set(), "noText": 0, "skipped": 0, "classed": 0}
     seen: set[str] = set()
+    postings: set[str] = set()
     retries = retries or {}
     for row in rows:
         if row_state.no_paid_call(row):
@@ -148,14 +179,16 @@ def plan(rows: list[dict], entries: dict, roles: dict, comps: list[dict], retrie
             if cls:
                 out["classed"] += 1
             elif int((retries.get(key) or {}).get("count") or 0) < max_retries:
-                if key not in seen:
+                if key not in seen and not same_posting.keys(row) & postings:
                     seen.add(key)
+                    postings |= same_posting.keys(row)
                     out["retry"].add(key)
                     out["todo"].append((key, row))
             else:
                 out["anchoringFailed"].append(str(row.get("jobId")))
-        elif key not in seen:
+        elif key not in seen and not same_posting.keys(row) & postings:
             seen.add(key)
+            postings |= same_posting.keys(row)  # one copy of a posting is asked; the others get its answer
             out["todo"].append((key, row))
     return out
 
@@ -370,6 +403,11 @@ def _main(args) -> int:
             # the backlog pass also offers the ledger-only ads of the Active list (owner decision 2026-11-28)
             rows = [*scoring_rows(args.jobs, args.manual, args.kept), *backlog_rows.for_group(args.group, args.jobs, args.backlog_ids)]
             retry_path = retries_path(store_path)
+            pool = same_posting.pool(rows, args.jobs)
+            shared, replaced = share_classes(rows, entries, roles, comps, pool)
+            if shared and args.confirm:
+                merge_into_store(store_path, shared, replaced)  # free: nothing is sent
+            entries = {**entries, **shared}
             groups = plan(rows, entries, roles, comps, read_retries(retry_path), ai_gate.classify_retries())
             prefs = _preferences(args.intelligence)
             if prefs:  # the regional rules exclude an ad (US on-site and the like): no paid call is made for it
@@ -433,7 +471,11 @@ def _main(args) -> int:
                 result = run(est["send"], profile, roles, comps, guard, est["provider"], est["model"])
             asked = groups["retry"] & set(result["entries"])  # an answer came back for an unusable entry: one retry used, whatever the new answer is
             added = merge_into_store(store_path, result["entries"], asked)  # whatever was paid for is kept, also after a stop
-            record_retries(retry_path, asked)
+            by_key = {key: row for key, row in est["send"]}
+            record_retries(retry_path, asked | {fit3.classification_key(c, roles, comps) for k in asked for c in pool.siblings(by_key[k])})
+            if result["entries"]:
+                shared, replaced = share_classes(rows, read_store(store_path)[1], roles, comps, pool)
+                merge_into_store(store_path, shared, replaced)
             waiting = result["left"] + est["beyondAdLimit"] + len(over_limit)
             stopped = run_budget.stop_code(result["stopped"]) or (run_budget.STOP_RUN_ADS if over_limit else None)
             summary = {"candidates": len(groups["todo"]), "classified": added, "failed": sum(result["failed"].values()), "failedKinds": result["failed"],
