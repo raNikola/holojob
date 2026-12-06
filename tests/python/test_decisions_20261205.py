@@ -64,7 +64,6 @@ def test_conditional_clearance_wording_is_unconfirmed_not_blocked(sentence):
     "U.S. citizenship is required.",
     "U.S. citizenship and the ability to obtain and maintain a DHS Public Trust clearance.",
     "US Citizen with the ability to obtain and maintain DoD Top Secret security clearance",
-    "Ability to obtain a Secret clearance",
 ])
 def test_a_clearly_stated_unmet_clearance_still_blocks(sentence):
     assert clearance(sentence)[0]

@@ -340,13 +340,14 @@ def test_terma_asking_to_confirm_a_clearance_can_be_obtained_is_unconfirmed():
 
 
 @pytest.mark.parametrize("sentence, state", [
-    ("Active Secret clearance", "unconfirmed"),
+    ("Active Secret clearance", "blocked"),  # already required (owner decision 2026-12-06)
+    ("Security clearance", "unconfirmed"),
     ("Eligible to obtain a German security clearance", "unconfirmed"),
     ("You must hold an active security clearance.", "blocked"),
     ("Candidates must hold an active U.S. Secret clearance.", "blocked"),  # "U.S." does not end the sentence
     ("Applicants are required to be a U.S. citizen.", "blocked"),
 ])
-def test_a_clearly_required_clearance_blocks_and_a_bare_line_stays_unconfirmed(sentence, state):
+def test_a_required_or_held_clearance_blocks_and_a_bare_line_stays_unconfirmed(sentence, state):
     job = ad("Warsaw, Poland", extra=sentence)
     found = blocking.clearance_state(job)
     assert bool(found) == (state == "blocked")

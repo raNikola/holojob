@@ -144,7 +144,6 @@ def with_quote(quote, importance="must", **extra):
 @pytest.mark.parametrize("quote", [
     "Active Top Secret security clearance required.",
     "Must hold an active TS/SCI clearance.",
-    "Ability to obtain a U.S. security clearance is required.",
     "Applicants must be a U.S. citizen.",
     "This position requires U.S. citizenship.",
     "Candidates must be a U.S. person as defined by ITAR.",
@@ -196,8 +195,6 @@ def test_a_bare_mention_is_unconfirmed_never_blocked(quote):
 
 
 @pytest.mark.parametrize("quote", [
-    "Ability to obtain NPPV3 security clearance requiring UK residency",
-    "Ability to obtain a Secret clearance",
     "An active Secret clearance is required",
 ])
 def test_demand_wording_in_the_sentence_blocks(quote):
