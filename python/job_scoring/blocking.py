@@ -471,18 +471,58 @@ def _mention(sentence: str, description) -> bool:
     return False
 
 
-# Conditional wording asks for nothing the candidate must already hold: Unconfirmed, never Blocked (owner decision 2026-12-05).
+# A clearance the candidate must ALREADY hold blocks, with or without a demand word (owner decision 2026-12-06): "CLEARANCE REQUIRED FOR START: Yes",
+# "Active DoD Top Secret clearance". This replaces the reading of a bare "Active ... clearance" line as a mention.
+_CLEARANCE_NOUN = r"(?:(?:security|secret|public[- ]trust|dod|doe|nato|sap|special\s+access\s+program)\b[^.;\n]{0,40}?\bclearance|ts/sci|top[- ]secret|(?<![a-z] )clearance)"
+_EXISTING = re.compile(
+    r"clearance\s+required\s+(?:for|to|at)\s+(?:the\s+)?start\s*:?\s*yes|"
+    rf"\b(?:active|current|existing)\b(?:\s+(?!or\b|and\b)[\w./()&'-]+,?){{0,5}}?\s+{_CLEARANCE_NOUN}",
+    re.I,
+)
+_NOT_A_SECURITY_CLEARANCE = re.compile(r"\b(?:customs|medical|height|ground|export|tax|site)\s+clearance", re.I)
+# Not a demand about this candidate: a preference, a condition on the reader, an offer of the employer's, or "none needed".
+_NOT_REQUIRED_NOW = re.compile(
+    r"\b(?:desired|encouraged|welcomed?|priority|prefer\w*|sponsor\w*|if\s+(?:you|required|applicable|needed)|may\s+be\s+required|"
+    r"not\s+(?:be\s+)?(?:required|needed|necessary)|no\s+active)\b",
+    re.I,
+)
+_OBTAIN = re.compile(r"\b(?:(?:able|ability|eligible|eligibility)\s+to\s+obtain|(?:capable|capability)\s+of\s+obtaining|(?:must\s+)?obtain(?:ing)?)\b", re.I)
+_OR_BEFORE = re.compile(r"\bor\s+(?:(?:have|possess|be)\s+)?(?:(?:the|an?)\s+)?$", re.I)  # "... or the ability to obtain one": either will do
+
+
+def _under_optional(sentence: str, description) -> bool:
+    """True when the line sits under an optional heading ("Preferred qualifications"): a clearance listed there is not asked for."""
+    from match_engine import gates as g
+
+    words = normalize_text(sentence).strip(" -*\u2022")[:60]
+    marked = [optional for clause, optional in g._clauses_marked(description) if words and words in clause]
+    return bool(marked) and all(marked)
+
+
+def _existing(sentence: str, description) -> bool:
+    """True when the sentence asks for a clearance already held, with no "or able to obtain one" beside it."""
+    plain = _plain(sentence)
+    obtain = _OBTAIN.search(plain)
+    head = plain[:obtain.start()] if obtain else plain
+    hit = _EXISTING.search(head)
+    if not hit or (obtain and _OR_BEFORE.search(head)):
+        return False
+    if _NOT_REQUIRED_NOW.search(plain) or _NOT_A_SECURITY_CLEARANCE.search(plain) or _CLEARANCE_NEGATION.search(plain[:hit.start()]):
+        return False
+    return not softened(plain, description) and not _under_optional(plain, description)
+
+
+# Conditional wording asks for nothing the candidate must already hold: Unconfirmed, never Blocked (owner decisions 2026-12-05 and 2026-12-06).
 _CONDITIONAL_CLEARANCE = re.compile(
     r"\bmay\s+be\s+required\b|"
     r"\brequired\s+for\s+(?:all\s+positions\s+with\s+[^.;]{0,60}?\s+and\s+)?(?:certain|some)\s+(?:\w+\s+){0,2}?(?:positions?|roles?)\b|"
     r"\b(?:(?:able|ability|eligible|eligibility)\s+to\s+obtain|(?:capable|capability)\s+of\s+obtaining)\b"
-    r"(?=[^;]{0,120}?(?:clearance|ts/sci|\bsci\b|top[- ]secret|public[- ]trust))",
+    r"(?=[^;]{0,120}?(?:clearance|ts/sci|\bsci\b|top[- ]secret|public[- ]trust|\bone\b))",
     re.I,
 )
-# In the same sentence these still state an unmet demand beside the conditional wording: a clearance held now, or citizenship outright.
-_HELD_OR_STATUS = re.compile(
-    r"\b(?:active|current(?:ly)?\s+(?:hold\w*|possess\w*)|must\s+(?:currently\s+)?(?:hold|possess)|clearance\s+required\s+for\s+start|"
-    r"must\s+be\s+(?:an?\s+)?(?:u\.?s\.?|united\s+states)\s+(?:citizen|person|national)s?|"
+# In the same sentence this still states an unmet demand beside the conditional wording: US citizenship or status outright.
+_US_STATUS_OUTRIGHT = re.compile(
+    r"\b(?:must\s+be\s+(?:an?\s+)?(?:u\.?s\.?|united\s+states)\s+(?:citizen|person|national)s?|"
     r"(?:u\.?s\.?|united\s+states)\s+citizenship\s+(?:is\s+)?required(?!\s+for\b)|"
     r"(?:u\.?s\.?|united\s+states)\s+citizen(?:ship)?\s+(?:(?:and|with)\s+(?:the\s+)?(?:be\s+)?)?(?:able|ability|eligible|capable)\b|"
     r"(?:must\s+(?:have|hold)|requires?|requiring)\s+(?:an?\s+)?(?:u\.?s\.?|united\s+states)\s+citizen(?:ship)?\b|"
@@ -492,9 +532,11 @@ _HELD_OR_STATUS = re.compile(
 
 
 def _demanded(sentence: str, description) -> bool:
-    """True when the sentence REQUIRES a clearance / US status: a mention, in demand wording that is not conditional."""
+    """True when the sentence REQUIRES a clearance / US status: one already held, or a mention in demand wording that is not conditional."""
     plain = _plain(sentence)
-    if _CONDITIONAL_CLEARANCE.search(plain) and not _HELD_OR_STATUS.search(plain):
+    if _existing(plain, description):
+        return True
+    if _CONDITIONAL_CLEARANCE.search(plain) and not _US_STATUS_OUTRIGHT.search(plain):
         return False
     return _mention(sentence, description) and bool(DEMAND.search(plain))
 
@@ -513,7 +555,7 @@ def clearance_state(job: dict) -> dict | None:
             return {"kind": "security_clearance", "quote": quote[:300], "basis": "requirement"}
     for part in _CLEARANCE_SENTENCES.split(re.sub(r"\*+|_{2,}", " ", _plain(description))):
         sentence = " ".join(part.split())
-        if 8 <= len(sentence) <= 600 and CLEARANCE.search(sentence) and _demanded(sentence, description):
+        if 8 <= len(sentence) <= 600 and (CLEARANCE.search(sentence) or _EXISTING.search(sentence)) and _demanded(sentence, description):
             return {"kind": "security_clearance", "quote": sentence[:300], "basis": "ad_text"}
     return None
 
