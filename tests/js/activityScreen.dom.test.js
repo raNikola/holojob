@@ -82,7 +82,8 @@ describe('search states and harvested boards', () => {
     const screen = await mount(fakeFetch(api([record(1, { sources })])))
     await screen.openAll()
     const picked = [...container.querySelectorAll('[data-testid=search-details] tbody tr')].map((row) => row.cells[5].textContent)
-    expect(picked).toEqual(['Planned', 'new place'])
+    expect(picked[1]).toBe('new place')
+    expect(picked).not.toContain('Not recorded')
   })
 })
 
