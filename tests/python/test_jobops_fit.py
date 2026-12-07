@@ -263,3 +263,29 @@ def test_a_changed_cv_text_makes_every_stored_answer_stale_never_a_rescrape_cand
     assert [r["jobId"] for _, r in owner_run["todo"]] == ["a1"], "the owner's own run asks it again"
     rescrape = jf.plan([ad], entries, new, None, rescrape=True, group="backlog", run_start=RUN_START)
     assert rescrape["todo"] == [] and rescrape["staleKept"] == 1, "a Re-scrape never re-pays it"
+
+
+def test_the_cv_text_carries_the_profile_settings_the_benchmark_lacked_and_nothing_else_private():
+    """Owner 2026-12-06: languages, education, work authorization and the allowed locations are sent with the CV; name, contacts, salary and preferred locations never."""
+    from calibration.prelabel import owner_leaks
+    profile = json.loads(json.dumps(PROFILE))
+    profile["basicProfile"].update({"languages": [{"language": "English", "proficiency": "C1"}, {"language": "Serbian", "proficiency": "Native"}],
+                                    "workAuthorization": {"holds": [{"jurisdiction": "RS", "basis": "citizen"}], "openToSponsorship": False, "b2bAvailable": True},
+                                    "allowedLocations": ["Serbia", "Germany"], "preferredLocations": ["PREFERRED-PLACE"], "salaryExpectation": "SALARY-9999"})
+    profile["resume"]["parsedData"]["education"] = ["MSc Computer Science, Example University, 2012"]
+    c = jf.Context(profile, INTEL, MODEL)
+    for line in ("English (C1)", "Serbian (Native)", "MSc Computer Science", "right to work in RS (citizen)", "B2B contractor", "Serbia, Germany"):
+        assert line in c.cv["text"], line
+    assert "PREFERRED-PLACE" not in c.cv["text"] and "SALARY-9999" not in c.cv["text"]
+    assert owner_leaks(c.cv["text"], profile) == []
+    assert c.cv["sha256"] != ctx().cv["sha256"], "the new input makes every stored answer stale once"
+
+
+def test_a_re_score_of_scored_ads_leaves_unscored_ads_alone_and_takes_the_labelled_ones_even_when_blocked():
+    c = ctx()
+    scored, unscored, blocked = row("s1"), row("u1"), row("b1", blockedBy=["location"])
+    entries = {"k1": {"score": 70, "jobId": "s1"}, "k2": {"score": 40, "jobId": "b1"}}
+    plain = jf.plan([scored, unscored, blocked], entries, c, None, only_scored=True)
+    assert [r["jobId"] for _, r in plain["todo"]] == ["s1"] and plain["noAnswer"] == 1 and plain["blocked"] == 1
+    forced = jf.plan([scored, unscored, blocked], entries, c, None, only_scored=True, include_ids={"b1"})
+    assert sorted(r["jobId"] for _, r in forced["todo"]) == ["b1", "s1"]

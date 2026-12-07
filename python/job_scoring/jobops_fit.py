@@ -122,6 +122,62 @@ def model_key_of(selection: dict | None) -> str | None:
 
 
 # --- what scoring stamps -----------------------------------------------------------------------------------------------------------------------------
+def _plain_line(value) -> str:
+    return " ".join(str(value or "").split())
+
+
+def profile_sections(profile: dict) -> dict[str, list[str]]:
+    """The profile settings the benchmark input lacked (owner 2026-12-06): spoken languages, education, work authorization and the allowed locations, as
+    plain lines, read from the app's profile (`basicProfile`, `resume.parsedData.education`). Production-only: `bench_fit/inputs.py` stays the frozen
+    benchmark input. Never added: name, e-mail, phone, links, salary, preferred locations, work history text, questionnaire answers, notes."""
+    basic = profile.get("basicProfile") or {}
+    out: dict[str, list[str]] = {}
+    langs = []
+    for item in basic.get("languages") or []:
+        name = _plain_line(item.get("language")) if isinstance(item, dict) else _plain_line(item)
+        level = _plain_line(item.get("proficiency")) if isinstance(item, dict) else ""
+        if name:
+            langs.append(f"{name} ({level})" if level else name)
+    if langs:
+        out["Languages"] = langs
+    education = [_plain_line(e) for e in ((profile.get("resume") or {}).get("parsedData") or {}).get("education") or [] if isinstance(e, str)]
+    if any(education):
+        out["Education"] = [e for e in education if e]
+    auth = basic.get("workAuthorization") or {}
+    lines = []
+    for hold in auth.get("holds") or []:
+        if isinstance(hold, dict) and _plain_line(hold.get("jurisdiction")):
+            basis = _plain_line(hold.get("basis"))
+            lines.append(f"right to work in {_plain_line(hold.get('jurisdiction'))}" + (f" ({basis})" if basis else ""))
+    if isinstance(auth.get("openToSponsorship"), bool):
+        lines.append("open to visa sponsorship" if auth["openToSponsorship"] else "not looking for visa sponsorship")
+    if isinstance(auth.get("b2bAvailable"), bool):
+        lines.append("available to work as a B2B contractor" if auth["b2bAvailable"] else "not available as a B2B contractor")
+    if lines:
+        out["Work authorization"] = lines
+    allowed = [_plain_line(x) for x in basic.get("allowedLocations") or [] if _plain_line(x)]
+    if allowed:
+        out["Locations the candidate can work in"] = [", ".join(allowed)]
+    return out
+
+
+def with_profile_sections(cv: dict, profile: dict, identity) -> dict:
+    """The benchmark CV plus `profile_sections`, redacted like the rest and leak-checked (fail closed). The hash covers the whole text, so every earlier answer
+    is stale once and is asked again only by the owner's own run."""
+    from calibration import fit_b
+    from redact import find_leaks, redact_cv_text
+    extra = {k: [redact_cv_text(x, identity[0], identity[1])[0] for x in v] for k, v in profile_sections(profile).items()}
+    if not extra:
+        return cv
+    text = cv["text"] + "\n" + fit_b.render_summary(extra)
+    leaks = find_leaks(text, identity[0], identity[1])
+    if leaks:
+        raise ValueError("the CV text still holds " + ", ".join(leaks) + "; nothing is built")
+    blob = json.dumps({"text": text, "focus": cv["focus"], "skills": cv["skills"], "location": cv["location"]}, ensure_ascii=False, sort_keys=True)
+    return {**cv, "text": text, "sha256": hashlib.sha256(blob.encode("utf-8")).hexdigest(),
+            "counts": {**cv["counts"], "chars": len(text), "profileSections": {k: len(v) for k, v in extra.items()}}}
+
+
 class Context:
     """The CV text (built locally, never printed), its hash, the identity for the ad redaction, and the model the answers must be from to be current."""
 
@@ -129,7 +185,7 @@ class Context:
         from calibration.bench_fit import inputs
         from redact import identity_of
         self.identity = identity_of(profile)
-        self.cv = inputs.build_cv(profile, intelligence)
+        self.cv = with_profile_sections(inputs.build_cv(profile, intelligence), profile, self.identity)
         self.model_key = model_key
 
     def ad(self, row: dict) -> dict:
@@ -312,14 +368,17 @@ def share_answers(rows: list[dict], entries: dict, ctx: Context, pool) -> dict:
 
 
 def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | None, *, rescrape: bool = False, group: str | None = None,
-         run_start: str | None = None, protected: set[str] | None = None) -> dict:
+         run_start: str | None = None, protected: set[str] | None = None, only_scored: bool = False,
+         include_ids: set[str] | None = None) -> dict:
     """todo: [(key, row)] one per key, without a current answer. Counted apart: current, closed, Blocked, no text, outside Active.
 
     `rescrape`: only ads with no stored answer under their jobId are asked (a stale answer is kept and never re-paid here, counted as `staleKept`), and only
-    the ads of `group` (new = first seen after `run_start`, backlog = the older ones; None = both)."""
+    the ads of `group` (new = first seen after `run_start`, backlog = the older ones; None = both). `only_scored` (the owner's one re-score after the input
+    changed, 2026-12-06): only ads that already hold an answer under their jobId, counted apart as `noAnswer` otherwise. `include_ids`: ads asked even when
+    closed, Blocked or outside Active (the owner's labelled ads, so a before / after comparison covers every one of them); an ad with no text is still left out."""
     import run_budget
     import same_posting
-    out = {"todo": [], "current": 0, "stale": 0, "closed": 0, "blocked": 0, "noText": 0, "notActive": 0, "staleKept": 0, "otherGroup": 0, "samePosting": 0}
+    out = {"todo": [], "current": 0, "stale": 0, "closed": 0, "blocked": 0, "noText": 0, "notActive": 0, "staleKept": 0, "otherGroup": 0, "samePosting": 0, "noAnswer": 0}
     seen: set[str] = set()
     postings: set[str] = set()
     stored_jobs = {e.get("jobId") for e in entries.values() if isinstance(e, dict)}
@@ -328,13 +387,14 @@ def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | N
         if rescrape and group and not run_budget.in_group(row, group, {}, run_start, protected):
             out["otherGroup"] += 1
             continue
-        if active_ids is not None and job_id not in active_ids:
+        forced = job_id in (include_ids or ())
+        if active_ids is not None and job_id not in active_ids and not forced:
             out["notActive"] += 1
             continue
-        if row.get("isClosed"):
+        if row.get("isClosed") and not forced:
             out["closed"] += 1
             continue
-        if row.get("blockedBy") or row.get("applyRecommendation") == "Blocked":
+        if (row.get("blockedBy") or row.get("applyRecommendation") == "Blocked") and not forced:
             out["blocked"] += 1
             continue
         if not (row.get("description") or "").strip():
@@ -343,6 +403,9 @@ def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | N
         key = ctx.key(row)
         if key in entries:
             out["current"] += 1
+            continue
+        if only_scored and job_id not in stored_jobs:
+            out["noAnswer"] += 1
             continue
         if rescrape and job_id in stored_jobs:
             out["staleKept"] += 1
@@ -544,6 +607,8 @@ def main(argv=None) -> int:
     ap.add_argument("--confirm", action="store_true", help="make the paid calls (without it: estimate only)")
     ap.add_argument("--import-bench", type=Path, default=None, help="the benchmark's replies-job-ops.json: import the replies whose key matches (no call)")
     ap.add_argument("--apply", action="store_true", help="with --import-bench: write the matching replies into the store (without it: a dry run)")
+    ap.add_argument("--also-ids", type=Path, default=None, help="a JSON list of ad ids asked even when closed, Blocked or not in the scored list (read from the ledger): the labelled ads of a before / after comparison")
+    ap.add_argument("--only-scored", action="store_true", help="only ads that already hold a stored answer (the one re-score after the CV input changed): an ad with none is left alone")
     ap.add_argument("--rescrape", action="store_true", help="the Re-scrape step: only ads with no stored answer at all, limits from the run's shared budget, no Activity record of its own")
     ap.add_argument("--emit-fit-ids", type=Path, default=None, help="no call, no lock: write the ids of the open ads whose stored job-ops score is at or above --min-fit-score (the line for classification and reading)")
     ap.add_argument("--min-fit-score", type=int, default=None, help="with --emit-fit-ids: the line (Settings minFitScore when omitted)")
@@ -588,7 +653,8 @@ def emit_fit_ids(args) -> int:
     # The counts the run record shows are the group's own (Activity labels them per group): the ids file above is not narrowed, the steps do that.
     group, run_start = getattr(args, "group", None), getattr(args, "run_start", None)
     protected = run_budget.read_only_ids(getattr(args, "protected_ids", None))
-    mine = lambda r: run_budget.in_group(r, group, {}, run_start, protected)  # noqa: E731
+    prior = run_budget.prior_view(args.scored) if group == "existing" else {}  # the `existing` group is defined by the old tier, which the prior view gives
+    mine = lambda r: run_budget.in_group(r, group, prior, run_start, protected)  # noqa: E731
     scored_in = [r for r in scored if mine(r)]
     in_ids = {str(r.get("jobId")) for r in scored_in}
     at_or_above = len(in_ids & set(ids))
@@ -662,13 +728,19 @@ def _main(args) -> int:
         path = args.store or store_path()
         entries = read_store(path)
         rows = scored_rows(args.scored)
+        include = {str(i) for i in json.loads(args.also_ids.read_text(encoding="utf-8"))} if args.also_ids else set()
+        if include - {str(r.get("jobId")) for r in rows}:  # an ad that left the list still has its ledger copy, as the benchmark import reads it
+            import job_history
+            ledger_jobs = job_history.load(job_history.ledger_path(args.ledger_jobs or args.scored.with_name("discovered_jobs.json")), read_only=True).get("jobs") or {}
+            rows = [*rows, *({**e["job"], "jobId": i} for i in sorted(include - {str(r.get("jobId")) for r in rows})
+                            if isinstance(e := ledger_jobs.get(i), dict) and isinstance(e.get("job"), dict))]
         import same_posting
         pool = same_posting.pool(rows, args.ledger_jobs or args.scored.with_name("discovered_jobs.json"))
         shared = share_answers(rows, entries, ctx, pool)
         if shared and args.confirm:
             merge_into_store(path, shared)  # free: nothing is sent
         entries = {**entries, **shared}
-        groups = plan(rows, entries, ctx, active_ids_of(args.active_json), rescrape=args.rescrape, group=args.group, run_start=args.run_start,
+        groups = plan(rows, entries, ctx, active_ids_of(args.active_json), rescrape=args.rescrape, group=args.group, run_start=args.run_start, only_scored=args.only_scored, include_ids=include,
                       protected=run_budget.read_only_ids(args.protected_ids))
         if args.rescrape:  # the likeliest good ads first (old Fit Score tier), so a small limit is spent where it matters
             prior = run_budget.prior_view(args.scored)
