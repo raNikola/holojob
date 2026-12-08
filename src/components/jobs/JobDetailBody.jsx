@@ -21,6 +21,7 @@ import { formatSeen, historyBadges } from '../../modules/jobs/jobHistory'
 import { formatMonthlyEur, salaryBadges } from '../../modules/jobs/jobSalary'
 import FitJudgementSection, { isFitReason } from './FitJudgementSection'
 import FitAssessmentSection from './FitAssessmentSection'
+import MatchSection from './MatchSection'
 import ManualJobSection from './ManualJobSection'
 import PasteDescriptionBox from './PasteDescriptionBox'
 import EmployerRefreshBox from './EmployerRefreshBox'
@@ -178,6 +179,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
               apply chips, the role class and the P3 value are not in the header: the old number and breakdown are collapsed below, the P3 value is collapsed in
               FitAssessmentSection. */}
           <FitAssessmentSection job={job} rankingNote={adjustmentNote} />
+          <MatchSection job={job} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {manyUnknownMustsLabel(job) && <Badge variant="default">{manyUnknownMustsLabel(job)}</Badge>}
             {adNotReadLabel(job) && <Badge variant="default">{adNotReadLabel(job)}</Badge>}

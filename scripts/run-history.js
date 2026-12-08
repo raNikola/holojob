@@ -87,7 +87,7 @@ const WHOLE = [
   /^No source gave a usable result, so nothing was imported and the job list was not changed\.$/,
   /^(?:discovery|classification|reading|fit|jobops|fit-line|scoring-prepare|engine|scoring) failed with exit code -?\d+/, // a step's output tail follows the colon and is cut (see `message`)
   // A limit stopped a paid step: "Stopped: run spend limit, 12 ads waiting (reading)". The words are python run_rescrape.LIMIT_WORDS.
-  /^Stopped: (?:run spend limit|ads-per-run limit|daily AI budget|monthly AI budget|paid call limit|3 calls in a row failed|AI gate refused the next call|run limit not set in Settings|engine fill not allowed in Settings|fit assessment not allowed in Settings|job-ops fit score not allowed in Settings|nothing could be sent|the step did not report)(?:, \d+ ads? waiting)? \((?:classification|reading|fit assessment|job-ops fit score|engine fill)(?:, (?:Applied, Saved and Keep ads|new ads|existing Strong\/Possible ads|backlog))?\)$/,
+  /^Stopped: (?:run spend limit|ads-per-run limit|daily AI budget|monthly AI budget|paid call limit|3 calls in a row failed|AI gate refused the next call|run limit not set in Settings|engine fill not allowed in Settings|fit assessment not allowed in Settings|job-ops fit score not allowed in Settings|nothing could be sent|the step did not report|safety cap of ads per run)(?:, \d+ ads? waiting)? \((?:classification|reading|fit assessment|job-ops fit score|engine fill)(?:, (?:Applied, Saved and Keep ads|new ads|existing Strong\/Possible ads|backlog|down the rank))?\)$/,
   /^Run \w+ left an incomplete save of the job files\. Written: [^.]*\. Not written: [^.]*\. They may not match each other\. Nothing was repaired\.$/,
   /^A save of the job files did not finish \(its marker is unreadable\); they may not match each other\. Nothing was repaired\.$/,
   /^The run did not finish: it stopped(?: during \w+)? \(killed, or the server restarted\)\. It was not resumed\.$/,
@@ -401,10 +401,10 @@ function projectImport(imported) {
   }
 }
 // The fixed stop codes of a paid step (python run_budget.STOP_CODES); `cap` is the code of an older record.
-const STOP_CODES = ['run_usd', 'run_ads', 'daily', 'monthly', 'call_cap', 'failures', 'unset', 'gate', 'engine_not_allowed', 'fit_not_allowed', 'jobops_not_allowed', 'not_sent', 'no_report', 'cap']
+const STOP_CODES = ['run_usd', 'run_ads', 'daily', 'monthly', 'call_cap', 'failures', 'unset', 'gate', 'engine_not_allowed', 'fit_not_allowed', 'jobops_not_allowed', 'not_sent', 'no_report', 'safety_cap', 'cap']
 const PAID_STEP_KEYS = ['classification', 'reading', 'fit', 'jobops', 'engine']
 // The priority groups of a Re-scrape's paid passes (python run_rescrape.STEP_PASSES); `all` holds a step skipped for every group at once.
-const PAID_GROUP_KEYS = ['protected', 'new', 'existing', 'backlog', 'all']
+const PAID_GROUP_KEYS = ['protected', 'new', 'rank', 'existing', 'backlog', 'all']
 const usd = (value) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1000 ? Math.round(value * 10000) / 10000 : null)
 
 /** The Re-scrape's paid steps (python run_rescrape.PaidBudget): the run's limit, what was spent, and per step counts, spend, ads waiting, a fixed stop code. */
@@ -418,18 +418,20 @@ function projectPaid(block) {
       candidates: count(one.candidates), done: count(one.done), failed: count(one.failed), waiting: count(one.waiting),
       stopped: pick(one.stopped, STOP_CODES, null), spentUsd: usd(one.spentUsd), ads: count(one.ads),
       ...(one.belowLine === undefined ? {} : { belowLine: count(one.belowLine) }), // ads under the fit line: left for a later run, never "waiting"
-      ...(one.overCeiling === undefined ? {} : { overCeiling: count(one.overCeiling) }), // reading: at or above the line, but outside the reading ceiling
+      ...(one.overCeiling === undefined ? {} : { overCeiling: count(one.overCeiling) }), // an older record: outside the reading ceiling of that time
+      // reading: ads matched against the profile, how many are in the main list and the target the walk goes to
+      ...Object.fromEntries(['matched', 'inList', 'target', 'matchingOff'].filter((name) => one[name] !== undefined).map((name) => [name, count(one[name])])),
     }]
   }))]))
   const fitOf = (one) => (one && typeof one === 'object' ? { line: count(one.line), applied: one.applied === true, scored: count(one.scored), atOrAbove: count(one.atOrAbove) } : null)
-  const fit = block.fitLine && typeof block.fitLine === 'object' ? Object.fromEntries(['protected', 'new', 'existing', 'backlog'].filter((group) => fitOf(block.fitLine[group])).map((group) => [group, fitOf(block.fitLine[group])])) : null
+  const fit = block.fitLine && typeof block.fitLine === 'object' ? Object.fromEntries(['protected', 'new', 'rank', 'existing', 'backlog'].filter((group) => fitOf(block.fitLine[group])).map((group) => [group, fitOf(block.fitLine[group])])) : null
   return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups, ...(fit && Object.keys(fit).length ? { fitLine: fit } : {}) }
 }
 
 // The end-of-run check of the Applied, Saved and Keep ads (python protected_audit.py): fixed step and reason codes.
-const PROTECTED_STEPS = ['jobops', 'classification', 'reading', 'engine']
+const PROTECTED_STEPS = ['jobops', 'classification', 'reading', 'matching', 'engine']
 const PROTECTED_REASONS = ['closed', 'not_listed', 'no_text', 'privacy', 'limit_unset', 'jobops_off', 'engine_off', 'engine_tier', 'blocked', 'outside', 'no_score',
-  'below_line', 'no_class', 'run_limit', 'budget', 'failed', 'not_sent', 'cancelled', 'not_reached']
+  'below_line', 'no_class', 'qualify_off', 'run_limit', 'budget', 'failed', 'not_sent', 'cancelled', 'not_reached']
 const JOB_ID = /^[\w.:-]{1,120}$/
 // A job title or company as the Jobs screen shows it; one that carries an address or a link is withheld.
 const label = (value) => {
@@ -447,7 +449,8 @@ function projectProtected(block) {
       .map((item) => ({ step: item.step, reason: pick(item.reason, PROTECTED_REASONS, 'not_reached') }))
     return items.length ? [{ jobId: one.jobId, title: label(one.title), company: label(one.company), items }] : []
   })
-  return { checked: count(block.checked), more: count(block.more), left }
+  const expected = Object.entries(block.expected && typeof block.expected === 'object' ? block.expected : {}).filter(([reason]) => PROTECTED_REASONS.includes(reason))
+  return { checked: count(block.checked), more: count(block.more), left, ...(expected.length ? { expected: Object.fromEntries(expected.map(([reason, n]) => [reason, count(n)])) } : {}) }
 }
 
 /** The Fit 3 classification run (python classify_new.py): counts, the cost and a fixed stop code only. Null for any other run. */

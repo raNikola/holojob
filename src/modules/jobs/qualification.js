@@ -1,0 +1,77 @@
+// The match of an ad against the profile, as the list shows it (owner spec 2026-12-08). Nothing is decided here: python/job_scoring/qualification.py
+// stamps `qualification` ("matched" | "unclear" | "blocked"), `matchPercent`, `matchCoverage` and `requirementMarks`; this file only names the band,
+// the same way its `band()` does.
+
+export const BAND_HIGH_PERCENT = 90
+export const BAND_MAIN_PERCENT = 65
+
+/** The Jobs page's band filters beside Recommended (65% and more) and All active. */
+export const MATCH_VIEWS = ['high', 'unclear', 'low']
+
+/** "high" | "main" | "low" | "unclear" | "blocked", or null for an ad not matched yet. A blocked row is blocked whatever was stamped before. */
+export function matchBandOf(row) {
+  if ((row?.blockedBy || []).length > 0 || row?.applyRecommendation === 'Blocked' || row?.qualification === 'blocked') return 'blocked'
+  if (row?.qualification === 'unclear') return 'unclear'
+  const percent = row?.matchPercent
+  if (row?.qualification !== 'matched' || !Number.isInteger(percent)) return null
+  if (percent >= BAND_HIGH_PERCENT) return 'high'
+  return percent >= BAND_MAIN_PERCENT ? 'main' : 'low'
+}
+
+/** Whether matching has run at all: until one ad carries a percentage, the list behaves as it did before. */
+export const hasMatches = (rows) => (rows || []).some((row) => Number.isInteger(row?.matchPercent))
+
+/** `{ matchHigh, matchMain, matchLow, unclear, notMatched }` over `rows`; every row that is not blocked counts once. */
+export function matchCounts(rows, include) {
+  const counts = { matchHigh: 0, matchMain: 0, matchLow: 0, unclear: 0, notMatched: 0 }
+  const key = { high: 'matchHigh', main: 'matchMain', low: 'matchLow', unclear: 'unclear' }
+  for (const row of rows || []) {
+    if (include && !include(row)) continue
+    const band = matchBandOf(row)
+    if (band !== 'blocked') counts[key[band] ?? 'notMatched'] += 1
+  }
+  return counts
+}
+
+/** The row chip: "Match 84%", "Unclear", or null. */
+export function matchChipLabel(row) {
+  const band = matchBandOf(row)
+  if (band === 'unclear') return 'Unclear'
+  return band === 'high' || band === 'main' || band === 'low' ? `Match ${row.matchPercent}%` : null
+}
+
+const STATUS_GROUPS = [
+  ['met', 'Confirmed'],
+  ['partial', 'Partly'],
+  ['gap', 'Gaps'],
+  ['unknown', 'Unknown: your profile does not say'],
+  ['not_checkable', 'Not checkable from a profile'],
+]
+const CONDITION_WORDS = {
+  location: 'the place or work mode is not confirmed',
+  language: 'a required language is not confirmed',
+  clearance: 'a security clearance requirement is not confirmed',
+}
+const WHY_WORDS = {
+  coverage: 'too few requirements could be checked against your profile',
+  nothing_checkable: 'the ad states no requirement a profile can answer',
+}
+
+/** What Job Details shows: `{ summary, notes, groups: [{ status, title, items }], stale }`, or null for an ad not matched. */
+export function matchDetails(row) {
+  const band = matchBandOf(row)
+  if (band === null || band === 'blocked') return null
+  const marks = Array.isArray(row.requirementMarks) ? row.requirementMarks : []
+  const coverage = Number.isInteger(row.matchCoverage) ? ` ${row.matchCoverage}% of the checkable requirements could be judged.` : ''
+  const percent = Number.isInteger(row.matchPercent) ? `${row.matchPercent}% of the judged requirements are met.` : 'No percentage.'
+  const notes = [
+    ...(row.qualificationConditions || []).map((code) => CONDITION_WORDS[code]),
+    ...(row.qualificationWhy || []).map((code) => WHY_WORDS[code]),
+  ].filter(Boolean)
+  return {
+    summary: `${band === 'unclear' ? 'Unclear: review this one yourself. ' : ''}${percent}${coverage}`,
+    notes,
+    groups: STATUS_GROUPS.map(([status, title]) => ({ status, title, items: marks.filter((m) => m?.status === status).map((m) => m.text) })).filter((g) => g.items.length),
+    stale: row.qualificationCurrent === false,
+  }
+}

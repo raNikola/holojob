@@ -22,6 +22,7 @@ import JobListControls from './JobListControls'
 import { useDemoBootstrapContext } from '../demo/DemoBootstrapGate'
 import { composeJobList, stripDisplayFields } from '../../modules/jobs/allAds'
 import { recommendedCountOf } from '../../modules/jobs/jobListQuery'
+import { hasMatches, matchCounts } from '../../modules/jobs/qualification'
 import { isClosedAd } from '../../modules/jobs/jobHistory'
 import { fitBandCounts, validMinFitScore } from '../../modules/jobs/fitTier'
 import { useAllAds } from '../../modules/jobs/useAllAds'
@@ -326,15 +327,18 @@ export default function JobDiscoveryScreen() {
     [viewJobs, localLine, localRanking, reference, applications.status, applications.store, applications.settings, composed, jobState.doc, applicationStore, localMinFitScore, appliedIds],
   )
   const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
+  const matching = useMemo(() => !serverShown && hasMatches(baseRows), [serverShown, baseRows])
+  const localCut = useMemo(() => ({ matching, target: localRanking?.matchTarget }), [matching, localRanking])
   const filteredJobs = useMemo(
-    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localLine)),
-    [serverShown, serverRows, beforeFitView, fitView, localLine],
+    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localLine, localCut)),
+    [serverShown, serverRows, beforeFitView, fitView, localLine, localCut],
   )
   const fitState = useMemo(() => {
     if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, line: serverList.fitView?.line ?? null, percentile: serverList.fitView?.percentile ?? null, counts: serverList.counts?.fit ?? null }
     const min = validMinFitScore(localMinFitScore)
-    return { view: fitView, applied: fitViewApplies(fitView, localLine), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length } }
-  }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, localLine, layer, beforeFitView, filteredJobs.length])
+    const matched = matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)), recommended: fitViewCut(beforeFitView, 'recommended', localLine, localCut).length } : {}
+    return { view: fitView, applied: fitViewApplies(fitView, localLine, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched } }
+  }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, localLine, localCut, matching, layer, beforeFitView, filteredJobs.length])
   // Ads the default list leaves out because the board no longer lists them (the notice says how many, and where to find them).
   const notOnBoardHidden = useMemo(
     () => (serverShown ? serverList.counts?.notOnBoardHidden ?? 0 : (useComposed && listMode === 'active' ? shownRows.filter((job) => hiddenAsNotOnBoard(job, effectiveFilters)).length : 0)),

@@ -37,6 +37,8 @@ export function rankingConfigOf(settings) {
     },
     excludeClosed: settings?.rankExcludeClosed === true,
     percentile: Number.isInteger(percentile) && percentile >= 1 && percentile <= 100 ? percentile : null,
+    // The most ads of the matched main list (Settings matchTarget): part of the cut, not of the layer, so it alone does not turn the layer on.
+    ...(Number.isInteger(settings?.matchTarget) && settings.matchTarget > 0 ? { matchTarget: settings.matchTarget } : {}),
   }
 }
 

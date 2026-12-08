@@ -77,7 +77,7 @@ function mirrorStoredTier(degraded, jobs) {
 
 // Read again from the scored-jobs file on every load while the API is up; the
 // browser alone holds status, tracking, assets, outreach and filters, never these.
-export const FILE_FIELDS = ['description', 'llmFacts', 'engineShadow']
+export const FILE_FIELDS = ['description', 'llmFacts', 'engineShadow', 'requirementMarks']
 
 /** The job without the fields the scored-jobs file carries in full. */
 export function slimJob(job) {
@@ -101,13 +101,13 @@ export function slimJob(job) {
 const ownText = (job) => Boolean(job.manualEntry || job.keptByUser || job.offList)
 
 export function leanJob(job) {
-  const { llmFacts: _facts, engineShadow: _shadow, ...rest } = job
+  const { llmFacts: _facts, engineShadow: _shadow, requirementMarks: _marks, ...rest } = job
   if (!ownText(job)) delete rest.description
   return rest
 }
 
 export function minimalJob(job) {
-  const { llmFacts: _facts, engineShadow: _shadow, ...rest } = job
+  const { llmFacts: _facts, engineShadow: _shadow, requirementMarks: _marks, ...rest } = job
   if (!job.manualEntry) delete rest.description
   return rest
 }

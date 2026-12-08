@@ -328,6 +328,7 @@ function rowsAnswer(index, jobIds) {
     const rest = { ...row }
     delete rest.llmFacts
     delete rest.engineShadow
+    delete rest.requirementMarks
     return rest
   }
   return {

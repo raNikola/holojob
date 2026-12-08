@@ -10,8 +10,14 @@ const MODES = [{ id: 'active', label: 'Active' }, { id: 'all', label: 'History' 
 export function FitViewToggle({ fit, onFitView }) {
   if (!fit) return null
   const c = fit.counts
+  const bands = c?.matching || ['high', 'unclear', 'low'].includes(fit.view)
   const views = [
     { id: 'recommended', label: `Recommended${c ? ` (${c.recommended})` : ''}` },
+    ...(bands ? [
+      { id: 'high', label: `Match 90%+ (${c?.matchHigh ?? 0})` },
+      { id: 'unclear', label: `Unclear (${c?.unclear ?? 0})` },
+      { id: 'low', label: `Below 65% (${c?.matchLow ?? 0})` },
+    ] : []),
     { id: 'all', label: `All active${c ? ` (${c.all})` : ''}` },
   ]
   return (
@@ -24,7 +30,12 @@ export function FitViewToggle({ fit, onFitView }) {
           </button>
         ))}
       </div>
-      {c && (
+      {c?.matching && (
+        <span className="text-xs text-stone-600 dark:text-stone-400">
+          Match 90%+: {c.matchHigh} · 65 to 89%: {c.matchMain} · below 65%: {c.matchLow} · Unclear {c.unclear} · not matched yet {c.notMatched} · Blocked {c.blocked}
+        </span>
+      )}
+      {c && !c.matching && (
         <span className="text-xs text-stone-600 dark:text-stone-400">
           {fit.percentile ? `Top ${fit.percentile.percent}% of ${fit.percentile.scored} scored (score ${fit.line}+): ${c.recommended}` : fit.minFitScore !== null ? `Fit score ${fit.minFitScore}+: ${c.recommended}` : `Fit score: ${c.scored}`} · {fit.percentile ? 'below the line' : 'below minimum'} {c.belowMin} · not scored {c.notScored} · Blocked {c.blocked}{c.excludedClosed > 0 ? ` · closed or expired, left out ${c.excludedClosed}` : ''}
         </span>

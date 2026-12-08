@@ -302,7 +302,7 @@ export default function AIBudgetPanel() {
             <Input label="Max paid calls per month (empty = none)" type="number" min="0" step="1" value={form.maxCallsMonthly} onChange={set('maxCallsMonthly')} />
             <Input label="Re-scrape: spend limit per run (empty = not set, no paid step runs)" type="number" min="0" step="any" value={form.runLimitUsd} onChange={set('runLimitUsd')} />
             <Input label="Re-scrape: ads per run (empty = not set, no paid step runs)" type="number" min="0" step="1" value={form.runLimitAds} onChange={set('runLimitAds')} />
-            <Input label="Re-scrape: read only this many top-scored ads (0 = none)" type="number" min="0" step="1" value={form.readingTopAds} onChange={set('readingTopAds')} />
+            <Input label="Target number of matched ads (Re-scrape reads down the list until it has this many)" type="number" min="0" step="1" value={form.matchTarget} onChange={set('matchTarget')} />
             <Input label="Estimated output tokens per call" type="number" min="0" step="1" value={form.estimatedOutputTokens} onChange={set('estimatedOutputTokens')} />
             <Input label="Currency" value={form.currency} onChange={set('currency')} />
             <Input label="Timezone (day and month boundaries, IANA)" value={form.timezone} onChange={set('timezone')} placeholder="Europe/Belgrade" />
@@ -356,6 +356,17 @@ export default function AIBudgetPanel() {
                   <td className="py-2 pr-3 text-xs text-stone-500">No switch: runs in Re-scrape while a run limit is set</td>
                   <td className="py-2 pr-3"><TierSelect label="Reading service tier" value={form.readingServiceTier} onChange={tierOf('readingServiceTier')} /></td>
                   <td className="py-2 text-xs text-stone-600 dark:text-stone-400">The ad text only. No candidate data.</td>
+                </tr>
+                <tr className="align-top">
+                  <td className="py-2 pr-3 font-medium">Matching</td>
+                  <td className="py-2 pr-3">
+                    <label className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-1" checked={form.allowQualification} onChange={(e) => setForm({ ...form, allowQualification: e.target.checked })} />
+                      <span>Allowed (on needs a confirm)</span>
+                    </label>
+                  </td>
+                  <td className="py-2 pr-3"><TierSelect label="Matching service tier" value={form.matchingServiceTier} onChange={tierOf('matchingServiceTier')} /></td>
+                  <td className="py-2 text-xs text-stone-600 dark:text-stone-400">The ad&apos;s mandatory requirements and a record of your experience, skills, certifications and education (employer names masked). Never your name, e-mail, phone, links, salary or location.</td>
                 </tr>
                 <tr className="align-top">
                   <td className="py-2 pr-3 font-medium">Job-ops fit score</td>

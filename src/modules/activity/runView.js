@@ -85,11 +85,12 @@ const STOP_WORDS = {
   jobops_not_allowed: 'job-ops fit score not allowed in Settings',
   not_sent: 'nothing could be sent (no price for the model, no profile for the privacy scan, or an error)',
   no_report: 'the step ended without reporting what it did',
+  safety_cap: 'the safety cap of ads per run was reached',
   cap: 'the spending cap or the ad limit was reached',
 }
 // The priority groups, in the order the passes run: the same one budget is spent on them in this order.
-const GROUP_ORDER = ['protected', 'new', 'existing', 'backlog', 'all']
-const GROUP_TITLES = { protected: 'Applied, Saved and Keep ads', new: 'New ads', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
+const GROUP_ORDER = ['protected', 'new', 'rank', 'existing', 'backlog', 'all']
+const GROUP_TITLES = { protected: 'Applied, Saved and Keep ads', new: 'New ads', rank: 'Down the rank', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
 const STEP_TITLES = { classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', jobops: 'job-ops fit score', engine: 'Engine fill' }
 const DONE_WORDS = { classification: 'classified', reading: 'read', fit: 'assessed', jobops: 'scored', engine: 'filled' }
 const adWord = (n) => `${n.toLocaleString()} ${n === 1 ? 'ad' : 'ads'}`
@@ -112,17 +113,21 @@ export function paidSummary(run) {
     const stop = step.stopped ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${Number.isFinite(step.waiting) ? `, ${adWord(step.waiting)} waiting` : ''}.` : ''
     const below = Number.isFinite(step.belowLine) && step.belowLine > 0 ? ` ${adWord(step.belowLine)} below the fit line, not sent.` : ''
     const over = Number.isFinite(step.overCeiling) && step.overCeiling > 0 ? ` ${adWord(step.overCeiling)} outside the reading ceiling (the top scores), not read.` : ''
-    return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${stop}${below}${over}`]
+    const matched = step.matched ? ` ${adWord(step.matched)} matched against your profile.` : ''
+    const inList = Number.isFinite(step.target) ? ` ${step.inList ?? 0} of the target ${step.target} in the list.` : ''
+    const off = step.matchingOff ? ' Matching is off in Settings: no candidate data was sent.' : ''
+    return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${matched}${inList}${off}${stop}${below}${over}`]
   }))
   const line = Object.entries(paid.fitLine ?? {}).map(([group, fit]) => {
     const where = GROUP_TITLES[group] ?? group
-    return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it go on to classification, and to reading within the reading ceiling.`
+    const next = group === 'rank' ? 'are open to reading' : 'go on to classification'
+    return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it ${next}.`
       : ` ${where}: no fit line applied (no stored job-ops scores: classification ran as before, reading read nothing).`
   }).join('')
   return { headline: `${limit}${spent}${line}`, lines }
 }
 
-const PROTECTED_STEP_WORDS = { jobops: 'job-ops score', classification: 'classification', reading: 'reading', engine: 'engine fill' }
+const PROTECTED_STEP_WORDS = { jobops: 'job-ops score', classification: 'classification', reading: 'reading', matching: 'match', engine: 'engine fill' }
 const PROTECTED_REASON_WORDS = {
   closed: 'the ad is closed',
   not_listed: 'the ad is no longer in the scored job list',
@@ -137,6 +142,7 @@ const PROTECTED_REASON_WORDS = {
   no_score: 'it has no job-ops score yet',
   below_line: 'its job-ops score is below the fit line',
   no_class: 'the classification answer gave no usable class and is not asked again',
+  qualify_off: 'matching is not allowed in Settings',
   run_limit: "the run's limit was reached",
   budget: 'the AI budget refused the call',
   failed: 'a call failed (tried again next run)',
@@ -146,14 +152,17 @@ const PROTECTED_REASON_WORDS = {
 }
 
 /**
- * The Applied, Saved and Keep ads a Re-scrape left unscored, unclassified, unread or without an engine answer, one line per ad with the reasons. Null when
- * the run did not check or left none.
+ * The Applied, Saved and Keep ads a Re-scrape left unfinished for an unexpected reason, one line per ad, and one count line for the expected states. Null
+ * when the run did not check or left none.
  */
 export function protectedSummary(run) {
   const block = run.protectedAds
   if (!block) return null
   if (block.unavailable) return { headline: 'Applied, Saved and Keep ads: this run could not check whether any was left out.', lines: [] }
-  if (!block.left?.length) return null
+  const expected = Object.entries(block.expected ?? {}).filter(([, n]) => n > 0)
+  // Expected states are one count line: nothing went wrong, and nothing is silent.
+  const counted = expected.length ? `Expected: ${expected.map(([reason, n]) => `${n} because ${PROTECTED_REASON_WORDS[reason]}`).join(', ')}.` : ''
+  if (!block.left?.length) return counted ? { headline: `Applied, Saved and Keep ads: nothing unexpected was left out. ${counted}`, lines: [] } : null
   const total = block.left.length + (block.more ?? 0)
   const lines = block.left.map((ad) => {
     const reasons = new Map()
@@ -162,7 +171,7 @@ export function protectedSummary(run) {
     return { key: ad.jobId, text: `${ad.title ?? 'Untitled ad'}${ad.company ? ` (${ad.company})` : ''}: ${why}.` }
   })
   if (block.more) lines.push({ key: 'more', text: `And ${block.more} more.` })
-  return { headline: `${total} of your Applied, Saved and Keep ads ${total === 1 ? 'is' : 'are'} not fully processed.`, lines }
+  return { headline: `${total} of your Applied, Saved and Keep ads ${total === 1 ? 'is' : 'are'} not fully processed.${counted ? ` ${counted}` : ''}`, lines }
 }
 
 /** The Fit 3 classification run in words (Re-score applies the classes). Null for any other run. */

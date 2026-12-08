@@ -264,7 +264,7 @@ describe.skipIf(!hasPython)('a real run over fake steps', () => {
       'step_skipped', ...Array(8).fill(['step_start', 'step_end']).flat(), 'step_skipped', 'step_start', 'step_end', 'run_end',
     ])
     expect(after.events.filter((e) => e.type === 'step_start').map((e) => e.step)).toEqual([
-      'discovery', 'fit-line', 'classification', 'reading', 'fit-line', 'reading', 'fit-line', 'classification', 'reading', 'scoring',
+      'discovery', 'fit-line', 'classification', 'fit-line', 'reading', 'fit-line', 'classification', 'fit-line', 'reading', 'scoring',
     ])
     expect((await startRescrape(body, opts)).status).toBe(202)
     await until(async () => !(await rescrapeStatus(0, opts)).body.active)

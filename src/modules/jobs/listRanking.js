@@ -11,6 +11,7 @@
 // pending the owner's decision.
 
 import { isClosedAd } from './jobHistory.js'
+import { matchBandOf } from './qualification.js'
 
 export const RANK_SCORED = 'scored'
 export const RANK_NOT_SCORED = 'notScored'
@@ -39,10 +40,13 @@ export const isStaleFitScore = (row) => fitScoreOf(row) !== null && row?.jobopsC
 /** The rank group of a row (see the head of this file). */
 export const rankGroupOf = (row) => (fitScoreOf(row) === null ? RANK_NOT_SCORED : RANK_SCORED)
 
-/** The two sort fields the default order takes from the ranking: the group index (0 first) and the score as a descending key in 0..1 (0 first). */
+// The match bands come first (owner spec 2026-12-08: the Fit Score orders within a band); an ad below 65% sits after the ads not matched yet.
+const BAND_INDEX = { high: -3, main: -2, unclear: -1, low: 0.5 }
+
+/** The two sort fields the default order takes from the ranking: the group index (lowest first) and the score as a descending key in 0..1 (0 first). */
 export function rankKey(row) {
   const score = rankScoreOf(row)
-  return [RANK_INDEX[rankGroupOf(row)], score === null ? 1 : (100 - score) / 100]
+  return [BAND_INDEX[matchBandOf(row)] ?? RANK_INDEX[rankGroupOf(row)], score === null ? 1 : (100 - score) / 100]
 }
 
 /**
@@ -63,12 +67,17 @@ export function rankBasis(row, adjustmentNote = '') {
 export function defaultGroupOf(row) {
   if (isClosedAd(row)) return 'closed'
   if ((row?.blockedBy || []).length > 0) return 'blocked'
-  return rankGroupOf(row)
+  const band = matchBandOf(row)
+  return BAND_INDEX[band] === undefined ? rankGroupOf(row) : `match_${band}`
 }
 
 const GROUP_HEADING = {
   [RANK_SCORED]: 'Ranked by fit: the job-ops fit score, highest first',
   [RANK_NOT_SCORED]: 'Not scored: no job-ops fit score yet',
+  match_high: 'Match 90% or more',
+  match_main: 'Match 65 to 89%',
+  match_unclear: 'Unclear: review these yourself',
+  match_low: 'Match below 65%',
   blocked: 'Blocked: a hard rule fails (work authorization, location, language or an explicit barrier)',
   closed: 'Closed or no longer on the board',
 }

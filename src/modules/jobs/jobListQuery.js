@@ -18,6 +18,8 @@ import { jobMatchKey } from './jobStorage.js'
 import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
+import { isClosedAd } from './jobHistory.js'
+import { hasMatches, matchCounts } from './qualification.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
@@ -49,7 +51,8 @@ function selectableKeys(rows) {
  */
 export function recommendedCountOf(active, { ranking = null, reference, minFitScore = null, appliedIds }) {
   const layer = applyRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, { reference, minFitScore: validMinFitScore(minFitScore) })
-  return fitViewApplies('recommended', layer.line) ? fitViewCut(layer.rows, 'recommended', layer.line).length : 0
+  const matching = hasMatches(active)
+  return fitViewApplies('recommended', layer.line, matching) ? fitViewCut(layer.rows, 'recommended', layer.line, { matching, target: ranking?.matchTarget }).length : 0
 }
 
 /**
@@ -99,7 +102,9 @@ export function queryJobList({
   const layer = applyRanking(filterComposed(shown, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) }), ranking, { reference, minFitScore: min })
   const beforeFitView = layer.rows
   const line = layer.line
-  const filtered = fitViewCut(beforeFitView, effective.fitView, line)
+  const matching = hasMatches(base)
+  const cut = { matching, target: ranking?.matchTarget }
+  const filtered = fitViewCut(beforeFitView, effective.fitView, line, cut)
   const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()))
 
   return {
@@ -108,7 +113,7 @@ export function queryJobList({
     offset,
     limit,
     activeWindowDays,
-    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, line), minFitScore: min, line, percentile: layer.percentile },
+    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, line, matching), minFitScore: min, line, percentile: layer.percentile },
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"
@@ -118,7 +123,10 @@ export function queryJobList({
         ...trackerStats(store, settings),
         recommended: recommendedCountOf(overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow), { ranking, reference, minFitScore: min, appliedIds: appliedJobIds(store) }),
       },
-      fit: { ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length },
+      fit: {
+        ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length,
+        ...(matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)), recommended: fitViewCut(beforeFitView, 'recommended', line, cut).length } : {}),
+      },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,
       copies: composed.copies,
