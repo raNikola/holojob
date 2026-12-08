@@ -300,15 +300,18 @@ class PaidBudget:
         self.protected: set[str] = set()
 
     def prepare_protected(self) -> None:
-        """The Applied, Saved and Keep ads without a job-ops score (current or stale), less those the last list shows closed or Blocked: job-ops never
-        scores those, so they stay in the pass they were in before. Ids only."""
+        """The Applied, Saved and Keep ads without a job-ops score (current or stale), and every hand-entered one of them, scored or not (owner decision
+        2026-12-08), less those the last list shows closed or Blocked: job-ops never scores those, so they stay in the pass they were in before. Ids only."""
         import jobops_fit  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
 
         if not self.active_ok:  # the Active list could not be built: no `protected` pass (the backlog warning already says so)
             return
         prior = self.rb.prior_view(ROOT / "data" / "jobs" / "scored_jobs.json")
         done = jobops_fit.stored_job_ids(jobops_fit.read_store(ROOT / "data" / "cache" / "jobops-fit.json"))
-        self.protected = {i for i in self.rb.protected_ids(json.loads(self.active_file.read_text(encoding="utf-8"))) - done
+        active = json.loads(self.active_file.read_text(encoding="utf-8"))
+        mine = self.rb.protected_ids(active)
+        hand = {str(r.get("id")) for r in active if r.get("manualEntry")} & mine
+        self.protected = {i for i in (mine - done) | hand
                           if not self.rb.is_blocked(prior.get(i)) and not (prior.get(i) or {}).get("isClosed")}
         self.protected_file.write_text(json.dumps(sorted(self.protected)), encoding="utf-8")
         os.chmod(self.protected_file, 0o600)

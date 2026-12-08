@@ -241,6 +241,9 @@ keeps the whole line. Applied, Saved and Keep ads at or above the line are exemp
 (`paid_journal.py`); readers of the stores lay it over them, and the next write of the store (or the start of the next reading) folds it in and removes it.
 A new reader of `jobops-fit.json` or `fit3.json` must go through `paid_journal.overlay`.
 
+**Hand-entered ads (owner decision 2026-12-08).** The Applied, Saved and Keep ones are all in the `protected` pass, scored or not; reading takes them there
+only, and stores their facts on their rows in `manual_jobs.json` (they are in neither the job list nor the ledger).
+
 **Job-ops first (owner decision 2026-12-02; supersedes the order of 2026-11-23 for these steps).** `run_rescrape.STEP_PASSES` is the order: for the new ads
 job-ops, classification, reading; then the reading of the existing ads; then the same three for the backlog; then engine fill. **The backlog never starves the new ads** (owner
 decision 2026-12-02, tested in `test_rescrape.py`): a backlog of thousands of unscored ads would otherwise take the whole run budget in job-ops alone. The job-ops score reads only title, company,

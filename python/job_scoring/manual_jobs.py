@@ -7,6 +7,9 @@ jobs they score.
 
 Only the fields scoring reads cross into Python (SCORING_FIELDS). The owner's notes and extra links stay in the
 browser: `sanitize` drops anything else without echoing it, so it cannot reach a file, a log line or an error.
+
+One field is the server's own: `llmFacts`, what Re-scrape's reading found in an Applied, Saved or Keep job (owner decision 2026-12-08). The browser cannot
+set it (`sanitize`), and it stays while the title, company and description are the ones that were read (`upsert`).
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from atomic_write import write_private_text
+from job_fingerprint import job_fingerprint
 
 ROOT = Path(__file__).resolve().parents[2]
 MANUAL_PATH = ROOT / "data" / "jobs" / "manual_jobs.json"
@@ -174,7 +178,7 @@ def save(jobs: list[dict], path: Path = MANUAL_PATH, *, deleted: set[str] | None
 
 
 def upsert(jobs: list[dict], stored: list[dict]) -> list[dict]:
-    """`stored` with each of `jobs` added, or replacing the row with its id (its first-seen and created dates stay)."""
+    """`stored` with each of `jobs` added, or replacing the row with its id (its first-seen and created dates stay, and its facts while the ad text does)."""
     by_id = {j["jobId"]: j for j in stored}
     for job in jobs:
         before = by_id.get(job["jobId"]) or {}
@@ -182,8 +186,24 @@ def upsert(jobs: list[dict], stored: list[dict]) -> list[dict]:
         for kept in ("createdAt", "firstSeen"):
             if before.get(kept):
                 merged[kept] = before[kept]
+        if before.get("llmFacts") and job_fingerprint(before) == job_fingerprint(merged):
+            merged["llmFacts"] = before["llmFacts"]  # paid for: an edit that leaves the ad text alone does not drop it
         by_id[job["jobId"]] = merged
     return list(by_id.values())
+
+
+def keep_facts(facts: dict[str, dict], path: Path = MANUAL_PATH) -> int:
+    """Store reading's facts on the jobs still in the file (one deleted meanwhile is not brought back). The caller holds the pipeline lock."""
+    stored = load(path)
+    changed = 0
+    for job in stored:
+        found = facts.get(job["jobId"])
+        if found and job.get("llmFacts") != found:
+            job["llmFacts"] = found
+            changed += 1
+    if changed:
+        save(stored, path)
+    return changed
 
 
 def remove(stored: list[dict], job_id: str) -> list[dict]:

@@ -21,7 +21,7 @@ paths:
 uses and merges it into `scored_jobs.json`. `run_scoring.py` adds the manual file to every run (so Re-score, Re-scrape and the full pipeline keep the jobs; a manual
 row wins over a discovered row with the same normalised URL, and `--min-score` never drops one). Scoring failure leaves the job Unreviewed with a "Score now" retry
 (details page, and the note after saving); retry is idempotent. `runScoring` / `runFullPipeline` / `runJudgedScoring` first send the browser's manual jobs to
-`/api/jobs/manual/sync`. Manual jobs get no enrichment (`aiEnrichment: "missing"`), and a `--judge` run includes them like any other ad (the ad text only).
+`/api/jobs/manual/sync`. Manual jobs get no enrichment (`aiEnrichment: "missing"`) except the Applied, Saved and Keep ones, which Re-scrape's `protected` pass reads (owner 2026-12-08; `llmFacts` on the row in `manual_jobs.json`, set by the server only, kept by `upsert` while the ad text is unchanged), and a `--judge` run includes them like any other ad (the ad text only).
 Duplicates: the add-time check refuses the same identity URL (`identityJobUrl` / `identity_url`: host lowercased, hash and trailing slash stripped, tracking parameters removed, `?gh_jid=`-style parameters kept; fixture `tests/fixtures/url-normalisation.json` run by
 both; the query-stripping `normalizeJobUrl` / `normalize_url` remain only as its base) against this browser's list, the discovered file, the scored file and the manual file, and shows the clash; a different id is a clash, the same id is a retry. The
 silent paths (`with_manual`, `importJobsFromFile`) use the same key (boards that tell postings apart by query string must not collapse to one job); `scored_jobs.json` `meta.manualJobs` counts the rows a manual job replaced.

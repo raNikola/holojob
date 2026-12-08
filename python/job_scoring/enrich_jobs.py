@@ -49,6 +49,7 @@ import pipeline_lock  # noqa: E402
 import run_budget
 import same_posting  # noqa: E402
 import job_history  # noqa: E402
+import manual_jobs  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import row_state  # noqa: E402
 import view_guard  # noqa: E402
@@ -738,6 +739,31 @@ def main() -> int:
         lock.release()
 
 
+def manual_path(jobs_path: Path) -> Path:
+    """The hand-entered jobs, beside the job list (`manual_jobs.MANUAL_PATH` for the real one)."""
+    return jobs_path.with_name(manual_jobs.MANUAL_PATH.name)
+
+
+def hand_rows(args: argparse.Namespace) -> list[dict]:
+    """The hand-entered ads reading takes: the Applied, Saved and Keep ones, in Re-scrape's `protected` pass only (owner decision 2026-12-08). No other run
+    and no other hand-entered ad is read. Their facts are stored on their own rows: they are in neither the job list nor the ledger."""
+    if getattr(args, "group", None) != "protected":
+        return []
+    wanted = run_budget.read_only_ids(getattr(args, "protected_ids", None)) or set()
+    return [j for j in manual_jobs.load(manual_path(args.jobs)) if str(j["jobId"]) in wanted]
+
+
+def owner_screen(jobs_path: Path):
+    """For hand-entered text, which the owner typed or pasted: True when a job may not be sent because it holds the owner's own name, e-mail, phone or
+    links, as classification and job-ops refuse it. With no profile on disk nothing can be checked, so nothing is sent."""
+    from calibration.prelabel import owner_in_text  # lazy: only a run with a hand-entered ad needs it
+    try:
+        profile = json.loads((jobs_path.parent.parent / "profile" / "candidate-profile.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        profile = None
+    return lambda job: not profile or bool(owner_in_text("\n".join(str(job.get(f) or "") for f in ("title", "company", "location", "description")), profile))
+
+
 def recover_journal(jobs_path: Path, ledger_file: Path) -> int:
     """Facts a killed run had paid for (paid_journal) go into the ledger and the job list before anything is planned. Local. Returns how many."""
     journal = paid_journal.reading_path(jobs_path)
@@ -749,11 +775,12 @@ def recover_journal(jobs_path: Path, ledger_file: Path) -> int:
     ledger = job_history.load(ledger_file)
     overlay = pasted_descriptions.load(pasted_descriptions.path_for(jobs_path))
     listed = {str(j.get("jobId")): j for j in jobs}
+    hand = {j["jobId"]: j for j in manual_jobs.load(manual_path(jobs_path))}
     frames = requirement_frames.load()
     recovered = 0
     for job_id, facts in found.items():
         entry = ledger["jobs"].get(job_id)
-        row = listed.get(job_id) or ({**entry["job"], "jobId": job_id} if isinstance((entry or {}).get("job"), dict) else None)
+        row = listed.get(job_id) or hand.get(job_id) or ({**entry["job"], "jobId": job_id} if isinstance((entry or {}).get("job"), dict) else None)
         if row is None:
             continue
         job = pasted_descriptions.effective(row, overlay)
@@ -766,6 +793,7 @@ def recover_journal(jobs_path: Path, ledger_file: Path) -> int:
         requirement_frames.remember(frames, job, facts)
         recovered += 1
     if recovered:
+        manual_jobs.keep_facts({i: f for i, f in found.items() if i in hand and f.get("_fingerprint") == _fingerprint(hand[i])}, manual_path(jobs_path))
         requirement_frames.save(frames)
         if isinstance(ledger.get("lastImport"), dict):
             ledger["generation"] = (ledger.get("generation") or 0) + 1
@@ -820,7 +848,10 @@ def enrich(args: argparse.Namespace) -> int:
     # The backlog pass of Re-scrape also reads the ledger-only ads of the Active list (owner decision 2026-11-28). They are copies that are never written to the
     # job list: their facts go to the ledger entry below, like any read ad's, and the view is derived from the ledger as before.
     backlog = backlog_rows.for_group(getattr(args, "group", None), args.jobs, getattr(args, "backlog_ids", None))
-    all_jobs = [*jobs, *backlog]
+    hand = hand_rows(args)  # like the backlog rows, never part of `jobs`, which is written back to the job list
+    all_jobs = [*jobs, *backlog, *hand]
+    refuses = owner_screen(args.jobs) if hand else None
+    private = 0
     pool = same_posting.pool([pasted_descriptions.effective(j, overlay) for j in all_jobs], args.jobs)
     shared = 0
     for index, original in enumerate(all_jobs, start=1):
@@ -852,10 +883,15 @@ def enrich(args: argparse.Namespace) -> int:
         if outside_allowed_before_enrichment(job, prefs) or regional_scoring.excluded_before_paid_step(job, prefs):
             outside += 1  # outside the candidate's places, or excluded by the regional rules: reading it would be a wasted call
             continue
+        if refuses and job.get("manualEntry") and refuses(job):
+            private += 1
+            continue
         pending.append((index, job))
         if args.limit and len(pending) >= args.limit:
             break
 
+    if private:
+        print(f"  {private} hand-entered ads not read: your own name or contact is in the text, or there is no profile to check it against", flush=True)
     plan_info = None
     args.copies = []
     if not args.rescrape:
@@ -903,8 +939,14 @@ def enrich(args: argparse.Namespace) -> int:
         # After the first refusal no worker asks again; the rest are skipped, not refused one by one.
         if stop.is_set():
             raise _Skipped
+        sent = job
+        if job.get("manualEntry"):  # pasted by the owner: third-party e-mails and phones in it are masked, as classification does
+            from redact import mask_ad_contacts
+            sent = {**job, "description": mask_ad_contacts(job.get("description") or "")[0]}
         try:
-            facts = extract(job, *rest, **kw)
+            facts = extract(sent, *rest, **kw)
+            if sent is not job:
+                facts["_fingerprint"] = _fingerprint(job)  # the facts belong to the stored text, not the masked copy
         except GuardrailRefused:
             stop.set()
             raise
@@ -1000,6 +1042,7 @@ def enrich(args: argparse.Namespace) -> int:
         if changed:
             job_history.save(ledger_file, ledger)
         write_private_text(args.jobs, json.dumps(payload, indent=2))
+    manual_jobs.keep_facts({j["jobId"]: j["llmFacts"] for j in hand if j.get("llmFacts")}, manual_path(args.jobs))
     paid_journal.clear(paid_journal.reading_path(args.jobs))  # the ledger holds every answer now
     if shared:
         print(f"{shared} ads took the facts already read for another copy of their posting (no call)")
@@ -1016,7 +1059,8 @@ def enrich(args: argparse.Namespace) -> int:
         print(run_budget.summary_line("reading", candidates=candidates, read=done, failed=failed, waiting=waiting, stopped=stopped,
                                       spentUsd=round(guard.spent(), 4) if guard else 0.0,
                                       **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {}),
-                                      **({"overCeiling": args.over_ceiling} if getattr(args, "over_ceiling", None) is not None else {})), flush=True)
+                                      **({"overCeiling": args.over_ceiling} if getattr(args, "over_ceiling", None) is not None else {}),
+                                      **({"privacyRefused": private} if private else {})), flush=True)
     # Every call failing means the provider is down: say so rather than let a
     # pipeline carry on with jobs nobody read. Refused calls are not failures.
     if pending and done == 0 and not refused:
