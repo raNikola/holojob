@@ -777,7 +777,7 @@ def recover_journal(jobs_path: Path, ledger_file: Path) -> int:
     listed = {str(j.get("jobId")): j for j in jobs}
     hand = {j["jobId"]: j for j in manual_jobs.load(manual_path(jobs_path))}
     frames = requirement_frames.load()
-    recovered = 0
+    recovered = stored = 0  # stored: those that belong to the ledger or the job list, which are rewritten only for them
     for job_id, facts in found.items():
         entry = ledger["jobs"].get(job_id)
         row = listed.get(job_id) or hand.get(job_id) or ({**entry["job"], "jobId": job_id} if isinstance((entry or {}).get("job"), dict) else None)
@@ -792,10 +792,13 @@ def recover_journal(jobs_path: Path, ledger_file: Path) -> int:
             entry["llmFacts"] = facts
         requirement_frames.remember(frames, job, facts)
         recovered += 1
+        stored += job_id in listed or entry is not None
     if recovered:
         manual_jobs.keep_facts({i: f for i, f in found.items() if i in hand and f.get("_fingerprint") == _fingerprint(hand[i])}, manual_path(jobs_path))
         requirement_frames.save(frames)
-        if isinstance(ledger.get("lastImport"), dict):
+        if not stored:
+            pass
+        elif isinstance(ledger.get("lastImport"), dict):
             ledger["generation"] = (ledger.get("generation") or 0) + 1
             ledger["updatedAt"] = job_history.now_iso()
             view_guard.commit(ledger, jobs_path, ledger_file)
