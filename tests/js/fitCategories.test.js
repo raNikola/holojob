@@ -58,6 +58,6 @@ describe('the reading service tier in Settings', () => {
     expect(withFeatureTier({ enrichment: 'flex' }, 'enrichment', '')).toEqual({ enrichment: null })
     const form = formFromSettings({ featureServiceTiers: { enrichment: 'flex' }, claudeCodeSubscription: {} })
     expect(form.readingServiceTier).toBe('flex')
-    expect(settingsFromForm({ ...form, readingServiceTier: 'standard', subscriptionFeatures: ['jobAnalysis'] }).featureServiceTiers).toEqual({ enrichment: 'standard', 'fit3-classify': null, 'evidence-matcher': null }) // null removes a step's own tier
+    expect(settingsFromForm({ ...form, readingServiceTier: 'standard', subscriptionFeatures: ['jobAnalysis'] }).featureServiceTiers).toEqual({ enrichment: 'standard', 'fit3-classify': null, 'evidence-matcher': null, qualification: null }) // null removes a step's own tier
   })
 })
