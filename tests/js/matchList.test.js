@@ -24,8 +24,8 @@ describe('the matched main list', () => {
     expect(fitViewCut(rows, 'all', 70)).toHaveLength(rows.length)
   })
 
-  it('is held to the target by the fit score, and a Saved, applied or Keep ad is never dropped for it', () => {
-    expect(ids(fitViewCut(rows, 'recommended', 70, { target: 1 }))).toEqual(['main', 'saved'])
+  it('is held to the target in the order the list shows, and a Saved, applied or Keep ad is never dropped for it', () => {
+    expect(ids(fitViewCut(rows, 'recommended', 70, { target: 1 }))).toEqual(['high', 'saved'])
   })
 
   it('orders by band first and the fit score within a band', () => {

@@ -12,6 +12,7 @@ export default function MatchSection({ job }) {
         <p key={note} className="text-sm text-amber-700 dark:text-amber-300">Check: {note}.</p>
       ))}
       {details.stale && <p className="text-xs text-stone-500">Judged against an earlier version of your profile or an earlier model.</p>}
+      {details.marksElsewhere && <p className="text-xs text-stone-500">Open full details to see each requirement.</p>}
       {details.groups.map((group) => (
         <div key={group.status}>
           <h4 className="text-xs font-medium uppercase tracking-wide text-stone-500">{group.title} ({group.items.length})</h4>

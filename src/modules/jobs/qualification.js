@@ -73,5 +73,7 @@ export function matchDetails(row) {
     notes,
     groups: STATUS_GROUPS.map(([status, title]) => ({ status, title, items: marks.filter((m) => m?.status === status).map((m) => m.text) })).filter((g) => g.items.length),
     stale: row.qualificationCurrent === false,
+    // the drawer reads the slim row: the marks are only in the scored file, which the full page reads
+    marksElsewhere: !Array.isArray(row.requirementMarks),
   }
 }
