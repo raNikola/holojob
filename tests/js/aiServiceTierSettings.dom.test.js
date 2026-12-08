@@ -60,7 +60,7 @@ describe('step service tiers', () => {
     const form = formFromSettings({ featureServiceTiers: { enrichment: 'flex', 'fit3-classify': 'standard' }, claudeCodeSubscription: {} })
     expect([form.readingServiceTier, form.classificationServiceTier, form.engineServiceTier]).toEqual(['flex', 'standard', ''])
     const sent = settingsFromForm({ ...form, engineServiceTier: 'flex', readingServiceTier: '', subscriptionFeatures: ['jobAnalysis'] }).featureServiceTiers
-    expect(sent).toEqual({ enrichment: null, 'fit3-classify': 'standard', 'evidence-matcher': 'flex' })
+    expect(sent).toEqual({ enrichment: null, 'fit3-classify': 'standard', 'evidence-matcher': 'flex', qualification: null })
   })
 })
 
