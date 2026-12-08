@@ -270,7 +270,8 @@ def report() -> int:
     ours = costs.get(q.FEATURE, [])
     mean_q = sum(c["cost"] for c in ours) / len(ours) if ours else 0.0
     read_ids = set(results()["facts"])
-    reads = [c for c in costs.get("enrichment", []) if c["job"] in read_ids]
+    since = min((c["ts"] for c in ours), default="")  # this evaluation's reads only: an ad may have older reading rows in the ledger
+    reads = [c for c in costs.get("enrichment", []) if c["job"] in read_ids and c["ts"] >= since]
     mean_r = sum(c["cost"] for c in reads) / len(reads) if reads else 0.0
     after = (mean_r or READ_BASELINE_USD) + mean_q
     print(f"cost per ad: reading ${mean_r:.5f} ({len(reads)} calls), qualification ${mean_q:.5f} ({len(ours)} calls); before ${READ_BASELINE_USD}, "
