@@ -1,0 +1,38 @@
+// The main list once ads are matched (owner spec 2026-12-08): which ads it holds. A mistake here hides an opportunity.
+import { describe, expect, it } from 'vitest'
+import { fitViewCut } from '../../src/modules/jobs/jobListView.js'
+import { compareDefault } from '../../src/modules/jobs/jobTableModel.js'
+
+const ad = (jobId, matchPercent, jobopsScore, extra = {}) => ({ jobId, matchPercent, jobopsScore, qualification: 'matched', ...extra })
+const ids = (rows) => rows.map((row) => row.jobId)
+
+const rows = [
+  ad('high', 95, 71),
+  ad('main', 65, 99),
+  ad('low', 64, 99),
+  { jobId: 'unclear', qualification: 'unclear', matchPercent: 100, jobopsScore: 99 },
+  ad('blocked', 100, 99, { blockedBy: [{ kind: 'language' }] }),
+  ad('saved', 70, 70, { protectedAd: true }),
+  { jobId: 'unmatched', jobopsScore: 100 },
+]
+
+describe('the matched main list', () => {
+  it('holds the ads at 65% and more only; the others stay reachable by their own filters', () => {
+    expect(ids(fitViewCut(rows, 'recommended', 70))).toEqual(['high', 'main', 'saved'])
+    expect(ids(fitViewCut(rows, 'low', 70))).toEqual(['low'])
+    expect(ids(fitViewCut(rows, 'unclear', 70))).toEqual(['unclear'])
+    expect(fitViewCut(rows, 'all', 70)).toHaveLength(rows.length)
+  })
+
+  it('is held to the target by the fit score, and a Saved, applied or Keep ad is never dropped for it', () => {
+    expect(ids(fitViewCut(rows, 'recommended', 70, { target: 1 }))).toEqual(['main', 'saved'])
+  })
+
+  it('orders by band first and the fit score within a band', () => {
+    expect(ids([...rows].sort(compareDefault)).slice(0, 3)).toEqual(['high', 'main', 'saved'])
+  })
+
+  it('keeps the earlier fit-score cut until an ad has been matched', () => {
+    expect(ids(fitViewCut([{ jobId: 'a', jobopsScore: 80 }, { jobId: 'b', jobopsScore: 10 }], 'recommended', 70))).toEqual(['a'])
+  })
+})
