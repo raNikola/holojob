@@ -286,3 +286,10 @@ def test_engine_fill_with_the_budget_used_up_sends_nothing(monkeypatch, capsys):
     ai_gate.save_settings({"allowEngineFill": True}, confirm=True)
     code, summary, calls = drive_engine(monkeypatch, capsys, order=["a", "b"], flags=["--max-usd", "0", "--max-ads", "5"])
     assert calls == [] and summary["stopped"] == "run_usd" and summary["waiting"] == 2
+
+
+def test_the_reading_ceiling_defaults_to_600_and_raising_it_needs_the_confirm():
+    assert ai_gate.reading_top_ads({}) == 600 and ai_gate.reading_top_ads({"readingTopAds": "many"}) == 600
+    assert ai_gate.validate_settings({"readingTopAds": -1})[1] and ai_gate.validate_settings({"readingTopAds": None})[1]
+    assert ai_gate.save_settings({"readingTopAds": 601})["needsConfirm"] is True
+    assert ai_gate.save_settings({"readingTopAds": 100})["ok"] and ai_gate.reading_top_ads() == 100, "lowering never asks"

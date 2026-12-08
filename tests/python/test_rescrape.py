@@ -1067,3 +1067,11 @@ def test_a_big_backlog_cannot_use_up_the_budget_before_the_new_ads_are_classifie
     names = order(fake)
     assert names.index(("reading", "new")) < names.index(("jobops", "backlog")), "every step of the new ads ran before the backlog was scored"
     assert flag(call(fake, "jobops", "backlog"), "--max-usd") == "0.150000", "the backlog only gets what the new ads left of the one budget"
+
+
+def test_only_reading_is_held_to_the_reading_ceiling_from_settings(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True, readingTopAds=7)
+    assert fake.start(FAKE_FIT_IDS=json.dumps(["n1"])).wait(30) == 0
+    assert {flag(c, "--reading-top") for c in calls_of(fake, "fit-line")} == {"7"}
+    assert all("--top-ids" in c["argv"] for c in calls_of(fake, "reading")), "every reading pass is capped"
+    assert not any("--top-ids" in c["argv"] for c in calls_of(fake, "classification")), "classification keeps the whole line"

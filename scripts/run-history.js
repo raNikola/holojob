@@ -418,6 +418,7 @@ function projectPaid(block) {
       candidates: count(one.candidates), done: count(one.done), failed: count(one.failed), waiting: count(one.waiting),
       stopped: pick(one.stopped, STOP_CODES, null), spentUsd: usd(one.spentUsd), ads: count(one.ads),
       ...(one.belowLine === undefined ? {} : { belowLine: count(one.belowLine) }), // ads under the fit line: left for a later run, never "waiting"
+      ...(one.overCeiling === undefined ? {} : { overCeiling: count(one.overCeiling) }), // reading: at or above the line, but outside the reading ceiling
     }]
   }))]))
   const fitOf = (one) => (one && typeof one === 'object' ? { line: count(one.line), applied: one.applied === true, scored: count(one.scored), atOrAbove: count(one.atOrAbove) } : null)

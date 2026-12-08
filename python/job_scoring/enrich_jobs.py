@@ -670,6 +670,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-ads", type=int, default=None, help="with --rescrape: at most this many distinct ads (omitted: Settings runLimitAds; 0 = used up)")
     p.add_argument("--scored", type=Path, default=None, help="with --rescrape: the last scored list, read only to order the work (default data/jobs/scored_jobs.json)")
     p.add_argument("--no-fit-line", action="store_true", help="with --rescrape: the fit line could not be applied (no job-ops score to gate on): read nothing, count every candidate as below the line")
+    p.add_argument("--top-ids", type=Path, default=None, help="with --rescrape: the reading ceiling, a JSON list of ad ids (the top job-ops scores): an ad at or above the line but not in it is not read, counted apart and never as waiting")
     run_budget.add_args(p)
     return p.parse_args()
 
@@ -679,7 +680,8 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
 
     The gate is the job-ops score (owner decision 2026-12-06): with `--only-ids` (the open ads at or above Settings minFitScore, written by the free fit-line step)
     an ad is read whatever its role class, and the classification is no condition. An ad whose last scored row is already blocked by a fact that needs no
-    reading (a place outside the allowed ones) is not read. This run's ads come first, then the backlog; inside each Strong, Possible, not scored, Weak
+    reading (a place outside the allowed ones) is not read. `--top-ids` (the reading ceiling, owner decision 2026-12-08) narrows that to the ads among the
+    top job-ops scores; the others are counted in `args.over_ceiling`. This run's ads come first, then the backlog; inside each Strong, Possible, not scored, Weak
     (`run_budget.tier_rank`, the old Fit Score: ordering only).
     """
     limits = run_budget.resolve_limits(args.max_usd, args.max_ads)
@@ -687,8 +689,10 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
     only = run_budget.read_only_ids(getattr(args, "only_ids", None))
     if getattr(args, "no_fit_line", False):
         only = set()  # reading is gated by the job-ops score alone: with none to gate on, no ad is read, none counted as waiting
-    below = 0
+    top = run_budget.read_only_ids(getattr(args, "top_ids", None))  # the reading ceiling; an unreadable list reads nothing
+    below = over_ceiling = 0
     args.below_line = None if only is None else 0
+    args.over_ceiling = None if top is None else 0
     keep, skipped = [], 0
     for index, job in pending:
         before = prior.get(str(job.get("jobId")))
@@ -703,9 +707,14 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
         if only is not None and str(job.get("jobId")) not in only:
             below += 1  # under the fit line (job-ops first): left for a later run, counted apart and never as waiting
             continue
+        if top is not None and str(job.get("jobId")) not in top:
+            over_ceiling += 1  # at or above the line, but not among the top scores the ceiling lets reading take
+            continue
         keep.append((index, job))
     if only is not None:
         args.below_line = below
+    if top is not None:
+        args.over_ceiling = over_ceiling
     keep.sort(key=lambda item: run_budget.order_key(item[1], prior, args.run_start))
     keep, args.copies = same_posting.one_each(keep, lambda item: item[1])  # one copy of a posting is read; the others get its facts
     candidates = len(keep)
@@ -956,7 +965,8 @@ def enrich(args: argparse.Namespace) -> int:
         stopped = limits.stop or run_budget.stop_code(refusal) or run_budget.stop_code(streak["reason"]) or (run_budget.STOP_RUN_ADS if over_limit else None)
         print(run_budget.summary_line("reading", candidates=candidates, read=done, failed=failed, waiting=waiting, stopped=stopped,
                                       spentUsd=round(guard.spent(), 4) if guard else 0.0,
-                                      **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {})), flush=True)
+                                      **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {}),
+                                      **({"overCeiling": args.over_ceiling} if getattr(args, "over_ceiling", None) is not None else {})), flush=True)
     # Every call failing means the provider is down: say so rather than let a
     # pipeline carry on with jobs nobody read. Refused calls are not failures.
     if pending and done == 0 and not refused:

@@ -111,11 +111,12 @@ export function paidSummary(run) {
     if (step.failed) parts.push(`${step.failed} failed (tried again next run)`)
     const stop = step.stopped ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${Number.isFinite(step.waiting) ? `, ${adWord(step.waiting)} waiting` : ''}.` : ''
     const below = Number.isFinite(step.belowLine) && step.belowLine > 0 ? ` ${adWord(step.belowLine)} below the fit line, not sent.` : ''
-    return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${stop}${below}`]
+    const over = Number.isFinite(step.overCeiling) && step.overCeiling > 0 ? ` ${adWord(step.overCeiling)} outside the reading ceiling (the top scores), not read.` : ''
+    return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${stop}${below}${over}`]
   }))
   const line = Object.entries(paid.fitLine ?? {}).map(([group, fit]) => {
     const where = GROUP_TITLES[group] ?? group
-    return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it go on to reading (and classification).`
+    return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it go on to classification, and to reading within the reading ceiling.`
       : ` ${where}: no fit line applied (no stored job-ops scores: classification ran as before, reading read nothing).`
   }).join('')
   return { headline: `${limit}${spent}${line}`, lines }

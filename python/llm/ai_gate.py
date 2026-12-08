@@ -121,6 +121,9 @@ DEFAULT_SETTINGS = {
     # The job-ops score at or above which an ad counts as a fit worth applying to (whole number 0..100). A starting value, NOT calibrated (owner
     # 2026-12-01); how the list marks the line is an open owner decision. Not a spend loosening: no confirm. The one place the default is written.
     "minFitScore": 70,
+    # The reading ceiling (owner decision 2026-12-08): Re-scrape reads only the ads among the top this many job-ops scores of the open ads at or above
+    # minFitScore (whole number 0..MAX_COUNT; 0 = reads nothing). A ceiling, not a target. Raising it can spend more, so it needs the confirm.
+    "readingTopAds": 600,
     # The ranking layer above the job-ops score (owner brief 2026-12-01; src/modules/jobs/rankingLayer.js; deterministic, no model call). It changes only the
     # Jobs list's order and the Recommended cut, never the displayed score. Every default leaves the behaviour unchanged. The weights are points taken off the
     # score for each unit of a signal (own proposal, not calibrated): ad age per 30 days since the ad was first seen, reposts per repost, work authorization
@@ -298,6 +301,13 @@ def min_fit_score(settings: dict | None = None) -> int:
     settings = load_settings() if settings is None else settings
     value = settings.get("minFitScore")
     return value if _integer(value) and 0 <= value <= 100 else DEFAULT_SETTINGS["minFitScore"]
+
+
+def reading_top_ads(settings: dict | None = None) -> int:
+    """Settings readingTopAds (the reading ceiling), or the default when the stored value is not a whole number from 0 up."""
+    settings = load_settings() if settings is None else settings
+    value = settings.get("readingTopAds")
+    return value if _integer(value) and value >= 0 else DEFAULT_SETTINGS["readingTopAds"]
 
 
 def fit_standard_reask(settings: dict | None = None) -> bool:
@@ -1037,6 +1047,8 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
             errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}, or null to remove it")
     if "minFitScore" in candidate and not (_integer(candidate["minFitScore"]) and 0 <= candidate["minFitScore"] <= 100):
         errors.append("minFitScore must be a whole number from 0 to 100")
+    if "readingTopAds" in candidate and not (_integer(candidate["readingTopAds"]) and 0 <= candidate["readingTopAds"] <= MAX_COUNT):
+        errors.append(f"readingTopAds must be a whole number from 0 to {MAX_COUNT}")
     for key in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated"):
         value = candidate.get(key, 0)
         if key in candidate and not (isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and 0 <= value <= 100):
@@ -1076,6 +1088,8 @@ def _loosening(old: dict, new: dict) -> list[str]:
         out.append(f"Re-scrape run limit up: {_limit(old['runLimitUsd']):g} -> {_limit(new['runLimitUsd']):g} {new['currency']} per run")
     if (new["runLimitAds"] or 0) > (old["runLimitAds"] or 0):
         out.append(f"Re-scrape ads per run up: {old['runLimitAds'] or 0} -> {new['runLimitAds']}")
+    if new["readingTopAds"] > reading_top_ads(old):
+        out.append(f"reading ceiling up: {reading_top_ads(old)} -> {new['readingTopAds']} top-scored ads may be read")
     if new["classifyRetries"] > old["classifyRetries"]:
         out.append(f"classification retries up: {old['classifyRetries']} -> {new['classifyRetries']} (an unusable class answer is asked for again that many times)")
     if new["allowEngineFill"] and not old["allowEngineFill"]:

@@ -119,3 +119,16 @@ def test_reading_ignores_the_role_class_and_reads_nothing_without_a_fit_line(mon
     assert [j["jobId"] for _, j in enrich_jobs._plan_rescrape(args, pending)[0]] == ["n1"]
     args.only_ids, args.no_fit_line = None, True
     assert enrich_jobs._plan_rescrape(args, pending)[0] == []
+
+
+def test_reading_stops_at_the_ceiling_and_counts_the_rest_apart_never_as_waiting(tmp_path):
+    top = tmp_path / "top.json"
+    top.write_text(json.dumps(["n1"]))
+    args = SimpleNamespace(max_usd=0.5, max_ads=10, scored=tmp_path / "scored.json", group=None, run_start=None, counted_ids=None,
+                           only_ids=ids(tmp_path, ["n1", "n2"]), top_ids=top)
+    pending = [(i, {"jobId": f"n{i}", "title": "Product Manager"}) for i in (1, 2, 3)]
+    chosen, candidates, over, _, _ = enrich_jobs._plan_rescrape(args, pending)
+    assert [j["jobId"] for _, j in chosen] == ["n1"] and candidates == 1 and over == 0
+    assert (args.below_line, args.over_ceiling) == (1, 1)
+    args.top_ids = tmp_path / "missing.json"
+    assert enrich_jobs._plan_rescrape(args, pending)[0] == [], "a ceiling that cannot be read lets nothing through"

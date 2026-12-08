@@ -104,6 +104,7 @@ export function settingsFromForm(form) {
     runLimitUsd: count(form.runLimitUsd),
     runLimitAds: count(form.runLimitAds),
     classifyRetries: required(form.classifyRetries),
+    readingTopAds: required(form.readingTopAds),
     allowEngineFill: Boolean(form.allowEngineFill),
     fitServiceTier: form.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(form.fitStandardReask),
@@ -136,7 +137,7 @@ export function formFromSettings(s) {
   return {
     currency: s.currency, dailyLimit: text(s.dailyLimit), monthlyLimit: text(s.monthlyLimit),
     maxCallsDaily: text(s.maxCallsDaily), maxCallsMonthly: text(s.maxCallsMonthly),
-    runLimitUsd: text(s.runLimitUsd), runLimitAds: text(s.runLimitAds), classifyRetries: text(s.classifyRetries), allowEngineFill: Boolean(s.allowEngineFill),
+    runLimitUsd: text(s.runLimitUsd), runLimitAds: text(s.runLimitAds), classifyRetries: text(s.classifyRetries), readingTopAds: text(s.readingTopAds), allowEngineFill: Boolean(s.allowEngineFill),
     fitServiceTier: s.fitServiceTier === 'standard' ? 'standard' : 'flex',
     fitStandardReask: Boolean(s.fitStandardReask),
     allowJobopsFit: Boolean(s.allowJobopsFit),

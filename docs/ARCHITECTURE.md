@@ -229,9 +229,13 @@ ads in one manual run. It is a manual action: the gate trigger is `manual` on ev
 
     discovery -> free scratch scoring (scoring-prepare: place, regional and closed blocks; once) -> THIS RUN'S NEW ADS through everything: job-ops fit
     score (jobops_fit.py --rescrape, only when Settings allowJobopsFit is on) -> fit line (jobops_fit.py --emit-fit-ids, free) -> classification
-    (classify_new.py) and reading (enrich_jobs.py) of the ads at or above Settings minFitScore -> reading of the existing Strong / Possible ads as before,
-    with no line -> THE BACKLOG, the same three steps and its own fit line -> engine fill (engine_missing.py, only when Settings allow it; re-prepares
+    (classify_new.py) and reading (enrich_jobs.py) of the ads at or above Settings minFitScore -> reading of the existing Strong / Possible ads, behind the
+    same line -> THE BACKLOG, the same three steps and its own fit line -> engine fill (engine_missing.py, only when Settings allow it; re-prepares
     first) -> the real scoring (run_scoring.py)
+
+**Reading ceiling (owner decision 2026-12-08).** Reading takes only the ads among the top Settings `readingTopAds` (default 600) job-ops scores of the open
+Active ads at or above the line (`jobops_fit.reading_top_ids`, written by the same free fit-line step, passed as `enrich_jobs.py --top-ids`). Classification
+keeps the whole line. Ads outside it are counted as `overCeiling`, never as waiting. It does not apply to the full pipeline or a hand-run `enrich_jobs.py`.
 
 **Job-ops first (owner decision 2026-12-02; supersedes the order of 2026-11-23 for these steps).** `run_rescrape.STEP_PASSES` is the order: for the new ads
 job-ops, classification, reading; then the reading of the existing ads; then the same three for the backlog; then engine fill. **The backlog never starves the new ads** (owner
