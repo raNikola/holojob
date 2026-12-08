@@ -136,6 +136,7 @@ const PROTECTED_REASON_WORDS = {
   outside: 'the ad is outside your allowed locations or excluded by the regional rules',
   no_score: 'it has no job-ops score yet',
   below_line: 'its job-ops score is below the fit line',
+  no_class: 'the classification answer gave no usable class and is not asked again',
   run_limit: "the run's limit was reached",
   budget: 'the AI budget refused the call',
   failed: 'a call failed (tried again next run)',

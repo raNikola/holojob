@@ -62,3 +62,20 @@ def test_a_protected_ad_only_the_ledger_holds_is_offered_in_the_first_pass(tmp_p
     monkeypatch.setattr(backlog_rows, "rows", lambda path, wanted: [{"jobId": i} for i in sorted(wanted)])
     assert [r["jobId"] for r in backlog_rows.protected_rows("protected", tmp_path, ids, {"listed"})] == ["ledger-only"]
     assert backlog_rows.protected_rows("backlog", tmp_path, ids, set()) == []
+
+
+def test_a_refusal_reported_by_a_step_reaches_the_reason(monkeypatch):
+    """The owner's case: the step's summary line -> what the orchestrator reads back -> the run record -> the reason."""
+    import io
+
+    summary = run_rescrape._summary_of(io.BytesIO((run_budget.summary_line("reading", read=0, refusedIds=["a"]) + "\n").encode()))
+    budget = object.__new__(run_rescrape.PaidBudget)
+    monkeypatch.setattr(run_budget, "usage_since", lambda *a, **k: (0.0, set()))  # no AI ledger in a test
+    budget.rb = run_budget
+    budget.started, budget.groups, budget.refused, budget.fit_line = None, {}, {}, {}
+    budget.limits, budget.backlog_count = None, None
+    budget.note("reading", "protected", summary)
+    record = {"issues": []}
+    budget.finish(record)
+    refused = {step: set(ids) for step, ids in record["paid"]["refused"].items()}
+    assert left({**DONE, "llmFacts": None}, refused=refused) == {"reading": "privacy"}

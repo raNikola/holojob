@@ -429,7 +429,7 @@ function projectPaid(block) {
 // The end-of-run check of the Applied, Saved and Keep ads (python protected_audit.py): fixed step and reason codes.
 const PROTECTED_STEPS = ['jobops', 'classification', 'reading', 'engine']
 const PROTECTED_REASONS = ['closed', 'not_listed', 'no_text', 'privacy', 'limit_unset', 'jobops_off', 'engine_off', 'engine_tier', 'blocked', 'outside', 'no_score',
-  'below_line', 'run_limit', 'budget', 'failed', 'not_sent', 'cancelled', 'not_reached']
+  'below_line', 'no_class', 'run_limit', 'budget', 'failed', 'not_sent', 'cancelled', 'not_reached']
 const JOB_ID = /^[\w.:-]{1,120}$/
 // A job title or company as the Jobs screen shows it; one that carries an address or a link is withheld.
 const label = (value) => {
