@@ -39,6 +39,7 @@ import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
 import fit_assess  # noqa: E402
 import jobops_fit  # noqa: E402
+import qualification  # noqa: E402
 import role_class  # noqa: E402
 import view_guard  # noqa: E402
 import safe_fetch  # noqa: E402
@@ -357,6 +358,7 @@ def run_job_json(args) -> int:
         fit_assess.stamp_quietly(corpus_rows, intelligence)  # the stored fit answer, if any (no model call); none = Not read
         jobops_fit.stamp_quietly(corpus_rows, intelligence)  # the stored job-ops score, if any (no model call)
         scored = [j for j in score_jobs(corpus_rows, intelligence) if j.get("jobId") in ids]
+        qualification.stamp_quietly(scored, intelligence)  # the stored match, after scoring (no model call)
         for job in scored:
             manual_jobs.mark_missing_facts(job)
         role_class.ceiling(scored)
@@ -449,6 +451,7 @@ def import_locked(args) -> int:
             fit_assess.stamp_quietly(to_score, intelligence)  # the stored fit answer, if any (no model call)
             jobops_fit.stamp_quietly(to_score, intelligence)  # the stored job-ops score, if any (no model call)
             imported_rows = score_jobs(to_score, intelligence)
+            qualification.stamp_quietly(imported_rows, intelligence)
             role_class.ceiling(imported_rows)
             ceilings.stamp_engine_coverage(imported_rows, False)
             merge_into_scored(imported_rows, args.scored)

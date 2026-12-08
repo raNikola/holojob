@@ -629,8 +629,7 @@ def main(argv=None) -> int:
     ap.add_argument("--rescrape", action="store_true", help="the Re-scrape step: only ads with no stored answer at all, limits from the run's shared budget, no Activity record of its own")
     ap.add_argument("--emit-fit-ids", type=Path, default=None, help="no call, no lock: write the ids of the open ads whose stored job-ops score is at or above --min-fit-score (the line for classification and reading)")
     ap.add_argument("--min-fit-score", type=int, default=None, help="with --emit-fit-ids: the line (Settings minFitScore when omitted)")
-    ap.add_argument("--emit-reading-ids", type=Path, default=None, help="with --emit-fit-ids: also write the ids under the reading ceiling (the top --reading-top job-ops scores at or above the line; with --active-json, of the Active list)")
-    ap.add_argument("--reading-top", type=int, default=None, help="with --emit-reading-ids: the ceiling (Settings readingTopAds when omitted)")
+    ap.add_argument("--emit-reading-ids", type=Path, default=None, help="with --emit-fit-ids: also write the ids reading walks down, highest job-ops score first (with --active-json, of the Active list)")
     run_budget.add_args(ap)  # --group, --run-start, --backlog-ids (unused here: the scored view already holds those rows), --counted-ids
     args = ap.parse_args(argv)
     if args.emit_fit_ids:
@@ -650,12 +649,9 @@ def main(argv=None) -> int:
         return 0
 
 
-def reading_top_ids(rows: list[dict], line: int, top: int, active_ids: set[str] | None = None, exempt: set[str] | None = None) -> list[str]:
-    """The reading ceiling (owner decision 2026-12-08): the ids of the `top` highest job-ops scores among the open ads at or above the line.
-
-    An ad already read keeps its slot, also when what was read Blocks it, so reading never moves the ceiling down the list; an ad Blocked without having
-    been read takes no slot. Equal scores: already read first (no new spend), then newest first seen, then jobId. `exempt` (the Applied, Saved and Keep
-    ads, owner decision 2026-12-08) are not held to the ceiling: every one at or above the line is added, on top of `top`."""
+def reading_rank_ids(rows: list[dict], line: int, active_ids: set[str] | None = None) -> list[str]:
+    """The order reading walks down (owner spec 2026-12-08): the open ads at or above the line, highest job-ops score first. Equal scores: already read
+    first (no new spend), then newest first seen, then jobId. An ad Blocked without having been read is not in it."""
     import run_budget
 
     def read(row: dict) -> bool:
@@ -666,8 +662,7 @@ def reading_top_ids(rows: list[dict], line: int, top: int, active_ids: set[str] 
     ranked.sort(key=lambda r: str(r.get("jobId")))
     ranked.sort(key=lambda r: str(r.get("firstSeen") or ""), reverse=True)
     ranked.sort(key=lambda r: (-r["jobopsScore"], not read(r)))
-    top = max(0, top)
-    return [str(r.get("jobId")) for r in ranked[:top]] + [str(r.get("jobId")) for r in ranked[top:] if str(r.get("jobId")) in (exempt or ())]
+    return [str(r.get("jobId")) for r in ranked]
 
 
 def emit_fit_ids(args) -> int:
@@ -689,10 +684,8 @@ def emit_fit_ids(args) -> int:
     scored = [r for r in rows if isinstance(r.get("jobopsScore"), int)]
     ids = sorted({str(r.get("jobId")) for r in scored if r["jobopsScore"] >= line and not r.get("isClosed") and not run_budget.is_blocked(r)})
     write_ids(args.emit_fit_ids, ids)  # every ad at or above the line: each step intersects it with its own group
-    if getattr(args, "emit_reading_ids", None):  # reading's own, narrower list; classification keeps the whole line
-        top = args.reading_top if args.reading_top is not None else ai_gate.reading_top_ads()
-        exempt = run_budget.protected_ids(json.loads(args.active_json.read_text(encoding="utf-8"))) if args.active_json else set()
-        write_ids(args.emit_reading_ids, reading_top_ids(rows, line, top, active_ids_of(args.active_json), exempt))
+    if getattr(args, "emit_reading_ids", None):  # reading's own list, in rank order; classification keeps the whole line
+        write_ids(args.emit_reading_ids, reading_rank_ids(rows, line, active_ids_of(args.active_json)))
     # The counts the run record shows are the group's own (Activity labels them per group): the ids file above is not narrowed, the steps do that.
     group, run_start = getattr(args, "group", None), getattr(args, "run_start", None)
     protected = run_budget.read_only_ids(getattr(args, "protected_ids", None))

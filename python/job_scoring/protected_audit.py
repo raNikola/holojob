@@ -17,11 +17,14 @@ import run_budget
 from work_authorization import outside_allowed_before_enrichment
 
 MAX_LISTED = 60
-GROUP_ORDER = ("protected", "all", "new", "existing", "backlog")
+GROUP_ORDER = ("protected", "all", "new", "existing", "backlog", "rank")
 STOPPED = {  # a paid step's stop code -> the reason shown
     run_budget.STOP_RUN_USD: "run_limit", run_budget.STOP_RUN_ADS: "run_limit", run_budget.STOP_CALL_CAP: "run_limit", run_budget.STOP_DAILY: "budget",
     run_budget.STOP_MONTHLY: "budget", run_budget.STOP_GATE: "budget", run_budget.STOP_FAILURES: "failed", run_budget.STOP_NOT_SENT: "not_sent",
+    run_budget.STOP_SAFETY_CAP: "run_limit",
 }
+# Owner spec 2026-12-08: the list names an ad only for an unexpected reason. These are states the owner chose or facts about the ad: one count line.
+EXPECTED = ("closed", "blocked", "outside", "below_line", "engine_tier", "engine_off", "jobops_off", "qualify_off", "no_class")
 
 
 def _step_reason(step: str, groups: dict, cancelled: bool) -> str:
@@ -49,14 +52,17 @@ def unusable_classes(root: Path, rows: list[dict], settings: dict) -> set[str]:
 
 
 def missing(row: dict | None, *, closed: bool, line: int, prefs: dict, refused: dict[str, set], job_id: str, groups: dict,
-            jobops_allowed: bool, engine_allowed: bool, limit_set: bool, cancelled: bool, unusable: set[str] = frozenset()) -> list[dict]:
+            jobops_allowed: bool, engine_allowed: bool, limit_set: bool, cancelled: bool, unusable: set[str] = frozenset(),
+            qualify_allowed: bool = False) -> list[dict]:
     """[{step, reason}] for one ad: the steps whose result it does not hold. Empty when it holds them all."""
     score = (row or {}).get("jobopsScore")
     scored = isinstance(score, int)
     classed = (row or {}).get("roleClass") not in (None, "", "not available")
     read = bool(((row or {}).get("llmFacts") or {}).get("_fingerprint"))
     unevaluated = read and ((row or {}).get("engineCoverage") or {}).get("status") == "not_evaluated"
-    wanted = [step for step, lacks in (("jobops", not scored), ("classification", not classed), ("reading", not read), ("engine", unevaluated)) if lacks]
+    unmatched = read and not (row or {}).get("qualification")  # read, but no match percentage and not Blocked
+    wanted = [step for step, lacks in (("jobops", not scored), ("classification", not classed), ("reading", not read), ("matching", unmatched),
+                                       ("engine", unevaluated)) if lacks]
     if not wanted:
         return []
     if closed or (row or {}).get("isClosed"):
@@ -69,10 +75,12 @@ def missing(row: dict | None, *, closed: bool, line: int, prefs: dict, refused: 
     def why(step: str) -> str:
         if not (row.get("description") or "").strip():
             return "no_text"
-        if job_id in refused.get(step, ()):
+        if job_id in refused.get("reading" if step == "matching" else step, ()):
             return "privacy"
         if not limit_set:
             return "limit_unset"
+        if step == "matching":
+            return "qualify_off" if not qualify_allowed else "no_score" if not scored else "below_line" if score < line else _step_reason("reading", groups, cancelled)
         if step == "jobops":
             return "jobops_off" if not jobops_allowed else "blocked" if blocked else _step_reason(step, groups, cancelled)
         if step == "engine":
@@ -93,7 +101,8 @@ def missing(row: dict | None, *, closed: bool, line: int, prefs: dict, refused: 
 
 
 def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> dict:
-    """The record's `protectedAds` block: {checked, left: [{jobId, title, company, items}], more}, or {unavailable} when it could not be worked out."""
+    """The record's `protectedAds` block: {checked, left: [{jobId, title, company, items}], more, expected: {reason: ads}}, or {unavailable} when it could not
+    be worked out. `left` holds unexpected reasons only; an ad lacking something for expected reasons alone is counted in `expected`."""
     try:
         ads = backlog_rows.protected_ads(root, runner)
         if ads is None:
@@ -108,14 +117,19 @@ def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> 
         context = {"line": ai_gate.min_fit_score(settings), "prefs": prefs, "groups": paid.get("groups") or {}, "cancelled": cancelled,
                    "refused": {step: set(ids) for step, ids in (paid.get("refused") or {}).items()},
                    "jobops_allowed": ai_gate.jobops_fit_allowed(settings), "engine_allowed": ai_gate.engine_fill_allowed(settings),
+                   "qualify_allowed": ai_gate.qualification_allowed(settings),
                    "limit_set": ai_gate.run_limits(settings) is not None}
         context["unusable"] = unusable_classes(root, [rows[i] for ad in ads if (i := str(ad.get("id"))) in rows], settings)
-        left = []
+        left, expected = [], {}
         for ad in ads:
             job_id = str(ad.get("id"))
-            items = missing(rows.get(job_id), closed=bool(ad.get("closed")), job_id=job_id, **context)
+            found = missing(rows.get(job_id), closed=bool(ad.get("closed")), job_id=job_id, **context)
+            items = [item for item in found if item["reason"] not in EXPECTED]
+            for reason in {item["reason"] for item in found} - {item["reason"] for item in items}:
+                if not items:  # an ad that is listed anyway is not counted twice
+                    expected[reason] = expected.get(reason, 0) + 1
             if items:
                 left.append({"jobId": job_id, "title": str(ad.get("title") or ""), "company": str(ad.get("company") or ""), "items": items})
-        return {"checked": len(ads), "left": left[:MAX_LISTED], "more": max(0, len(left) - MAX_LISTED)}
+        return {"checked": len(ads), "left": left[:MAX_LISTED], "more": max(0, len(left) - MAX_LISTED), **({"expected": expected} if expected else {})}
     except Exception:  # noqa: BLE001 - a report on the run never fails it, and says that it could not report
         return {"unavailable": True}

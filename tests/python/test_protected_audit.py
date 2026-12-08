@@ -10,7 +10,7 @@ import protected_audit
 import run_budget
 import run_rescrape
 
-DONE = {"jobopsScore": 82, "roleClass": "target", "llmFacts": {"_fingerprint": "f"}, "description": "Own the roadmap."}
+DONE = {"jobopsScore": 82, "roleClass": "target", "llmFacts": {"_fingerprint": "f"}, "description": "Own the roadmap.", "qualification": "matched"}
 
 
 def left(row, **over):
@@ -40,7 +40,8 @@ def test_the_check_names_every_protected_ad_left_out_and_says_when_it_could_not_
     ads = [{"id": "done"}, {"id": "a", "title": "PM", "company": "Acme"}, {"id": "gone", "closed": True}]
     runner = lambda cmd: SimpleNamespace(returncode=0, stdout=json.dumps(ads))
     block = protected_audit.check({"paid": {"refused": {"reading": ["a"]}}}, tmp_path, runner=runner)
-    assert block["checked"] == 3 and [one["jobId"] for one in block["left"]] == ["a", "gone"] and block["left"][0]["title"] == "PM"
+    assert block["checked"] == 3 and [one["jobId"] for one in block["left"]] == ["a"] and block["left"][0]["title"] == "PM"
+    assert block["expected"] == {"closed": 1}, "an expected state is counted, so it is never silent"
     assert protected_audit.check({}, tmp_path, runner=lambda cmd: SimpleNamespace(returncode=1, stdout="")) == {"unavailable": True}
 
 

@@ -37,6 +37,7 @@ import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
 import fit_assess  # noqa: E402
 import jobops_fit  # noqa: E402
+import qualification  # noqa: E402
 import role_class  # noqa: E402
 import view_guard  # noqa: E402
 import job_history  # noqa: E402
@@ -250,6 +251,7 @@ def _score(args: argparse.Namespace) -> int:
         # The job-ops fit score (owner 2026-12-01): the stored answer orders the Jobs list (listRanking.js); local, never stops scoring.
         jobops_fit.stamp_quietly(jobs, intelligence, profile)
     scored = score_jobs(jobs, intelligence, enhancer, workers=args.workers)
+    qualification.stamp_quietly(scored, intelligence, profile)  # the stored match, after scoring (it reads Blocked); local, never stops scoring
     role_counts["ceilingLowered"] = role_class.ceiling(scored)
     print(f"role class: {role_counts}", file=sys.stderr)
     c = enhancer.counts

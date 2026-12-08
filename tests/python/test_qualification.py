@@ -41,11 +41,13 @@ def test_silence_is_unknown_not_a_gap():
     assert marked(("core", "met", ["B1"]))[0]["status"] == "unknown"
 
 
-def test_unknown_and_details_do_not_lower_the_percentage_and_one_gap_is_paid_once():
+def test_a_confirmed_gap_lowers_the_percentage_unknown_does_not_and_one_gap_is_paid_once():
     base = q.measure(marked(("core", "met", ["H1"]), ("core", "gap", [])))
-    more = q.measure(marked(("core", "met", ["H1"]), ("core", "gap", []), ("core", "unknown", []), ("detail", "gap", ["B1"]), ("core", "gap", [], "r2")))
-    assert base["percent"] == more["percent"] == 50
-    assert more["coverage"] < base["coverage"]
+    unknown = q.measure(marked(("core", "met", ["H1"]), ("core", "gap", []), ("detail", "unknown", []), ("core", "gap", [], "r2")))
+    detail_gap = q.measure(marked(("core", "met", ["H1"]), ("core", "gap", []), ("detail", "gap", ["B1"])))
+    assert base["percent"] == unknown["percent"] == 50
+    assert unknown["coverage"] < base["coverage"]
+    assert detail_gap["percent"] < base["percent"]
 
 
 def row(**extra):

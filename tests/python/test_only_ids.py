@@ -86,24 +86,24 @@ def plan(monkeypatch, tmp_path, ids_file):
     monkeypatch.setattr(ai_gate, "fit_assessment_allowed", lambda *a, **k: False)
     args = SimpleNamespace(max_usd=0.5, max_ads=10, scored=tmp_path / "scored.json", group=None, run_start=None, counted_ids=None, only_ids=ids_file)
     pending = [(i, {"jobId": f"n{i}", "title": "Product Manager"}) for i in (1, 2, 3)]
-    chosen, candidates, over, limits, skipped = enrich_jobs._plan_rescrape(args, pending)
-    return [job["jobId"] for _, job in chosen], candidates, over, args.below_line
+    chosen, _ = enrich_jobs._plan_rescrape(args, pending)
+    return [job["jobId"] for _, job in chosen], args.below_line
 
 
 def test_reading_takes_only_the_listed_ads_and_counts_the_others_as_below_the_line(monkeypatch, tmp_path):
-    chosen, candidates, over, below = plan(monkeypatch, tmp_path, ids(tmp_path, ["n3", "n1", "stranger"]))
-    assert sorted(chosen) == ["n1", "n3"] and candidates == 2 and over == 0 and below == 1
+    chosen, below = plan(monkeypatch, tmp_path, ids(tmp_path, ["n3", "n1", "stranger"]))
+    assert sorted(chosen) == ["n1", "n3"] and below == 1
 
 
 def test_reading_without_a_list_behaves_as_before(monkeypatch, tmp_path):
-    chosen, candidates, over, below = plan(monkeypatch, tmp_path, None)
-    assert sorted(chosen) == ["n1", "n2", "n3"] and candidates == 3 and below is None
+    chosen, below = plan(monkeypatch, tmp_path, None)
+    assert sorted(chosen) == ["n1", "n2", "n3"] and below is None
 
 
 def test_reading_with_an_empty_or_unreadable_list_reads_nothing(monkeypatch, tmp_path):
     assert plan(monkeypatch, tmp_path, ids(tmp_path, []))[0] == []
-    chosen, candidates, over, below = plan(monkeypatch, tmp_path, tmp_path / "missing.json")
-    assert chosen == [] and candidates == 0 and below == 3
+    chosen, below = plan(monkeypatch, tmp_path, tmp_path / "missing.json")
+    assert chosen == [] and below == 3
 
 
 def test_the_two_steps_share_one_reading_of_the_list(tmp_path):
@@ -121,14 +121,13 @@ def test_reading_ignores_the_role_class_and_reads_nothing_without_a_fit_line(mon
     assert enrich_jobs._plan_rescrape(args, pending)[0] == []
 
 
-def test_reading_stops_at_the_ceiling_and_counts_the_rest_apart_never_as_waiting(tmp_path):
-    top = tmp_path / "top.json"
-    top.write_text(json.dumps(["n1"]))
-    args = SimpleNamespace(max_usd=0.5, max_ads=10, scored=tmp_path / "scored.json", group=None, run_start=None, counted_ids=None,
-                           only_ids=ids(tmp_path, ["n1", "n2"]), top_ids=top)
-    pending = [(i, {"jobId": f"n{i}", "title": "Product Manager"}) for i in (1, 2, 3)]
-    chosen, candidates, over, _, _ = enrich_jobs._plan_rescrape(args, pending)
-    assert [j["jobId"] for _, j in chosen] == ["n1"] and candidates == 1 and over == 0
-    assert (args.below_line, args.over_ceiling) == (1, 1)
-    args.top_ids = tmp_path / "missing.json"
-    assert enrich_jobs._plan_rescrape(args, pending)[0] == [], "a ceiling that cannot be read lets nothing through"
+def test_the_walk_takes_the_ads_in_rank_order_and_a_list_that_cannot_be_read_ranks_nothing(tmp_path):
+    rank = tmp_path / "rank.json"
+    rank.write_text(json.dumps(["n2", "n1"]))
+    args = SimpleNamespace(max_usd=0.5, max_ads=10, scored=tmp_path / "scored.json", group="rank", run_start=None, counted_ids=None,
+                           only_ids=ids(tmp_path, ["n1", "n2"]), rank_ids=rank)
+    pending = [(i, {"jobId": f"n{i}", "title": "Product Manager"}) for i in (1, 3)]
+    held = [(2, {"jobId": "n2", "title": "Product Manager"})]
+    assert [j["jobId"] for _, j in enrich_jobs._plan_rescrape(args, pending, held)[0]] == ["n2", "n1"], "an ad already read keeps its place"
+    args.rank_ids = tmp_path / "missing.json"
+    assert enrich_jobs._plan_rescrape(args, pending, held)[0] == []

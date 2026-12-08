@@ -45,6 +45,7 @@ import regional_scoring  # noqa: E402
 from atomic_write import write_private_text  # noqa: E402
 import backlog_rows  # noqa: E402
 import paid_journal  # noqa: E402
+import reading_walk  # noqa: E402
 import pipeline_lock  # noqa: E402
 import run_budget
 import same_posting  # noqa: E402
@@ -672,59 +673,144 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-ads", type=int, default=None, help="with --rescrape: at most this many distinct ads (omitted: Settings runLimitAds; 0 = used up)")
     p.add_argument("--scored", type=Path, default=None, help="with --rescrape: the last scored list, read only to order the work (default data/jobs/scored_jobs.json)")
     p.add_argument("--no-fit-line", action="store_true", help="with --rescrape: the fit line could not be applied (no job-ops score to gate on): read nothing, count every candidate as below the line")
-    p.add_argument("--top-ids", type=Path, default=None, help="with --rescrape: the reading ceiling, a JSON list of ad ids (the top job-ops scores): an ad at or above the line but not in it is not read, counted apart and never as waiting")
+    p.add_argument("--rank-ids", type=Path, default=None, help="with --rescrape: walk down these ad ids (a JSON list, highest job-ops score first) until --target are in the main list")
+    p.add_argument("--target", type=int, default=None, help="with --rank-ids: how many ads in the main list end the walk (omitted: Settings matchTarget)")
+    p.add_argument("--walk-cap", type=int, default=None, help="with --rank-ids: the safety cap, the most ads one walk may send (omitted: the qualification config)")
+    p.add_argument("--qualify", action="store_true", help="with --rescrape: also match each read ad against the profile (candidate data; only when Settings allowQualification is on)")
     run_budget.add_args(p)
     return p.parse_args()
 
 
-def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]]):
-    """Re-scrape's reading plan: (ads to read, candidates, ads over the ads limit, limits, ads skipped for their class or a block).
+def _rank_of(path: Path | None) -> dict[str, int] | None:
+    """{jobId: position} of the rank list, or None without one. A file that cannot be read ranks nothing, never everything."""
+    if not path:
+        return None
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(i): n for n, i in enumerate(found)} if isinstance(found, list) else {}
+
+
+def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]], held: list[tuple[int, dict]] = ()):
+    """Re-scrape's reading queue: (ads in walking order, unread ones and already read ones, ads skipped for a block).
 
     The gate is the job-ops score (owner decision 2026-12-06): with `--only-ids` (the open ads at or above Settings minFitScore, written by the free fit-line step)
-    an ad is read whatever its role class, and the classification is no condition. An ad whose last scored row is already blocked by a fact that needs no
-    reading (a place outside the allowed ones) is not read. `--top-ids` (the reading ceiling, owner decision 2026-12-08) narrows that to the ads among the
-    top job-ops scores; the others are counted in `args.over_ceiling`. This run's ads come first, then the backlog; inside each Strong, Possible, not scored, Weak
-    (`run_budget.tier_rank`, the old Fit Score: ordering only).
+    an ad is read whatever its role class. An ad whose last scored row is already blocked by a fact that needs no reading (a place outside the allowed ones)
+    is not read. With `--rank-ids` (the walk, owner spec 2026-12-08) the order is the job-ops rank and an ad outside the list is not walked; without it (the
+    Applied, Saved and Keep ads, or a hand run) this run's ads come first, then Strong, Possible, not scored, Weak (`run_budget.order_key`).
     """
-    limits = run_budget.resolve_limits(args.max_usd, args.max_ads)
     prior = run_budget.prior_view(args.scored or ROOT / "data" / "jobs" / "scored_jobs.json")
     only = run_budget.read_only_ids(getattr(args, "only_ids", None))
     if getattr(args, "no_fit_line", False):
         only = set()  # reading is gated by the job-ops score alone: with none to gate on, no ad is read, none counted as waiting
-    top = run_budget.read_only_ids(getattr(args, "top_ids", None))  # the reading ceiling; an unreadable list reads nothing
-    below = over_ceiling = 0
+    rank = _rank_of(getattr(args, "rank_ids", None))
+    unread = {str(job.get("jobId")) for _, job in pending}
+    below, keep, skipped = 0, [], 0
     args.below_line = None if only is None else 0
-    args.over_ceiling = None if top is None else 0
-    keep, skipped = [], 0
-    for index, job in pending:
-        before = prior.get(str(job.get("jobId")))
+    for index, job in [*pending, *held]:
+        job_id = str(job.get("jobId"))
+        before = prior.get(job_id)
         # A block that needs no reading (a place outside the allowed ones) is settled. A row that was read before and carries a block may owe it to that
         # reading (sponsorship, language); its text has changed since, so it is read again.
-        settled_block = run_budget.is_blocked(before) and not ((before or {}).get("llmFacts") or {}).get("_fingerprint")
-        if settled_block:
+        if job_id in unread and run_budget.is_blocked(before) and not ((before or {}).get("llmFacts") or {}).get("_fingerprint"):
             skipped += 1
             continue
         if not run_budget.in_group(job, getattr(args, "group", None), prior, args.run_start, run_budget.read_only_ids(getattr(args, "protected_ids", None))):
-            continue  # another priority pass of Re-scrape reads it (counted there)
-        if only is not None and str(job.get("jobId")) not in only:
-            below += 1  # under the fit line (job-ops first): left for a later run, counted apart and never as waiting
+            continue  # another pass of Re-scrape takes it (counted there)
+        if only is not None and job_id not in only:
+            below += job_id in unread  # under the fit line (job-ops first): left for a later run, counted apart and never as waiting
             continue
-        if top is not None and str(job.get("jobId")) not in top:
-            over_ceiling += 1  # at or above the line, but not among the top scores the ceiling lets reading take
+        if rank is not None and job_id not in rank:
             continue
         keep.append((index, job))
     if only is not None:
         args.below_line = below
-    if top is not None:
-        args.over_ceiling = over_ceiling
-    keep.sort(key=lambda item: run_budget.order_key(item[1], prior, args.run_start))
-    keep, args.copies = same_posting.one_each(keep, lambda item: item[1])  # one copy of a posting is read; the others get its facts
-    candidates = len(keep)
-    if limits.stop:
-        return [], candidates, 0, limits, skipped
-    selected, over = run_budget.trim([str(job.get("jobId")) for _, job in keep], limits.ads, run_budget.read_counted(args.counted_ids))
-    chosen = set(selected)
-    return [item for item in keep if str(item[1].get("jobId")) in chosen], candidates, len(over), limits, skipped
+    if rank is not None:
+        keep.sort(key=lambda item: rank[str(item[1].get("jobId"))])
+    else:
+        keep.sort(key=lambda item: run_budget.order_key(item[1], prior, args.run_start))
+    keep, args.copies = same_posting.one_each(keep, lambda item: item[1])  # one copy of a posting is read and counted; the others get its facts
+    return keep, skipped
+
+
+def has_current_facts(job: dict) -> bool:
+    """Facts of the ad text as it is now: facts of an older text do not count as read."""
+    return bool(job.get("llmFacts")) and job["llmFacts"].get("_fingerprint") == _fingerprint(job)
+
+
+class _Matching:
+    """The second half of Reading in Re-scrape: a read ad's mandatory requirements marked against the profile (qualification.py). Candidate data leaves the
+    server only here, and only with `--qualify` (Settings allowQualification)."""
+
+    def __init__(self, args: argparse.Namespace):
+        import qualification  # lazy: only Re-scrape's reading needs it
+        from scorer import score_job
+
+        self.q, self.score_job, self.args = qualification, score_job, args
+        data = args.jobs.parent.parent
+        self.intelligence = json.loads(args.intelligence.read_text(encoding="utf-8")) if args.intelligence.exists() else {}
+        self.path = data / "cache" / qualification.STORE_NAME
+        self.block = self.model = self.profile = None
+        self.unavailable = False
+        try:
+            self.profile = json.loads((data / "profile" / "candidate-profile.json").read_text(encoding="utf-8"))
+            self.block, self.model = qualification.context(self.profile, self.intelligence, data / "profile-enrichment.json")
+        except Exception as exc:  # noqa: BLE001 - no profile, no model or a leak in the record: nothing is sent
+            print(f"matching: nothing can be sent ({type(exc).__name__})", file=sys.stderr, flush=True)
+        self.on = bool(getattr(args, "qualify", False))
+        if self.on and not (self.block and self.model):
+            self.unavailable = True
+        entries = qualification.read_store(self.path)
+        self.answers = qualification.Answers(entries, (self.block or {}).get("sha256"), self.model)
+        self.rows: dict[str, dict] = {}
+        self.refused: list[str] = []
+        self.done = self.failed = 0
+
+    def row(self, job: dict) -> dict:
+        """The job scored as the next run will score it (Blocked and the eligibility states), once per set of facts."""
+        key = str(job.get("jobId"))
+        found = self.rows.get(key)
+        if found is None or found.get("llmFacts") != job.get("llmFacts"):
+            found = self.rows[key] = {**self.score_job(job, self.intelligence), "llmFacts": job.get("llmFacts")}
+        return found
+
+    def needs(self, job: dict) -> bool:
+        if not (self.on and not self.unavailable) or str(job.get("jobId")) in self.refused:
+            return False
+        row = self.row(job)
+        return self.q.needs_call(row) and self.answers.find(row)[0] is None
+
+    def counts(self, job: dict) -> bool:
+        """Does the ad belong in the main list? With matching off, a read ad that is not Blocked counts: there is nothing else to go by."""
+        if not has_current_facts(job):
+            return False
+        row = self.row(job)
+        if not self.on:
+            return not self.q.blocked(row)
+        return self.q.band(self.q.decide(row, self.answers.find(row)[0])) in ("high", "main")
+
+    def ask(self, job: dict, guard) -> None:
+        """One paid match, on disk before this returns. Raises as `complete_json` does."""
+        row = self.row(job)
+        prompt = self.q.build_prompt(self.block, row)
+        if self.q.refused_for_privacy(prompt, row, self.profile):
+            self.refused.append(str(job.get("jobId")))
+            return
+        worst = guard.reserve(prompt) if guard else None
+        try:
+            answers = self.q.ask(prompt, job.get("jobId"), self.args.model, self.args.provider)
+        finally:
+            if worst is not None:
+                guard.release(worst)
+        key, entry = self.q.entry_for(self.block, row, answers, self.model)
+        paid_journal.append(paid_journal.path_for(self.path), {"key": key, "entry": entry})
+        self.answers.add(entry)
+        self.done += 1
+
+    def save(self) -> None:
+        if paid_journal.path_for(self.path).exists():
+            self.q.write_store(self.path, self.q.read_store(self.path))
 
 
 def main() -> int:
@@ -844,6 +930,7 @@ def enrich(args: argparse.Namespace) -> int:
     if only is not None:
         print(f"--ids: {len(only)} ids, {len(only & {j.get('jobId') for j in jobs})} found in {args.jobs.name}", flush=True)
     pending: list[tuple[int, dict]] = []
+    held_facts: list[tuple[int, dict]] = []  # already read: Re-scrape's walk matches and counts them without reading again
     skipped = from_ledger = outside = not_active = 0
     # The ad text the owner pasted or accepted from the employer replaces the scraped one for every read below (package 12/13). The
     # overlay is a copy per row (`effective`): the original row, which is written back, keeps the scraped text.
@@ -867,6 +954,7 @@ def enrich(args: argparse.Namespace) -> int:
         cached = original.get("llmFacts") or {}
         if not args.force and cached.get("_fingerprint") == _fingerprint(job):
             skipped += 1
+            held_facts.append((index, {**job, "llmFacts": cached}))
             continue
         # Facts the ledger holds for this exact ad are reused instead of asking again.
         stored = None if args.force else job_history.facts_for(ledger, job)
@@ -874,6 +962,7 @@ def enrich(args: argparse.Namespace) -> int:
             original["llmFacts"] = stored
             skipped += 1
             from_ledger += 1
+            held_facts.append((index, {**job, "llmFacts": stored}))
             continue
         # A copy of this posting was already read and paid for (owner decision 2026-12-06): its facts are this ad's.
         theirs = None if args.force else next((c["llmFacts"] for c in pool.siblings(job)
@@ -881,6 +970,7 @@ def enrich(args: argparse.Namespace) -> int:
         if theirs:
             original["llmFacts"] = {**theirs, "_fingerprint": _fingerprint(job)}
             shared += 1
+            held_facts.append((index, {**job, "llmFacts": original["llmFacts"]}))
             continue
         # This run did not find it: facts it already has are kept above, and it is not worth a new call.
         if row_state.not_found(job) and not job.get(row_state.BACKLOG_MARK) and str(job.get("jobId")) not in first:
@@ -898,15 +988,18 @@ def enrich(args: argparse.Namespace) -> int:
 
     if private:
         print(f"  {len(private)} hand-entered ads not read: your own name or contact is in the text, or there is no profile to check it against", flush=True)
-    plan_info = None
+    limits = matching = None
+    queue: list[tuple[int, dict]] = []
+    unread: set[str] = set()
     args.copies = []
     if not args.rescrape:
         pending, args.copies = same_posting.one_each(pending, lambda item: item[1])
     if args.rescrape:
-        pending, candidates, over_limit, limits, skipped_class = _plan_rescrape(args, pending)
-        plan_info = (candidates, over_limit, limits)
-        print(f"  Re-scrape reading plan: {candidates} ads unread, {len(pending)} within the limits, "
-              f"{over_limit} over the ads limit, {skipped_class} not read (already blocked)", flush=True)
+        limits = run_budget.resolve_limits(args.max_usd, args.max_ads)
+        queue, skipped_class = _plan_rescrape(args, pending, held_facts)
+        unread = {str(job.get("jobId")) for _, job in pending}
+        pending = [item for item in queue if str(item[1].get("jobId")) in unread]
+        print(f"  Re-scrape reading plan: {len(queue)} ads in the walk, {len(pending)} unread, {skipped_class} not read (already blocked)", flush=True)
         if limits.stop == run_budget.STOP_UNSET:
             print("reading: run limit not set in Settings; nothing was sent", flush=True)
 
@@ -922,7 +1015,7 @@ def enrich(args: argparse.Namespace) -> int:
     streak = {"n": 0, "reason": None}  # consecutive failed calls; reason is set when the run stopped on them
     streak_lock = threading.Lock()
     left = 0  # ads not sent because the run stopped on consecutive failures
-    if pending:
+    if pending and not (limits and limits.stop):
         # One check before the batch: a run the gate would refuse sends nothing and logs one refusal.
         with ai_gate.context(feature="enrichment"):
             decision = preflight(len(build_prompt(pending[0][1], None, mapper)), args.provider, args.model)
@@ -934,9 +1027,11 @@ def enrich(args: argparse.Namespace) -> int:
     # pool turns a sequential pass into a parallel one. Each worker handles
     # its own job dict, so nothing is shared between threads.
     stop = threading.Event()
+    if refusal:
+        stop.set()
     try:
-        cap = plan_info[2].usd if plan_info else args.max_usd
-        guard = make_guard(cap, args.provider, args.model) if cap is not None and pending else None
+        cap = limits.usd if limits else args.max_usd
+        guard = make_guard(cap, args.provider, args.model) if cap is not None and (pending or (queue and args.qualify)) else None
     except (LlmUnavailable, LlmRefused) as exc:
         print(f"enrichment: {exc}", file=sys.stderr)
         return 1
@@ -974,53 +1069,115 @@ def enrich(args: argparse.Namespace) -> int:
             print(f"enrichment: a paid answer could not be written to disk ({type(exc).__name__}); no more ads are sent", file=sys.stderr, flush=True)
         return facts
 
-    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        futures = {
-            pool.submit(
-                one, job, args.model, args.provider, requirement_frames.previous_for(frames, job, remap),
-                **({"mapper": mapper} if mapper else {}),
-                **({"guard": guard} if guard else {}),
-            ): (index, job)
-            for index, job in pending
-        }
-        for future in as_completed(futures):
-            index, job = futures[future]
-            title = (job.get("title") or "?")[:45]
-            try:
-                job["llmFacts"] = all_jobs[index - 1]["llmFacts"] = future.result()  # the read copy and the row that is written back
-            except _Skipped:
-                if streak["reason"]:
-                    left += 1
-                else:
+    def send(batch):
+        nonlocal done, failed, refused, refusal, left
+        with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+            futures = {
+                pool.submit(
+                    one, job, args.model, args.provider, requirement_frames.previous_for(frames, job, remap),
+                    **({"mapper": mapper} if mapper else {}),
+                    **({"guard": guard} if guard else {}),
+                ): (index, job)
+                for index, job in batch
+            }
+            for future in as_completed(futures):
+                index, job = futures[future]
+                title = (job.get("title") or "?")[:45]
+                try:
+                    job["llmFacts"] = all_jobs[index - 1]["llmFacts"] = future.result()  # the read copy and the row that is written back
+                except _Skipped:
+                    if streak["reason"]:
+                        left += 1
+                    else:
+                        refused += 1
+                    continue
+                except GuardrailRefused as exc:
+                    # A limit was reached mid-run: stop sending, keep what is done, never retry.
                     refused += 1
-                continue
-            except GuardrailRefused as exc:
-                # A limit was reached mid-run: stop sending, keep what is done, never retry.
-                refused += 1
-                if refusal is None:
-                    refusal = exc.reason
-                    print(f"AI gate stopped enrichment: {exc.reason}", file=sys.stderr, flush=True)
-                continue
-            except (LlmUnavailable, LlmRefused) as exc:
+                    if refusal is None:
+                        refusal = exc.reason
+                        print(f"AI gate stopped enrichment: {exc.reason}", file=sys.stderr, flush=True)
+                    continue
+                except (LlmUnavailable, LlmRefused) as exc:
+                    print(
+                        f"[{index}/{len(jobs)}] {title}\n    failed: {exc}",
+                        file=sys.stderr,
+                    )
+                    failed += 1
+                    continue
+                facts = job["llmFacts"]
+                requirement_frames.remember(frames, job, facts)
+                for first, (position, copy) in args.copies:
+                    if first[0] == index:
+                        copy["llmFacts"] = all_jobs[position - 1]["llmFacts"] = {**facts, "_fingerprint": _fingerprint(copy)}
+                        requirement_frames.remember(frames, copy, copy["llmFacts"])
                 print(
-                    f"[{index}/{len(jobs)}] {title}\n    failed: {exc}",
-                    file=sys.stderr,
+                    f"[{index}/{len(jobs)}] {title}\n"
+                    f"    mode={facts['workMode']} track={facts['roleTrack']} "
+                    f"seniority={facts['seniority']} years={facts['yearsRequired']}",
+                    flush=True,
                 )
-                failed += 1
-                continue
-            facts = job["llmFacts"]
-            requirement_frames.remember(frames, job, facts)
-            for first, (position, copy) in args.copies:
-                if first[0] == index:
-                    copy["llmFacts"] = all_jobs[position - 1]["llmFacts"] = {**facts, "_fingerprint": _fingerprint(copy)}
-                    requirement_frames.remember(frames, copy, copy["llmFacts"])
-            print(
-                f"[{index}/{len(jobs)}] {title}\n"
-                f"    mode={facts['workMode']} track={facts['roleTrack']} "
-                f"seniority={facts['seniority']} years={facts['yearsRequired']}",
-                flush=True,
-            )
-            done += 1
+                done += 1
+
+    def match(job):
+        nonlocal refusal
+        if stop.is_set():
+            return
+        try:
+            matching.ask(job, guard)
+            with streak_lock:
+                streak["n"] = 0
+        except GuardrailRefused as exc:
+            stop.set()
+            refusal = refusal or exc.reason
+        except (LlmUnavailable, LlmRefused) as exc:
+            with streak_lock:
+                matching.failed += 1
+                streak["n"] += 1
+                if streak["n"] >= CONSECUTIVE_FAILURES_STOP and not stop.is_set():
+                    streak["reason"] = f"stopped: {streak['n']} calls in a row failed"
+                    stop.set()
+            print(f"matching failed: {type(exc).__name__}", file=sys.stderr)
+        except OSError as exc:
+            stop.set()  # nothing more is bought that could not be kept
+            print(f"matching: a paid answer could not be written to disk ({type(exc).__name__}); no more ads are sent", file=sys.stderr, flush=True)
+
+    walked = None
+    if not args.rescrape:
+        send(pending)
+    else:
+        matching = _Matching(args)
+        counted = run_budget.read_counted(args.counted_ids)
+
+        def needs_call(item):
+            job = item[1]
+            return matching.needs(job) if has_current_facts(job) else str(job.get("jobId")) in unread
+
+        def run_batch(batch):
+            if stop.is_set():
+                return False
+            send([item for item in batch if not has_current_facts(item[1])])
+            ready = [job for _, job in batch if has_current_facts(job) and matching.needs(job)]
+            if ready:
+                with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+                    list(pool.map(match, ready))
+            return not stop.is_set()
+
+        target = None
+        walk_cap = None
+        if args.rank_ids:
+            target = args.target if args.target is not None else ai_gate.match_target()
+            walk_cap = args.walk_cap
+            if walk_cap is None:
+                import qualification
+                walk_cap = qualification.max_ads_per_run()
+        walked = reading_walk.walk(
+            queue, needs_call=needs_call, run_batch=run_batch, counts=lambda item: matching.counts(item[1]), target=target,
+            cap=0 if limits.stop else walk_cap, ads_left=None if limits.stop else limits.ads,
+            is_counted_ad=lambda item: str(item[1].get("jobId")) in counted, batch_size=max(1, args.workers))
+        walked["target"] = target
+        matching.save()
+        private += matching.refused
 
     if guard:
         print(f"enrichment spend: ${guard.spent():.4f} of the ${guard.cap:.2f} cap", flush=True)
@@ -1058,18 +1215,22 @@ def enrich(args: argparse.Namespace) -> int:
     if refusal:
         # run_pipeline.py reads this line: refused work degrades the run, it does not stop it.
         print(f"ai gate refused: {refusal}")
-    if plan_info:
-        candidates, over_limit, limits = plan_info
-        waiting = candidates if limits.stop else over_limit + refused + left
-        stopped = limits.stop or run_budget.stop_code(refusal) or run_budget.stop_code(streak["reason"]) or (run_budget.STOP_RUN_ADS if over_limit else None)
-        print(run_budget.summary_line("reading", candidates=candidates, read=done, failed=failed, waiting=waiting, stopped=stopped,
-                                      spentUsd=round(guard.spent(), 4) if guard else 0.0,
-                                      **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {}),
-                                      **({"overCeiling": args.over_ceiling} if getattr(args, "over_ceiling", None) is not None else {}),
-                                      **({"privacyRefused": len(private), "refusedIds": private} if private else {})), flush=True)
+    if walked is not None:
+        walk_stop = {reading_walk.SAFETY_CAP: run_budget.STOP_SAFETY_CAP, reading_walk.ADS_LIMIT: run_budget.STOP_RUN_ADS}.get(walked["stopped"])
+        stopped = (limits.stop or run_budget.stop_code(refusal) or run_budget.stop_code(streak["reason"]) or walk_stop
+                   or (run_budget.STOP_NOT_SENT if matching.unavailable else None))
+        print(run_budget.summary_line(
+            "reading", candidates=len(queue), read=done, failed=failed + matching.failed, waiting=walked["waiting"] + refused + left, stopped=stopped,
+            spentUsd=round(guard.spent(), 4) if guard else 0.0, matched=matching.done, inList=walked["found"], sent=walked["sent"],
+            **({"target": walked["target"]} if walked["target"] is not None else {}),
+            **({} if args.qualify else {"matchingOff": 1}),
+            **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {}),
+            **({"privacyRefused": len(private), "refusedIds": private} if private else {})), flush=True)
     # Every call failing means the provider is down: say so rather than let a
     # pipeline carry on with jobs nobody read. Refused calls are not failures.
-    if pending and done == 0 and not refused:
+    # In Re-scrape an unread ad may be left alone on purpose (the walk reached its target), so only calls that were made and failed count.
+    down = failed + matching.failed > 0 and done + matching.done == 0 if walked is not None else bool(pending) and done == 0
+    if down and not refused:
         print("every enrichment call failed; is the LLM provider reachable?", file=sys.stderr)
         return 1
     return 0

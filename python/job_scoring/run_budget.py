@@ -34,8 +34,9 @@ STOP_FIT_NOT_ALLOWED = "fit_not_allowed"  # Settings allowFitAssessment is off: 
 STOP_JOBOPS_NOT_ALLOWED = "jobops_not_allowed"  # Settings allowJobopsFit is off: the job-ops step sends candidate data only when the owner allowed it
 # not_sent: the step could not send (no price for the model, no profile for the privacy scan, an error); no_report: it ended without its summary line.
 STOP_NOT_SENT, STOP_NO_REPORT = "not_sent", "no_report"
+STOP_SAFETY_CAP = "safety_cap"  # reading's walk reached the technical cap of ads per run (qualification config)
 STOP_CODES = (STOP_RUN_USD, STOP_RUN_ADS, STOP_DAILY, STOP_MONTHLY, STOP_CALL_CAP, STOP_FAILURES, STOP_UNSET, STOP_GATE, STOP_ENGINE_NOT_ALLOWED,
-              STOP_NOT_SENT, STOP_NO_REPORT, STOP_FIT_NOT_ALLOWED, STOP_JOBOPS_NOT_ALLOWED)
+              STOP_NOT_SENT, STOP_NO_REPORT, STOP_FIT_NOT_ALLOWED, STOP_JOBOPS_NOT_ALLOWED, STOP_SAFETY_CAP)
 
 
 def stop_code(text: str | None) -> str | None:
@@ -93,7 +94,8 @@ def resolve_limits(max_usd: float | None, max_ads: int | None, settings: dict | 
 #   backlog   everything older: classify the unclassified, then read and engine-fill those that turn out Target / Adjacent, with what budget remains
 # Before all of them (owner decision 2026-12-05):
 #   protected Applied, Saved and Keep ads with no job-ops score. Keep is a protection, not a fit signal: the fit line limits them like any other ad.
-GROUPS = ("protected", "new", "existing", "backlog")
+#   rank      reading's one walk down the job-ops rank, over every open ad whatever its group (owner spec 2026-12-08)
+GROUPS = ("protected", "new", "existing", "backlog", "rank")
 
 
 def protected_ids(active: list[dict]) -> set[str]:
@@ -112,6 +114,8 @@ def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: st
         return group == "protected"
     if group == "protected":
         return False
+    if group == "rank":  # every ad but the protected ones, which went first and take no place of the target
+        return True
     is_new = first_seen_after(job, run_start)
     if group == "new":
         return is_new

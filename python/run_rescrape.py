@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """One Re-scrape as one background process under one lock: the whole intake of new ads in one manual run.
 
-Order (owner decision 2026-11-23): discovery; classification of every ad with no role class; reading (llmFacts) of the ads not yet read whose job-ops
-score is at or above Settings minFitScore, whatever their role class (owner decision 2026-12-06), and among the top Settings readingTopAds job-ops scores of
-the Active ads (the reading ceiling, owner decision 2026-12-08); a free scoring pass into a scratch file; the job-ops fit score for the ads that have no answer at all (owner decision 2026-12-01; this run's new ads
+Order (owner decision 2026-11-23): discovery; classification of every ad with no role class; reading, one walk down the job-ops rank (owner spec
+2026-12-08): read, and match against the profile when Settings allowQualification is on, the ads at or above Settings minFitScore until Settings
+matchTarget are in the main list; a free scoring pass into a scratch file; the job-ops fit score for the ads that have no answer at all (owner decision 2026-12-01; this run's new ads
 first, then the Active backlog; a stale answer is never re-paid; only when Settings allowJobopsFit is on); engine fill for the ads that pass the gates and have no
 current engine answer (only when Settings allow it); the real scoring. The paid steps run as ordered passes over three priority groups (new ads; existing
 Strong / Possible ads; the backlog), so a small limit is spent in that order. The paid steps share ONE run budget set in Settings (runLimitUsd, runLimitAds); the orchestrator reads the real spend from the
@@ -70,7 +70,7 @@ LIMIT_WORDS = {  # a stop code as the words the Activity screen may show (run-hi
     "call_cap": "paid call limit", "failures": "3 calls in a row failed", "gate": "AI gate refused the next call",
     "unset": "run limit not set in Settings", "engine_not_allowed": "engine fill not allowed in Settings",
     "fit_not_allowed": "fit assessment not allowed in Settings", "jobops_not_allowed": "job-ops fit score not allowed in Settings",
-    "not_sent": "nothing could be sent", "no_report": "the step did not report",
+    "not_sent": "nothing could be sent", "no_report": "the step did not report", "safety_cap": "safety cap of ads per run",
 }
 RUN_ID = re.compile(r"^[0-9A-Za-z]{1,32}$")
 OUTPUT_TAIL_LINES = 3
@@ -246,21 +246,21 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 # (the old Fit Score's Strong / Possible is no selection for it: every Active ad without an answer is a candidate in the backlog pass).
 # Job-ops first, new ads first (owner decisions 2026-12-02): within each group the ad with ad text that the free steps did not exclude gets its job-ops fit score first
 # (the cheapest paid step; the list is ordered by it), then classification and reading (reading: every group, the existing pass included) go only to the ads at or above Settings minFitScore (the "fit line", the free
-# `fit-line` step, once per group after its job-ops pass). Reading alone is further held to the reading ceiling (owner decision 2026-12-08): the same step writes a second
-# list, the top Settings readingTopAds scores of the whole Active list, and classification keeps the whole line.
-# THIS RUN'S NEW ADS GO THROUGH ALL OF IT BEFORE THE BACKLOG GETS ANY JOB-OPS, CLASSIFICATION OR READING, so a
-# backlog of thousands of unscored ads can never starve the new ones. The existing Strong / Possible ads are read between the two, now behind the same line. Engine fill,
-# when Settings allow it, comes last in each group. The paid steps still share ONE budget; only the order in which it is spent changed.
+# `fit-line` step, once per group after its job-ops pass).
+# Reading is a walk down the job-ops rank of the whole Active list (`rank`, owner spec 2026-12-08, replaces the reading ceiling and reading's per-group
+# passes): it reads and, when Settings allow it, matches each ad against the profile, until Settings matchTarget ads are in the main list or none above the
+# line is left. It runs twice, in the places reading had: once after this run's new ads are scored, so they are read before the backlog gets any job-ops,
+# and once after the backlog is scored, when only the newly scored ads can cost anything. Both share one safety cap. Engine fill, when Settings allow it,
+# comes last in each group. The paid steps still share ONE budget.
 # Before all of it (owner decision 2026-12-05): the Applied, Saved and Keep ads without a job-ops score, as their own `protected` pass; no other pass takes them.
 STEP_PASSES = (
     ("protected", "jobops"), ("protected", "classification"), ("protected", "reading"),
-    ("new", "jobops"), ("new", "classification"), ("new", "reading"),
-    ("existing", "reading"),
-    ("backlog", "jobops"), ("backlog", "classification"), ("backlog", "reading"),
+    ("new", "jobops"), ("new", "classification"), ("rank", "reading"),
+    ("backlog", "jobops"), ("backlog", "classification"), ("rank", "reading"),
     ("protected", "engine"), ("new", "engine"), ("existing", "engine"), ("backlog", "engine"),
 )
-LINE_GROUPS = ("protected", "new", "existing", "backlog")  # the groups whose classification and reading are limited to the ads at or above the fit line (`existing` has reading only)
-GROUP_WORDS = {"protected": "Applied, Saved and Keep ads", "new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog"}
+LINE_GROUPS = ("protected", "new", "backlog", "rank")  # the groups whose classification and reading are limited to the ads at or above the fit line
+GROUP_WORDS = {"protected": "Applied, Saved and Keep ads", "new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog", "rank": "down the rank"}
 SKIP_GROUP = "all"  # a step skipped for every group at once (no limit set, engine fill not allowed)
 
 
@@ -287,7 +287,10 @@ class PaidBudget:
         self.active_ok = False
         self.fit_allowed = False  # P3 is unplugged (owner 2026-12-01): no fit step, the classification is never replaced, the backlog uses BACKLOG_TIERS
         self.min_fit = ai_gate.min_fit_score(settings)  # the fit line: Settings minFitScore, never a number in code
-        self.reading_top = ai_gate.reading_top_ads(settings)  # the reading ceiling: Settings readingTopAds
+        self.match_target = ai_gate.match_target(settings)  # the walk's end: Settings matchTarget
+        self.qualify_allowed = ai_gate.qualification_allowed(settings)  # matching sends candidate data: the owner's switch
+        import qualification  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
+        self.walk_left = qualification.max_ads_per_run()  # the safety cap the run's two walks share
         self.fit_line: dict[str, dict] = {}  # per group: the line, whether it applied, the ads that carry a score and those at or above it
         self.run_start = record["startedAt"]
         self.started = datetime.fromisoformat(self.run_start)
@@ -355,7 +358,11 @@ class PaidBudget:
         """The remainder of the run's budget and the priority group as the flags of the next step. Unset limits pass no limit flag: the step then finds
         them unset itself and only counts."""
         offer = self.reading_backlog_file if name == "reading" else self.backlog_file
-        extra = ["--backlog-ids", str(offer)] if group == "backlog" and self.backlog_count is not None else []
+        extra = ["--backlog-ids", str(offer)] if group in ("backlog", "rank") and self.backlog_count is not None else []
+        if name == "reading" and self.qualify_allowed:
+            extra = [*extra, "--qualify"]
+        if name == "reading" and group == "rank":
+            extra = [*extra, "--walk-cap", str(self.walk_left)]
         first, first_file = self.first_pass(name)
         if first:
             extra = [*extra, "--protected-ids", str(first_file)]
@@ -371,7 +378,7 @@ class PaidBudget:
         """What one step did for one group: counts, its spend and the distinct ads it handled (from the ledger), and a fixed stop code. Returns what it did."""
         if summary is None:
             return 0
-        usd, ads = self.rb.usage_since(self.started, features=(PAID_STEPS[name][2],))
+        usd, ads = self.rb.usage_since(self.started, features=(PAID_STEPS[name][2], *(("qualification",) if name == "reading" else ())))
 
         def count(key):
             value = summary.get(key)
@@ -382,13 +389,21 @@ class PaidBudget:
             self.refused.setdefault(name, set()).update(str(i) for i in summary["refusedIds"])
         waiting = None if summary.get("waiting") is None else count("waiting")  # null: the step could not tell how many wait
         done = count(self.DONE_KEY[name])
+        before = self.groups.get(group, {}).get(name) or {}  # reading's second walk adds to the first
+        if group == "rank":
+            self.walk_left = max(0, self.walk_left - count("sent"))
         # `spentUsd` and `ads` are the step's feature totals for the whole run so far (the ledger has no group); the counts are this pass's
-        self.groups.setdefault(group, {})[name] = {"candidates": count("candidates"), "done": done, "failed": count("failed"), "waiting": waiting,
+        self.groups.setdefault(group, {})[name] = {"candidates": count("candidates"), "done": done + before.get("done", 0),
+                                                   "failed": count("failed") + before.get("failed", 0), "waiting": waiting,
                                                    "stopped": stopped if stopped in self.rb.STOP_CODES else None, "spentUsd": round(usd, 4), "ads": len(ads),
-                                                   **{key: count(key) for key in ("belowLine", "overCeiling") if key in summary}}
+                                                   **{key: count(key) for key in ("belowLine", "inList", "target", "matchingOff") if key in summary},
+                                                   **({"matched": count("matched") + before.get("matched", 0)} if "matched" in summary else {})}
         return done
 
     def skipped(self, name: str, code: str, group: str = SKIP_GROUP) -> None:
+        if name in self.groups.get(group, {}):  # the second walk did not run: the first one's counts stay
+            self.groups[group][name]["stopped"] = self.groups[group][name]["stopped"] or code
+            return
         self.groups.setdefault(group, {})[name] = {"candidates": 0, "done": 0, "failed": 0, "waiting": None, "stopped": code, "spentUsd": 0.0, "ads": 0}
 
     def no_report(self, name: str, group: str) -> None:
@@ -472,14 +487,14 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
             extra: list[str] = []
             if name in ("classification", "reading") and group in LINE_GROUPS:
                 fit_ids = Path(scratch) / f"fit-line-{group}.json"
-                top_ids = Path(scratch) / f"reading-top-{group}.json"
-                if group not in fit_state:  # the fit line, once per group, after that group's job-ops pass: local, sends nothing
+                rank_ids = Path(scratch) / f"reading-rank-{group}.json"
+                if group not in fit_state or group == "rank":  # the fit line, once per group (again for the second walk: more ads have a score): local, sends nothing
                     fit_state[group] = False
                     # Free, so it runs whenever stored job-ops answers can exist, even with job-ops off or no limit set: reading is gated by the stored score. With no
                     # scratch scoring yet (job-ops did not run, so no pass made one) the last real list carries the stored scores: no new score can exist this run.
                     scored_for_line = scored_view if view_ready else ROOT / "data" / "jobs" / "scored_jobs.json"
                     record, ok, line = run_step(record, "fit-line", [str(JOBOPS), "--emit-fit-ids", str(fit_ids), "--min-fit-score", str(budget.min_fit),
-                                                                    "--emit-reading-ids", str(top_ids), "--reading-top", str(budget.reading_top),
+                                                                    "--emit-reading-ids", str(rank_ids),
                                                                     *(["--active-json", str(budget.active_file)] if budget.active_ok else []),
                                                                     "--scored", str(scored_for_line), "--group", group, "--run-start", budget.run_start,
                                                                     *(["--protected-ids", str(budget.first_file)] if budget.first else [])], lock)
@@ -487,7 +502,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                     budget.fit_line[group] = {"line": budget.min_fit, "applied": fit_state[group], "scored": int((line or {}).get("scored") or 0),
                                               "atOrAbove": int((line or {}).get("atOrAbove") or 0)}
                 if fit_state[group]:
-                    extra = ["--only-ids", str(fit_ids), *(["--top-ids", str(top_ids)] if name == "reading" else [])]
+                    extra = ["--only-ids", str(fit_ids), *(["--rank-ids", str(rank_ids), "--target", str(budget.match_target)] if group == "rank" else [])]
                 elif name == "reading":
                     # Reading is gated by the job-ops score alone (owner 2026-12-06): with no line to apply (job-ops off, no stored answers) no ad has a score
                     # that clears it, so nothing is read (`--no-fit-line`).

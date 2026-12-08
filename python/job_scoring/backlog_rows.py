@@ -57,7 +57,7 @@ def protected_ads(root: Path = ROOT, runner=None) -> list[dict] | None:
 def protected_rows(group: str | None, jobs_path: Path, ids_path: Path | None, have: set[str]) -> list[dict]:
     """The Applied, Saved and Keep ads that only the ledger holds, for the `protected` pass of classification and reading: no other pass offers them, and the
     backlog leaves out every ad the owner worked on. `have`: the ids the step already holds."""
-    return rows(jobs_path, load_ids(ids_path) - have) if group == "protected" else []
+    return rows(jobs_path, load_ids(ids_path) - have) if group in ("protected", "rank") else []
 
 
 def select(jobs_path: Path, active: list[dict], manual_path: Path | None = None, kept_path: Path | None = None,
@@ -106,4 +106,4 @@ def rows(jobs_path: Path, ids: set[str]) -> list[dict]:
 def for_group(group: str | None, jobs_path: Path, ids_path: Path | None) -> list[dict]:
     """The ledger-only rows a paid step adds to its candidates: those of the backlog pass (`--group backlog` with `--backlog-ids`), nothing for any other
     pass or a standalone run. The one place that says which pass offers them."""
-    return rows(jobs_path, load_ids(ids_path)) if group == "backlog" else []
+    return rows(jobs_path, load_ids(ids_path)) if group in ("backlog", "rank") else []

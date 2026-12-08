@@ -46,7 +46,7 @@ def reading(tmp_path, monkeypatch, open_ai_budget):
     jobs, manual = data / "jobs" / "discovered_jobs.json", data / "jobs" / "manual_jobs.json"
     jobs.write_text(json.dumps({"jobs": []}))
     manual_jobs.save([hand(HAND, "Own the roadmap. Write to recruiter@acme.example."), hand(OTHER)], manual)
-    files = {"intel": {}, "protected": [HAND], "only": [HAND, OTHER], "top": [HAND, OTHER], "scored": {"jobs": []}}
+    files = {"intel": {}, "protected": [HAND], "only": [HAND, OTHER], "scored": {"jobs": []}}
     for name, value in files.items():
         (tmp_path / f"{name}.json").write_text(json.dumps(value))
     select_provider(tmp_path, monkeypatch, "claude-code")
@@ -66,7 +66,7 @@ def reading(tmp_path, monkeypatch, open_ai_budget):
         monkeypatch.setattr(sys, "argv", [
             "enrich_jobs.py", "--rescrape", "--manual", "--group", group, "--jobs", str(jobs), "--ledger", str(tmp_path / "ledger.json"),
             "--intelligence", str(tmp_path / "intel.json"), "--scored", str(tmp_path / "scored.json"), "--protected-ids", str(tmp_path / "protected.json"),
-            "--only-ids", str(tmp_path / "only.json"), "--top-ids", str(tmp_path / "top.json"), "--workers", "1", "--max-usd", "1", "--max-ads", "10"])
+            "--only-ids", str(tmp_path / "only.json"), "--workers", "1", "--max-usd", "1", "--max-ads", "10"])
         assert enrich_jobs.main() == 0
         return list(sent)
 

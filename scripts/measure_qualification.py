@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Acceptance of qualification (match percentage and bands, owner spec 2026-12-08 second round), pre-registered in
-~/holojob-eval/qualification/PREREG-v2.md. The labels were seen by an earlier round: this is a consistency check, not a blind test.
+~/holojob-eval/qualification/PREREG-v2.md and PREREG-v3.md. The labels were seen by an earlier round: this is a consistency check, not a blind test.
 
 EVALUATION ONLY: facts and answers go to data/analytics/experiments/qualification/ (600); no production store, list or setting is written. Prints
 counts, ids, public titles and numbers; never ad text, profile text or reply text.
@@ -261,7 +261,7 @@ def describe(v: dict) -> str:
     if not d:
         return "not qualified"
     c = v["counts"]
-    return (f"{v['band']} {d['percent']}% coverage {d['coverage']}% core met/partial/gap/unknown {c['met']}/{c['partial']}/{c['gap']}/{c['unknown']}"
+    return (f"{v['band']} {d['percent']}% coverage {d['coverage']}% met/partial/gap/unknown {c['met']}/{c['partial']}/{c['gap']}/{c['unknown']}"
             f"{' ' + str(d['why']) if d['why'] else ''}{' ' + str(v['blocked']) if v['blocked'] else ''}")
 
 
@@ -282,7 +282,7 @@ def report() -> int:
         print(f"{name}: {dict(Counter(v['band'] for v in group.values()))}")
         print(f"  percentage {histogram(percents)}")
         print(f"  coverage   {histogram(coverage)}")
-        print(f"  core requirements per ad: median {median(sum(v['counts'].values()) for v in done)}; unknown median {median(v['counts']['unknown'] for v in done)}; "
+        print(f"  checkable requirements per ad: median {median(sum(v['counts'].values()) for v in done)}; unknown median {median(v['counts']['unknown'] for v in done)}; "
               f"ads with a gap {sum(v['counts']['gap'] > 0 for v in done)}")
         unclear = [v for v in done if v["band"] == "unclear"]
         print(f"  Unclear {len(unclear)} of {len(group)} = {len(unclear) / len(group):.0%}; causes {dict(Counter(w for v in unclear for w in v['result']['why']))}")

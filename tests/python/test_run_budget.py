@@ -125,9 +125,9 @@ def test_reading_plan_ignores_the_role_class_skips_blocked_and_reads_weak_last(m
                (3, {"jobId": "a1", "firstSeen": "2026-11-01T00:00:00+00:00"}), (4, {"jobId": "b1", "firstSeen": "2026-11-01T00:00:00+00:00"}),
                (5, {"jobId": "t1", "firstSeen": "2026-11-01T00:00:00+00:00"}), (6, {"jobId": "n1", "firstSeen": "2026-11-23T10:30:00+00:00"})]
     args = type("A", (), {"max_usd": 1.0, "max_ads": 3, "scored": scored, "run_start": run_start, "counted_ids": None})()
-    chosen, candidates, over, limits, skipped = enrich_jobs._plan_rescrape(args, pending)
-    assert [j["jobId"] for _, j in chosen] == ["n1", "t1", "a1"], "this run's ad first, then Strong, Possible; the ads limit leaves the weak one waiting"
-    assert (candidates, over, skipped) == (5, 2, 1), "an ad of class other is a candidate like any other (the job-ops score is the gate); only an already blocked ad is not read"
+    chosen, skipped = enrich_jobs._plan_rescrape(args, pending)
+    assert [j["jobId"] for _, j in chosen] == ["n1", "t1", "a1", "o1", "w1"], "this run's ad first, then Strong, Possible, not scored, Weak"
+    assert skipped == 1, "an ad of class other is a candidate like any other (the job-ops score is the gate); only an already blocked ad is not read"
 
 
 def test_an_ad_read_before_keeps_its_block_unsettled_and_is_read_again(monkeypatch, tmp_path):
@@ -138,7 +138,7 @@ def test_an_ad_read_before_keeps_its_block_unsettled_and_is_read_again(monkeypat
     scored.write_text(json.dumps({"jobs": [{"jobId": "loc", "matchScore": 90, "blockedBy": ["location"]},
                                            {"jobId": "spons", "matchScore": 90, "blockedBy": ["sponsorship"], "llmFacts": {"_fingerprint": "abc"}}]}))
     args = type("A", (), {"max_usd": 1.0, "max_ads": 9, "scored": scored, "run_start": None, "counted_ids": None})()
-    chosen, candidates, over, limits, skipped = enrich_jobs._plan_rescrape(args, [(1, {"jobId": "loc"}), (2, {"jobId": "spons"})])
+    chosen, skipped = enrich_jobs._plan_rescrape(args, [(1, {"jobId": "loc"}), (2, {"jobId": "spons"})])
     assert [j["jobId"] for _, j in chosen] == ["spons"] and skipped == 1, "a block that needs no reading is settled; one owed to an earlier reading is checked again"
 
 
@@ -197,8 +197,8 @@ def test_reading_passes_take_their_own_group_only(monkeypatch, tmp_path):
 
     def planned(group):
         args = type("A", (), {"max_usd": 1.0, "max_ads": 9, "scored": scored, "run_start": RUN_START, "counted_ids": None, "group": group})()
-        chosen, candidates, *_ = enrich_jobs._plan_rescrape(args, pending)
-        return [j["jobId"] for _, j in chosen], candidates
+        chosen, _ = enrich_jobs._plan_rescrape(args, pending)
+        return [j["jobId"] for _, j in chosen], len(chosen)
 
     assert planned("new") == (["n"], 1)
     assert planned("existing") == (["s", "p"], 2), "Strong before Possible; the Weak ad is not read in this pass"
@@ -233,15 +233,6 @@ def test_classification_passes_take_their_own_group_only(monkeypatch, tmp_path, 
         summary = json.loads(next(l for l in reversed(capsys.readouterr().out.splitlines()) if l.startswith("{")))
         assert summary["candidates"] == 1 and summary["waiting"] == 1, "each pass counts only its own group"
     assert seen == [["n1"], ["o1"]]
-
-
-def test_an_unset_limit_reads_nothing_but_counts_what_waits(monkeypatch, tmp_path):
-    import role_class
-
-    monkeypatch.setattr(role_class, "label", lambda rows, path=None: [r.update(roleClass="target") for r in rows])
-    args = type("A", (), {"max_usd": None, "max_ads": None, "scored": tmp_path / "none.json", "run_start": None, "counted_ids": None})()
-    chosen, candidates, over, limits, _ = enrich_jobs._plan_rescrape(args, [(1, {"jobId": "x"}), (2, {"jobId": "y"})])
-    assert chosen == [] and candidates == 2 and limits.stop == "unset"
 
 
 # --- engine fill: off unless Settings allow it, as many ads as fit, never a refusal of everything --------------------------------------------------
@@ -288,8 +279,10 @@ def test_engine_fill_with_the_budget_used_up_sends_nothing(monkeypatch, capsys):
     assert calls == [] and summary["stopped"] == "run_usd" and summary["waiting"] == 2
 
 
-def test_the_reading_ceiling_defaults_to_600_and_raising_it_needs_the_confirm():
-    assert ai_gate.reading_top_ads({}) == 600 and ai_gate.reading_top_ads({"readingTopAds": "many"}) == 600
-    assert ai_gate.validate_settings({"readingTopAds": -1})[1] and ai_gate.validate_settings({"readingTopAds": None})[1]
-    assert ai_gate.save_settings({"readingTopAds": 601})["needsConfirm"] is True
-    assert ai_gate.save_settings({"readingTopAds": 100})["ok"] and ai_gate.reading_top_ads() == 100, "lowering never asks"
+def test_the_target_defaults_to_200_and_raising_it_or_allowing_matching_needs_the_confirm():
+    assert ai_gate.match_target({}) == 200 and ai_gate.match_target({"matchTarget": "many"}) == 200
+    assert ai_gate.validate_settings({"matchTarget": -1})[1] and ai_gate.validate_settings({"matchTarget": None})[1]
+    assert ai_gate.save_settings({"matchTarget": 201})["needsConfirm"] is True
+    assert ai_gate.save_settings({"matchTarget": 100})["ok"] and ai_gate.match_target() == 100, "lowering never asks"
+    assert not ai_gate.qualification_allowed(), "candidate data is sent only after the owner turned it on"
+    assert ai_gate.save_settings({"allowQualification": True})["needsConfirm"] is True and not ai_gate.qualification_allowed()
