@@ -87,7 +87,7 @@ const WHOLE = [
   /^No source gave a usable result, so nothing was imported and the job list was not changed\.$/,
   /^(?:discovery|classification|reading|fit|jobops|fit-line|scoring-prepare|engine|scoring) failed with exit code -?\d+/, // a step's output tail follows the colon and is cut (see `message`)
   // A limit stopped a paid step: "Stopped: run spend limit, 12 ads waiting (reading)". The words are python run_rescrape.LIMIT_WORDS.
-  /^Stopped: (?:run spend limit|ads-per-run limit|daily AI budget|monthly AI budget|paid call limit|3 calls in a row failed|AI gate refused the next call|run limit not set in Settings|engine fill not allowed in Settings|fit assessment not allowed in Settings|job-ops fit score not allowed in Settings|nothing could be sent|the step did not report)(?:, \d+ ads? waiting)? \((?:classification|reading|fit assessment|job-ops fit score|engine fill)(?:, (?:new ads|existing Strong\/Possible ads|backlog))?\)$/,
+  /^Stopped: (?:run spend limit|ads-per-run limit|daily AI budget|monthly AI budget|paid call limit|3 calls in a row failed|AI gate refused the next call|run limit not set in Settings|engine fill not allowed in Settings|fit assessment not allowed in Settings|job-ops fit score not allowed in Settings|nothing could be sent|the step did not report)(?:, \d+ ads? waiting)? \((?:classification|reading|fit assessment|job-ops fit score|engine fill)(?:, (?:Applied, Saved and Keep ads|new ads|existing Strong\/Possible ads|backlog))?\)$/,
   /^Run \w+ left an incomplete save of the job files\. Written: [^.]*\. Not written: [^.]*\. They may not match each other\. Nothing was repaired\.$/,
   /^A save of the job files did not finish \(its marker is unreadable\); they may not match each other\. Nothing was repaired\.$/,
   /^The run did not finish: it stopped(?: during \w+)? \(killed, or the server restarted\)\. It was not resumed\.$/,
@@ -426,6 +426,30 @@ function projectPaid(block) {
   return { limits, spentUsd: usd(block.spentUsd), ads: count(block.ads), waiting: count(block.waiting), groups, ...(fit && Object.keys(fit).length ? { fitLine: fit } : {}) }
 }
 
+// The end-of-run check of the Applied, Saved and Keep ads (python protected_audit.py): fixed step and reason codes.
+const PROTECTED_STEPS = ['jobops', 'classification', 'reading', 'engine']
+const PROTECTED_REASONS = ['closed', 'not_listed', 'no_text', 'privacy', 'limit_unset', 'jobops_off', 'engine_off', 'engine_tier', 'blocked', 'outside', 'no_score',
+  'below_line', 'run_limit', 'budget', 'failed', 'not_sent', 'cancelled', 'not_reached']
+const JOB_ID = /^[\w.:-]{1,120}$/
+// A job title or company as the Jobs screen shows it; one that carries an address or a link is withheld.
+const label = (value) => {
+  const cleaned = text(value, 140)
+  return cleaned === null || /https?:|www\.|@/i.test(cleaned) ? null : cleaned
+}
+
+function projectProtected(block) {
+  if (!block || typeof block !== 'object') return null
+  if (block.unavailable === true) return { unavailable: true }
+  const left = (Array.isArray(block.left) ? block.left : []).slice(0, 60).flatMap((one) => {
+    if (!one || typeof one.jobId !== 'string' || !JOB_ID.test(one.jobId)) return []
+    const items = (Array.isArray(one.items) ? one.items : []).slice(0, PROTECTED_STEPS.length)
+      .filter((item) => PROTECTED_STEPS.includes(item?.step))
+      .map((item) => ({ step: item.step, reason: pick(item.reason, PROTECTED_REASONS, 'not_reached') }))
+    return items.length ? [{ jobId: one.jobId, title: label(one.title), company: label(one.company), items }] : []
+  })
+  return { checked: count(block.checked), more: count(block.more), left }
+}
+
 /** The Fit 3 classification run (python classify_new.py): counts, the cost and a fixed stop code only. Null for any other run. */
 function projectClassification(block) {
   if (!block || typeof block !== 'object') return null
@@ -482,6 +506,7 @@ export function project(record, { alive = true, cancelRequested = false } = {}) 
     })),
     classification: projectClassification(record.classification),
     paid: projectPaid(record.paid),
+    protectedAds: projectProtected(record.protectedAds),
     canCancel: record.orchestrator === 'rescrape' && status === 'running',
     cancelRequested: Boolean(cancelRequested) && status === 'running',
     cancel: cancel ? { requestedAt: time(cancel.requestedAt), outcome: pick(cancel.outcome, CANCEL_OUTCOMES, 'unknown'), saved: count(cancel.saved) } : null,

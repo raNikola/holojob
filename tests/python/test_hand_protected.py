@@ -28,7 +28,7 @@ def test_the_first_pass_takes_a_hand_entered_protected_ad_even_when_it_already_h
     monkeypatch.setattr(jobops_fit, "read_store", lambda path: {"k1": {"jobId": HAND}, "k2": {"jobId": "found-scored"}})
     budget = object.__new__(run_rescrape.PaidBudget)
     budget.rb, budget.active_ok, budget.protected = run_budget, True, set()
-    budget.active_file, budget.protected_file = tmp_path / "active.json", tmp_path / "protected.json"
+    budget.active_file, budget.protected_file, budget.first_file = tmp_path / "active.json", tmp_path / "protected.json", tmp_path / "first.json"
     budget.active_file.write_text(json.dumps([
         {"id": HAND, "manualEntry": True, "ownerProtected": True}, {"id": OTHER, "manualEntry": True, "ownerProtected": False},
         {"id": "found-scored", "ownerProtected": True}, {"id": "found-new", "ownerProtected": True}]))

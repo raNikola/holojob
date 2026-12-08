@@ -122,6 +122,48 @@ export function paidSummary(run) {
   return { headline: `${limit}${spent}${line}`, lines }
 }
 
+const PROTECTED_STEP_WORDS = { jobops: 'job-ops score', classification: 'classification', reading: 'reading', engine: 'engine fill' }
+const PROTECTED_REASON_WORDS = {
+  closed: 'the ad is closed',
+  not_listed: 'the ad is no longer in the scored job list',
+  no_text: 'the ad has no text',
+  privacy: 'your name, e-mail, phone or a link of yours is in the ad text (or there is no profile to check it), so it was not sent',
+  limit_unset: 'the run limit is not set in Settings',
+  jobops_off: 'the job-ops score is not allowed in Settings',
+  engine_off: 'engine fill is not allowed in Settings',
+  engine_tier: 'engine fill takes Strong and Possible ads only',
+  blocked: 'the ad is Blocked',
+  outside: 'the ad is outside your allowed locations or excluded by the regional rules',
+  no_score: 'it has no job-ops score yet',
+  below_line: 'its job-ops score is below the fit line',
+  run_limit: "the run's limit was reached",
+  budget: 'the AI budget refused the call',
+  failed: 'a call failed (tried again next run)',
+  not_sent: 'the step could not send',
+  cancelled: 'the run was cancelled',
+  not_reached: 'the run did not complete it',
+}
+
+/**
+ * The Applied, Saved and Keep ads a Re-scrape left unscored, unclassified, unread or without an engine answer, one line per ad with the reasons. Null when
+ * the run did not check or left none.
+ */
+export function protectedSummary(run) {
+  const block = run.protectedAds
+  if (!block) return null
+  if (block.unavailable) return { headline: 'Applied, Saved and Keep ads: this run could not check whether any was left out.', lines: [] }
+  if (!block.left?.length) return null
+  const total = block.left.length + (block.more ?? 0)
+  const lines = block.left.map((ad) => {
+    const reasons = new Map()
+    for (const { step, reason } of ad.items) reasons.set(reason, [...(reasons.get(reason) ?? []), PROTECTED_STEP_WORDS[step]])
+    const why = [...reasons].map(([reason, steps]) => `no ${steps.join(', ')}: ${PROTECTED_REASON_WORDS[reason]}`).join('; ')
+    return { key: ad.jobId, text: `${ad.title ?? 'Untitled ad'}${ad.company ? ` (${ad.company})` : ''}: ${why}.` }
+  })
+  if (block.more) lines.push({ key: 'more', text: `And ${block.more} more.` })
+  return { headline: `${total} of your Applied, Saved and Keep ads ${total === 1 ? 'is' : 'are'} not fully processed.`, lines }
+}
+
 /** The Fit 3 classification run in words (Re-score applies the classes). Null for any other run. */
 export function classificationSentence(run) {
   const c = run.classification

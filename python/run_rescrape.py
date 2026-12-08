@@ -297,11 +297,16 @@ class PaidBudget:
         self.backlog_count: int | None = None  # ledger-only ads of the Active list offered to the backlog pass; None = not asked
         self.groups: dict[str, dict[str, dict]] = {}
         self.protected_file = scratch / "protected-ads.json"
-        self.protected: set[str] = set()
+        self.protected: set[str] = set()  # job-ops and engine fill: their `protected` pass
+        self.first_file = scratch / "first-ads.json"
+        self.first: set[str] = set()  # classification and reading: their `protected` pass, scored or not
+        self.refused: dict[str, set[str]] = {}  # per step: ads its privacy check did not send
 
     def prepare_protected(self) -> None:
-        """The Applied, Saved and Keep ads without a job-ops score (current or stale), and every hand-entered one of them, scored or not (owner decision
-        2026-12-08), less those the last list shows closed or Blocked: job-ops never scores those, so they stay in the pass they were in before. Ids only."""
+        """The Applied, Saved and Keep ads that go first, less those the last list shows closed or Blocked. Ids only.
+
+        Classification and reading take all of them first (owner decision 2026-12-08). Job-ops and engine fill take first those without a job-ops score
+        (current or stale) and every hand-entered one; a scraped ad that has a score stays in its usual pass there."""
         import jobops_fit  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
 
         if not self.active_ok:  # the Active list could not be built: no `protected` pass (the backlog warning already says so)
@@ -311,10 +316,15 @@ class PaidBudget:
         active = json.loads(self.active_file.read_text(encoding="utf-8"))
         mine = self.rb.protected_ids(active)
         hand = {str(r.get("id")) for r in active if r.get("manualEntry")} & mine
-        self.protected = {i for i in (mine - done) | hand
-                          if not self.rb.is_blocked(prior.get(i)) and not (prior.get(i) or {}).get("isClosed")}
-        self.protected_file.write_text(json.dumps(sorted(self.protected)), encoding="utf-8")
-        os.chmod(self.protected_file, 0o600)
+        self.first = {i for i in mine if not self.rb.is_blocked(prior.get(i)) and not (prior.get(i) or {}).get("isClosed")}
+        self.protected = self.first & ((mine - done) | hand)
+        for path, ids in ((self.protected_file, self.protected), (self.first_file, self.first)):
+            path.write_text(json.dumps(sorted(ids)), encoding="utf-8")
+            os.chmod(path, 0o600)
+
+    def first_pass(self, name: str) -> tuple[set[str], Path]:
+        """(the ids of the step's `protected` pass, the file that names them)."""
+        return (self.first, self.first_file) if name in ("classification", "reading") else (self.protected, self.protected_file)
 
     def prepare_backlog(self, record: dict) -> None:
         """Owner decision 2026-11-28 (rule A): the backlog pass also offers the ledger-only ads of the Active list. The Active list is the screen's own function
@@ -346,8 +356,9 @@ class PaidBudget:
         them unset itself and only counts."""
         offer = self.reading_backlog_file if name == "reading" else self.backlog_file
         extra = ["--backlog-ids", str(offer)] if group == "backlog" and self.backlog_count is not None else []
-        if self.protected:
-            extra = [*extra, "--protected-ids", str(self.protected_file)]
+        first, first_file = self.first_pass(name)
+        if first:
+            extra = [*extra, "--protected-ids", str(first_file)]
         if self.limits is None:
             return ["--group", group, *extra]
         usd, ads = self.rb.usage_since(self.started)
@@ -367,6 +378,8 @@ class PaidBudget:
             return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
         stopped = summary.get("stopped")
+        if isinstance(summary.get("refusedIds"), list):
+            self.refused.setdefault(name, set()).update(str(i) for i in summary["refusedIds"])
         waiting = None if summary.get("waiting") is None else count("waiting")  # null: the step could not tell how many wait
         done = count(self.DONE_KEY[name])
         # `spentUsd` and `ads` are the step's feature totals for the whole run so far (the ledger has no group); the counts are this pass's
@@ -393,7 +406,8 @@ class PaidBudget:
                       for _, _, step in steps)
         record["paid"] = {"limits": None if self.limits is None else {"usd": self.limits[0], "ads": self.limits[1]},
                           "spentUsd": round(usd, 4), "ads": len(ads), "waiting": waiting, "unknownWaiting": unknown, "groups": self.groups,
-                          "backlogLedgerOnly": self.backlog_count, **({"fitLine": self.fit_line} if self.fit_line else {})}
+                          "backlogLedgerOnly": self.backlog_count, **({"fitLine": self.fit_line} if self.fit_line else {}),
+                          "refused": {step: sorted(ids) for step, ids in self.refused.items() if ids}}
         for group, name, step in steps:
             if not step["stopped"]:
                 continue
@@ -424,7 +438,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
         stale = True  # the view must be (re)made before the next engine pass
         fit_state: dict[str, bool] = {}  # per group: True ids written, the line applies; False no line (job-ops cannot run, or the step could not tell)
         for group, name in STEP_PASSES:
-            if group == "protected" and not budget.protected:
+            if group == "protected" and not budget.first_pass(name)[0]:
                 continue
             if run_log.cancel_requested(record):
                 run_log.event(record, "step_skipped", step=name, reason="cancelled")
@@ -468,7 +482,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                                                                     "--emit-reading-ids", str(top_ids), "--reading-top", str(budget.reading_top),
                                                                     *(["--active-json", str(budget.active_file)] if budget.active_ok else []),
                                                                     "--scored", str(scored_for_line), "--group", group, "--run-start", budget.run_start,
-                                                                    *(["--protected-ids", str(budget.protected_file)] if budget.protected else [])], lock)
+                                                                    *(["--protected-ids", str(budget.first_file)] if budget.first else [])], lock)
                     fit_state[group] = bool(ok and line and line.get("applied") is True)
                     budget.fit_line[group] = {"line": budget.min_fit, "applied": fit_state[group], "scored": int((line or {}).get("scored") or 0),
                                               "atOrAbove": int((line or {}).get("atOrAbove") or 0)}
@@ -535,6 +549,7 @@ def start(args) -> int:
             run_log.add_issue(record, "error", f"The run stopped: {exc}")
             run_log.event(record, "error", message=f"The run stopped: {exc}")
         cancelled, succeeded = settle_cancel(record, succeeded)
+        record["protectedAds"] = protected_check(record, cancelled or run_log.cancel_requested(record))
         finished = run_log.finish(record, exit_ok=succeeded, cancelled=cancelled)
         if finished["status"] == "ok" and paid_failed:
             finished["status"] = "partial"  # a paid step failed (its issue says which); sources are fine
@@ -545,6 +560,17 @@ def start(args) -> int:
         return 0 if succeeded else 1
     finally:
         lock.release()
+
+
+def protected_check(record: dict, cancelled: bool) -> dict:
+    """What the run left undone for the Applied, Saved and Keep ads (`protected_audit.py`). Never fails a run."""
+    try:
+        sys.path.append(str(PY / "llm"))
+        import protected_audit  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
+
+        return protected_audit.check(record, ROOT, cancelled=cancelled)
+    except Exception:  # noqa: BLE001
+        return {"unavailable": True}
 
 
 def settle_cancel(record: dict, succeeded: bool) -> tuple[bool, bool]:

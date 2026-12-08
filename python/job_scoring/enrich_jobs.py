@@ -852,9 +852,12 @@ def enrich(args: argparse.Namespace) -> int:
     # job list: their facts go to the ledger entry below, like any read ad's, and the view is derived from the ledger as before.
     backlog = backlog_rows.for_group(getattr(args, "group", None), args.jobs, getattr(args, "backlog_ids", None))
     hand = hand_rows(args)  # like the backlog rows, never part of `jobs`, which is written back to the job list
+    first = (run_budget.read_only_ids(getattr(args, "protected_ids", None)) or set()) if getattr(args, "group", None) == "protected" else set()
+    held = {str(j.get("jobId")) for j in [*jobs, *hand]}
+    backlog = [*backlog, *backlog_rows.protected_rows(getattr(args, "group", None), args.jobs, getattr(args, "protected_ids", None), held)]
     all_jobs = [*jobs, *backlog, *hand]
     refuses = owner_screen(args.jobs) if hand else None
-    private = 0
+    private: list[str] = []
     pool = same_posting.pool([pasted_descriptions.effective(j, overlay) for j in all_jobs], args.jobs)
     shared = 0
     for index, original in enumerate(all_jobs, start=1):
@@ -880,21 +883,21 @@ def enrich(args: argparse.Namespace) -> int:
             shared += 1
             continue
         # This run did not find it: facts it already has are kept above, and it is not worth a new call.
-        if row_state.not_found(job) and not job.get(row_state.BACKLOG_MARK):
+        if row_state.not_found(job) and not job.get(row_state.BACKLOG_MARK) and str(job.get("jobId")) not in first:
             not_active += 1
             continue
         if outside_allowed_before_enrichment(job, prefs) or regional_scoring.excluded_before_paid_step(job, prefs):
             outside += 1  # outside the candidate's places, or excluded by the regional rules: reading it would be a wasted call
             continue
         if refuses and job.get("manualEntry") and refuses(job):
-            private += 1
+            private.append(str(job.get("jobId")))
             continue
         pending.append((index, job))
         if args.limit and len(pending) >= args.limit:
             break
 
     if private:
-        print(f"  {private} hand-entered ads not read: your own name or contact is in the text, or there is no profile to check it against", flush=True)
+        print(f"  {len(private)} hand-entered ads not read: your own name or contact is in the text, or there is no profile to check it against", flush=True)
     plan_info = None
     args.copies = []
     if not args.rescrape:
@@ -1063,7 +1066,7 @@ def enrich(args: argparse.Namespace) -> int:
                                       spentUsd=round(guard.spent(), 4) if guard else 0.0,
                                       **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {}),
                                       **({"overCeiling": args.over_ceiling} if getattr(args, "over_ceiling", None) is not None else {}),
-                                      **({"privacyRefused": private} if private else {})), flush=True)
+                                      **({"privacyRefused": len(private), "refusedIds": private} if private else {})), flush=True)
     # Every call failing means the provider is down: say so rather than let a
     # pipeline carry on with jobs nobody read. Refused calls are not failures.
     if pending and done == 0 and not refused:

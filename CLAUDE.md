@@ -45,6 +45,11 @@ The owner decides product behavior; Code decides the technical approach.
 - Stop and ask only when a change alters a product rule not already decided, or changes the order or cost of paid steps.
 - Look for the answer in the repo docs and stored data before asking.
 
+## Protected ads are never left out silently (owner standing rule 2026-12-08)
+
+- Any step that skips, refuses or leaves unread a protected ad (Applied, Saved, Keep) must show it on the Activity screen with the reason. The owner cannot read logs: a printed line is not enough.
+- Code decides such technical visibility itself and reports it. A new paid or filtering step, or a new skip reason, gets its reason code in `protected_audit.py`, `scripts/run-history.js` and `src/modules/activity/runView.js`.
+
 ## UI
 
 - `docs/design-system` has priority over any UI plugin guidance (UI UX Pro Max).

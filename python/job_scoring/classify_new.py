@@ -423,6 +423,10 @@ def _main(args) -> int:
             roles, comps = fit3.load_roles(), fit3.closed_competencies("product")
             # the backlog pass also offers the ledger-only ads of the Active list (owner decision 2026-11-28)
             rows = [*scoring_rows(args.jobs, args.manual, args.kept), *backlog_rows.for_group(args.group, args.jobs, args.backlog_ids)]
+            first = run_budget.read_only_ids(args.protected_ids) or set()
+            rows += backlog_rows.protected_rows(args.group, args.jobs, args.protected_ids, {str(r.get("jobId")) for r in rows})
+            if args.group == "protected":  # the owner's ads are asked about even when this run did not find them
+                rows = [{**r, row_state.BACKLOG_MARK: True} if str(r.get("jobId")) in first else r for r in rows]
             retry_path = retries_path(store_path)
             pool = same_posting.pool(rows, args.jobs)
             shared, replaced = share_classes(rows, entries, roles, comps, pool)
@@ -479,7 +483,7 @@ def _main(args) -> int:
                 # No price: every ad waits. Every ad refused by the privacy scan: they are never sent, so none waits for a limit.
                 waiting = (len(groups["todo"]) if not est["priceKnown"] else len(over_limit))
                 summary = _empty_summary(len(groups["todo"]), waiting, run_budget.STOP_NOT_SENT if not est["priceKnown"] else None, len(groups["anchoringFailed"]), limits)
-                return _finish(args, {**summary, "privacyRefused": len(est["privacyRefused"])})
+                return _finish(args, {**summary, "privacyRefused": len(est["privacyRefused"]), "refusedIds": est["privacyRefused"]})
             os.environ.setdefault(ai_gate.TRIGGER_ENV, ai_gate.MANUAL)  # a standalone run is manual; a pipeline step keeps the trigger it was given
             base = enrich_jobs.make_guard(limits.usd, est["provider"], est["model"])
             guard = Guard(base.cap, base.price, base.max_output)
@@ -509,7 +513,7 @@ def _main(args) -> int:
             waiting = result["left"] + est["beyondAdLimit"] + len(over_limit)
             stopped = run_budget.stop_code(result["stopped"]) or (run_budget.STOP_RUN_ADS if over_limit else None)
             summary = {"candidates": len(groups["todo"]), "classified": added, "failed": sum(result["failed"].values()), "failedKinds": result["failed"],
-                       "privacyRefused": len(est["privacyRefused"]), "left": waiting, "waiting": waiting,
+                       "privacyRefused": len(est["privacyRefused"]), "refusedIds": est["privacyRefused"], "left": waiting, "waiting": waiting,
                        "stopped": stopped, "anchoringFailed": len(groups["anchoringFailed"]), "spentUsd": round(guard.spent(), 4),
                        "capUsd": limits.usd, "maxAds": limits.ads}
             print("classes are in fit3.json; run Re-score to apply them" + (f"; {waiting} ads stay 'not available' ({stopped})" if waiting else ""))

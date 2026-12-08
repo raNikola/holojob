@@ -10,6 +10,8 @@
  * `--detail` writes one object per ad instead of a pair, with the marks the paid backlog pass (`run_budget.backlog_candidates`) needs and nothing else:
  * { id, group, historyState, protectedAd, worked, manualEntry, filtered, closed, ownerProtected }. `worked` is the owner's work on the ad (any status but new, Keep,
  * an application, notes, assets), as `hasUserData` and the application overlay already say it. No text, title or company is written.
+ * `--protected` writes instead every Applied, Saved or Keep ad, History included, as { id, title, company, closed }: the end-of-run check of Re-scrape
+ * (`protected_audit.py`) names the ads it lists on the Activity screen. It stays on the server.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -24,6 +26,7 @@ const argv = process.argv.slice(2)
 const rootAt = argv.indexOf('--root')
 const DATA_ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/srv/holojob')
 const DETAIL = argv.includes('--detail')
+const PROTECTED_ONLY = argv.includes('--protected')
 const read = (rel) => JSON.parse(fs.readFileSync(`${DATA_ROOT}/${rel}`, 'utf-8'))
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', DATA_ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
@@ -37,7 +40,7 @@ const result = queryJobList({
   server: answer.rows,
   jobStateDoc: stateDoc,
   applications: { status: 'ready', store, settings: loadApplicationSettings(DATA_ROOT) },
-  reference: Date.now(), mode: 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false,
+  reference: Date.now(), mode: PROTECTED_ONLY ? 'all' : 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false,
   activeWindowDays: (fs.existsSync(`${DATA_ROOT}/data/ai/settings.json`) ? read('data/ai/settings.json').activeWindowDays : null) ?? 14, // the default of ai_gate.DEFAULT_SETTINGS when Settings holds none
 })
 // Applied, Saved or Keep (owner decision 2026-12-05): these go first in the paid steps. Rejected is not one of them.
@@ -58,4 +61,7 @@ const detail = (row) => ({
   closed: isClosedAd(row),
   ownerProtected: ownerProtected(row),
 })
-console.log(JSON.stringify(result.rows.map((row) => (DETAIL ? detail(row) : [row.jobId, listGroupOf(row)]))))
+const out = PROTECTED_ONLY
+  ? result.rows.filter(ownerProtected).map((row) => ({ id: row.jobId, title: row.title ?? '', company: row.company ?? '', closed: isClosedAd(row) }))
+  : result.rows.map((row) => (DETAIL ? detail(row) : [row.jobId, listGroupOf(row)]))
+console.log(JSON.stringify(out))

@@ -206,8 +206,9 @@ def describe(est: dict, selection: dict, max_usd: float | None) -> list[str]:
     return lines
 
 
-def _summary(candidates: int, filled: int, failed: int, waiting: int | None, stopped: str | None, reserved: float = 0.0) -> str:
-    return run_budget.summary_line("engine", candidates=candidates, filled=filled, failed=failed, waiting=waiting, stopped=stopped, reservedUsd=reserved)
+def _summary(candidates: int, filled: int, failed: int, waiting: int | None, stopped: str | None, reserved: float = 0.0, refused=()) -> str:
+    return run_budget.summary_line("engine", candidates=candidates, filled=filled, failed=failed, waiting=waiting, stopped=stopped, reservedUsd=reserved,
+                                   **({"refusedIds": [str(i) for i in refused]} if refused else {}))  # ads the privacy scan did not send
 
 
 def rescrape_main(args) -> int:
@@ -247,7 +248,7 @@ def rescrape_main(args) -> int:
         print("\n".join(describe(est, selection, limits.usd)))
         if not args.confirm or not est["toAsk"]:
             print("engine: nothing sent" + ("" if est["toAsk"] else " (nothing to ask)"))
-            print(_summary(candidates, 0, 0, len(over) if not est["toAsk"] else candidates, run_budget.STOP_RUN_ADS if over and not est["toAsk"] else None))
+            print(_summary(candidates, 0, 0, len(over) if not est["toAsk"] else candidates, run_budget.STOP_RUN_ADS if over and not est["toAsk"] else None, refused=est["leaks"]))
             return 0
         if est["costUsd"] is None:
             print("engine: stopped, no price for this model; nothing was sent")
@@ -256,7 +257,7 @@ def rescrape_main(args) -> int:
         result = run(engine, jobs, est, limits.usd, profile, order=keys)
         waiting = len(over) + int(result.get("refused") or 0) + (est["toAsk"] if not result.get("modelCalls") and result.get("stopped") else 0)
         stopped = run_budget.stop_code(result.get("stopped")) or (run_budget.STOP_RUN_ADS if over else None)
-        print(_summary(candidates, int(result.get("newCalls") or 0), int(result.get("failed") or 0), waiting, stopped, float(result.get("worstCaseUsd") or 0)))
+        print(_summary(candidates, int(result.get("newCalls") or 0), int(result.get("failed") or 0), waiting, stopped, float(result.get("worstCaseUsd") or 0), refused=est["leaks"]))
         return 0
     finally:
         lock.release()

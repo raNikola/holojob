@@ -1,0 +1,104 @@
+"""Which Applied, Saved or Keep ads a Re-scrape left without a score, a class, a reading or an engine answer, and why (owner standing rule 2026-12-08: such an
+ad is never left out silently; the owner does not read logs).
+
+It looks at what the ads hold at the END of the run, not at what a step said it did, so an ad a step passed over without a word is still listed (`not_reached`).
+The reasons are fixed codes; the Activity screen has the words. Local: nothing is sent.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import ai_gate
+import backlog_rows
+import regional_scoring
+import run_budget
+from work_authorization import outside_allowed_before_enrichment
+
+MAX_LISTED = 60
+GROUP_ORDER = ("protected", "all", "new", "existing", "backlog")
+STOPPED = {  # a paid step's stop code -> the reason shown
+    run_budget.STOP_RUN_USD: "run_limit", run_budget.STOP_RUN_ADS: "run_limit", run_budget.STOP_CALL_CAP: "run_limit", run_budget.STOP_DAILY: "budget",
+    run_budget.STOP_MONTHLY: "budget", run_budget.STOP_GATE: "budget", run_budget.STOP_FAILURES: "failed", run_budget.STOP_NOT_SENT: "not_sent",
+}
+
+
+def _step_reason(step: str, groups: dict, cancelled: bool) -> str:
+    found = [named[step] for group in GROUP_ORDER if (named := groups.get(group) or {}).get(step)]
+    for one in found:
+        if one.get("stopped") in STOPPED:
+            return STOPPED[one["stopped"]]
+    if any(one.get("failed") for one in found):
+        return "failed"
+    return "cancelled" if cancelled else "not_reached"
+
+
+def missing(row: dict | None, *, closed: bool, line: int, prefs: dict, refused: dict[str, set], job_id: str, groups: dict,
+            jobops_allowed: bool, engine_allowed: bool, limit_set: bool, cancelled: bool) -> list[dict]:
+    """[{step, reason}] for one ad: the steps whose result it does not hold. Empty when it holds them all."""
+    score = (row or {}).get("jobopsScore")
+    scored = isinstance(score, int)
+    classed = (row or {}).get("roleClass") not in (None, "", "not available")
+    read = bool(((row or {}).get("llmFacts") or {}).get("_fingerprint"))
+    unevaluated = read and ((row or {}).get("engineCoverage") or {}).get("status") == "not_evaluated"
+    wanted = [step for step, lacks in (("jobops", not scored), ("classification", not classed), ("reading", not read), ("engine", unevaluated)) if lacks]
+    if not wanted:
+        return []
+    if closed or (row or {}).get("isClosed"):
+        return [{"step": step, "reason": "closed"} for step in wanted]
+    if row is None:
+        return [{"step": step, "reason": "not_listed"} for step in wanted]
+    blocked = run_budget.is_blocked(row)
+    outside = bool(outside_allowed_before_enrichment(row, prefs) or regional_scoring.excluded_before_paid_step(row, prefs))
+
+    def why(step: str) -> str:
+        if not (row.get("description") or "").strip():
+            return "no_text"
+        if job_id in refused.get(step, ()):
+            return "privacy"
+        if not limit_set:
+            return "limit_unset"
+        if step == "jobops":
+            return "jobops_off" if not jobops_allowed else "blocked" if blocked else _step_reason(step, groups, cancelled)
+        if step == "engine":
+            if not engine_allowed:
+                return "engine_off"
+            return "blocked" if blocked else "engine_tier" if run_budget.tier_rank(row) not in (0, 1) else _step_reason(step, groups, cancelled)
+        if blocked:
+            return "blocked"
+        if outside:
+            return "outside"
+        if not scored:
+            return "no_score"
+        return "below_line" if score < line else _step_reason(step, groups, cancelled)
+
+    return [{"step": step, "reason": why(step)} for step in wanted]
+
+
+def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> dict:
+    """The record's `protectedAds` block: {checked, left: [{jobId, title, company, items}], more}, or {unavailable} when it could not be worked out."""
+    try:
+        ads = backlog_rows.protected_ads(root, runner)
+        if ads is None:
+            return {"unavailable": True}
+        data = root / "data"
+        scored = data / "jobs" / "scored_jobs.json"
+        rows = {str(r.get("jobId")): r for r in (json.loads(scored.read_text(encoding="utf-8"))["jobs"] if scored.exists() else [])}
+        intelligence = data / "intelligence" / "candidate-intelligence.json"
+        prefs = (json.loads(intelligence.read_text(encoding="utf-8")).get("jobFitPreferences") or {}) if intelligence.exists() else {}
+        settings = ai_gate.load_settings()
+        paid = record.get("paid") or {}
+        context = {"line": ai_gate.min_fit_score(settings), "prefs": prefs, "groups": paid.get("groups") or {}, "cancelled": cancelled,
+                   "refused": {step: set(ids) for step, ids in (paid.get("refused") or {}).items()},
+                   "jobops_allowed": ai_gate.jobops_fit_allowed(settings), "engine_allowed": ai_gate.engine_fill_allowed(settings),
+                   "limit_set": ai_gate.run_limits(settings) is not None}
+        left = []
+        for ad in ads:
+            job_id = str(ad.get("id"))
+            items = missing(rows.get(job_id), closed=bool(ad.get("closed")), job_id=job_id, **context)
+            if items:
+                left.append({"jobId": job_id, "title": str(ad.get("title") or ""), "company": str(ad.get("company") or ""), "items": items})
+        return {"checked": len(ads), "left": left[:MAX_LISTED], "more": max(0, len(left) - MAX_LISTED)}
+    except Exception:  # noqa: BLE001 - a report on the run never fails it, and says that it could not report
+        return {"unavailable": True}

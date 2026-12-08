@@ -41,6 +41,25 @@ def active_rows(root: Path = ROOT, runner=None) -> list[dict] | None:
     return rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else None
 
 
+def protected_ads(root: Path = ROOT, runner=None) -> list[dict] | None:
+    """Every Applied, Saved or Keep ad, in Active or in History (`list-active-groups.js --protected`): id, title, company, closed. None when it cannot be built."""
+    run = runner or (lambda cmd: subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=300))
+    try:
+        done = run(["node", ACTIVE_SCRIPT, "--root", str(root), "--protected"])
+        if done.returncode != 0:
+            return None
+        rows = json.loads(done.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else None
+
+
+def protected_rows(group: str | None, jobs_path: Path, ids_path: Path | None, have: set[str]) -> list[dict]:
+    """The Applied, Saved and Keep ads that only the ledger holds, for the `protected` pass of classification and reading: no other pass offers them, and the
+    backlog leaves out every ad the owner worked on. `have`: the ids the step already holds."""
+    return rows(jobs_path, load_ids(ids_path) - have) if group == "protected" else []
+
+
 def select(jobs_path: Path, active: list[dict], manual_path: Path | None = None, kept_path: Path | None = None,
            tiers: tuple[str, ...] = run_budget.BACKLOG_TIERS) -> list[str]:
     """The ids of the backlog candidates (see `run_budget.backlog_candidates`), read from the files in place."""

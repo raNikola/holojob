@@ -8,7 +8,7 @@ import LiveRunPanel from './LiveRunPanel'
 import RunDetails from './RunDetails'
 import { useRunHistory } from '../../modules/activity/useRunHistory.js'
 import {
-  NUMBER_HELP, PROOF_HELP, RETENTION_NOTE, STATUS_TONES, formatDuration, formatTime, paidSummary, savedShort, show, statusLabel, statusSentence, triggerLabel,
+  NUMBER_HELP, PROOF_HELP, RETENTION_NOTE, STATUS_TONES, formatDuration, formatTime, paidSummary, protectedSummary, savedShort, show, statusLabel, statusSentence, triggerLabel,
 } from '../../modules/activity/runView.js'
 
 const muted = 'text-stone-500 dark:text-stone-400'
@@ -25,6 +25,7 @@ function Figure({ label, value }) {
 function RunCard({ run, open, onToggle }) {
   const sentence = statusSentence(run)
   const paid = paidSummary(run)
+  const left = protectedSummary(run)
   const id = `run-details-${run.runId}`
   return (
     <li className="rounded-lg border border-stone-200 p-3 dark:border-stone-800" data-testid="run-row">
@@ -48,6 +49,12 @@ function RunCard({ run, open, onToggle }) {
         <div className="mt-2 text-sm text-stone-700 dark:text-stone-300" data-testid="paid-summary">
           <p>{paid.headline}</p>
           {paid.lines.length > 0 && <ul className="mt-1 list-disc pl-5">{paid.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
+        </div>
+      )}
+      {left && (
+        <div className="mt-2 text-sm text-stone-700 dark:text-stone-300" data-testid="protected-summary">
+          <p className="font-medium">{left.headline}</p>
+          {left.lines.length > 0 && <ul className="mt-1 list-disc pl-5">{left.lines.map((line) => <li key={line.key}>{line.text}</li>)}</ul>}
         </div>
       )}
       <button

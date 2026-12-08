@@ -839,7 +839,7 @@ def _main(args) -> int:
             return _finish(empty(len(groups["todo"]), len(groups["todo"]), limits.stop, groups))
         if problem or not known or not send:
             return _finish({**empty(len(groups["todo"]), len(groups["todo"]) if (problem or not known) else len(over_limit),
-                                    run_budget.STOP_NOT_SENT if (problem or not known) else None, groups), "privacyRefused": len(refused)})
+                                    run_budget.STOP_NOT_SENT if (problem or not known) else None, groups), "privacyRefused": len(refused), "refusedIds": refused})
         os.environ.setdefault(ai_gate.TRIGGER_ENV, ai_gate.MANUAL)
         guard = guard_for(limits.usd, provider, model)
         with ai_gate.context(feature=FEATURE):
@@ -859,7 +859,7 @@ def _main(args) -> int:
         fields = {"candidates": len(groups["todo"]), "scored": added, "failed": failed_n,
                   "privacyRefused": len(refused) + result["failed"].get("privacyRefused", 0), "waiting": max(0, waiting), "stopped": stopped,
                   "stale": groups["stale"], "current": groups["current"], "flexUnavailable": result["flexUnavailable"], "reasked": result["reasked"],
-                  "reaskedOk": result["reaskedOk"], "spentUsd": round(guard.spent(), 4)}
+                  "reaskedOk": result["reaskedOk"], "spentUsd": round(guard.spent(), 4), "refusedIds": refused}
         print("answers are in jobops-fit.json; run Re-score to apply them" + (f"; {fields['waiting']} ads wait ({stopped})" if fields["waiting"] else ""))
         return _finish(fields)
     finally:
