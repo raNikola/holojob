@@ -10,6 +10,7 @@ import requests
 import enrich_jobs
 from conftest import fail_replacing, select_provider
 import job_history as jh
+import paid_journal
 from dedupe_jobs import posting_key
 from job_fingerprint import job_fingerprint
 from providers import ashby_provider, greenhouse_provider, lever_provider
@@ -201,7 +202,8 @@ def test_a_failed_enrichment_write_keeps_the_previous_jobs_file_and_leaves_no_te
 
     assert temps and temps[0].endswith(".tmp")
     assert jobs_file.read_bytes() == before
-    assert [p.name for p in jobs_dir.iterdir()] == ["discovered_jobs.json"]
+    assert not [p.name for p in jobs_dir.iterdir() if p.name.endswith(".tmp")]
+    assert list(paid_journal.reading_facts(jobs_file)) == [j["jobId"]], "the paid answer outlives the failed write"
 
 
 # --- enrichment checks the ledger first ----------------------------------------------------------
