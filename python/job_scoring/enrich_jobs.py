@@ -522,11 +522,11 @@ class SpendGuard:
         return (len(prompt) / UPPER_CHARS_PER_TOKEN * self.price["in"] + self.max_output * self.price["out"]) / 1e6
 
     def spent(self) -> float:
-        """Billed cost of this run's finished enrichment calls, from the ledger."""
+        """Billed cost of this run's finished reading and qualification calls, from the ledger."""
         rows = ai_gate.read_ledger()
         started = {
             r.get("id") for r in rows
-            if r.get("type") == "call" and r.get("feature") == "enrichment" and r.get("decision") == "allowed"
+            if r.get("type") == "call" and r.get("feature") in ("enrichment", "qualification") and r.get("decision") == "allowed"
             and datetime.fromisoformat(r["ts"]) >= self.started_at
         }
         return sum(float(r.get("cost") or 0) for r in rows if r.get("type") == "result" and r.get("id") in started)

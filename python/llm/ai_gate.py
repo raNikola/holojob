@@ -264,7 +264,7 @@ def engine_fill_allowed(settings: dict | None = None) -> bool:
     return settings.get("allowEngineFill") is True
 
 
-FEATURE_TIER_FEATURES = ("enrichment", "fit3-classify", "evidence-matcher")  # the features whose tier Settings may set apart (fit: fitServiceTier)
+FEATURE_TIER_FEATURES = ("enrichment", "qualification", "fit3-classify", "evidence-matcher")  # the features whose tier Settings may set apart (fit: fitServiceTier)
 
 
 def feature_service_tier(feature: str | None = None, settings: dict | None = None) -> str | None:

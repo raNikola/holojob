@@ -24,7 +24,7 @@ for sub in ("llm", "job_scoring"):
 
 import ai_gate  # noqa: E402
 
-FEATURES = ("fit3-classify", "enrichment", "evidence-matcher", "fit-assessment", "jobops-fit")  # the ledger features of the paid steps (fit: owner 2026-11-30; job-ops: 2026-12-01)
+FEATURES = ("fit3-classify", "enrichment", "evidence-matcher", "fit-assessment", "jobops-fit", "qualification")  # the ledger features of the paid steps (fit: owner 2026-11-30; job-ops: 2026-12-01)
 STRONG_MIN, POSSIBLE_MIN = 70, 55  # = fitTier.js; ordering only
 
 # The fixed stop codes (the Activity screen has the wording; free text of a stop never goes into a record).
