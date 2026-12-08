@@ -259,9 +259,12 @@ describe.skipIf(!hasPython)('a real run over fake steps', () => {
     expect(after.run.status).toBe('ok')
     expect(after.events.map((e) => e.type)).toEqual([
       'run_start', 'step_start', 'source_start', 'source_end', 'step_end',
-      // job-ops comes first and is skipped (no run limit set), then the paid passes (new: classify, read; existing: read; backlog: classify, read), the engine fill
-      // is skipped, then the scoring. There is no fit step any more (owner decision 2026-12-01: P3 retired; job-ops first since 2026-12-02)
-      'step_skipped', 'step_start', 'step_end', 'step_start', 'step_end', 'step_start', 'step_end', 'step_start', 'step_end', 'step_start', 'step_end', 'step_skipped', 'step_start', 'step_end', 'run_end',
+      // job-ops comes first and is skipped (no run limit set), then the passes (new: fit line, classify, read; existing: fit line, read; backlog: fit line, classify,
+      // read), the engine fill is skipped, then the scoring. The free fit line runs even with no limit set: reading is gated by the stored score (2026-12-06)
+      'step_skipped', ...Array(8).fill(['step_start', 'step_end']).flat(), 'step_skipped', 'step_start', 'step_end', 'run_end',
+    ])
+    expect(after.events.filter((e) => e.type === 'step_start').map((e) => e.step)).toEqual([
+      'discovery', 'fit-line', 'classification', 'reading', 'fit-line', 'reading', 'fit-line', 'classification', 'reading', 'scoring',
     ])
     expect((await startRescrape(body, opts)).status).toBe(202)
     await until(async () => !(await rescrapeStatus(0, opts)).body.active)
