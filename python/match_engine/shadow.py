@@ -32,6 +32,7 @@ from pathlib import Path
 
 from atomic_write import write_private_text
 from job_fingerprint import job_fingerprint
+import paid_journal
 import same_posting
 from competency_mapping import load_remap
 import row_state
@@ -131,6 +132,7 @@ class ShadowEngine:
         self._fit3_store: dict = {}
         if self.fit3_path.exists():
             self._fit3_store = (json.loads(self.fit3_path.read_text(encoding="utf-8")) or {}).get("entries") or {}
+        paid_journal.overlay(self.fit3_path, self._fit3_store)  # classes a killed run had paid for
         self._fit3_roles = fit3_mod.load_roles() if self._fit3_store else {}
         self._fit3_comps = fit3_mod.closed_competencies("product") if self._fit3_store else []
         self.limit = limit

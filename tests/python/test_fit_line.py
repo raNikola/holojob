@@ -129,3 +129,21 @@ def test_the_ceiling_list_is_separate_and_the_list_classification_uses_is_unchan
     assert jobops_fit.emit_fit_ids(args) == 0
     assert json.loads((tmp_path / "ids.json").read_text()) == ["a", "b", "c"]
     assert json.loads((tmp_path / "top.json").read_text()) == ["a"]
+
+
+def test_applied_saved_and_keep_ads_are_not_held_to_the_ceiling_but_still_need_the_line(monkeypatch, tmp_path):
+    """Owner decision 2026-12-08."""
+    rows = [row("top"), row("second"), row("kept"), row("kept_low")]
+    entries = {f"k{i}": entry(r, s) for i, (r, s) in enumerate(zip(rows, (90, 85, 75, 60)))}
+    ctx = SimpleNamespace(cv={"sha256": "cv1"}, model_key="p/m")
+    monkeypatch.setattr(jobops_fit, "_context", lambda args: (ctx, {}, {}))
+    monkeypatch.setattr(jobops_fit, "scored_rows", lambda path: rows)
+    monkeypatch.setattr(jobops_fit, "read_store", lambda path: entries)
+    store = tmp_path / "store.json"
+    store.write_text("{}")
+    active = tmp_path / "active.json"
+    active.write_text(json.dumps([{"id": r["jobId"], "ownerProtected": r["jobId"].startswith("kept")} for r in rows]))
+    args = SimpleNamespace(min_fit_score=70, emit_fit_ids=tmp_path / "ids.json", store=store, scored=tmp_path / "v.json",
+                           emit_reading_ids=tmp_path / "top.json", reading_top=1, active_json=active)
+    assert jobops_fit.emit_fit_ids(args) == 0
+    assert sorted(json.loads((tmp_path / "top.json").read_text())) == ["kept", "top"]

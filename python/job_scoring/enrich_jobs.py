@@ -44,6 +44,7 @@ from work_authorization import outside_allowed_before_enrichment  # noqa: E402
 import regional_scoring  # noqa: E402
 from atomic_write import write_private_text  # noqa: E402
 import backlog_rows  # noqa: E402
+import paid_journal  # noqa: E402
 import pipeline_lock  # noqa: E402
 import run_budget
 import same_posting  # noqa: E402
@@ -737,6 +738,47 @@ def main() -> int:
         lock.release()
 
 
+def recover_journal(jobs_path: Path, ledger_file: Path) -> int:
+    """Facts a killed run had paid for (paid_journal) go into the ledger and the job list before anything is planned. Local. Returns how many."""
+    journal = paid_journal.reading_path(jobs_path)
+    if not journal.exists():
+        return 0
+    found = paid_journal.reading_facts(jobs_path)
+    payload = json.loads(jobs_path.read_text(encoding="utf-8"))
+    jobs = payload.get("jobs") if isinstance(payload, dict) else payload
+    ledger = job_history.load(ledger_file)
+    overlay = pasted_descriptions.load(pasted_descriptions.path_for(jobs_path))
+    listed = {str(j.get("jobId")): j for j in jobs}
+    frames = requirement_frames.load()
+    recovered = 0
+    for job_id, facts in found.items():
+        entry = ledger["jobs"].get(job_id)
+        row = listed.get(job_id) or ({**entry["job"], "jobId": job_id} if isinstance((entry or {}).get("job"), dict) else None)
+        if row is None:
+            continue
+        job = pasted_descriptions.effective(row, overlay)
+        if facts.get("_fingerprint") != _fingerprint(job):
+            continue  # the ad changed since: it is read again
+        if job_id in listed:
+            listed[job_id]["llmFacts"] = facts
+        if entry is not None:
+            entry["llmFacts"] = facts
+        requirement_frames.remember(frames, job, facts)
+        recovered += 1
+    if recovered:
+        requirement_frames.save(frames)
+        if isinstance(ledger.get("lastImport"), dict):
+            ledger["generation"] = (ledger.get("generation") or 0) + 1
+            ledger["updatedAt"] = job_history.now_iso()
+            view_guard.commit(ledger, jobs_path, ledger_file)
+        else:
+            job_history.save(ledger_file, ledger)
+            write_private_text(jobs_path, json.dumps(payload, indent=2))
+        print(f"{recovered} ads read by a run that did not finish: their facts were kept (no call)", flush=True)
+    paid_journal.clear(journal)
+    return recovered
+
+
 def enrich(args: argparse.Namespace) -> int:
     # Unconfirmed batch work: automatic unless the owner says otherwise (ai_gate.py).
     os.environ[ai_gate.TRIGGER_ENV] = ai_gate.MANUAL if args.manual else ai_gate.AUTOMATION
@@ -752,6 +794,8 @@ def enrich(args: argparse.Namespace) -> int:
 
     # The job list is a view of the ledger: a view left behind by a stopped commit is rebuilt before it is read.
     view_guard.ensure_or_exit(args.jobs, args.ledger or job_history.ledger_path(args.jobs))
+    if not args.dry_run:
+        recover_journal(args.jobs, args.ledger or job_history.ledger_path(args.jobs))
     payload = json.loads(args.jobs.read_text(encoding="utf-8"))
     jobs = payload.get("jobs") if isinstance(payload, dict) else payload
     if not isinstance(jobs, list):
@@ -875,6 +919,11 @@ def enrich(args: argparse.Namespace) -> int:
             raise
         with streak_lock:
             streak["n"] = 0
+        try:  # on disk before this worker takes another ad: the ledger itself is written at the end of the step
+            paid_journal.append(paid_journal.reading_path(args.jobs), {"jobId": job.get("jobId"), "facts": facts})
+        except OSError as exc:
+            stop.set()  # nothing more is bought that could not be kept
+            print(f"enrichment: a paid answer could not be written to disk ({type(exc).__name__}); no more ads are sent", file=sys.stderr, flush=True)
         return facts
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
@@ -951,6 +1000,7 @@ def enrich(args: argparse.Namespace) -> int:
         if changed:
             job_history.save(ledger_file, ledger)
         write_private_text(args.jobs, json.dumps(payload, indent=2))
+    paid_journal.clear(paid_journal.reading_path(args.jobs))  # the ledger holds every answer now
     if shared:
         print(f"{shared} ads took the facts already read for another copy of their posting (no call)")
     print(f"\nextracted {done}, cached {skipped} ({from_ledger} from the ledger), failed {failed}"

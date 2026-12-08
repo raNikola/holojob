@@ -235,7 +235,11 @@ ads in one manual run. It is a manual action: the gate trigger is `manual` on ev
 
 **Reading ceiling (owner decision 2026-12-08).** Reading takes only the ads among the top Settings `readingTopAds` (default 600) job-ops scores of the open
 Active ads at or above the line (`jobops_fit.reading_top_ids`, written by the same free fit-line step, passed as `enrich_jobs.py --top-ids`). Classification
-keeps the whole line. Ads outside it are counted as `overCeiling`, never as waiting. It does not apply to the full pipeline or a hand-run `enrich_jobs.py`.
+keeps the whole line. Applied, Saved and Keep ads at or above the line are exempt. Ads outside it are counted as `overCeiling`, never as waiting. It does not apply to the full pipeline or a hand-run `enrich_jobs.py`.
+
+**Paid answers survive a kill (owner decision 2026-12-08).** job-ops, classification and reading append each answer to a journal right after the call
+(`paid_journal.py`); readers of the stores lay it over them, and the next write of the store (or the start of the next reading) folds it in and removes it.
+A new reader of `jobops-fit.json` or `fit3.json` must go through `paid_journal.overlay`.
 
 **Job-ops first (owner decision 2026-12-02; supersedes the order of 2026-11-23 for these steps).** `run_rescrape.STEP_PASSES` is the order: for the new ads
 job-ops, classification, reading; then the reading of the existing ads; then the same three for the backlog; then engine fill. **The backlog never starves the new ads** (owner

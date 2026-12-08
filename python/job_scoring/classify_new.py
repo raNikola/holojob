@@ -51,6 +51,7 @@ import enrich_jobs  # noqa: E402
 import job_history  # noqa: E402
 import kept_ads  # noqa: E402
 import manual_jobs  # noqa: E402
+import paid_journal  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import role_class  # noqa: E402
@@ -89,7 +90,14 @@ def scoring_rows(jobs_path: Path, manual_path: Path, kept_path: Path) -> list[di
 
 
 def read_store(path: Path) -> tuple[dict, dict]:
-    """(whole document, its entries). A missing file is empty; an unreadable one raises so that nothing is ever written over it."""
+    """(whole document, its entries), with the journal of paid answers over the file."""
+    doc, entries = _read_file(path)
+    paid_journal.overlay(path, entries)
+    return doc, entries
+
+
+def _read_file(path: Path) -> tuple[dict, dict]:
+    """The file alone. A missing file is empty; an unreadable one raises so that nothing is ever written over it."""
     if not path.exists():
         return {"version": 1, "entries": {}}, {}
     doc = json.loads(path.read_text(encoding="utf-8"))
@@ -262,8 +270,10 @@ class Guard(enrich_jobs.SpendGuard):
         return sum(float(r.get("cost") or 0) for r in rows if r.get("type") == "result" and r.get("id") in started)
 
 
-def run(send: list[tuple[str, dict]], profile: dict, roles: dict, comps: list[dict], guard: Guard, provider, model, *, complete=complete_json) -> dict:
-    """One gated call per ad, in order. Returns {"entries": {key: entry}, "failed": {...}, "stopped": reason | None, "left": n, "calls": n}."""
+def run(send: list[tuple[str, dict]], profile: dict, roles: dict, comps: list[dict], guard: Guard, provider, model, *, complete=complete_json,
+        on_answer=None) -> dict:
+    """One gated call per ad, in order; `on_answer(key, row, entry)` saves each answer before the next call.
+    Returns {"entries": {key: entry}, "failed": {...}, "stopped": reason | None, "left": n, "calls": n}."""
     entries, failed, calls, consecutive, stopped = {}, {}, 0, 0, None
     for index, (key, row) in enumerate(send):
         posting, _ = posting_for_prompt(row)
@@ -301,15 +311,23 @@ def run(send: list[tuple[str, dict]], profile: dict, roles: dict, comps: list[di
             continue
         consecutive = 0
         entries[key] = {"reply": reply, "answers": None}
+        if on_answer:
+            try:
+                on_answer(key, row, entries[key])
+            except OSError:  # nothing more is bought that could not be kept
+                return {"entries": entries, "failed": failed, "stopped": "stopped: a paid answer could not be written to disk",
+                        "left": len(send) - index - 1, "calls": calls}
     return {"entries": entries, "failed": failed, "stopped": stopped, "left": 0, "calls": calls}
 
 
 def merge_into_store(path: Path, new_entries: dict, replace: set[str] | frozenset = frozenset()) -> int:
-    """Add entries to fit3.json: atomic, mode 600, existing entries and top-level keys untouched, except an unanchored entry named in `replace` (its retry).
-    A copy of the file is kept first (the last few)."""
+    """Add entries to fit3.json and fold the journal in: atomic, mode 600, existing entries and top-level keys untouched, except an unanchored entry named
+    in `replace` (its retry). A copy of the file is kept first (the last few). Returns how many of `new_entries` the file did not hold."""
+    stored = _read_file(path)[1]
     doc, entries = read_store(path)
-    added = {k: v for k, v in new_entries.items() if k not in entries or k in replace}
-    if not added:
+    added = {k: v for k, v in new_entries.items() if k not in stored or k in replace}
+    journal = paid_journal.path_for(path)
+    if not added and not journal.exists():
         return 0
     if path.exists():
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -321,6 +339,7 @@ def merge_into_store(path: Path, new_entries: dict, replace: set[str] | frozense
     doc.setdefault("promptVersion", fit3.PROMPT_VERSION)
     doc["layoutVersion"] = fit3.LAYOUT_VERSION  # informational: not part of the classification key
     write_text_atomic(path, json.dumps(doc, ensure_ascii=False), FILE_MODE)
+    paid_journal.clear(journal)  # only after the store holds it all
     return len(added)
 
 
@@ -397,6 +416,8 @@ def _main(args) -> int:
         return pipeline_lock.EXIT_LOCKED
     try:
         store_path = role_class.store_path()
+        if args.confirm:
+            merge_into_store(store_path, {})  # the journal of a killed run, folded in first
         _, entries = read_store(store_path)
         with fit3.production_candidate():
             roles, comps = fit3.load_roles(), fit3.closed_competencies("product")
@@ -464,15 +485,24 @@ def _main(args) -> int:
             guard = Guard(base.cap, base.price, base.max_output)
             with ai_gate.context(feature=FEATURE):
                 decision = preflight(max(len(fit3.build_prompt(posting_for_prompt(r)[0], roles, comps)) for _, r in est["send"]), est["provider"], est["model"])
+            counted: set[str] = set()  # retries already on disk
             if not decision.allowed:
                 ai_gate.record_refused(decision, skipped=len(est["send"]))
                 result = {"entries": {}, "failed": {}, "stopped": f"stopped: AI gate refused: {decision.reason}", "left": len(est["send"]), "calls": 0}
             else:
-                result = run(est["send"], profile, roles, comps, guard, est["provider"], est["model"])
+                def save(key, row, entry):
+                    """The answer, and for a retry its count (the copies of the posting too), on disk before the next call."""
+                    paid_journal.append(paid_journal.path_for(store_path), {"key": key, "entry": entry, "replace": key in groups["retry"]})
+                    if key in groups["retry"]:
+                        keys = {key, *(fit3.classification_key(c, roles, comps) for c in pool.siblings(row))} - counted
+                        record_retries(retry_path, keys)
+                        counted.update(keys)
+
+                result = run(est["send"], profile, roles, comps, guard, est["provider"], est["model"], on_answer=save)
             asked = groups["retry"] & set(result["entries"])  # an answer came back for an unusable entry: one retry used, whatever the new answer is
             added = merge_into_store(store_path, result["entries"], asked)  # whatever was paid for is kept, also after a stop
             by_key = {key: row for key, row in est["send"]}
-            record_retries(retry_path, asked | {fit3.classification_key(c, roles, comps) for k in asked for c in pool.siblings(by_key[k])})
+            record_retries(retry_path, (asked | {fit3.classification_key(c, roles, comps) for k in asked for c in pool.siblings(by_key[k])}) - counted)
             if result["entries"]:
                 shared, replaced = share_classes(rows, read_store(store_path)[1], roles, comps, pool)
                 merge_into_store(store_path, shared, replaced)

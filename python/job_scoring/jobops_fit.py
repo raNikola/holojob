@@ -83,19 +83,25 @@ def answer_key(ad_hash: str, cv_sha: str, model_key: str) -> str:
 
 
 def read_store(path: Path) -> dict:
-    """{key: entry}. Missing = empty; an unreadable file raises so that nothing is ever written over it."""
-    if not path.exists():
-        return {}
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    """{key: entry}: the file with the journal of paid answers over it. Missing = empty; an unreadable file raises so that nothing is ever written over it."""
+    import paid_journal
+    doc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if not isinstance(doc, dict) or not isinstance(doc.get("entries") or {}, dict):
         raise ValueError(f"{path.name} has an unknown shape")
-    return doc.get("entries") or {}
+    return paid_journal.overlay(path, doc.get("entries") or {})
+
+
+def has_answers(path: Path) -> bool:
+    import paid_journal
+    return path.exists() or paid_journal.path_for(path).exists()
 
 
 def merge_into_store(path: Path, new_entries: dict) -> int:
-    """Add or replace entries: atomic, mode 600, the last few copies kept first."""
+    """Add or replace entries and fold the journal in: atomic, mode 600, the last few copies kept first."""
+    import paid_journal
     from atomic_write import make_private_dirs, write_text_atomic
-    if not new_entries:
+    journal = paid_journal.path_for(path)
+    if not new_entries and not journal.exists():
         return 0
     entries = read_store(path)
     make_private_dirs(path.parent)
@@ -106,6 +112,7 @@ def merge_into_store(path: Path, new_entries: dict) -> int:
             old.unlink(missing_ok=True)
     entries.update(new_entries)
     write_text_atomic(path, json.dumps({"version": 1, "entries": entries}, ensure_ascii=False), FILE_MODE)
+    paid_journal.clear(journal)  # only after the store holds it all
     return len(new_entries)
 
 
@@ -239,7 +246,7 @@ def stamp_quietly(rows: list[dict], intelligence: dict, profile: dict | None = N
     """The stamp for every scoring path, before scoring. Local: no model call. Nothing is read when the store does not exist; a missing profile, a
     profile the leak check refuses or an unreadable store stamps nothing (said on stderr) and never stops scoring."""
     path = store_path()
-    if not path.exists():
+    if not has_answers(path):
         return None
     try:
         import ai_selection
@@ -440,10 +447,11 @@ def guard_for(cap: float, provider: str, model: str):
 
 
 def run(send: list[tuple[str, dict]], requests: dict[str, dict], ctx: Context, profile: dict, guard, provider: str, model: str, *, tier: str,
-        reask: bool, workers: int = 4, complete=None) -> dict:
-    """One gated call per ad. Returns {"entries", "failed", "stopped", "waiting", "calls", "flexUnavailable", "reasked", "reaskedOk"}."""
+        reask: bool, workers: int = 4, complete=None, journal: Path | None = None) -> dict:
+    """One gated call per ad; with `journal`, each answer is on disk before the next one is taken (paid_journal). Returns {"entries", "failed", "stopped", "waiting", "calls", "flexUnavailable", "reasked", "reaskedOk"}."""
     from calibration.prelabel import owner_leaks
     from llm_client import FlexUnavailable, GuardrailRefused, complete_chat
+    import paid_journal
     complete = complete or complete_chat
     import ai_gate
     lock, stop = threading.Lock(), threading.Event()
@@ -511,12 +519,21 @@ def run(send: list[tuple[str, dict]], requests: dict[str, dict], ctx: Context, p
         if score is None:
             fail("InvalidReply", key)
             return
-        ad = ctx.ad(row)
+        entry = {"score": score, "reason": reason_of(text), "text": text, "model": ctx.model_key, "tier": tier,
+                 "at": datetime.now(timezone.utc).isoformat(), "jobId": job_id, "adHash": ctx.ad(row)["hash"], "rawHash": raw_hash(row),
+                 "cvSha": ctx.cv["sha256"], "promptHash": prompt_hash(ctx.cv["sha256"]), "source": "run"}
+        unsaved = False
+        if journal:
+            try:
+                paid_journal.append(journal, {"key": key, "entry": entry})
+            except OSError:
+                unsaved = True
         with lock:
             state["consecutive"] = 0
-            state["entries"][key] = {"score": score, "reason": reason_of(text), "text": text, "model": ctx.model_key, "tier": tier,
-                                     "at": datetime.now(timezone.utc).isoformat(), "jobId": job_id, "adHash": ad["hash"], "rawHash": raw_hash(row),
-                                     "cvSha": ctx.cv["sha256"], "promptHash": prompt_hash(ctx.cv["sha256"]), "source": "run"}
+            state["entries"][key] = entry
+            if unsaved:  # nothing more is bought that could not be kept
+                state["stopped"] = state["stopped"] or "stopped: a paid answer could not be written to disk"
+                stop.set()
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         list(pool.map(one, send))
@@ -633,11 +650,12 @@ def main(argv=None) -> int:
         return 0
 
 
-def reading_top_ids(rows: list[dict], line: int, top: int, active_ids: set[str] | None = None) -> list[str]:
+def reading_top_ids(rows: list[dict], line: int, top: int, active_ids: set[str] | None = None, exempt: set[str] | None = None) -> list[str]:
     """The reading ceiling (owner decision 2026-12-08): the ids of the `top` highest job-ops scores among the open ads at or above the line.
 
     An ad already read keeps its slot, also when what was read Blocks it, so reading never moves the ceiling down the list; an ad Blocked without having
-    been read takes no slot. Equal scores: already read first (no new spend), then newest first seen, then jobId."""
+    been read takes no slot. Equal scores: already read first (no new spend), then newest first seen, then jobId. `exempt` (the Applied, Saved and Keep
+    ads, owner decision 2026-12-08) are not held to the ceiling: every one at or above the line is added, on top of `top`."""
     import run_budget
 
     def read(row: dict) -> bool:
@@ -648,7 +666,8 @@ def reading_top_ids(rows: list[dict], line: int, top: int, active_ids: set[str] 
     ranked.sort(key=lambda r: str(r.get("jobId")))
     ranked.sort(key=lambda r: str(r.get("firstSeen") or ""), reverse=True)
     ranked.sort(key=lambda r: (-r["jobopsScore"], not read(r)))
-    return [str(r.get("jobId")) for r in ranked[:max(0, top)]]
+    top = max(0, top)
+    return [str(r.get("jobId")) for r in ranked[:top]] + [str(r.get("jobId")) for r in ranked[top:] if str(r.get("jobId")) in (exempt or ())]
 
 
 def emit_fit_ids(args) -> int:
@@ -661,7 +680,7 @@ def emit_fit_ids(args) -> int:
     line = args.min_fit_score if args.min_fit_score is not None else ai_gate.min_fit_score()
     ctx, _profile, _selection = _context(args)
     path = args.store or store_path()
-    if ctx is None or ctx.model_key is None or not path.exists():
+    if ctx is None or ctx.model_key is None or not has_answers(path):
         print("job-ops fit line: no profile, model or stored answers; no line applied")
         print(run_budget.summary_line("fit-line", line=line, applied=False, scored=0, atOrAbove=0))
         return 0
@@ -672,7 +691,8 @@ def emit_fit_ids(args) -> int:
     write_ids(args.emit_fit_ids, ids)  # every ad at or above the line: each step intersects it with its own group
     if getattr(args, "emit_reading_ids", None):  # reading's own, narrower list; classification keeps the whole line
         top = args.reading_top if args.reading_top is not None else ai_gate.reading_top_ads()
-        write_ids(args.emit_reading_ids, reading_top_ids(rows, line, top, active_ids_of(args.active_json)))
+        exempt = run_budget.protected_ids(json.loads(args.active_json.read_text(encoding="utf-8"))) if args.active_json else set()
+        write_ids(args.emit_reading_ids, reading_top_ids(rows, line, top, active_ids_of(args.active_json), exempt))
     # The counts the run record shows are the group's own (Activity labels them per group): the ids file above is not narrowed, the steps do that.
     group, run_start = getattr(args, "group", None), getattr(args, "run_start", None)
     protected = run_budget.read_only_ids(getattr(args, "protected_ids", None))
@@ -733,6 +753,7 @@ def _main(args) -> int:
     import run_budget
     from calibration.prelabel import owner_in_text
     from llm_client import preflight
+    import paid_journal
     ctx, profile, selection = _context(args)
     if ctx is None:
         print("job-ops fit: skipped, no profile or intelligence on disk; nothing was sent")
@@ -749,6 +770,8 @@ def _main(args) -> int:
     try:
         settings = ai_gate.load_settings()
         path = args.store or store_path()
+        if args.confirm:
+            merge_into_store(path, {})  # the journal of a killed run, folded in first
         entries = read_store(path)
         rows = scored_rows(args.scored)
         include = {str(i) for i in json.loads(args.also_ids.read_text(encoding="utf-8"))} if args.also_ids else set()
@@ -826,7 +849,7 @@ def _main(args) -> int:
             result = {"entries": {}, "failed": {}, "stopped": f"stopped: AI gate refused: {decision.reason}", "waiting": len(send), "calls": 0,
                       "flexUnavailable": 0, "reasked": 0, "reaskedOk": 0}
         else:
-            result = run(send, requests, ctx, profile, guard, provider, model, tier=tier, reask=reask, workers=args.workers)
+            result = run(send, requests, ctx, profile, guard, provider, model, tier=tier, reask=reask, workers=args.workers, journal=paid_journal.path_for(path))
         added = merge_into_store(path, result["entries"])  # whatever was paid for is kept, also after a stop
         if result["entries"]:
             merge_into_store(path, share_answers(rows, read_store(path), ctx, pool))

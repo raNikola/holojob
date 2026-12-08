@@ -11,6 +11,7 @@ import json
 import sys
 
 import ceilings
+import paid_journal
 
 from match_engine import fit3, shadow
 
@@ -25,9 +26,10 @@ def label(rows: list[dict], path=None) -> dict[str, int]:
     every ad is "not available". Returns the counts per class."""
     path = path or store_path()
     store = None
-    if path.exists():
+    if path.exists() or paid_journal.path_for(path).exists():
         try:
-            store = (json.loads(path.read_text(encoding="utf-8")) or {}).get("entries") or {}
+            doc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            store = paid_journal.overlay(path, (doc or {}).get("entries") or {})
         except (OSError, ValueError) as exc:
             print(f"role class: fit3.json unreadable ({type(exc).__name__}), every ad is 'not available'", file=sys.stderr)
     with fit3.production_candidate():

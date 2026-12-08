@@ -31,6 +31,7 @@ from llm_enhancer import (  # noqa: E402
 )
 import kept_ads  # noqa: E402
 import manual_jobs  # noqa: E402
+import paid_journal  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
@@ -199,6 +200,7 @@ def _score(args: argparse.Namespace) -> int:
     jobs = kept_ads.with_kept(jobs, ledger_file, args.kept)
     # Ad text the owner pasted for an ad whose scraped description was empty or thin replaces it for scoring (package 12).
     pasted_descriptions.apply(jobs)
+    paid_journal.lay_facts(jobs, paid_journal.reading_facts(args.jobs))  # facts a killed reading had paid for show on a Re-score too
     replaced_rows = discovered_rows + len(manual) - len(jobs)
     if manual:
         # Counts only: nothing of a job's text is printed.
