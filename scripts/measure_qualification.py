@@ -181,7 +181,17 @@ def run(ids: list[str], max_usd: float) -> int:
             return
         try:
             if not row.get("llmFacts"):
-                row["llmFacts"] = enrich_jobs.extract(row, None, None, mapper=mapper, guard=guard)
+                sent = row
+                if row.get("manualEntry") or job_id.startswith("manual-"):  # as enrich_jobs does for hand-entered text
+                    from calibration.prelabel import owner_in_text
+                    from redact import mask_ad_contacts
+                    if owner_in_text("\n".join(str(row.get(f) or "") for f in ("title", "company", "location", "description")), profile):
+                        with lock:
+                            doc["refused"] = sorted({*doc["refused"], job_id})
+                            save(doc)
+                        return
+                    sent = {**row, "description": mask_ad_contacts(row.get("description") or "")[0]}
+                row["llmFacts"] = {**enrich_jobs.extract(sent, None, None, mapper=mapper, guard=guard), "_fingerprint": enrich_jobs.job_fingerprint(row)}
                 with lock:
                     doc["facts"][job_id] = row["llmFacts"]
                     save(doc)
