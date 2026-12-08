@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Acceptance of qualification (Match / Unclear / Miss, owner spec 2026-12-08), pre-registered in ~/holojob-eval/qualification/PREREG.md.
+"""Acceptance of qualification (match percentage and bands, owner spec 2026-12-08 second round), pre-registered in
+~/holojob-eval/qualification/PREREG-v2.md. The labels were seen by an earlier round: this is a consistency check, not a blind test.
 
 EVALUATION ONLY: facts and answers go to data/analytics/experiments/qualification/ (600); no production store, list or setting is written. Prints
 counts, ids, public titles and numbers; never ad text, profile text or reply text.
@@ -35,7 +36,9 @@ FREEZE = ROOT / "python" / "calibration" / "bench_fit" / "freeze.json"
 TOP_N = 100
 READ_BASELINE_USD = 0.00175  # the owner's figure for one reading today
 PLAN_READ_USD = 0.0017  # ledger mean of the reading is $0.0016
-PLAN_QUALIFY_OUT = 2000  # output tokens planned per qualification until the smoke run measures it
+PLAN_QUALIFY_OUT = 2800  # output tokens planned per qualification until this prompt version's calls are measured
+REFERENCE = {"Peaksel project manager": "b5744c9cdc6a5fa7", "Fundraise Up (Russian) A": "f52481be7b70cefe", "Fundraise Up (Russian) B": "99fd8a41ce4cfa46",
+             "Senior PM, trading platform": "c4c669a326eb6c29", "Mobile games PM": "6cc003a31116d374", "AdTech head of product": "ca45c5eec4a989cf"}
 
 
 def results() -> dict:
@@ -115,7 +118,7 @@ def estimate(ids: list[str], quiet: bool = False) -> float:
     held = q.Answers(results()["answers"], block["sha256"], key)
     prices = {f: ai_gate.classify(provider, model, base_url, tier=service_tier_for(provider, ai_gate.feature_service_tier(f)))
               for f in ("enrichment", q.FEATURE)}
-    measured = [r for r in ledger_costs().get(q.FEATURE, [])]
+    measured = v2_costs(ledger_costs())
     reads = calls = blocked = no_musts = 0
     usd = 0.0
     sizes = []
@@ -159,6 +162,12 @@ def ledger_costs() -> dict[str, list[dict]]:
             c = calls[r["id"]]
             out.setdefault(c["feature"], []).append({"job": c.get("jobId"), "cost": float(r["cost"]), "out": int(r.get("outputTokens") or 0), "ts": r.get("ts")})
     return out
+
+
+def v2_costs(costs: dict) -> list[dict]:
+    """The qualification calls of this prompt version: those since its first stored answer."""
+    since = min((str(a.get("at")) for a in results()["answers"].values() if q.compatible(a)), default=None)
+    return [c for c in costs.get(q.FEATURE, []) if since and str(c["ts"])[:19] >= since[:19]]
 
 
 def run(ids: list[str], max_usd: float) -> int:
@@ -231,61 +240,91 @@ def run(ids: list[str], max_usd: float) -> int:
 def verdicts(ids: list[str]) -> dict[str, dict]:
     profile, intelligence, block = inputs()
     provider, model, _ = target()
-    doc = results()
-    held = q.Answers(doc["answers"], block["sha256"], f"{provider}/{model}")
+    held = q.Answers(results()["answers"], block["sha256"], f"{provider}/{model}")
     out = {}
     for i, row in load_rows(ids).items():
         s = scored(row, intelligence)
         entry, _ = held.find(s)
         d = q.decide(s, entry)
-        out[i] = {"title": str(row.get("title") or "")[:70], "blocked": [b.get("kind") for b in s.get("blockedBy") or []],
-                  "verdict": d["verdict"] if d else None, "conditions": d["conditions"] if d else q.conditions(s),
-                  "unmet": len(d["unmet"]) if d else None, "open": len(d["open"]) if d else None, "musts": len(q.musts(s))}
+        out[i] = {"title": str(row.get("title") or "")[:70], "blocked": [b.get("kind") for b in s.get("blockedBy") or []], "result": d,
+                  "band": q.band(d), "counts": q.measure([{**m} for m in (d or {}).get("marks", [])])["counts"]}
     return out
+
+
+def histogram(values: list[int]) -> str:
+    edges = ((0, 25), (25, 50), (50, 65), (65, 80), (80, 90), (90, 101))
+    return " ".join(f"{a}-{b - 1 if b < 101 else 100}:{sum(a <= v < b for v in values)}" for a, b in edges)
+
+
+def describe(v: dict) -> str:
+    d = v["result"]
+    if not d:
+        return "not qualified"
+    c = v["counts"]
+    return (f"{v['band']} {d['percent']}% coverage {d['coverage']}% core met/partial/gap/unknown {c['met']}/{c['partial']}/{c['gap']}/{c['unknown']}"
+            f"{' ' + str(d['why']) if d['why'] else ''}{' ' + str(v['blocked']) if v['blocked'] else ''}")
 
 
 def report() -> int:
     from collections import Counter
+    from statistics import median
     lab = labels()
-    got = verdicts(sorted(lab))
+    got, top = verdicts(sorted(lab)), verdicts(ids_of("top"))
+    missing = [i for i in lab if i not in got or got[i]["result"] is None]
     pos = {i: v for i, v in got.items() if lab[i] == "pos"}
     neg = {i: v for i, v in got.items() if lab[i] == "neg"}
-    missing = [i for i in lab if i not in got or got[i]["verdict"] is None]
+    print("The benchmark is not blind: these labels and ads were seen by the first round.")
     print(f"labels {len(lab)}: positives {sum(v == 'pos' for v in lab.values())}, negatives {sum(v == 'neg' for v in lab.values())}; not qualified {len(missing)} {missing}")
-    for name, group in (("positives", pos), ("negatives", neg)):
-        print(f"{name}: {dict(Counter(v['verdict'] for v in group.values()))}, of which Blocked {sum(bool(v['blocked']) for v in group.values())}")
-    neg_match = sorted(i for i, v in neg.items() if v["verdict"] == q.MATCH)
-    open_pos = {i: v for i, v in pos.items() if not v["blocked"]}
-    kept = [i for i, v in open_pos.items() if v["verdict"] in (q.MATCH, q.UNCLEAR)]
-    share = len(kept) / len(open_pos) if open_pos else 0.0
-    print(f"CRITERION 1 negatives ending Match: {len(neg_match)} of {len(neg)} (at most 4): {'PASS' if len(neg_match) <= 4 else 'FAIL'}")
-    print(f"CRITERION 2 not-Blocked positives ending Match or Unclear: {len(kept)} of {len(open_pos)} = {share:.0%} (at least 90%): {'PASS' if share >= 0.9 else 'FAIL'}")
-    print(f"positives ending Match: {sum(v['verdict'] == q.MATCH for v in pos.values())} of {len(pos)}")
-    print("Blocked positives (reported apart): " + "; ".join(f"{i} {v['blocked']} {v['title']}" for i, v in pos.items() if v["blocked"]))
+    for name, group in (("positives", pos), ("negatives", neg), (f"top {len(top)}", top)):
+        done = [v for v in group.values() if v["result"] and v["band"] != "blocked"]
+        percents = [v["result"]["percent"] for v in done if v["result"]["percent"] is not None]
+        coverage = [v["result"]["coverage"] for v in done if v["result"]["coverage"] is not None]
+        print(f"{name}: {dict(Counter(v['band'] for v in group.values()))}")
+        print(f"  percentage {histogram(percents)}")
+        print(f"  coverage   {histogram(coverage)}")
+        print(f"  core requirements per ad: median {median(sum(v['counts'].values()) for v in done)}; unknown median {median(v['counts']['unknown'] for v in done)}; "
+              f"ads with a gap {sum(v['counts']['gap'] > 0 for v in done)}")
+        unclear = [v for v in done if v["band"] == "unclear"]
+        print(f"  Unclear {len(unclear)} of {len(group)} = {len(unclear) / len(group):.0%}; causes {dict(Counter(w for v in unclear for w in v['result']['why']))}")
+    neg_high = sorted(i for i, v in neg.items() if v["band"] == "high")
+    open_pos = {i: v for i, v in pos.items() if v["band"] != "blocked"}
+    main_up = [i for i, v in open_pos.items() if v["band"] in ("high", "main")]
+    unclear = [i for i, v in open_pos.items() if v["band"] == "unclear"]
+    share = (len(main_up) + len(unclear)) / len(open_pos) if open_pos else 0.0
+    print(f"CRITERION 1 negatives at 90%+: {len(neg_high)} of {len(neg)} (at most 4): {'PASS' if len(neg_high) <= 4 else 'FAIL'}")
+    print(f"CRITERION 2 positives not Blocked at 65%+ or Unclear: {len(main_up)} at 65%+ and {len(unclear)} Unclear of {len(open_pos)} = {share:.0%} "
+          f"(at least 90%): {'PASS' if share >= 0.9 else 'FAIL'}")
+    print(f"positives at 90%+: {sum(v['band'] == 'high' for v in pos.values())} of {len(pos)}")
+    print("Blocked positives: " + "; ".join(f"{i} {v['blocked']} {v['title']}" for i, v in pos.items() if v["band"] == "blocked"))
     for i, v in sorted(pos.items()):
-        if not v["blocked"]:
-            print(f"  pos {i} {v['verdict']}: musts {v['musts']}, unmet {v['unmet']}, open {v['open']}, conditions {v['conditions']} | {v['title']}")
-    for i in neg_match:
-        print(f"  neg Match {i}: musts {got[i]['musts']} | {got[i]['title']}")
-
-    top = verdicts(ids_of("top"))
-    done = [v for v in top.values() if v["verdict"]]
-    counts = Counter(v["verdict"] for v in done)
-    print(f"top {len(top)} by job-ops score: qualified {len(done)}: {dict(counts)}; Unclear share {counts[q.UNCLEAR] / len(done) if done else 0:.0%}")
-    print(f"  conditions among them: {dict(Counter(c for v in done for c in v['conditions']))}; "
-          f"Unclear only by eligibility {sum(v['verdict'] == q.UNCLEAR and not v['open'] and bool(v['conditions']) for v in done)}, "
-          f"by requirements only {sum(v['verdict'] == q.UNCLEAR and bool(v['open']) and not v['conditions'] for v in done)}")
+        if v["band"] != "blocked":
+            print(f"  pos {i} {describe(v)} | {v['title']}")
+    for i in neg_high:
+        print(f"  neg 90+ {i} {describe(neg[i])} | {neg[i]['title']}")
+    print("sensitivity to the coverage threshold (frozen: 50):")
+    frozen = q.MIN_COVERAGE
+    for threshold in (0, 40, 50, 60, 70):
+        q.MIN_COVERAGE = threshold
+        g, t = verdicts(sorted(lab)), verdicts(ids_of("top"))
+        op = [v for i, v in g.items() if lab[i] == "pos" and v["band"] != "blocked"]
+        print(f"  >={threshold}: neg 90+ {sum(lab[i] == 'neg' and v['band'] == 'high' for i, v in g.items())}; pos 65+ {sum(v['band'] in ('high', 'main') for v in op)}, "
+              f"pos Unclear {sum(v['band'] == 'unclear' for v in op)}; top {dict(Counter(v['band'] for v in t.values()))}")
+    q.MIN_COVERAGE = frozen
+    print("reference cases:")
+    ref = verdicts(list(REFERENCE.values()))
+    for name, i in REFERENCE.items():
+        print(f"  {name} {i}: {describe(ref[i]) if i in ref else 'not found'}")
 
     costs = ledger_costs()
-    ours = costs.get(q.FEATURE, [])
+    ours = v2_costs(costs)
     mean_q = sum(c["cost"] for c in ours) / len(ours) if ours else 0.0
     read_ids = set(results()["facts"])
-    since = min((c["ts"] for c in ours), default="")  # this evaluation's reads only: an ad may have older reading rows in the ledger
-    reads = [c for c in costs.get("enrichment", []) if c["job"] in read_ids and c["ts"] >= since]
+    first = min((c["ts"] for c in costs.get(q.FEATURE, [])), default="")  # the evaluation's own reads: an ad may have older reading rows
+    reads = [c for c in costs.get("enrichment", []) if c["job"] in read_ids and c["ts"] >= first]
     mean_r = sum(c["cost"] for c in reads) / len(reads) if reads else 0.0
     after = (mean_r or READ_BASELINE_USD) + mean_q
     print(f"cost per ad: reading ${mean_r:.5f} ({len(reads)} calls), qualification ${mean_q:.5f} ({len(ours)} calls); before ${READ_BASELINE_USD}, "
-          f"after ${after:.5f} = {after / READ_BASELINE_USD:.2f}x (stop above 3x); spent in total ${sum(c['cost'] for c in ours + reads):.4f}")
+          f"after ${after:.5f} = {after / READ_BASELINE_USD:.2f}x (stop above 3x); this pass ${sum(c['cost'] for c in ours):.4f}")
     return 0
 
 

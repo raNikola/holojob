@@ -1,4 +1,4 @@
-"""Qualification (python/job_scoring/qualification.py): what leaves the server, and the rule that silence never fails an ad."""
+"""Qualification (python/job_scoring/qualification.py): what leaves the server, what may disqualify, and that silence never lowers a match."""
 
 import sys
 from pathlib import Path
@@ -28,29 +28,52 @@ def test_the_record_holds_no_identifier_place_salary_target_or_employer():
         assert secret not in block["text"]
 
 
-def item(kind, years=None):
-    return {"id": "r1", "kind": kind, "years": years}
+def marked(*answers, kinds=()):
+    items = [{"id": f"r{n}", "kind": (kinds[n - 1] if n <= len(kinds) else "experience"), "text": f"req {n}"} for n in range(1, len(answers) + 1)]
+    given = [{"id": f"r{n}", "tier": a[0], "status": a[1], "evidence": a[2], "sameAs": a[3] if len(a) > 3 else ""} for n, a in enumerate(answers, 1)]
+    return q.fold(q.anchor(given, items, ["H1", "B1"], ["B1"]))
 
 
-def mark(kind, status, evidence, years=None):
-    answers = [{"id": "r1", "status": status, "evidence": evidence}]
-    return q.anchor(answers, [item(kind, years)], ["H1", "B1"], ["B1"], 7)["r1"]
+def test_silence_is_unknown_not_a_gap():
+    assert marked(("detail", "gap", []))[0]["status"] == "unknown"  # a tool the record never names
+    assert marked(("detail", "gap", ["B1"]))[0]["status"] == "gap"  # the record says there is none
+    assert marked(("core", "met", ["Z9"]))[0]["status"] == "unknown"
+    assert marked(("core", "met", ["B1"]))[0]["status"] == "unknown"
 
 
-def test_silence_never_fails_a_requirement():
-    assert mark("skill", "not_met", ["H1"]) == "unknown"  # a tool the record never names
-    assert mark("domain", "not_met", ["H1"]) == "unknown"
-    assert mark("experience", "not_met", []) == "unknown"
-    assert mark("domain", "not_met", ["B1"]) == "not_met"  # the record says there is none
+def test_unknown_and_details_do_not_lower_the_percentage_and_one_gap_is_paid_once():
+    base = q.measure(marked(("core", "met", ["H1"]), ("core", "gap", [])))
+    more = q.measure(marked(("core", "met", ["H1"]), ("core", "gap", []), ("core", "unknown", []), ("detail", "gap", ["B1"]), ("core", "gap", [], "r2")))
+    assert base["percent"] == more["percent"] == 50
+    assert more["coverage"] < base["coverage"]
 
 
-def test_met_needs_a_line_that_shows_it():
-    assert mark("skill", "met", ["Z9"]) == "unknown"
-    assert mark("skill", "met", ["B1"]) == "unknown"
-    assert mark("experience", "met", ["H1"], years=10) == "unknown"
-    assert mark("experience", "met", ["H1"], years=5) == "met"
+def row(**extra):
+    reqs = [{"kind": "experience", "importance": "must", "text": "ran a roadmap"}]
+    return {"llmFacts": {"_fingerprint": "x", "requirements": reqs}, **extra}
 
 
-def test_a_blocked_ad_is_a_miss_and_an_unread_one_has_no_verdict():
-    assert q.decide({"blockedBy": [{"kind": "language"}]}, None)["verdict"] == q.MISS
+def answered(status):
+    return {"answers": [{"id": "r1", "tier": "core", "status": status, "evidence": ["H1"], "sameAs": ""}], "ids": ["H1"], "noneIds": []}
+
+
+def test_a_professional_gap_never_blocks_and_eligibility_always_does():
+    assert q.decide(row(), answered("gap"))["state"] == q.MATCHED
+    assert q.decide(row(blockedBy=[{"kind": "language"}]), answered("met"))["state"] == q.BLOCKED
+
+
+def test_an_unknown_work_permit_changes_nothing_and_an_unconfirmed_hard_condition_is_unclear():
+    plain = q.decide(row(), answered("met"))
+    permit = q.decide(row(eligibility={"state": "unknown"}, regional={"outcome": "unconfirmed", "code": "support_unconfirmed"}), answered("met"))
+    assert (permit["state"], permit["percent"]) == (plain["state"], plain["percent"])
+    assert q.decide(row(languageState={"unconfirmed": [{"language": "German"}]}), answered("met"))["state"] == q.UNCLEAR
+
+
+def test_too_little_known_is_unclear_not_a_band():
+    assert q.decide(row(), answered("unknown"))["state"] == q.UNCLEAR
     assert q.decide({"blockedBy": []}, None) is None
+
+
+def test_a_first_round_answer_is_never_read_as_a_verdict():
+    reqs = q.reqs_hash(row())
+    assert q.Answers({"old": {"reqs": reqs, "answers": []}}).find(row())[0] is None
