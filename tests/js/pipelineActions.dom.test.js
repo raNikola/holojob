@@ -16,8 +16,8 @@ function stubFetch() {
   const calls = []
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
     calls.push({ url, method: init?.method ?? 'GET' })
-    const body = String(url).includes('cancel') ? { ok: true, requested: true } : { settings: { runLimitUsd: 2, runLimitAds: 300 } }
-    return { ok: true, status: 200, json: async () => body }
+    const body = String(url).includes('cancel') ? { ok: true, result: 'cancel_requested' } : { settings: { runLimitUsd: 2, runLimitAds: 300 } }
+    return { ok: true, status: String(url).includes('cancel') ? 202 : 200, json: async () => body }
   }))
   return calls
 }
@@ -111,5 +111,29 @@ describe('the run buttons', () => {
     expect(calls.some((c) => /cancel/.test(c.url))).toBe(false) // nothing sent before the confirm
     await screen.click(screen.button(/Yes, cancel the run/))
     expect(calls.filter((c) => /cancel/.test(c.url))).toHaveLength(1)
+    expect(screen.text()).toContain('Cancel requested. The run stops at its next safe point.') // only that: nothing says it has stopped
+    expect(screen.text()).not.toMatch(/has stopped/)
+    expect(screen.button(/Cancel run/).disabled).toBe(true) // not offered again once a cancel is on file
+  })
+
+  it('a double click on the confirm sends one request', async () => {
+    const calls = stubFetch()
+    const screen = await mount({ running: 'full', cancel: { runId: 'r1', enabled: true, requested: false } })
+    await screen.click(screen.button(/Cancel run/))
+    const yes = screen.button(/Yes, cancel the run/)
+    await act(async () => { yes.click(); yes.click() })
+    expect(calls.filter((c) => /cancel/.test(c.url))).toHaveLength(1)
+  })
+
+  it('says what the server said when nothing was requested, and a refusal in red words, writing nothing to the browser', async () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url).includes('cancel')
+      ? { ok: false, status: 409, json: async () => ({ ok: false, result: 'not_cancellable', message: 'Only a Re-scrape can be cancelled. Nothing changed.' }) }
+      : { ok: true, status: 200, json: async () => ({ settings: {} }) })))
+    const screen = await mount({ running: 'full', cancel: { runId: 'r1', enabled: true, requested: false } })
+    await screen.click(screen.button(/Cancel run/))
+    await screen.click(screen.button(/Yes, cancel the run/))
+    expect(screen.text()).toContain('Only a Re-scrape can be cancelled. Nothing changed.')
+    expect(write).not.toHaveBeenCalled()
   })
 })

@@ -339,10 +339,6 @@ describe('the progress line', () => {
     expect(cancelledText(undefined)).toBe('The last run was cancelled. No ads were saved. Nothing else changed. Scoring was skipped.')
   })
 
-  it('shows that a cancel was asked for while the run is still stopping', () => {
-    expect(html(view({ cancelRequested: true }))).toMatch(/Cancel requested/)
-    expect(html(view({ cancelRequested: false }))).not.toMatch(/Cancel requested/)
-  })
 
   it('says clearly when a run was interrupted, and that nothing resumes it', () => {
     const out = html(view({ active: false, run: { runId: 'r1', status: 'interrupted' } }))

@@ -36,13 +36,16 @@ export function runStatusText(running, runningSource) {
 function RunControls({ running, runningSource, locked, cancel, onRunFull, onProcessPending, onRecalculate }) {
   const [step, setStep] = useState('idle') // idle | confirming | sending
   const [said, setSaid] = useState(null)
+  const [asked, setAsked] = useState(false) // this page's own cancel was accepted; the server's flag (`cancel.requested`) follows on the next poll
   const sending = useRef(false)
-  const canCancel = Boolean(running) && Boolean(cancel?.enabled) && !cancel?.requested
+  const requested = Boolean(cancel?.requested) || asked
+  const canCancel = Boolean(running) && Boolean(cancel?.enabled) && !requested
 
   useEffect(() => {
     if (!running) {
       setStep('idle')
       setSaid(null)
+      setAsked(false)
     }
   }, [running])
 
@@ -52,6 +55,7 @@ function RunControls({ running, runningSource, locked, cancel, onRunFull, onProc
     setStep('sending')
     try {
       const answer = classifyCancel(await cancelRun(cancel.runId))
+      if (answer.kind === 'requested') setAsked(true)
       setSaid(answer.kind === 'requested' ? null : { tone: answer.kind === 'refused' ? 'error' : 'info', text: answer.message })
     } catch (error) {
       setSaid({ tone: 'error', text: `The cancel request could not be sent (${error.message}). Nothing changed. Try again.` })
@@ -70,15 +74,16 @@ function RunControls({ running, runningSource, locked, cancel, onRunFull, onProc
         <Button variant="secondary" className="!min-h-0 !py-1 !text-xs" onClick={() => setStep('idle')} disabled={step === 'sending'}>Keep running</Button>
       </span>
     )
+  } else if (said) {
+    // what the server answered to a cancel that was not accepted: it stays until the next cancel or the end of the run
+    status = <span className={said.tone === 'error' ? 'text-red-700 dark:text-red-300' : ''}>{said.text}</span>
   } else if (running) {
     status = (
       <span className="flex items-center gap-2">
         <Loader2 className="h-4 w-4 shrink-0 animate-spin text-teal-600" aria-hidden="true" />
-        {cancel?.requested ? `${runStatusText(running, runningSource)}. ${CANCEL_REQUESTED_TEXT}` : runStatusText(running, runningSource)}
+        {requested ? `${runStatusText(running, runningSource)}. ${CANCEL_REQUESTED_TEXT}` : runStatusText(running, runningSource)}
       </span>
     )
-  } else if (said) {
-    status = <span className={said.tone === 'error' ? 'text-red-700 dark:text-red-300' : ''}>{said.text}</span>
   }
 
   return (
