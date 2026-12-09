@@ -25,11 +25,10 @@ describe('full pipeline', () => {
     expect(parseStoppedStep('some other error')).toEqual({ failedStep: null, reason: null })
   })
 
-  it('the button runs one server-side pipeline, not discovery and scoring separately, and never judges', () => {
-    const ui = fs.readFileSync('src/components/jobs/PipelineOrchestrator.jsx', 'utf8')
-    const full = ui.slice(ui.indexOf('const handleFullPipeline'), ui.indexOf('}, [syncInputs, providers, country, profile, importPayload, runTailorStep])'))
-    expect(full).toContain('runFullPipeline(')
-    expect(full).not.toMatch(/runDiscovery\(|runScoring\(|runJudgedScoring/)
+  it('the old browser Run Full Pipeline is gone, and the server-side chain never judges', () => {
+    expect(fs.existsSync('src/components/jobs/PipelineOrchestrator.jsx')).toBe(false)
+    const client = fs.readFileSync('src/modules/jobs/pipelineRunner.js', 'utf8')
+    expect(client).not.toMatch(/runFullPipeline|runDiscovery|runJudgedScoring|previewJudge/)
     const route = fs.readFileSync('scripts/run-pipeline.js', 'utf8')
     expect(route).not.toContain("'--judge'")
   })

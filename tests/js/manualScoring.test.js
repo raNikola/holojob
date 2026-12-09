@@ -347,7 +347,6 @@ describe('owner-only fields stay local on the new path', () => {
 
 describe('every place that replaces the job list goes through importJobsFromFile', () => {
   it.each([
-    'src/components/jobs/PipelineOrchestrator.jsx',
     'src/modules/jobs/usePipelineAutoRefresh.js',
     'src/components/jobs/JobImportPanel.jsx',
     'src/components/settings/SettingsHome.jsx',

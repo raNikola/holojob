@@ -19,7 +19,6 @@ import AuthorizationBadge from './AuthorizationBadge'
 import JobDescription from './JobDescription'
 import { formatSeen, historyBadges } from '../../modules/jobs/jobHistory'
 import { formatMonthlyEur, salaryBadges } from '../../modules/jobs/jobSalary'
-import FitJudgementSection, { isFitReason } from './FitJudgementSection'
 import FitAssessmentSection from './FitAssessmentSection'
 import MatchSection from './MatchSection'
 import ManualJobSection from './ManualJobSection'
@@ -97,7 +96,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
   // A state the owner should see beside the score, not a reason it scored well: a cap, or a check that did not run / could not confirm.
   const isLimit = (r) => isCapReason(r) || r.startsWith('Ceiling not evaluated:') || r.startsWith('Clearance unconfirmed:')
   const limits = (job.reasons || []).filter(isLimit)
-  const positiveReasons = (job.reasons || []).filter((r) => !r.startsWith('Red flag:') && !isLimit(r) && !isFitReason(r))
+  const positiveReasons = (job.reasons || []).filter((r) => !r.startsWith('Red flag:') && !isLimit(r) && !r.startsWith('LLM fit:'))
   const provider = getJobProvider(job)
   const workMode = workModeStateOf(job)
   const { unmatchedRequirements, unnamedSkills, unsplit } = splitMissingSkills(job)
@@ -219,7 +218,6 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
               </ul>
             </div>
           )}
-          <FitJudgementSection fit={job.llmFit} />
           <EngineShadowSection shadow={job.engineShadow} />
           {job.redFlags?.length > 0 && (
             <div>

@@ -8,7 +8,7 @@ import { loadJobs } from '../../modules/jobs/jobStorage'
 import { withMatchCuts } from '../../modules/jobs/qualification'
 import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { getTailoredFilenames, resumeDownloadUrl } from '../../modules/jobs/pipelineRunner'
-import { JOBS_TAB_STORAGE_KEY, VIEWS } from '../../modules/appNavigation'
+import { VIEWS } from '../../modules/appNavigation'
 
 function formatDate(value) {
   if (!value) return '—'
@@ -34,14 +34,7 @@ export default function ResumeLibrary({ onNavigate }) {
     [jobs, matchCuts],
   )
 
-  const goToPipeline = () => {
-    try {
-      sessionStorage.setItem(JOBS_TAB_STORAGE_KEY, 'pipeline')
-    } catch {
-      /* ignore */
-    }
-    onNavigate(VIEWS.JOBS)
-  }
+  const goToJobs = () => onNavigate(VIEWS.JOBS)
 
   if (resumeJobs.length === 0) {
     return (
@@ -51,10 +44,10 @@ export default function ResumeLibrary({ onNavigate }) {
           <div>
             <p className="font-medium text-stone-900 dark:text-stone-100">No resumes generated yet</p>
             <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-              Run the pipeline to generate resumes for the first P1 jobs in the scored file (file order, not ranked by fit).
+              Open an ad on the Jobs tab and generate its documents from Job Details.
             </p>
           </div>
-          <Button onClick={goToPipeline}>Generate resumes for the first 5 P1 jobs (file order)</Button>
+          <Button onClick={goToJobs}>Go to the Jobs list</Button>
         </div>
       </Card>
     )

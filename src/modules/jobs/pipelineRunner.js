@@ -42,39 +42,6 @@ export async function probePipelineApi() {
   }
 }
 
-/**
- * Discovery, enrichment and scoring as one run on the server. It stops at the
- * first failed step and the error names it.
- */
-export async function runFullPipeline({ providers, country, intelligence, profile }) {
-  await syncManualJobs()
-  await syncKeptIds().catch(() => false) // forget re-scored ads whose Keep was removed
-  const res = await fetch('/api/pipeline/run', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ providers, country, intelligence, profile }),
-  })
-  const data = await res.json()
-  if (!res.ok) {
-    const stopped = data.failedStep ? `Pipeline stopped at ${data.failedStep}: ${data.reason || data.stderr}` : null
-    throw new Error(stopped || data.stderr || data.error || 'Pipeline run failed')
-  }
-  return data
-}
-
-export async function runDiscovery({ providers, country, locations, intelligence, profile }) {
-  const res = await fetch('/api/discovery/run', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ providers, country, locations, intelligence, profile }),
-  })
-  const data = await res.json()
-  if (!res.ok) {
-    throw new Error(data.stderr || data.error || 'Discovery run failed')
-  }
-  return data
-}
-
 export async function runScoring() {
   // Hand-entered jobs saved while the server was away are handed over first, so this re-score includes them.
   await syncManualJobs()
@@ -90,31 +57,6 @@ export async function runScoring() {
     throw new Error(data.stderr || data.error || 'Scoring run failed')
   }
   return { ...data, keptSynced }
-}
-
-/** What a judged run would send, to whom, and how many jobs; sends nothing. */
-export async function previewJudge() {
-  const res = await fetch('/api/scoring/judge/preview')
-  const data = await res.json()
-  if (!res.ok || !data.ok) throw new Error(data.error || 'Judge preview failed')
-  return data.preview
-}
-
-/**
- * The only client call that sends a candidate digest to an LLM provider.
- * Call it from the confirm dialog, never from a general scoring action.
- */
-export async function runJudgedScoring() {
-  await syncManualJobs()
-  await syncKeptIds().catch(() => false) // forget re-scored ads whose Keep was removed
-  const res = await fetch('/api/scoring/judge', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirm: true }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.stderr || data.error || 'Judged scoring failed')
-  return data
 }
 
 export async function loadLatestDiscoveredJobs() {
