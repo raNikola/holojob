@@ -12,6 +12,7 @@
 
 import { isClosedAd } from './jobHistory.js'
 import { fitScoreOf, rankScoreOf } from './listRanking.js'
+import { matchCutsOf, withMatchCuts } from './qualification.js'
 import { workModeStateOf, WORK_MODE_NOT_STATED } from './workAuthorization.js'
 
 export const RANKING_OFF = Object.freeze({
@@ -39,6 +40,7 @@ export function rankingConfigOf(settings) {
     percentile: Number.isInteger(percentile) && percentile >= 1 && percentile <= 100 ? percentile : null,
     // The most ads of the matched main list (Settings matchTarget): part of the cut, not of the layer, so it alone does not turn the layer on.
     ...(Number.isInteger(settings?.matchTarget) && settings.matchTarget > 0 ? { matchTarget: settings.matchTarget } : {}),
+    ...(matchCutsOf(settings) ? { matchCuts: matchCutsOf(settings) } : {}),
   }
 }
 
@@ -99,8 +101,9 @@ export function percentileLine(scores, percent) {
  * The percentile is taken over the open, scored, not Blocked ads of `rows` after the adjustments (an open decision of the owner: on the raw score instead).
  */
 export function stampRanking(rows, config, reference) {
-  if (!isRankingOn(config)) return rows
-  return rows.map((row) => {
+  const banded = withMatchCuts(rows, config?.matchCuts)
+  if (!isRankingOn(config)) return banded
+  return banded.map((row) => {
     if (fitScoreOf(row) === null) return row
     const adjustments = adjustmentsOf(row, config, reference)
     const points = adjustments.reduce((sum, a) => sum + a.points, 0)
@@ -111,7 +114,7 @@ export function stampRanking(rows, config, reference) {
 }
 
 export function applyRanking(rows, config, { reference, minFitScore }) {
-  if (!isRankingOn(config)) return { rows, line: minFitScore, percentile: null }
+  if (!isRankingOn(config)) return { rows: stampRanking(rows, config, reference), line: minFitScore, percentile: null }
   const stamped = stampRanking(rows, config, reference)
   if (config.percentile === null) return { rows: stamped, line: minFitScore, percentile: null }
   const blocked = (row) => (row?.blockedBy || []).length > 0 || row?.applyRecommendation === 'Blocked'

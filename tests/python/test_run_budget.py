@@ -286,3 +286,10 @@ def test_the_target_defaults_to_200_and_raising_it_or_allowing_matching_needs_th
     assert ai_gate.save_settings({"matchTarget": 100})["ok"] and ai_gate.match_target() == 100, "lowering never asks"
     assert not ai_gate.qualification_allowed(), "candidate data is sent only after the owner turned it on"
     assert ai_gate.save_settings({"allowQualification": True})["needsConfirm"] is True and not ai_gate.qualification_allowed()
+
+
+def test_the_match_thresholds_are_list_options_and_never_the_wrong_way_round():
+    assert ai_gate.match_thresholds({}) == (90, 65) and ai_gate.match_thresholds({"matchHighPercent": 50, "matchMainPercent": 80}) == (90, 65)
+    assert ai_gate.save_settings({"matchHighPercent": 80, "matchMainPercent": 70})["ok"] and ai_gate.match_thresholds() == (80, 70), "no confirm, like minFitScore"
+    assert not ai_gate.save_settings({"matchMainPercent": 85})["ok"] and ai_gate.match_thresholds() == (80, 70)
+    assert ai_gate.validate_settings({"matchHighPercent": 101})[1]

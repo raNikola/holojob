@@ -19,7 +19,7 @@ import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hi
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
-import { hasMatches, matchCounts } from './qualification.js'
+import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
@@ -113,7 +113,7 @@ export function queryJobList({
     offset,
     limit,
     activeWindowDays,
-    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, line, matching), minFitScore: min, line, percentile: layer.percentile },
+    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, line, matching), minFitScore: min, line, percentile: layer.percentile, matchCuts: ranking?.matchCuts ?? DEFAULT_MATCH_CUTS },
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"

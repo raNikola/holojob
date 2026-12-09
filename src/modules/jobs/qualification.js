@@ -2,10 +2,20 @@
 // stamps `qualification` ("matched" | "unclear" | "blocked"), `matchPercent`, `matchCoverage` and `requirementMarks`; this file only names the band,
 // the same way its `band()` does.
 
-export const BAND_HIGH_PERCENT = 90
-export const BAND_MAIN_PERCENT = 65
+/** The defaults of the two thresholds (Settings matchHighPercent / matchMainPercent, edited on the Jobs page; owner decision 2026-12-09). */
+export const DEFAULT_MATCH_CUTS = Object.freeze({ high: 90, main: 65 })
 
-/** The Jobs page's band filters beside Recommended (65% and more) and All active. */
+/** `{ high, main }` from the Settings object, or null when they are not two whole numbers 0..100 with the high one not under the main one. */
+export function matchCutsOf(settings) {
+  const high = settings?.matchHighPercent
+  const main = settings?.matchMainPercent
+  return [high, main].every((v) => Number.isInteger(v) && v >= 0 && v <= 100) && high >= main ? { high, main } : null
+}
+
+/** The matched rows carrying the current thresholds (`matchCuts`, display only), so every reader of a row names the same band. */
+export const withMatchCuts = (rows, cuts) => (cuts ? rows.map((row) => (Number.isInteger(row?.matchPercent) ? { ...row, matchCuts: cuts } : row)) : rows)
+
+/** The Jobs page's band filters beside Recommended (the lower threshold and more) and All active. */
 export const MATCH_VIEWS = ['high', 'unclear', 'low']
 
 /** "high" | "main" | "low" | "unclear" | "blocked", or null for an ad not matched yet. A blocked row is blocked whatever was stamped before. */
@@ -14,8 +24,9 @@ export function matchBandOf(row) {
   if (row?.qualification === 'unclear') return 'unclear'
   const percent = row?.matchPercent
   if (row?.qualification !== 'matched' || !Number.isInteger(percent)) return null
-  if (percent >= BAND_HIGH_PERCENT) return 'high'
-  return percent >= BAND_MAIN_PERCENT ? 'main' : 'low'
+  const cuts = row.matchCuts ?? DEFAULT_MATCH_CUTS
+  if (percent >= cuts.high) return 'high'
+  return percent >= cuts.main ? 'main' : 'low'
 }
 
 /** Whether matching has run at all: until one ad carries a percentage, the list behaves as it did before. */

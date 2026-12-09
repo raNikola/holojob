@@ -10,7 +10,7 @@ const WEIGHTS = [
 const NUMBER = 'w-20 rounded border border-stone-300 px-2 py-1 text-sm dark:border-stone-600 dark:bg-stone-800'
 
 /**
- * The list-view options of the Recommended list (owner decision 2026-12-01: they moved here from Settings > AI budget): the minimum fit score, the top-N-percent
+ * The list-view options of the Recommended list (owner decision 2026-12-01: they moved here from Settings > AI budget): the minimum fit score, the two match thresholds, the top-N-percent
  * cut, the closed/expired switch and the four list-order adjustments. The values stay in the one Settings file (data/ai/settings.json), which the server's list and
  * the browser's own list read; this panel saves only these keys (a partial save), and saving reloads the list through the Settings-saved event.
  */
@@ -43,6 +43,14 @@ export default function ListViewOptions() {
           <label className="flex items-center gap-2">
             <input type="number" min="0" max="100" step="1" className={NUMBER} value={form.minFitScore} onChange={set('minFitScore')} />
             <span>Minimum fit score for Recommended (0 to 100; a starting value, not calibrated)</span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="number" min="0" max="100" step="1" className={NUMBER} value={form.matchHighPercent} onChange={set('matchHighPercent')} />
+            <span>Higher match threshold in percent (the top band)</span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="number" min="0" max="100" step="1" className={NUMBER} value={form.matchMainPercent} onChange={set('matchMainPercent')} />
+            <span>Lower match threshold in percent: matched ads at or above it are Recommended, and Re-scrape reads until it has your target number of them</span>
           </label>
           <label className="flex items-center gap-2">
             <input type="number" min="1" max="100" step="1" className={NUMBER} value={form.recommendedPercentile} onChange={set('recommendedPercentile')} />

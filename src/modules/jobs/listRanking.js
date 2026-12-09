@@ -11,7 +11,7 @@
 // pending the owner's decision.
 
 import { isClosedAd } from './jobHistory.js'
-import { matchBandOf } from './qualification.js'
+import { DEFAULT_MATCH_CUTS, matchBandOf } from './qualification.js'
 
 export const RANK_SCORED = 'scored'
 export const RANK_NOT_SCORED = 'notScored'
@@ -74,10 +74,7 @@ export function defaultGroupOf(row) {
 const GROUP_HEADING = {
   [RANK_SCORED]: 'Ranked by fit: the job-ops fit score, highest first',
   [RANK_NOT_SCORED]: 'Not scored: no job-ops fit score yet',
-  match_high: 'Match 90% or more',
-  match_main: 'Match 65 to 89%',
   match_unclear: 'Unclear: review these yourself',
-  match_low: 'Match below 65%',
   blocked: 'Blocked: a hard rule fails (work authorization, location, language or an explicit barrier)',
   closed: 'Closed or no longer on the board',
 }
@@ -86,5 +83,9 @@ const GROUP_HEADING = {
 export function groupHeading(rows, index) {
   const group = defaultGroupOf(rows[index])
   if (index > 0 && defaultGroupOf(rows[index - 1]) === group) return null
+  const { high, main } = rows[index]?.matchCuts ?? DEFAULT_MATCH_CUTS
+  if (group === 'match_high') return `Match ${high}% or more`
+  if (group === 'match_main') return `Match ${main} to ${high - 1}%`
+  if (group === 'match_low') return `Match below ${main}%`
   return GROUP_HEADING[group]
 }

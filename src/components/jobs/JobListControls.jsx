@@ -1,4 +1,5 @@
 import ListViewOptions from './ListViewOptions'
+import { DEFAULT_MATCH_CUTS } from '../../modules/jobs/qualification'
 
 const MODES = [{ id: 'active', label: 'Active' }, { id: 'all', label: 'History' }]
 
@@ -10,13 +11,14 @@ const MODES = [{ id: 'active', label: 'Active' }, { id: 'all', label: 'History' 
 export function FitViewToggle({ fit, onFitView }) {
   if (!fit) return null
   const c = fit.counts
+  const cuts = fit.matchCuts ?? DEFAULT_MATCH_CUTS
   const bands = c?.matching || ['high', 'unclear', 'low'].includes(fit.view)
   const views = [
     { id: 'recommended', label: `Recommended${c ? ` (${c.recommended})` : ''}` },
     ...(bands ? [
-      { id: 'high', label: `Match 90%+ (${c?.matchHigh ?? 0})` },
+      { id: 'high', label: `Match ${cuts.high}%+ (${c?.matchHigh ?? 0})` },
       { id: 'unclear', label: `Unclear (${c?.unclear ?? 0})` },
-      { id: 'low', label: `Below 65% (${c?.matchLow ?? 0})` },
+      { id: 'low', label: `Below ${cuts.main}% (${c?.matchLow ?? 0})` },
     ] : []),
     { id: 'all', label: `All active${c ? ` (${c.all})` : ''}` },
   ]
@@ -32,7 +34,7 @@ export function FitViewToggle({ fit, onFitView }) {
       </div>
       {c?.matching && (
         <span className="text-xs text-stone-600 dark:text-stone-400">
-          Match 90%+: {c.matchHigh} · 65 to 89%: {c.matchMain} · below 65%: {c.matchLow} · Unclear {c.unclear} · not matched yet {c.notMatched} · Blocked {c.blocked}
+          Match {cuts.high}%+: {c.matchHigh} · {cuts.main} to {cuts.high - 1}%: {c.matchMain} · below {cuts.main}%: {c.matchLow} · Unclear {c.unclear} · not matched yet {c.notMatched} · Blocked {c.blocked}
         </span>
       )}
       {c && !c.matching && (

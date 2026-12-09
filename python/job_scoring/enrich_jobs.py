@@ -748,6 +748,7 @@ class _Matching:
         from scorer import score_job
 
         self.q, self.score_job, self.args = qualification, score_job, args
+        self.cuts = ai_gate.match_thresholds()  # the Jobs page's thresholds: what counts here is what the main list holds
         data = args.jobs.parent.parent
         self.intelligence = json.loads(args.intelligence.read_text(encoding="utf-8")) if args.intelligence.exists() else {}
         self.path = data / "cache" / qualification.STORE_NAME
@@ -788,7 +789,7 @@ class _Matching:
         row = self.row(job)
         if not self.on:
             return not self.q.blocked(row)
-        return self.q.band(self.q.decide(row, self.answers.find(row)[0])) in ("high", "main")
+        return self.q.band(self.q.decide(row, self.answers.find(row)[0]), *self.cuts) in ("high", "main")
 
     def ask(self, job: dict, guard) -> None:
         """One paid match, on disk before this returns. Raises as `complete_json` does."""

@@ -21,7 +21,7 @@ export const ROUTE_FIELDS = ['class', 'reason', 'reasonCode', 'from', 'copyGroup
 export const AD_FIELDS = ['title', 'company', 'location', 'jobUrl', 'provider', 'site', 'isRemote', 'datePosted', 'salary', 'expiresAt']
 
 /** On a composed row for display, and never on a stored one. */
-export const DISPLAY_ONLY_FIELDS = ['class', 'reason', 'reasonCode', 'from', 'copyGroup', 'serverOnly', 'appliedOtherCopy', 'otherCopies', 'historyState', 'historyReason', 'repostCount', 'rankScore', 'rankAdjustments', 'rankExcluded']
+export const DISPLAY_ONLY_FIELDS = ['class', 'reason', 'reasonCode', 'from', 'copyGroup', 'serverOnly', 'appliedOtherCopy', 'otherCopies', 'historyState', 'historyReason', 'repostCount', 'rankScore', 'rankAdjustments', 'rankExcluded', 'matchCuts']
 
 /** A composed row without what must not be stored or sent on. */
 export function stripDisplayFields(row) {

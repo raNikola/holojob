@@ -5,6 +5,8 @@ import Button from '../ui/Button'
 import FitTier from '../jobs/FitTier'
 import { defaultOrder } from '../../modules/jobs/jobTableModel'
 import { loadJobs } from '../../modules/jobs/jobStorage'
+import { withMatchCuts } from '../../modules/jobs/qualification'
+import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { getTailoredFilenames, resumeDownloadUrl } from '../../modules/jobs/pipelineRunner'
 import { JOBS_TAB_STORAGE_KEY, VIEWS } from '../../modules/appNavigation'
 
@@ -19,6 +21,7 @@ function formatDate(value) {
 
 export default function ResumeLibrary({ onNavigate }) {
   const [jobs, setJobs] = useState([])
+  const matchCuts = useRankingSettings()?.matchCuts
 
   useEffect(() => {
     setJobs(loadJobs().jobs)
@@ -27,8 +30,8 @@ export default function ResumeLibrary({ onNavigate }) {
   // The Jobs list's default order (owner decision 2026-11-21, option A): tier, then remote-feasible from Serbia, then newest, then ad id.
   // The Fit Score takes no part in it and is not shown here.
   const resumeJobs = useMemo(
-    () => defaultOrder(jobs.filter((j) => j.tailoredAssets && (j.tailoredAssets.resumeMd || j.tailoredAssets.resumePdf))),
-    [jobs],
+    () => defaultOrder(withMatchCuts(jobs.filter((j) => j.tailoredAssets && (j.tailoredAssets.resumeMd || j.tailoredAssets.resumePdf)), matchCuts)),
+    [jobs, matchCuts],
   )
 
   const goToPipeline = () => {

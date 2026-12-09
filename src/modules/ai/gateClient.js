@@ -49,13 +49,13 @@ export async function loadMinFitScore() {
 
 // The list-view options (owner decision 2026-12-01: they left Settings for the Jobs page). They stay in the one Settings file (data/ai/settings.json): the
 // server's list and the browser's own list both read them there, and a request parameter for them is refused. The Jobs page edits only these keys.
-export const LIST_OPTION_KEYS = ['minFitScore', 'recommendedPercentile', 'rankExcludeClosed', 'rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
+export const LIST_OPTION_KEYS = ['minFitScore', 'matchHighPercent', 'matchMainPercent', 'recommendedPercentile', 'rankExcludeClosed', 'rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
 
 /** The list options as form text from the stored Settings object (an unset weight reads 0, an unset percentile reads empty). */
 export function listOptionsForm(s = {}) {
   const text = (v) => (v == null ? '' : String(v))
   return {
-    minFitScore: text(s.minFitScore), recommendedPercentile: text(s.recommendedPercentile), rankExcludeClosed: Boolean(s.rankExcludeClosed),
+    minFitScore: text(s.minFitScore), matchHighPercent: text(s.matchHighPercent), matchMainPercent: text(s.matchMainPercent), recommendedPercentile: text(s.recommendedPercentile), rankExcludeClosed: Boolean(s.rankExcludeClosed),
     rankWeightAdAge: text(s.rankWeightAdAge ?? 0), rankWeightReposts: text(s.rankWeightReposts ?? 0),
     rankWeightAuthUnconfirmed: text(s.rankWeightAuthUnconfirmed ?? 0), rankWeightModeNotStated: text(s.rankWeightModeNotStated ?? 0),
   }
@@ -66,6 +66,8 @@ export function listOptionsPatch(form) {
   const required = (v) => (String(v).trim() === '' ? NaN : Number(v))
   return {
     minFitScore: required(form.minFitScore),
+    matchHighPercent: required(form.matchHighPercent),
+    matchMainPercent: required(form.matchMainPercent),
     recommendedPercentile: String(form.recommendedPercentile).trim() === '' ? null : Number(form.recommendedPercentile),
     rankExcludeClosed: Boolean(form.rankExcludeClosed),
     rankWeightAdAge: required(form.rankWeightAdAge),

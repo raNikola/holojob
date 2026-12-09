@@ -79,6 +79,15 @@ def test_facts_read_before_matching_was_on_are_matched_without_reading_again(rea
     assert read == [] and matched == ["a", "b"]
 
 
+def test_the_walk_counts_by_the_threshold_set_on_the_jobs_page(reading, monkeypatch):
+    import ai_gate
+
+    assert ai_gate.save_settings({"matchHighPercent": 100, "matchMainPercent": 100})["ok"]
+    monkeypatch.setattr(qualification, "ask", lambda prompt, job_id, *a, **k: [{"id": "r1", "tier": "core", "status": "partial", "evidence": ["W1"]}])
+    read, _, summary = reading("--qualify", "--target", "1")
+    assert read == ["a", "b", "c"] and summary["inList"] == 0, "a 50% match is under the threshold: the walk goes on"
+
+
 def test_without_a_profile_nothing_is_sent_and_the_step_says_so(reading):
     reading.profile.unlink()
     _, matched, summary = reading("--qualify", "--target", "3")

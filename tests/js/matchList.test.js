@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { fitViewCut } from '../../src/modules/jobs/jobListView.js'
 import { compareDefault } from '../../src/modules/jobs/jobTableModel.js'
+import { applyRanking, rankingConfigOf } from '../../src/modules/jobs/rankingLayer.js'
 
 const ad = (jobId, matchPercent, jobopsScore, extra = {}) => ({ jobId, matchPercent, jobopsScore, qualification: 'matched', ...extra })
 const ids = (rows) => rows.map((row) => row.jobId)
@@ -30,6 +31,14 @@ describe('the matched main list', () => {
 
   it('orders by band first and the fit score within a band', () => {
     expect(ids([...rows].sort(compareDefault)).slice(0, 3)).toEqual(['high', 'main', 'saved'])
+  })
+
+  it('follows the thresholds set on the Jobs page', () => {
+    const config = rankingConfigOf({ matchHighPercent: 70, matchMainPercent: 64, matchTarget: 2 })
+    const banded = applyRanking(rows, config, { reference: 0, minFitScore: 70 }).rows
+    expect(ids(fitViewCut(banded, 'high', 70))).toEqual(['high', 'saved'])
+    expect(ids(fitViewCut(banded, 'recommended', 70))).toEqual(['high', 'main', 'low', 'saved'])
+    expect(ids(fitViewCut(banded, 'recommended', 70, { target: config.matchTarget }))).toEqual(['high', 'main', 'saved'])
   })
 
   it('keeps the earlier fit-score cut until an ad has been matched', () => {

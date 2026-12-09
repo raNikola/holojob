@@ -125,6 +125,10 @@ DEFAULT_SETTINGS = {
     # ads are matched at 65% or more, or none above minFitScore is left (whole number 0..MAX_COUNT; 0 = reads only Applied, Saved and Keep ads).
     # Raising it can spend more, so it needs the confirm.
     "matchTarget": 200,
+    # The two match-percentage thresholds of the bands (owner decision 2026-12-09; whole numbers 0..100, the high one never under the main one). A match at
+    # matchMainPercent or more is in the main list and counts toward matchTarget. List options: edited on the Jobs page, like minFitScore, no confirm.
+    "matchHighPercent": 90,
+    "matchMainPercent": 65,
     # Matching a read ad against your profile (python/job_scoring/qualification.py) sends the ad's requirements and a minimal profile record (candidate
     # data; never name, contacts, links, salary or location): off until the owner turns it on (a loosening, so it needs the confirm).
     "allowQualification": False,
@@ -311,6 +315,15 @@ def qualification_allowed(settings: dict | None = None) -> bool:
     """Settings allowQualification: matching sends candidate data, only when the owner allowed it."""
     settings = load_settings() if settings is None else settings
     return settings.get("allowQualification") is True
+
+
+def match_thresholds(settings: dict | None = None) -> tuple[int, int]:
+    """(Settings matchHighPercent, matchMainPercent), or both defaults when either is not a whole number 0..100 or they are the wrong way round."""
+    settings = load_settings() if settings is None else settings
+    high, main = settings.get("matchHighPercent"), settings.get("matchMainPercent")
+    if all(_integer(v) and 0 <= v <= 100 for v in (high, main)) and high >= main:
+        return high, main
+    return DEFAULT_SETTINGS["matchHighPercent"], DEFAULT_SETTINGS["matchMainPercent"]
 
 
 def match_target(settings: dict | None = None) -> int:
@@ -1057,6 +1070,9 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
             errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}, or null to remove it")
     if "minFitScore" in candidate and not (_integer(candidate["minFitScore"]) and 0 <= candidate["minFitScore"] <= 100):
         errors.append("minFitScore must be a whole number from 0 to 100")
+    for key in ("matchHighPercent", "matchMainPercent"):
+        if key in candidate and not (_integer(candidate[key]) and 0 <= candidate[key] <= 100):
+            errors.append(f"{key} must be a whole number from 0 to 100")
     if "matchTarget" in candidate and not (_integer(candidate["matchTarget"]) and 0 <= candidate["matchTarget"] <= MAX_COUNT):
         errors.append(f"matchTarget must be a whole number from 0 to {MAX_COUNT}")
     for key in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated"):
@@ -1161,6 +1177,8 @@ def save_settings(patch, confirm: bool = False) -> dict:
                   "automation": {**current["automation"], **(patch.get("automation") or {})},
                   "roleFilter": {**current["roleFilter"], **(patch.get("roleFilter") or {})},
                   "claudeCodeSubscription": {**current["claudeCodeSubscription"], **(patch.get("claudeCodeSubscription") or {})}}
+        if ("matchHighPercent" in patch or "matchMainPercent" in patch) and merged["matchHighPercent"] < merged["matchMainPercent"]:
+            return {"ok": False, "errors": ["the higher match threshold must not be under the lower one"]}
         increases = _loosening(public_settings(load_settings()), merged)
         if increases and not confirm:
             return {"ok": False, "needsConfirm": True, "increases": increases}
