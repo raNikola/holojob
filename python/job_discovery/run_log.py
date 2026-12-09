@@ -244,9 +244,14 @@ def set_search_new(record: dict, source_name: str, parts: list, new_ids: set) ->
                     row["new"] = counts[part]
 
 
-def finish(record: dict, *, exit_ok: bool, cancelled: bool = False) -> dict:
+def finish(record: dict, *, exit_ok: bool, cancelled: bool = False, sources_expected: bool = True) -> dict:
+    """`sources_expected` False is a run with no discovery (Process pending jobs): no source row is the normal case, and the status follows the exit alone."""
     if cancelled:
         record["status"] = "cancelled"  # its own outcome: not a failure, and never "ok" (the scrape did not run to its end)
+        record["finishedAt"] = _now().isoformat()
+        return record
+    if not sources_expected:
+        record["status"] = "ok" if exit_ok else "failed"
         record["finishedAt"] = _now().isoformat()
         return record
     all_statuses = [source["status"] for source in record["sources"]]

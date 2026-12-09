@@ -142,7 +142,48 @@ def parse_args() -> argparse.Namespace:
         metavar="REASON",
         help="run_pipeline.py: the ads were not (all) read by the model, and why; recorded in the meta",
     )
+    p.add_argument(
+        "--record-run",
+        default=None,
+        metavar="RUN_ID",
+        help="Recalculate scores (the Jobs screen): also write a minimal run record under this id (time, duration, counts). Only that route passes it.",
+    )
     return p.parse_args()
+
+
+def _record_recalculation(run_id: str, args: argparse.Namespace) -> int:
+    """Score under the lock this process holds and leave a minimal run record (owner brief 2026-12-09): when, how long, how many ads, whether it worked. A log only:
+    the scoring itself is untouched, and a record that cannot be written never fails or changes the scoring."""
+    try:
+        from job_discovery import run_log  # noqa: PLC0415 - only this route writes a record
+        record = run_log.new_record(run_id, "manual")
+        record["runType"] = "recalculate"  # no `orchestrator`: nothing here can be cancelled
+        saved = run_log.save(record) is not None
+        if saved:
+            run_log.event(record, "run_start", trigger="manual", mode="recalculate")
+    except Exception as exc:  # noqa: BLE001
+        print(f"run record not started: {exc}", file=sys.stderr)
+        saved = False
+    code = 1
+    try:
+        code = score(args)
+    finally:
+        if saved:
+            try:
+                count = None
+                if code == 0 and args.output.exists():
+                    meta = (json.loads(args.output.read_text(encoding="utf-8")).get("meta") or {})
+                    count = meta.get("jobCount") if isinstance(meta.get("jobCount"), int) else None
+                record["steps"] = [{"name": "scoring", "status": "ok" if code == 0 else "failed", "exitCode": code}]
+                record["scoring"] = {"jobs": count}
+                if code != 0:
+                    run_log.add_issue(record, "error", "Recalculate scores failed. Nothing was changed in the list.")
+                run_log.finish(record, exit_ok=code == 0, sources_expected=False)
+                run_log.save(record)
+                run_log.event(record, "run_end", status=record["status"])
+            except Exception as exc:  # noqa: BLE001
+                print(f"run record not finished: {exc}", file=sys.stderr)
+    return code
 
 
 def main() -> int:
@@ -157,6 +198,8 @@ def main() -> int:
         print(pipeline_lock.BUSY_MESSAGE, file=sys.stderr)
         return pipeline_lock.EXIT_LOCKED
     try:
+        if args.record_run and not args.judge and args.record_run.isalnum() and len(args.record_run) <= 32:
+            return _record_recalculation(args.record_run, args)
         return score(args)
     finally:
         lock.release()

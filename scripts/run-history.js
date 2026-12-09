@@ -36,7 +36,9 @@ const TRIGGERS = ['manual', 'pipeline', 'scheduled']
 const RUN_STATUSES = ['ok', 'waiting', 'partial', 'failed', 'skipped', 'running', 'interrupted', 'cancelled']
 const SOURCE_STATUSES = ['ok', 'partial', 'failed', 'skipped']
 const STEP_NAMES = ['discovery', 'classification', 'reading', 'fit', 'jobops', 'fit-line', 'scoring-prepare', 'engine', 'scoring']
-const CANCEL_OUTCOMES = ['collected_ads_saved', 'stopped_nothing_imported', 'imported_before_cancel', 'finished_before_cancel']
+const CANCEL_OUTCOMES = ['collected_ads_saved', 'stopped_nothing_imported', 'imported_before_cancel', 'finished_before_cancel', 'stopped_pending']
+// Run types of the Activity screen (owner brief 2026-12-09). A record written before `runType` existed is read by its shape: see `runTypeOf`.
+const RUN_TYPES = ['full', 'pending', 'recalculate', 'legacy']
 const IMPORT_KINDS = ['complete', 'partial', 'nothing', 'refused']
 const MAX_EVENTS = 200
 const MAX_EVENT_LOG_BYTES = 1024 * 1024
@@ -95,6 +97,8 @@ const WHOLE = [
   /^Cancelled\. (?:\d+ collected ads were saved|No ads were saved)\. Nothing else changed\. Scoring was skipped\.$/,
   /^Cancelled\. The scrape had to be stopped hard: nothing was imported and no job changed\. Scoring was skipped\.$/,
   /^The cancel came after the import was committed, so the scrape counts as any run\. Scoring was skipped; Re-score runs it\.$/,
+  /^Cancelled\. Paid answers already received are kept and no ad was added or removed\. Scoring was skipped; Recalculate scores runs it\.$/,
+  /^Recalculate scores failed\. Nothing was changed in the list\.$/,
   /^board [\w.-]{1,60} answered with 0 ads; its open ads were kept$/,
   // python jobspy_provider (_state_warnings, _deferred_warnings, the cap-split line) and stapply_provider: fixed texts with counts only. A text that names a
   // search, a place or an exception ("narrower search <term> @ <place>: ...", "<part>: LinkedIn could not be read ...") is not here and stays withheld.
@@ -497,6 +501,8 @@ export function project(record, { alive = true, cancelRequested = false } = {}) 
   return {
     runId: record.runId,
     trigger: pick(record.trigger, TRIGGERS, 'unknown'),
+    runType: runTypeOf(record),
+    scoring: record.scoring && typeof record.scoring === 'object' ? { jobs: count(record.scoring.jobs) } : null, // a Recalculate scores record: how many ads it scored
     status,
     inferred,
     startedAt,
@@ -533,6 +539,12 @@ export function project(record, { alive = true, cancelRequested = false } = {}) 
     incompleteCommit: Boolean(record.incompleteCommit),
     recorded: { import: imported !== null, sourceTimes: sources.some((one) => one.startedAt !== null) },
   }
+}
+
+/** The run type of a record: the stored one, else by shape (old records: a Re-scrape has `orchestrator`; a pipeline or direct discovery is `legacy`). Never blank. */
+export function runTypeOf(record) {
+  if (RUN_TYPES.includes(record?.runType)) return record.runType
+  return record?.orchestrator === 'rescrape' ? 'full' : 'legacy'
 }
 
 // --- the query and the list ----------------------------------------------------------------------------------------------------

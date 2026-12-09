@@ -96,6 +96,18 @@ describe('the list', () => {
   })
 })
 
+describe('the run type', () => {
+  it('is the stored one, and an older record gets one by its shape, never blank', () => {
+    plant(1, { runType: 'pending', orchestrator: 'rescrape' })
+    plant(2, { orchestrator: 'rescrape' })
+    plant(3, { trigger: 'pipeline' })
+    plant(4, { runType: 'recalculate', sources: [] })
+    plant(5, { runType: 'something else' })
+    const types = Object.fromEntries(list().body.runs.map((run) => [run.runId, run.runType]))
+    expect(types).toEqual({ run0001: 'pending', run0002: 'full', run0003: 'legacy', run0004: 'recalculate', run0005: 'legacy' })
+  })
+})
+
 describe('what a run shows', () => {
   it('keeps returned, collected, filtered out, saved, new and refreshed apart', () => {
     plant(1, { sources: [
@@ -397,7 +409,7 @@ describe('the allow-list', () => {
     seeded()
     const [run] = list().body.runs
     expect(Object.keys(run).sort()).toEqual(['canCancel', 'cancel', 'cancelRequested', 'classification', 'counts', 'durationSeconds', 'finishedAt', 'import', 'incompleteCommit', 'inferred', 'issues', 'issuesCount', 'paid',
-      'protectedAds', 'recorded', 'runId', 'sources', 'staging', 'startedAt', 'status', 'steps', 'trigger'])
+      'protectedAds', 'recorded', 'runId', 'runType', 'scoring', 'sources', 'staging', 'startedAt', 'status', 'steps', 'trigger'])
     expect(Object.keys(run.sources[0]).sort()).toEqual(['boardsFailed', 'collected', 'completeRead', 'durationSeconds', 'engine', 'error', 'filterReasons', 'filteredOut', 'finishedAt', 'harvested', 'name', 'new', 'proof', 'readClass', 'returned', 'searchStates', 'searches', 'skipReason', 'startedAt', 'status', 'textCheck'])
     expect(Object.keys(run.issues[0]).sort()).toEqual(['level', 'message', 'source'])
     expect(Object.keys(run.steps[0]).sort()).toEqual(['exitCode', 'name', 'status'])

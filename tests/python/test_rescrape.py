@@ -639,9 +639,9 @@ def fake(tmp_path):
     (tmp_path / "fake_paid.py").write_text(FAKE_PAID.format(marks=str(marks)))
     started = []
 
-    def start(*, run_id=RUN_ID, stdout=subprocess.DEVNULL, **env):
+    def start(*, run_id=RUN_ID, stdout=subprocess.DEVNULL, args=("--providers", "serbia"), **env):
         proc = subprocess.Popen(
-            [sys.executable, str(tmp_path / "driver.py"), "start", "--run-id", run_id, "--providers", "serbia"],
+            [sys.executable, str(tmp_path / "driver.py"), "start", "--run-id", run_id, *args],
             stdin=subprocess.DEVNULL, stdout=stdout, stderr=stdout, start_new_session=True,
             env={**os.environ, **env},
         )
@@ -794,6 +794,69 @@ def test_the_start_sweeps_a_dead_record(fake):
     running_record()
     assert fake.start().wait(30) == 0
     assert on_disk("dead")["status"] == "interrupted"
+
+
+# --- Process pending jobs: the same orchestrator with no discovery (owner brief 2026-12-09) --------------------------------------------------------
+
+PENDING = ("--mode", "pending")
+
+
+def test_process_pending_runs_the_same_passes_and_scoring_but_no_discovery_and_needs_no_providers(fake):
+    assert fake.start(args=PENDING).wait(30) == 0
+    assert not (fake.marks / "discovery-started").exists(), "no discovery step ran"
+    assert (fake.marks / "scoring-done").exists(), "no import gate: scoring runs although nothing was imported"
+    saved = on_disk(RUN_ID)
+    assert saved["runType"] == "pending" and saved["orchestrator"] == "rescrape" and saved["trigger"] == "manual"
+    assert saved["status"] == "ok" and saved["sources"] == [] and "import" not in saved
+    names = [s["name"] for s in saved["steps"] if s["name"] not in ("scoring-prepare", "fit-line")]
+    assert names == ["classification", "reading", "classification", "reading", "scoring"], "the same paid passes in the same order, both walks, then scoring"
+    assert order(fake) == PASSES, "the passes of a full run, one for one"
+    assert any(e["type"] == "step_skipped" and e.get("step") == "discovery" and e.get("reason") == "not_requested" for e in events_of(saved))
+    assert lock_is_free()
+
+
+def test_a_full_run_is_stamped_full_and_a_full_run_still_needs_providers(fake, tmp_path):
+    assert fake.start().wait(30) == 0
+    assert on_disk(RUN_ID)["runType"] == "full"
+    assert run_rescrape.main(["start", "--run-id", "x1"]) == 2, "no providers and no pending mode: nothing starts"
+
+
+def test_process_pending_shares_the_one_budget_and_the_settings_limits(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10, allowEngineFill=False)
+    plan = {"classification:new": {"ids": ["a", "b", "c"], "each": 0.1}, "reading:rank": {"ids": ["b", "c", "d"], "each": 0.2}}
+    assert fake.start(args=PENDING, FAKE_PAID=json.dumps(plan)).wait(30) == 0
+    reading = call(fake, "reading", "rank")
+    assert [flag(reading, f) for f in ("--max-usd", "--max-ads")] == ["0.700000", "7"], "the same remainder arithmetic as a full run"
+    saved = on_disk(RUN_ID)
+    assert saved["paid"]["limits"] == {"usd": 1.0, "ads": 10} and round(saved["paid"]["spentUsd"], 4) == 0.9
+
+
+def test_a_limit_stop_in_process_pending_is_waiting_not_ok(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=2)
+    plan = {"classification:new": {"ids": ["a", "b"], "each": 0.05, "waiting": 5, "stopped": "run_ads"}}
+    assert fake.start(args=PENDING, FAKE_PAID=json.dumps(plan)).wait(30) == 0
+    assert on_disk(RUN_ID)["status"] == "waiting"
+
+
+def test_a_failed_scoring_fails_a_process_pending_run(fake):
+    assert fake.start(args=PENDING, FAKE_SCORING_EXIT="1").wait(30) == 1
+    assert on_disk(RUN_ID)["status"] == "failed"
+
+
+def test_process_pending_holds_the_same_lock(fake, held):
+    assert fake.start(args=PENDING).wait(30) == pipeline_lock.EXIT_LOCKED
+
+
+def test_a_cancel_of_process_pending_is_a_cancelled_run_with_its_own_words(fake):
+    proc = fake.start(args=PENDING, FAKE_SCORING_WAIT="1")
+    assert wait_for(lambda: (fake.marks / "scoring-started").exists())
+    answer = run_rescrape.cancel(RUN_ID)
+    assert answer["result"] == "cancel_requested" and answer["runType"] == "pending"
+    assert proc.wait(30) in (0, 1)
+    saved = on_disk(RUN_ID)
+    assert saved["status"] == "cancelled" and saved["cancel"]["outcome"] == "stopped_pending"
+    assert not any("collected ads were saved" in i["message"] for i in saved["issues"]), "a run with no discovery saved no ads and must not say so"
+    assert lock_is_free()
 
 
 def test_a_bad_run_id_starts_nothing():

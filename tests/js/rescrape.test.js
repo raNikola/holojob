@@ -163,6 +163,14 @@ describe('starting a run', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('starts Process pending jobs with no providers, no country and no sources to leave out', async () => {
+    const { spawnFn, calls } = fakeSpawn()
+    const ok = await startRescrape({ mode: 'pending', providers: 'jobspy', country: 'Serbia', excludeProviders: ['jobspy'] }, { spawnFn, ...idle, ...noMirrors })
+    expect(ok.status).toBe(202)
+    expect(calls[0].args.slice(1)).toEqual(['start', '--run-id', ok.body.runId, '--mode', 'pending'])
+    expect((await startRescrape({ mode: 'discover' }, { spawnFn, ...idle, ...noMirrors })).status).toBe(422)
+  })
+
   it('does not touch the mirrors or start anything when a run is active', async () => {
     const { spawnFn, calls } = fakeSpawn()
     let wrote = false

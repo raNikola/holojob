@@ -13,6 +13,7 @@ never a silent wait. Re-scrape is manual: independent of `automation.enabled`. N
 The browser only starts it and reads its status (scripts/run-rescrape.js), so closing the tab cannot skip scoring.
 
     run_rescrape.py start --run-id ID --providers P [--country C]    0 ok, 1 failed, 2 bad input, 75 another run holds the lock
+    run_rescrape.py start --run-id ID --mode pending                 "Process pending jobs": the same run with no discovery (owner brief 2026-12-09)
     run_rescrape.py reconcile      JSON: is a run alive; marks dead records interrupted; reports a stale commit marker
     run_rescrape.py cancel --run-id ID    JSON: ask a running Re-scrape to stop (S6); takes no lock, writes one small file, changes no data
     run_rescrape.py hold           prints "locked" and keeps the lock until stdin closes; 75 when held (backup restore)
@@ -76,6 +77,7 @@ RUN_ID = re.compile(r"^[0-9A-Za-z]{1,32}$")
 OUTPUT_TAIL_LINES = 3
 CANCEL_POLL_SECONDS = 0.2
 CANCEL_GRACE_SECONDS = float(os.environ.get("HOLOJOB_CANCEL_GRACE_SECONDS") or 20)
+RUN_TYPES = {"full": "full", "pending": "pending"}  # --mode -> the record's `runType` (Activity: Run full pipeline / Process pending jobs)
 FINISHED = ("ok", "waiting", "partial", "failed", "skipped", "interrupted", "cancelled")
 
 
@@ -532,8 +534,15 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
 
 
 def start(args) -> int:
+    """One run. `--mode full` (default) is today's Re-scrape: discovery, then `intake`. `--mode pending` is the same run with NO discovery: it skips the
+    "nothing imported, so no scoring" gate that only a discovery can raise, needs no providers, and runs `intake` unchanged (same passes in the same order,
+    both walks, one shared budget from Settings, final scoring), under the same lock, record, event log and cancel. One orchestrator, two entry modes."""
+    mode = getattr(args, "mode", "full") or "full"
     if not RUN_ID.match(args.run_id):
         print("Bad run id", file=sys.stderr)
+        return 2
+    if mode not in RUN_TYPES or (mode == "full" and not args.providers):
+        print("Bad mode, or no providers for a full run", file=sys.stderr)
         return 2
     lock = pipeline_lock.acquire()
     if lock is None:
@@ -543,14 +552,20 @@ def start(args) -> int:
         run_log.sweep_interrupted()
         record = run_log.new_record(args.run_id, "manual")
         record["orchestrator"] = "rescrape"  # the only run a cancel may address
+        record["runType"] = RUN_TYPES[mode]
         if run_log.save(record) is None:
             print("Cannot write the run record; nothing started.", file=sys.stderr)
             return 1
-        run_log.event(record, "run_start", trigger="manual")
+        run_log.event(record, "run_start", trigger="manual", mode=mode)
         succeeded = True
         paid_failed = False
         try:
-            for name, cmd in step_commands(args):  # discovery
+            if mode == "pending":
+                # No discovery: the ledger and the list stay as they are, and the paid passes work on what is already there. Nothing was "imported", so the
+                # gate that skips scoring after an empty discovery does not apply; a cancel can only stop the paid steps and the scoring.
+                run_log.event(record, "step_skipped", step="discovery", reason="not_requested")
+                record, succeeded, paid_failed = intake(record, lock)
+            for name, cmd in (step_commands(args) if mode == "full" else []):  # discovery
                 record, succeeded, _ = run_step(record, name, cmd, lock)
                 if not succeeded:
                     break  # as the browser did: a failed discovery is not scored
@@ -566,9 +581,9 @@ def start(args) -> int:
             succeeded = False
             run_log.add_issue(record, "error", f"The run stopped: {exc}")
             run_log.event(record, "error", message=f"The run stopped: {exc}")
-        cancelled, succeeded = settle_cancel(record, succeeded)
+        cancelled, succeeded = settle_cancel(record, succeeded, mode)
         record["protectedAds"] = protected_check(record, cancelled or run_log.cancel_requested(record))
-        finished = run_log.finish(record, exit_ok=succeeded, cancelled=cancelled)
+        finished = run_log.finish(record, exit_ok=succeeded, cancelled=cancelled, sources_expected=(mode == "full"))
         if finished["status"] == "ok" and paid_failed:
             finished["status"] = "partial"  # a paid step failed (its issue says which); sources are fine
         elif finished["status"] == "ok" and ((finished.get("paid") or {}).get("waiting") or (finished.get("paid") or {}).get("unknownWaiting")):
@@ -591,7 +606,7 @@ def protected_check(record: dict, cancelled: bool) -> dict:
         return {"unavailable": True}
 
 
-def settle_cancel(record: dict, succeeded: bool) -> tuple[bool, bool]:
+def settle_cancel(record: dict, succeeded: bool, mode: str = "full") -> tuple[bool, bool]:
     """After the steps: write what a cancel request amounted to into the record. Returns (the run is a cancelled one, the run succeeded).
 
     cancelled: the scrape was stopped. The ads it had validly collected were saved, and nothing else changed (discovery says so in `cancel`), or, when the step had to
@@ -603,6 +618,14 @@ def settle_cancel(record: dict, succeeded: bool) -> tuple[bool, bool]:
     steps = record.get("steps") or []
     discovery = next((s for s in steps if s["name"] == "discovery"), None)
     scoring = next((s for s in steps if s["name"] == "scoring"), None)
+    if mode == "pending":
+        # No scrape, nothing imported: a cancel that stopped the run before its scoring finished is a cancelled run; one that came too late changes nothing.
+        stopped = bool(run_log.cancel_requested(record) and (scoring is None or scoring["status"] == "cancelled"))
+        if not stopped:
+            return False, succeeded
+        record["cancel"] = {"requestedAt": run_log.cancel_info(record).get("requestedAt"), "outcome": "stopped_pending"}
+        run_log.add_issue(record, "warning", "Cancelled. Paid answers already received are kept and no ad was added or removed. Scoring was skipped; Recalculate scores runs it.")
+        return True, True
     if discovery and discovery["status"] == "cancelled":
         cancel = record.setdefault("cancel", {"requestedAt": run_log.cancel_info(record).get("requestedAt"), "outcome": "stopped_nothing_imported"})
         if cancel["outcome"] == "stopped_nothing_imported":
@@ -691,7 +714,7 @@ def cancel(run_id: str) -> dict:
         return {"result": "already_finished", "status": after.get("status"), "runId": run_id}
     if made:
         run_log.event(record, "cancel_requested")
-    return {"result": "cancel_requested" if made else "cancel_already_requested", "status": after.get("status"), "runId": run_id}
+    return {"result": "cancel_requested" if made else "cancel_already_requested", "status": after.get("status"), "runId": run_id, "runType": record.get("runType", "full")}
 
 
 def reconcile() -> dict:
@@ -723,7 +746,8 @@ def main(argv=None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     begin = commands.add_parser("start")
     begin.add_argument("--run-id", required=True)
-    begin.add_argument("--providers", required=True)
+    begin.add_argument("--providers", default="")  # required for --mode full; checked in start()
+    begin.add_argument("--mode", choices=sorted(RUN_TYPES), default="full")
     begin.add_argument("--country")
     begin.add_argument("--exclude", default="")
     commands.add_parser("reconcile")

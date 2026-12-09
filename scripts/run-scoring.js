@@ -4,6 +4,7 @@
  */
 
 import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -87,6 +88,8 @@ function checkInputs() {
 /** Local scoring. Re-applies cached fit judgements; never calls a model. */
 export function runScoring(opts = {}) {
   const args = [RUN_SCORING]
+  // Recalculate scores leaves a minimal run record in Activity (owner brief 2026-12-09); the id is made here, the record is written by the process holding the lock.
+  if (opts.record !== false) args.push('--record-run', randomBytes(6).toString('hex'))
   if (opts.minScore) args.push('--min-score', String(opts.minScore))
   const blocked = checkInputs()
   return blocked ? Promise.resolve(blocked) : spawnScoring(args)
