@@ -34,8 +34,12 @@ export function statusFilterLabel(value, { legacyBesideTracker = false } = {}) {
   return value
 }
 
-/** The values the Status select offers: the job statuses, with "applied" in place of the legacy one once it is not needed. */
-export function statusFilterOptions(jobStatuses, jobs, store) {
+/**
+ * The values the Status select offers: the job statuses, with "applied" in place of the legacy one once it is not needed. The Active list holds no Applied ad (owner
+ * decision 2026-12-09), so with `active` the select offers neither Applied value: they find nothing there; History finds them.
+ */
+export function statusFilterOptions(jobStatuses, jobs, store, { active = false } = {}) {
+  if (active) return jobStatuses.filter((s) => s !== LEGACY_APPLIED_STATUS)
   const keepLegacy = hasUnmigratedApplied(jobs, store)
   const base = jobStatuses.filter((s) => s !== LEGACY_APPLIED_STATUS || keepLegacy)
   return [...base, APPLIED_FILTER]

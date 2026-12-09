@@ -150,7 +150,7 @@ export function queryJobList({
         providers: getUniqueProviders(base),
         companyOptions: getCompanyOptions(base),
         priorityCounts: countByValue(base, 'priority', SHOWN_PRIORITIES),
-        statusOptions: statusFilterOptions(JOB_STATUSES, base, store),
+        statusOptions: statusFilterOptions(JOB_STATUSES, base, store, { active: mode === 'active' }),
       },
     },
   }

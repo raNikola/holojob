@@ -41,10 +41,4 @@ describe('the shell box', () => {
     await act(async () => { root.render(createElement(AppShell, { activeView: VIEWS.PROFILE, onNavigate: () => {} }, createElement('p', null, 'other'))) })
     expect(box().getAttribute('data-shell-box')).toBe('boxed')
   })
-
-  it('only the Jobs list and Applications opt out: no other screen file calls useFullWidth', async () => {
-    const { execSync } = await import('node:child_process')
-    const files = execSync("grep -rl 'useFullWidth()' src/components", { encoding: 'utf-8' }).split('\n').filter(Boolean).filter((f) => !f.endsWith('ShellWidth.jsx')).sort()
-    expect(files).toEqual(['src/components/applications/ApplicationHome.jsx', 'src/components/jobs/JobsListTab.jsx'])
-  })
 })

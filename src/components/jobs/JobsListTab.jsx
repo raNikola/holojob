@@ -53,7 +53,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
           />
         )}
 
-        <JobFilters filters={filtersShown} searchNote={useComposed && listMode === 'all' ? ALL_SEARCH_NOTE : null} offListDisabledNote={useComposed ? OFF_LIST_NOTE : null} sites={sites} providers={providers} jobs={baseRows} facets={facets} applicationStore={applicationStore} basicProfile={profile?.basicProfile} onChange={onFilterChange} />
+        <JobFilters filters={filtersShown} searchNote={useComposed && listMode === 'all' ? ALL_SEARCH_NOTE : null} offListDisabledNote={useComposed ? OFF_LIST_NOTE : null} sites={sites} providers={providers} jobs={baseRows} facets={facets} applicationStore={applicationStore} activeList={listMode === 'active'} basicProfile={profile?.basicProfile} onChange={onFilterChange} />
         <BulkActionsBar
           selectedCount={selectedJobIds.size}
           running={bulkRunning}

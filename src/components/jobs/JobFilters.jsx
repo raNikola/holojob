@@ -49,7 +49,7 @@ function Checkbox({ label, help, checked, onChange, className = 'self-end pb-2.5
 
 // `facets` is the server list's answer (`counts.facets` of /api/jobs/list): the filter panel's option lists and counts, worked out where the whole list is. Without it
 // they are worked out from `jobs`, as ever (the local list: demo data, no API).
-export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, basicProfile = null, onChange, searchNote = null, offListDisabledNote = null }) {
+export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, searchNote = null, offListDisabledNote = null }) {
   const showScoreFilters = facets ? facets.hasScores : hasMatchScores(jobs)
   const [moreOpen, setMoreOpen] = useState(false)
   // Until the open animation ends the extras clip their content; afterwards dropdowns may extend past the box.
@@ -124,7 +124,7 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
               title="Status"
               value={filters.status}
               onChange={(v) => onChange({ status: v })}
-              options={(facets ? facets.statusOptions : statusFilterOptions(JOB_STATUSES, jobs, applicationStore)).map((value) => ({ value, label: statusFilterLabel(value, { legacyBesideTracker: true }) }))}
+              options={(facets ? facets.statusOptions : statusFilterOptions(JOB_STATUSES, jobs, applicationStore, { active: activeList })).map((value) => ({ value, label: statusFilterLabel(value, { legacyBesideTracker: true }) }))}
               placeholder="All statuses"
             />
           </div>

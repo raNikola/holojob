@@ -281,7 +281,7 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     expect(counts.hasServerOnly).toBe(ref.rows.some((row) => row.serverOnly))
     expect(counts.facets).toEqual({
       hasScores: hasMatchScores(ref.rows), sites: getUniqueSites(ref.rows), providers: getUniqueProviders(ref.rows), companyOptions: getCompanyOptions(ref.rows),
-      priorityCounts: countByValue(ref.rows, 'priority', PRIORITIES.filter((x) => x !== 'Reject')), statusOptions: statusFilterOptions(JOB_STATUSES, ref.rows, ref.store),
+      priorityCounts: countByValue(ref.rows, 'priority', PRIORITIES.filter((x) => x !== 'Reject')), statusOptions: statusFilterOptions(JOB_STATUSES, ref.rows, ref.store, { active: query.mode === 'active' }),
     })
   }
   expect(nonEmpty).toBeGreaterThan(40) // the draw is not all empty answers

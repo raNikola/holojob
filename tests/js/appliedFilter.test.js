@@ -51,6 +51,8 @@ describe('Jobs status filter "applied"', () => {
     expect(hasUnmigratedApplied([legacy[0]], store)).toBe(false)
     expect(statusFilterOptions(JOB_STATUSES, [legacy[0]], store)).toEqual(['new', 'saved', 'rejected', 'applied'])
     expect(statusFilterOptions(JOB_STATUSES, jobs, null)).toEqual(['new', 'saved', 'rejected', 'applied'])
+    // The Active list holds no Applied ad (owner decision 2026-12-09): its select offers neither Applied value; History's does.
+    expect(statusFilterOptions(JOB_STATUSES, legacy, store, { active: true })).toEqual(['new', 'saved', 'rejected'])
   })
 
   it('"applied" is not a job status a row can be set to', () => {
