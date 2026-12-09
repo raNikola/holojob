@@ -158,11 +158,12 @@ export async function mountScreen({ stored = [], file = '../../../src/components
   const { ProfileProvider } = await import('../../../src/context/ProfileContext.jsx')
   // The Jobs screen shows the list its holder keeps (context/JobsHolder.jsx); any other screen is mounted as it is.
   const { JobsProvider } = await import('../../../src/context/JobsHolder.jsx')
+  const { ToastProvider } = await import('../../../src/context/ToastContext.jsx') // from the same module registry as the screen, or its context is a different one
   const holds = /JobDiscoveryScreen/.test(file)
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
-  await act(async () => { root.render(createElement(ProfileProvider, null, holds ? createElement(JobsProvider, null, createElement(Screen, props)) : createElement(Screen, props))) })
+  await act(async () => { root.render(createElement(ToastProvider, null, createElement(ProfileProvider, null, holds ? createElement(JobsProvider, null, createElement(Screen, props)) : createElement(Screen, props)))) })
   await settle()
   const key = storage.JOBS_STORAGE_KEY
   return {

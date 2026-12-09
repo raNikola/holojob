@@ -8,11 +8,14 @@ import { jobMatchKey } from './jobStorage'
 import { writeJobState, writeJobStates } from './jobStateClient'
 import { importJobsFromFile, updateJobRecord, updateJobStatus } from './jobStorage'
 import { tailoredRows } from './screenLoad'
+import { jobStatusLabel } from './manualJob'
+import { useToast } from '../../context/ToastContext'
 
 // The Jobs list's handlers: a status, a bulk action, select-all. Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09), moved as it was.
 export function useJobListActions({ list, state, setState, profile, setSelectedJob }) {
   const { setSelection, serverOn, setStatusError, serverList, serverShown, serverRows, refreshList, filteredJobs, filterKey, selectedJobIds } = list
   const [bulkRunning, setBulkRunning] = useState(false)
+  const { toast } = useToast()
 
   const handleStatusChange = useCallback(async (jobId, status) => {
     const stored = state.jobs.find((j) => j.jobId === jobId)
@@ -21,6 +24,7 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
     try {
       await writeJobState(job, { status })
       setStatusError(null)
+      toast({ kind: 'edited', title: 'Marked job', item: job.title || job.jobId, detail: jobStatusLabel(status) })
     } catch (e) {
       // The server is the single source of truth: any failed write (unreachable included) changes nothing and says so.
       setStatusError(`The status was not saved: ${e.message}`)
@@ -36,7 +40,7 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
       refreshList()
     }
     setSelectedJob((prev) => (prev?.jobId === jobId ? { ...prev, status } : prev))
-  }, [state.jobs, serverShown, serverRows, refreshList, setSelectedJob, setState, setStatusError])
+  }, [state.jobs, serverShown, serverRows, refreshList, setSelectedJob, setState, setStatusError, toast])
 
   const handleJobUpdated = useCallback((updatedJob) => {
     setState((prev) => ({
@@ -108,6 +112,7 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
     try {
       await writeJobStates(items, { status })
       setStatusError(null)
+      toast({ kind: 'edited', title: 'Marked jobs', item: `${items.length} ${items.length === 1 ? 'job' : 'jobs'}`, detail: jobStatusLabel(status) })
     } catch (e) {
       setStatusError(`The status was not saved: ${e.message}`)
       return
@@ -116,7 +121,7 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
     }
     setState((prev) => ({ ...prev, jobs: prev.jobs.map((j) => (selectedJobIds.has(j.jobId) ? { ...j, status } : j)) }))
     if (items.some((item) => !storedIds.has(item.jobId))) refreshList()
-  }, [state.jobs, serverRows, filteredJobs, selectedJobIds, refreshList, setState, setStatusError])
+  }, [state.jobs, serverRows, filteredJobs, selectedJobIds, refreshList, setState, setStatusError, toast])
 
 
   return { bulkRunning, handleStatusChange, handleJobUpdated, handleToggleSelect, handleToggleSelectAll, tailorAsk, setTailorAsk, handleBulkTailor, runBulkTailor, handleBulkStatus }

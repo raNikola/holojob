@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Loader2, Sparkles, Target } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { runAiFeature } from '../../modules/ai/aiClient'
 import { runSkillGapAnalysis } from '../../modules/ai/features/skillGapEngine'
 import { loadAiMemory } from '../../modules/ai/aiMemory'
+import { Notify } from '../../context/ToastContext'
 
 export default function CareerStrategyScreen() {
   const [strategy, setStrategy] = useState(null)
@@ -46,7 +46,7 @@ export default function CareerStrategyScreen() {
         AI career advisor based on your profile, scores, and applications. Suggestions only — you decide what to act on.
       </p>
 
-      {error && <Alert variant="error" title="Error">{error}</Alert>}
+      <Notify when={error} kind="failed" title="AI request failed">{error}</Notify>
 
       <div className="flex flex-wrap gap-3">
         <Button onClick={runStrategy} disabled={Boolean(loading)}>

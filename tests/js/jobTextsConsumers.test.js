@@ -156,9 +156,10 @@ describe('the server cannot give a text', () => {
     expect(container.textContent).toContain('APP')
     expect(page.health.getStorageHealth().textsMissing).toBe(3)
     const { default: StorageNotice } = await import('../../src/components/layout/StorageNotice.jsx')
+    const { ToastProvider } = await import('../../src/context/ToastContext.jsx') // the same registry as StorageNotice
     const host = document.createElement('div')
     document.body.appendChild(host)
-    await act(async () => { createRoot(host).render(createElement(StorageNotice)) })
+    await act(async () => { createRoot(host).render(createElement(ToastProvider, null, createElement(StorageNotice))) })
     expect(host.textContent).toMatch(/3 ads could not be loaded with their text/)
     expect(host.textContent).toMatch(/Search, outreach and AI tools cannot read those ads/)
   })
@@ -170,9 +171,10 @@ describe('the server cannot give a text', () => {
     expect(health.textsMissing).toBe(0)
     expect(health.textsNoSourceText).toBe(2)
     const { default: StorageNotice } = await import('../../src/components/layout/StorageNotice.jsx')
+    const { ToastProvider } = await import('../../src/context/ToastContext.jsx') // the same registry as StorageNotice
     const host = document.createElement('div')
     document.body.appendChild(host)
-    await act(async () => { createRoot(host).render(createElement(StorageNotice)) })
+    await act(async () => { createRoot(host).render(createElement(ToastProvider, null, createElement(StorageNotice))) })
     expect(host.textContent).toMatch(/2 ads have no text from the source/)
     expect(host.textContent).not.toMatch(/could not be loaded/)
   })

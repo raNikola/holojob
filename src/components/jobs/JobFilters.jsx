@@ -6,7 +6,7 @@ import SelectField from '../ui/SelectField'
 import MultiSelectDropdown from '../ui/MultiSelectDropdown'
 import InfoTip from '../ui/InfoTip'
 import SalaryFilter from './SalaryFilter'
-import { APPLIED_FILTER, statusFilterOptions } from '../../modules/applications/appliedFilter'
+import { APPLIED_FILTER, statusFilterLabel, statusFilterOptions } from '../../modules/applications/appliedFilter'
 import {
   CLEAR_ALL_FILTERS,
   activeFilterChips,
@@ -124,7 +124,7 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
               title="Status"
               value={filters.status}
               onChange={(v) => onChange({ status: v })}
-              options={facets ? facets.statusOptions : statusFilterOptions(JOB_STATUSES, jobs, applicationStore)}
+              options={(facets ? facets.statusOptions : statusFilterOptions(JOB_STATUSES, jobs, applicationStore)).map((value) => ({ value, label: statusFilterLabel(value, { legacyBesideTracker: true }) }))}
               placeholder="All statuses"
             />
           </div>

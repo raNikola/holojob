@@ -9,6 +9,7 @@ import { addManualJob, editManualJob } from '../../modules/jobs/manualScoring'
 import { jobHash } from '../../modules/jobs/jobRoute'
 import { LABELS, applyFill, clearSuggested, fetchAdFields, previewAdAi, runAdAi, stillMissing } from '../../modules/jobs/adFill'
 import { normalizeJobUrl } from '../../modules/jobs/manualJob'
+import { Notify } from '../../context/ToastContext'
 
 /** Marks a value the page proposed; it goes away when the owner edits the field. */
 const SuggestedTag = () => (
@@ -152,7 +153,7 @@ export default function AddJobDialog({ onClose, onSaved, job = null, initial = n
             This link is already in your jobs: <a className="font-medium underline" href={jobHash(duplicate.jobId)} onClick={onClose}>{duplicate.title || 'open that job'}</a>. {editing ? 'Nothing was changed.' : 'No second job was created.'}
           </Alert>
         )}
-        {failure && <Alert variant="error">{failure}</Alert>}
+        <Notify when={failure} kind="failed" title="Failed to save job">{failure}</Notify>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Input id="add-job-title-input" label="Title *" labelExtra={tag('title')} value={form.title} onChange={set('title')} error={errors.title} aria-required="true" aria-invalid={Boolean(errors.title)} autoFocus />

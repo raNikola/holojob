@@ -7,6 +7,7 @@ import { changeStages, changeSwitches } from '../../modules/applications/applica
 import { activeStages, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
 import { buildBoard } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
+import { Notify } from '../../context/ToastContext'
 
 const INPUT = 'min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
 
@@ -119,7 +120,7 @@ export default function ApplicationSettingsPanel() {
           </span>
         </label>
 
-        {error && <Alert variant="error">{error}</Alert>}
+        <Notify when={error} kind="failed" title="Failed to save application settings">{error}</Notify>
         {offerRestore && (
           <Button variant="secondary" disabled={busy} onClick={() => run(() => changeStages({ op: 'unretire', key: offerRestore }))}>
             Restore the retired column instead

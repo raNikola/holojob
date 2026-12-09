@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, act } from 'react'
+import { ToastProvider } from '../../src/context/ToastContext.jsx'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it } from 'vitest'
 import StorageNotice from '../../src/components/layout/StorageNotice.jsx'
@@ -11,7 +12,7 @@ let container
 const mount = async () => {
   container = document.createElement('div')
   document.body.appendChild(container)
-  await act(async () => { createRoot(container).render(createElement(StorageNotice)) })
+  await act(async () => { createRoot(container).render(createElement(ToastProvider, null, createElement(StorageNotice))) })
 }
 beforeEach(() => { document.body.innerHTML = ''; resetStorageHealth() })
 

@@ -111,7 +111,7 @@ describe('createJob', () => {
   it('shows status new as Unreviewed', () => {
     expect(jobStatusLabel('new')).toBe('Unreviewed')
     expect(jobStatusLabel(undefined)).toBe('Unreviewed')
-    expect(jobStatusLabel('applied_manually')).toBe('applied manually')
+    expect(jobStatusLabel('applied_manually')).toBe('Applied')
   })
 })
 

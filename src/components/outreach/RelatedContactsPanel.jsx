@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Loader2, Search, UserPlus, ShieldAlert } from 'lucide-react'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import ContactCard from './ContactCard'
 import ManualContactForm from './ManualContactForm'
 import LinkedInSearchLinks from './LinkedInSearchLinks'
@@ -12,6 +11,7 @@ import { mergeDiscoveryIntoOutreach } from '../../modules/outreach/recruiterDisc
 import { addOutreachContact } from '../../modules/outreach/outreachStorage'
 import { updateJobOutreach } from '../../modules/jobs/jobStorage'
 import { fetchSecretsStatus } from '../../modules/ai/secretsClient'
+import { Notify } from '../../context/ToastContext'
 
 export default function RelatedContactsPanel({ job, onJobUpdated }) {
   const [loading, setLoading] = useState(false)
@@ -146,7 +146,7 @@ export default function RelatedContactsPanel({ job, onJobUpdated }) {
           </div>
         )}
 
-        {error && <Alert variant="error" title="Discovery error">{error}</Alert>}
+        <Notify when={error} kind="failed" title="Contact discovery failed">{error}</Notify>
 
         {scrapeInfo && (
           <p className="text-xs text-stone-500">

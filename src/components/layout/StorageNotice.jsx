@@ -1,7 +1,6 @@
-import { useState } from 'react'
-import { AlertTriangle, Info } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import SettingsLink from '../settings/SettingsLink'
-import { Toast, ToastStack } from '../ui/Toast'
+import { useToast } from '../../context/ToastContext'
 import { useStorageHealth } from '../../hooks/useStorageHealth'
 import { ERROR_NOTICE, LEAN_NOTICE, MINIMAL_NOTICE, MISSING_NOTICE, NEAR_NOTICE, NO_SOURCE_TEXT_NOTICE } from '../../modules/jobs/storageNoticeText.js'
 
@@ -23,6 +22,7 @@ const writeDismissed = (keys) => {
  */
 export default function StorageNotice() {
   const health = useStorageHealth()
+  const { toast, dismiss: dismissToast } = useToast()
   const [dismissed, setDismissed] = useState(readDismissed)
   const notes = []
   if (health.level === 'error') notes.push({ key: 'error', kind: 'error', text: ERROR_NOTICE, backup: true })
@@ -32,28 +32,33 @@ export default function StorageNotice() {
   if (health.textsMissing > 0) notes.push({ key: 'missing', kind: 'warn', text: MISSING_NOTICE(health.textsMissing), permanent: true })
   if (health.textsNoSourceText > 0) notes.push({ key: 'no-source-text', kind: 'info', text: NO_SOURCE_TEXT_NOTICE(health.textsNoSourceText) })
   const shown = notes.filter((note) => note.permanent || note.key === 'error' || !dismissed.includes(note.key))
-  const dismiss = (key) => {
+  const dismissNote = (key) => {
     const next = [...new Set([...dismissed, key])]
     setDismissed(next)
     writeDismissed(next)
   }
-  return (
-    <ToastStack>
-      {shown.map((note) => {
-        const Icon = note.kind === 'info' ? Info : AlertTriangle
-        const closable = !note.permanent && note.key !== 'error'
-        return (
-          <Toast key={note.key} kind={note.kind} onDismiss={closable ? () => dismiss(note.key) : null}>
-            <div className="flex gap-2" data-testid="storage-notice">
-              <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-              <div>
-                <p>{note.text}</p>
-                {note.backup && <p className="mt-1">Take a backup in <SettingsLink section="backup-restore">Settings &gt; Data &amp; backups</SettingsLink>, then free space.</p>}
-              </div>
-            </div>
-          </Toast>
-        )
-      })}
-    </ToastStack>
-  )
+  const signature = shown.map((note) => `${note.key}:${note.text}`).join('|')
+  useEffect(() => {
+    const keys = []
+    for (const note of shown) {
+      const closable = !note.permanent && note.key !== 'error'
+      const key = `storage-${note.key}`
+      keys.push(key)
+      toast({
+        key,
+        kind: note.kind === 'error' ? 'failed' : note.kind === 'warn' ? 'warn' : 'edited',
+        title: note.kind === 'info' ? 'Browser storage' : 'Browser storage is limited',
+        detail: note.text,
+        testId: 'storage-notice',
+        autoHideMs: null,
+        closable,
+        onClose: () => dismissNote(note.key),
+        extra: note.backup ? <span>Take a backup in <SettingsLink section="backup-restore">Settings &gt; Data &amp; backups</SettingsLink>, then free space.</span> : null,
+      })
+    }
+    return () => keys.forEach(dismissToast)
+    // The notices are rebuilt from the health on every render; their text decides when they are raised again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, toast, dismissToast])
+  return null
 }

@@ -10,6 +10,7 @@ import { saveIntelligenceToDataDir } from '../../modules/jobs/intelligenceSync'
 import { validateProfileForIntelligence } from '../../modules/intelligence/intelligenceValidators'
 import { regenerateIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
 import { parseAnswerList } from '../../utils/answerList'
+import { Notify } from '../../context/ToastContext'
 
 function Section({ title, onEdit, children }) {
   return (
@@ -179,11 +180,7 @@ export default function ReviewScreen({ mode = 'onboarding', onEditStep, onComple
         </div>
       </Section>
 
-      {generateError && (
-        <Alert variant="error" title="Cannot generate intelligence">
-          {generateError}
-        </Alert>
-      )}
+      <Notify when={generateError} kind="failed" title="Failed to generate intelligence">{generateError}</Notify>
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

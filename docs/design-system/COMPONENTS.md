@@ -107,7 +107,7 @@ Notes:
 |---|---|---|
 | `ui/Alert.jsx` (39 files), variants `error`, `success`, `info` | Use shadcn, same props | `ds/alert` with extension tokens |
 | Inline messages | Keep | |
-| Toasts | **None today, none added** | `sonner` is not installed: it would bring `next-themes`, and a new pattern is a product decision |
+| Toasts | `components/ui/Toast.jsx` + `context/ToastContext.jsx` (owner brief 2026-12-09) | One stack, bottom-right, newest at the bottom. Kinds: added (blue), edited (grey), activated (teal), deleted (red), failed (white card, red title), warn (amber). `sonner` stays out. Raise with `useToast().toast()` or `<Notify>`; never keep toast state in a screen |
 
 ## Loading, empty and error states
 

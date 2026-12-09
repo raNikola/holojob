@@ -30,6 +30,7 @@ import { draftIsDirty } from '../../modules/jobs/draftGuard'
 import { useProfile } from '../../context/ProfileContext'
 import ApplicationTimeline from './ApplicationTimeline'
 import SettingsLink from '../settings/SettingsLink'
+import { Notify } from '../../context/ToastContext'
 
 const SELECT_CLASS = 'w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500/30 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
 const LABEL_CLASS = 'mb-1.5 block text-sm font-medium text-stone-700 dark:text-stone-300'
@@ -154,7 +155,7 @@ function CvUsed({ app, folded }) {
         <div className="space-y-2">
           <CvPicker id="tracker-cv-record" options={options} value={chosen} label={label} onPick={setPick} onLabel={setLabel} />
           {recorded && <Input label="Why is it being corrected?" value={reason} onChange={(e) => setReason(e.target.value)} />}
-          {error && <Alert variant="error">{messageOf(error)}</Alert>}
+          <Notify when={error} kind="failed" title="Failed to save CV">{error && messageOf(error)}</Notify>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={submit} disabled={busy}>Save CV</Button>
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
@@ -245,8 +246,8 @@ function TrackedForm({ app, settings, onVoid }) {
           <Button variant="secondary" className="mt-2" onClick={reloadFields}>Reload fields</Button>
         </Alert>
       )}
-      {error && <Alert variant="error">{messageOf(error)}</Alert>}
-      {notice && <Alert variant="info">{notice}</Alert>}
+      <Notify when={error} kind="failed" title="Failed to save application">{error && messageOf(error)}</Notify>
+      <Notify when={notice} kind="edited" title="Application">{notice}</Notify>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" onClick={save} disabled={busy}>Save application</Button>
         <Button variant="secondary" onClick={onVoid} disabled={busy}>Void (entered by mistake)</Button>
@@ -303,7 +304,7 @@ export default function ApplicationTrackerPanel({ job }) {
             </select>
           </div>
         )}
-        {error && <Alert variant="error">{messageOf(error)}</Alert>}
+        <Notify when={error} kind="failed" title="Failed to update application">{error && messageOf(error)}</Notify>
         {voided ? (
           <Alert variant="info">
             This application was voided. It stays in the history and counts nowhere.

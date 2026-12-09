@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { fetchSources, saveSourceNumbers } from '../../modules/sources/sourcesClient'
 import { discoveryDraftFrom, discoveryChanges } from '../../modules/sources/discoveryOptions'
+import { Notify } from '../../context/ToastContext'
 
 const MODE_HELP = {
   title_only: 'No ad page is read. An ad that passes the title filter is saved without its text, so it has no fit score until the text is read.',
@@ -104,9 +104,9 @@ export default function DiscoveryOptionsPanel() {
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           Save
         </Button>
-        {message && <p className="text-xs text-teal-700 dark:text-teal-300">{message}</p>}
+        <Notify when={message} token={message} kind="activated" title="Saved discovery options">{message}</Notify>
       </div>
-      {error && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+      <Notify when={error} kind="failed" title="Failed to save discovery options">{error}</Notify>
     </Card>
   )
 }

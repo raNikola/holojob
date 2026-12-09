@@ -6,6 +6,7 @@ import Card from '../ui/Card'
 import {
   IS_MUST_OPTIONS, KIND_TEXT, MEETS_OPTIONS, VERDICT_TEXT, fetchMusts, isComplete, nextUnanswered, saveMustAnswer,
 } from '../../modules/calibration/mustClient'
+import { Notify } from '../../context/ToastContext'
 
 const labelOf = (options, value) => options.find((o) => o.value === value)?.label ?? 'Not set'
 const EMPTY = { isMust: null, meets: null }
@@ -158,7 +159,7 @@ export default function MustReview({ fetchFn }) {
         <div className="space-y-5">
           <Choice legend="Is this really a must?" hint="Would the employer turn you down without it?" options={IS_MUST_OPTIONS} value={draft.isMust} onChange={(v) => setDraft({ ...draft, isMust: v })} disabled={locked} />
           <Choice legend="Do I meet it?" hint="From what you have actually done." options={MEETS_OPTIONS} value={draft.meets} onChange={(v) => setDraft({ ...draft, meets: v })} disabled={locked} />
-          {error && <Alert variant="error">{error}</Alert>}
+          <Notify when={error} kind="failed" title="Failed to save review">{error}</Notify>
           <div className="flex flex-wrap items-center gap-3">
             {!locked && (
               <Button onClick={save} disabled={saving || !isComplete(draft)}>

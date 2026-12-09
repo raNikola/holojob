@@ -24,6 +24,16 @@ export function hasUnmigratedApplied(jobs, store) {
   return (jobs ?? []).some((job) => job.status === LEGACY_APPLIED_STATUS && !known.has(job.jobId))
 }
 
+/**
+ * How the Status select and its chip word a value. Both applied values read "Applied". The legacy one is only offered while some job still carries it with no
+ * application in the store; it then sits beside the tracker's own "Applied", so it says why it is a second entry. Other values keep their wording.
+ */
+export function statusFilterLabel(value, { legacyBesideTracker = false } = {}) {
+  if (value === LEGACY_APPLIED_STATUS) return legacyBesideTracker ? 'Applied (not in tracker yet)' : 'Applied'
+  if (value === APPLIED_FILTER) return 'Applied'
+  return value
+}
+
 /** The values the Status select offers: the job statuses, with "applied" in place of the legacy one once it is not needed. */
 export function statusFilterOptions(jobStatuses, jobs, store) {
   const keepLegacy = hasUnmigratedApplied(jobs, store)

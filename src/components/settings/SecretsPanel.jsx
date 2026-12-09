@@ -18,6 +18,7 @@ import {
 import { fetchAiSelection } from '../../modules/ai/aiSelectionClient'
 import { linkedInRiskConfirmed } from '../../modules/outreach/linkedinConsent'
 import { clearLegacyLinkedInCookie, moveLegacyLinkedInToServer, readLegacyLinkedInCookie } from '../../modules/outreach/linkedinCookie'
+import { Notify } from '../../context/ToastContext'
 
 /** claude and gemini use fixed endpoints in their providers, so a base URL would do nothing for them. */
 const TAKES_BASE_URL = new Set(['openai', 'openrouter'])
@@ -207,8 +208,8 @@ export default function SecretsPanel() {
       description="AI provider keys and the LinkedIn cookie live on the server only (data/secrets/). This screen shows whether a key is set and its last 4 characters; it can never show the key."
     >
       <div className="space-y-4">
-        {message && <Alert variant="success">{message}</Alert>}
-        {error && <Alert variant="error" title="Not done">{error}</Alert>}
+        <Notify when={message} token={message} kind="activated" title="Secret store">{message}</Notify>
+        <Notify when={error} kind="failed" title="Secret store action failed">{error}</Notify>
         {loadError && <Alert variant="error" title="Secret store">{loadError}</Alert>}
 
         {legacy && (

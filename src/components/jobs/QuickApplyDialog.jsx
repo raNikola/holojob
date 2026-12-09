@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import Alert from '../ui/Alert'
 import Button from '../ui/Button'
 import Input from '../ui/Input'
 import SelectField from '../ui/SelectField'
@@ -8,6 +7,7 @@ import { CHANNELS } from '../../modules/applications/applicationEnums'
 import { CHANNEL_LABELS } from '../../modules/applications/applicationStatistics'
 import { cvOptions, describeError } from '../../modules/applications/trackerController'
 import { quickApplyForm, submitQuickApply } from '../../modules/applications/quickApply'
+import { Notify } from '../../context/ToastContext'
 
 /**
  * Opens from the Applied button on the Jobs table. Nothing is written until "Save application" and the server's answer; Cancel,
@@ -54,10 +54,10 @@ export default function QuickApplyDialog({ job, cache, onClose, onSaved }) {
           <p className="mt-1 text-xs text-stone-500">Saved in the tracker on the server. The job shows Applied only after it is saved.</p>
         </div>
         {error && (
-          <Alert variant="error">
+          <Notify kind="failed" title="Failed to mark applied">
             {describeError(error)}
             {error.extra?.conflictingId && ' Open full details to see it, or to record a separate attempt through another channel.'}
-          </Alert>
+          </Notify>
         )}
         <Input label="Applied on" id="quick-apply-date" type="date" value={form.appliedDate} onChange={(e) => set({ appliedDate: e.target.value })} />
         <SelectField

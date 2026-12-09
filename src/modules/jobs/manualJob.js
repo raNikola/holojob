@@ -22,9 +22,14 @@ export const MANUAL_FIELDS = ['manualEntry', 'sourceChoice', 'sourceUrl', 'notes
 /** Carried over from the stored record only for a hand-entered job: an edit made here is newer than the scored file's copy. */
 export const MANUAL_ONLY_FIELDS = ['jobUrl', 'site', 'updatedAt']
 
-/** `new` is shown as "Unreviewed"; any other status keeps its stored wording. */
+/** The stored value of a job the owner applied to. It is never renamed: storage, filters, the ledger and the server all use it. Only the label differs. */
+export const APPLIED_STATUS = 'applied_manually'
+export const APPLIED_LABEL = 'Applied'
+
+/** `new` is shown as "Unreviewed" and `applied_manually` as "Applied"; any other status keeps its stored wording. */
 export function jobStatusLabel(status) {
   if (!status || status === 'new') return 'Unreviewed'
+  if (status === APPLIED_STATUS) return APPLIED_LABEL
   return String(status).replace(/_/g, ' ')
 }
 

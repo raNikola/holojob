@@ -8,6 +8,7 @@ import { ALL_SEARCH_NOTE, OFF_LIST_NOTE, classOptions } from '../../modules/jobs
 import { PENDING_NOTICE } from '../../modules/jobs/jobStateClient'
 import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
+import { Notify } from '../../context/ToastContext'
 
 /**
  * The Jobs tab's list: the counts line, the Active / History switch, the filters, the bulk bar and the table. The Jobs tab is the list and nothing else
@@ -61,7 +62,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
           onMarkSaved={() => handleBulkStatus('saved')}
           onMarkRejected={() => handleBulkStatus('rejected')}
         />
-        {statusError && <Alert variant="error">{statusError}</Alert>}
+        <Notify when={statusError} kind="failed" title="Failed to change status">{statusError}</Notify>
         {pending > 0 && <Alert variant="info">{PENDING_NOTICE(pending)}</Alert>}
         <BusyArea active={busy} label="Updating the list…">
         <JobTable

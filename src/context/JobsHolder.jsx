@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useProfile } from './ProfileContext'
 import { useDemoBootstrapContext } from '../components/demo/DemoBootstrapGate'
 import { migrateLegacyDiscoveryOptions } from '../modules/sources/sourcesClient'
@@ -17,6 +17,8 @@ import { loadIntelligence } from '../modules/intelligence/intelligenceExport'
 import { useJobList } from '../modules/jobs/useJobList'
 import { importLatestRun, refreshStoredRowsOnLoad } from '../modules/jobs/screenLoad'
 import { useJobRoute } from '../hooks/useJobRoute'
+import { useStickyToast, useToast } from './ToastContext'
+import { openJobsTab } from '../modules/appNavigation'
 
 /**
  * The Jobs list's one holder, above every screen (owner brief 2026-12-09). It keeps the list (the browser's rows, the server's pages, the controls and the filters that
@@ -26,6 +28,8 @@ import { useJobRoute } from '../hooks/useJobRoute'
  * before (Settings saved, a new import, a newer scored file, a status written on the job page). Returning to a screen shows the held list at once.
  */
 const JobsHolderContext = createContext(null)
+const RUN_RESULT_TOAST = 'run-result'
+const RUN_ACTIVE_TOAST = 'run-active'
 
 export function useJobsHolder() {
   const value = useContext(JobsHolderContext)
@@ -45,7 +49,12 @@ export function JobsProvider({ children }) {
   const [rerunning, setRerunning] = useState(false)
   // Which button's work the page is waiting on ('full' | 'pending' | 'score', the ids the Pipeline buttons use), and the end-of-run toast (errors stay until closed).
   const [busyAction, setBusyAction] = useState(null)
-  const [runToast, setRunToast] = useState(null)
+  const { toast, dismiss } = useToast()
+  // The result of a run or a button's work is one toast under a fixed key, so the next one replaces it; `null` takes it away.
+  const setRunToast = useCallback((note) => {
+    if (!note) { dismiss(RUN_RESULT_TOAST); return }
+    toast({ key: RUN_RESULT_TOAST, kind: note.kind, title: note.title, detail: note.text })
+  }, [toast, dismiss])
 
   // The old opt-in source checkbox lived on the Jobs screen; its value moves to Settings > Sources on the server once.
   useEffect(() => { migrateLegacyDiscoveryOptions() }, [])
@@ -102,15 +111,15 @@ export function JobsProvider({ children }) {
     const what = run?.runType === 'pending' ? 'Process pending jobs' : 'Run full pipeline'
     if (routeEnabled) refreshList() // the ledger may have moved even if the scored file below cannot be read
     if (run?.status === 'cancelled') {
-      setRunToast({ kind: 'warn', text: cancelledText(run.cancel, run.runType).replace('The last run was cancelled.', `${what} was cancelled.`) })
+      setRunToast({ kind: 'warn', title: 'Run cancelled', text: cancelledText(run.cancel, run.runType).replace('The last run was cancelled.', `${what} was cancelled.`) })
       return
     }
     if (run?.import?.nothingSaved === 'no_usable_source') {
-      setRunToast({ kind: 'warn', text: `${what} found nothing usable: no source gave a usable result, so the list was not changed. The event log is in the Activity tab.` })
+      setRunToast({ kind: 'warn', title: 'Run found nothing', text: `${what} found nothing usable: no source gave a usable result, so the list was not changed. The event log is in the Activity tab.` })
       return
     }
     if (!run || run.status === 'failed' || run.status === 'interrupted') {
-      setRunToast({ kind: 'error', text: run?.status === 'interrupted' ? `${what} was interrupted. It is not resumed: start it again when you want it.` : `${what} failed. The event log is in the Activity tab.` })
+      setRunToast({ kind: 'failed', title: run?.status === 'interrupted' ? 'Run interrupted' : 'Run failed', text: run?.status === 'interrupted' ? `${what} was interrupted. It is not resumed: start it again when you want it.` : `${what} failed. The event log is in the Activity tab.` })
       return
     }
     try {
@@ -119,14 +128,24 @@ export function JobsProvider({ children }) {
       const { queue, shortfall } = waitingFigures(run)
       const left = queue > 0 ? `${queue} ${queue === 1 ? 'ad is' : 'ads are'} still waiting` : shortfall > 0 ? `the list is ${shortfall} short of its target` : 'some paid work is still waiting'
       setRunToast(run.status === 'waiting'
-        ? { kind: 'warn', text: `${what} finished, but ${left}: a limit stopped the paid steps (${total} jobs, ${scored} with a fit score). The next run continues; Activity says which limit.` }
-        : { kind: 'success', text: `${what} done: ${total} jobs, ${scored} with a fit score.` })
+        ? { kind: 'warn', title: 'Run finished, work waiting', text: `${what} finished, but ${left}: a limit stopped the paid steps (${total} jobs, ${scored} with a fit score). The next run continues; Activity says which limit.` }
+        : { kind: 'activated', title: 'Run finished', text: `${what} done: ${total} jobs, ${scored} with a fit score.` })
     } catch (e) {
-      setRunToast({ kind: 'error', text: `${what} finished, but the new jobs could not be loaded: ${e.message}` })
+      setRunToast({ kind: 'failed', title: 'Failed to load new jobs', text: `${what} finished, but the new jobs could not be loaded: ${e.message}` })
     }
-  }, [routeEnabled, serverOn, refreshList])
+  }, [routeEnabled, serverOn, refreshList, setRunToast])
 
   const rescrape = useRescrapeRun({ enabled: pipelineApiAvailable, onFinished: handleRescrapeFinished })
+
+  // While a run is active, one toast that cannot be closed and goes when the run ends; it links to the Pipeline tab, where the progress is.
+  useStickyToast(RUN_ACTIVE_TOAST, rescrape.view.active
+    ? {
+        kind: 'edited',
+        title: 'Run in progress',
+        detail: 'The list is read again when it ends.',
+        extra: createElement('button', { type: 'button', onClick: () => openJobsTab('pipeline'), className: 'font-semibold underline underline-offset-2' }, 'Open the Pipeline tab'),
+      }
+    : null)
 
   // Both server runs start the same way (`rescrape.start`); only the mode differs. A run searches the sources the Settings switches leave on: there is no one-off choice.
   const startRun = async (request, failedText) => {
@@ -136,7 +155,7 @@ export function JobsProvider({ children }) {
     try {
       await rescrape.start(request)
     } catch (e) {
-      setRunToast({ kind: 'error', text: `${failedText}: ${e.message}` })
+      setRunToast({ kind: 'failed', title: 'Failed to start run', text: `${failedText}: ${e.message}` })
     } finally {
       setRerunning(false)
       setBusyAction(null)
@@ -146,7 +165,7 @@ export function JobsProvider({ children }) {
   const handleRunFull = () => {
     const intelligence = loadIntelligence()
     if (!intelligence?.searchStrategy?.jobSpySearchTerms?.length) {
-      setRunToast({ kind: 'error', text: 'Run full pipeline did not start: run candidate intelligence generation first (Module 2).' })
+      setRunToast({ kind: 'failed', title: 'Failed to start run', text: 'Run full pipeline did not start: run candidate intelligence generation first (Module 2).' })
       return undefined
     }
     return startRun({ mode: 'full', providers: 'serbia', country: searchCountry(profile, intelligence), intelligence, profile }, 'Run full pipeline did not start')
@@ -165,23 +184,24 @@ export function JobsProvider({ children }) {
       refreshList()
       const text = `Recalculated scores: ${total} jobs, ${scored} with a fit score.`
       setRunToast(run?.keptSynced === false
-        ? { kind: 'warn', text: `${text} Your kept and applied ads could not be registered for scoring, so some may be missing from this run. Check the server, then Recalculate scores again.` }
-        : { kind: 'success', text })
+        ? { kind: 'warn', title: 'Scores recalculated', text: `${text} Your kept and applied ads could not be registered for scoring, so some may be missing from this run. Check the server, then Recalculate scores again.` }
+        : { kind: 'activated', title: 'Scores recalculated', text })
     } catch (e) {
-      setRunToast({ kind: 'error', text: `Recalculate scores failed: ${e.message}` })
+      setRunToast({ kind: 'failed', title: 'Failed to recalculate', text: `Recalculate scores failed: ${e.message}` })
     } finally {
       setRerunning(false)
       setBusyAction(null)
       // A finished scoring run settles "scoring behind"; without this the banner stays after a cancelled run.
       rescrape.refresh()
     }
-  }, [rescrape, serverOn, refreshList])
+  }, [rescrape, serverOn, refreshList, setRunToast])
 
   // "Import scored jobs" (Advanced tools): the scored list the server holds. With the server's list the rows the browser holds are brought up to date instead.
   const handleLoadScored = useCallback(async () => {
     await importLatestRun({ serverList: serverOn, setState })
     if (serverOn) refreshList()
-  }, [serverOn, refreshList])
+    toast({ kind: 'added', title: 'Imported scored jobs', detail: 'The list now holds the scored list the server has.' })
+  }, [serverOn, refreshList, toast])
 
   const handleImport = useCallback((next) => {
     setState(next)
@@ -206,7 +226,7 @@ export function JobsProvider({ children }) {
   }, [])
 
   const value = {
-    state, setState, list, listWait, refresh, autoLoadNote, pipelineApiAvailable, health, rescrape, busyAction, rerunning, runToast, setRunToast,
+    state, setState, list, listWait, refresh, autoLoadNote, pipelineApiAvailable, health, rescrape, busyAction, rerunning,
     handleRunFull, handleProcessPending, handleRecalculate, handleLoadScored, handleImport, handleUrlImported, handleFilterChange,
   }
   return <JobsHolderContext.Provider value={value}>{children}</JobsHolderContext.Provider>

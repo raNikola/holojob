@@ -6,6 +6,7 @@ import Card from '../ui/Card'
 import {
   FUNCTION_OPTIONS, OVERALL_OPTIONS, REQUIREMENT_OPTIONS, fetchReview, isComplete, nextUnreviewed, saveJudgment, startingJudgment,
 } from '../../modules/calibration/calibrationClient'
+import { Notify } from '../../context/ToastContext'
 
 const labelOf = (options, value) => options.find((o) => o.value === value)?.label ?? 'Not set'
 
@@ -156,7 +157,7 @@ export default function CalibrationReview({ fetchFn }) {
           <Choice legend="Is it my kind of work?" hint="The day-to-day work, not just the title." options={FUNCTION_OPTIONS} value={draft.functionFit} onChange={choose('functionFit')} />
           <Choice legend="Do I meet what is required?" hint="The things the ad says you must have." options={REQUIREMENT_OPTIONS} value={draft.hardRequirements} onChange={choose('hardRequirements')} />
           <Choice legend="Would I apply?" hint="Overall, as an option for me." options={OVERALL_OPTIONS} value={draft.overall} onChange={choose('overall')} />
-          {error && <Alert variant="error">{error}</Alert>}
+          <Notify when={error} kind="failed" title="Failed to save review">{error}</Notify>
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={save} disabled={saving || !isComplete(draft) || (saved && !touched)}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {buttonLabel}

@@ -25,6 +25,7 @@ export const OPEN_SETTINGS_EVENT = 'holojob:open-settings'
 export const OPEN_QUESTIONNAIRE_EVENT = 'holojob:open-questionnaire'
 export const OPEN_ONBOARDING_EVENT = 'holojob:open-onboarding'
 export const OPEN_ACTIVITY_EVENT = 'holojob:open-activity'
+export const OPEN_JOBS_TAB_EVENT = 'holojob:open-jobs-tab'
 export const OPEN_TRACKER_EVENT = 'holojob:open-tracker'
 
 const SHELL_VIEWS = new Set([
@@ -209,4 +210,10 @@ export const VIEW_TITLES = {
   [VIEWS.OUTREACH]: 'Outreach',
   [VIEWS.QUALITY]: 'Quality Audit',
   [VIEWS.ACTIVITY]: 'Activity',
+}
+
+/** Opens the Jobs screen on one of its tabs (the run toast links to Pipeline). The tab is stored first, so a screen that mounts later reads it. */
+export function openJobsTab(tab) {
+  persistJobsTab(tab)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_JOBS_TAB_EVENT, { detail: { tab } }))
 }

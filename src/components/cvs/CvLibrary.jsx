@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { Check, Download, Sparkles, FileText, Loader2, Pencil, Star, Trash2, Upload, X } from 'lucide-react'
 import Card from '../ui/Card'
-import Alert from '../ui/Alert'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import { useProfile } from '../../context/ProfileContext'
@@ -16,6 +15,7 @@ import { applyWithBackup } from '../../modules/cvs/applyWithBackup'
 import { backupProfileForImport } from '../../modules/jobs/profileSync'
 import CvAnalyzeDialog from './CvAnalyzeDialog'
 import CvAnalysisReview from './CvAnalysisReview'
+import { Notify } from '../../context/ToastContext'
 
 function formatDate(value) {
   if (!value) return '—'
@@ -242,8 +242,8 @@ export default function CvLibrary() {
         </label>
       </div>
 
-      {error && <Alert variant="error" title="My CVs">{error}</Alert>}
-      {notice && <Alert variant="success" title="CV added">{notice}</Alert>}
+      <Notify when={error} kind="failed" title="CV action failed">{error}</Notify>
+      <Notify when={notice} token={notice} kind="added" title="Added CV">{notice}</Notify>
 
       {library.length === 0 ? (
         <Card>

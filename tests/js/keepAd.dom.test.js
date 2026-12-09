@@ -356,7 +356,7 @@ describe('Mark Applied, the same in the drawer and on Job Details', () => {
     await settle()
     expect(absentRow()).toBeTruthy()
     expect(kept()).toBeUndefined()
-    expect(screen.text()).toContain('applied manually')
+    expect(screen.text()).toContain('Applied')
     await screen.unmount()
     screen = await mountList({ keepStorage: true })
     await settle()

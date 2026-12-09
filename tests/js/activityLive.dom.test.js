@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The live view and Cancel on the Activity screen (S7c), driven in jsdom with fake timers and a stateful stub of the server.
 import { createElement, act } from 'react'
+import { ToastProvider } from '../../src/context/ToastContext.jsx'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ActivityScreen from '../../src/components/activity/ActivityScreen.jsx'
@@ -37,7 +38,7 @@ async function mount(fetchFn) {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  await act(async () => { root.render(createElement(ActivityScreen, { fetchFn })) })
+  await act(async () => { root.render(createElement(ToastProvider, null, createElement(ActivityScreen, { fetchFn }))) })
   await tick(0)
   const find = (pattern, within = container) => [...within.querySelectorAll('button')].find((b) => pattern.test(b.textContent))
   return {

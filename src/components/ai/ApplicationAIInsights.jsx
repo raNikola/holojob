@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Loader2, Sparkles } from 'lucide-react'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { runApplicationStrategy } from '../../modules/ai/features/applicationStrategist'
+import { Notify } from '../../context/ToastContext'
 
 export default function ApplicationAIInsights() {
   const [data, setData] = useState(null)
@@ -32,7 +32,7 @@ export default function ApplicationAIInsights() {
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           Analyze application history
         </Button>
-        {error && <Alert variant="error" title="Error">{error}</Alert>}
+        <Notify when={error} kind="failed" title="Failed to analyze history">{error}</Notify>
         {data && (
           <div className="space-y-3 text-sm">
             {data.patterns?.length > 0 && (

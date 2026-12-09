@@ -1,19 +1,23 @@
 import { useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
-import Alert from '../ui/Alert'
 import { rescoreKeptAd } from '../../modules/jobs/keptRescore'
+import { Notify, useToast } from '../../context/ToastContext'
 
 /** "Re-score this ad" for a kept ad: local scoring on the server, only when clicked. Keep, notes and applications are untouched. */
 export default function KeptRescoreButton({ job, onJobUpdated, disabled = false }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
+  const { toast } = useToast()
   if (job.keptByUser !== true) return null
   const run = async () => {
     if (busy) return
     setBusy(true)
     setMessage(null)
     const result = await rescoreKeptAd(job.jobId).catch(() => ({ ok: false, message: 'The ad could not be re-scored. Its saved score is unchanged.' }))
-    if (result.ok) onJobUpdated?.(result.job)
+    if (result.ok) {
+      onJobUpdated?.(result.job)
+      toast({ kind: 'edited', title: 'Re-scored ad', item: job.title || job.jobId })
+    }
     else setMessage(result.message)
     setBusy(false)
   }
@@ -24,7 +28,7 @@ export default function KeptRescoreButton({ job, onJobUpdated, disabled = false 
         {typeof job.matchScore === 'number' || job.dataStatus ? 'Re-score this ad' : 'Score this ad'}
       </button>
       <p className="text-xs text-stone-500">Scores the kept ad on this server. No AI call is made, and Keep, notes and applications stay as they are.</p>
-      {message && <Alert variant="error">{message}</Alert>}
+      <Notify when={message} kind="failed" title="Failed to score ad">{message}</Notify>
     </div>
   )
 }

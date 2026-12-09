@@ -16,6 +16,7 @@ import { fetchAiSelection, putAiSelection } from '../../modules/ai/aiSelectionCl
 import { fetchSecretsStatus } from '../../modules/ai/secretsClient'
 import { KEYLESS_PROVIDERS } from '../../modules/ai/aiProviderRegistry'
 import { clearAiCache } from '../../modules/ai/aiResponseCache'
+import { Notify } from '../../context/ToastContext'
 
 export default function AISettingsPanel() {
   const [settings, setSettings] = useState(() => formFromSelection(null))
@@ -105,8 +106,8 @@ export default function AISettingsPanel() {
               </div>
             </Alert>
           )}
-          {migration?.message && <Alert variant="success">{migration.message}</Alert>}
-          {migration?.error && <Alert variant="error" title="Not moved">{migration.error}</Alert>}
+          <Notify when={migration?.message} token={migration} kind="activated" title="Moved AI settings">{migration?.message}</Notify>
+          <Notify when={migration?.error} kind="failed" title="Failed to move AI settings">{migration?.error}</Notify>
           {migration?.needsConfirm && (
             <Alert variant="error" title="Confirm: this selects a provider that can spend money">
               <ul className="list-disc pl-5">{migration.increases.map((line) => <li key={line}>{line}</li>)}</ul>
@@ -163,8 +164,8 @@ export default function AISettingsPanel() {
           </div>
           <p className="text-xs text-stone-500">The service tier (Standard or Flex) is set with the paid steps above, in one place.</p>
           <Button onClick={() => save(false)} disabled={busy || !settings.provider || !settings.model}>Save AI settings</Button>
-          {result?.ok && <p className="text-xs text-teal-700 dark:text-teal-300">Settings saved.</p>}
-          {result?.errors && <Alert variant="error" title="Not saved">{result.errors.join('; ')}</Alert>}
+          <Notify when={result?.ok} token={result} kind="activated" title="Saved AI settings" />
+          <Notify when={result?.errors} token={result} kind="failed" title="Failed to save AI settings">{result?.errors?.join('; ')}</Notify>
           {result?.needsConfirm && (
             <Alert variant="error" title="Confirm: this selects a provider that can spend money">
               <ul className="list-disc pl-5">{result.increases.map((line) => <li key={line}>{line}</li>)}</ul>

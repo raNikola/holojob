@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { loadJobs } from '../../modules/jobs/jobStorage'
 import { exportBrowserState, previewJobStateImport, runJobStateImport } from '../../modules/jobs/jobStateClient'
+import { Notify } from '../../context/ToastContext'
 
 const COUNT_LABELS = [
   ['scanned', 'Rows scanned'],
@@ -62,12 +62,12 @@ export default function JobStatePanel() {
       </p>
       <div className="flex flex-col gap-3">
         <Button variant="secondary" onClick={handleExport} disabled={busy}>1. Export this browser&apos;s statuses</Button>
-        {exported && <Alert variant="success">Exported {exported.rows} rows to {exported.path}{exported.invalid ? ` (${exported.invalid} skipped as invalid)` : ''}.</Alert>}
+        <Notify when={exported} token={exported} kind="activated" title="Exported statuses">{exported && `${exported.rows} rows to ${exported.path}${exported.invalid ? ` (${exported.invalid} skipped as invalid)` : ''}`}</Notify>
         <Button variant="secondary" onClick={handlePreview} disabled={busy || !exported}>
           {busy && !plan && exported ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           2. Dry run
         </Button>
-        {error && <Alert variant="error">{error}</Alert>}
+        <Notify when={error} kind="failed" title="Status migration failed">{error}</Notify>
         {plan && (
           <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
@@ -83,7 +83,7 @@ export default function JobStatePanel() {
             </Button>
           </>
         )}
-        {done && <Alert variant="success">{done.changed ? `Added ${done.counts.toAdd}. Backup: ${done.backupPath}` : 'Nothing to add.'}</Alert>}
+        <Notify when={done} token={done} kind={done?.changed ? 'added' : 'edited'} title={done?.changed ? 'Added statuses' : 'Statuses'}>{done && (done.changed ? `${done.counts.toAdd} added. Backup: ${done.backupPath}` : 'Nothing to add.')}</Notify>
       </div>
     </Card>
   )

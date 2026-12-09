@@ -9,12 +9,13 @@ import {
 } from '../../modules/ai/gateClient'
 import { fetchAiSelection, putAiSelection } from '../../modules/ai/aiSelectionClient'
 import AIServiceTierSelector from './AIServiceTierSelector'
+import { Notify } from '../../context/ToastContext'
 
 const CLASS_VARIANT = { free: 'high', local: 'high', subscription: 'high', paid: 'medium', unknown: 'warn' }
 const money = (n, cur) => `${Number(n || 0).toFixed(4)} ${cur}`
 const priceText = (p) => (p == null ? '—' : String(p))
 
-/** Shows Alert errors / the two-step confirm for a save that raises what the gate allows. */
+/** Raises the save's toast, and shows the two-step confirm inline for a save that raises what the gate allows. */
 function SaveResult({ result, onConfirm, busy }) {
   if (!result) return null
   if (result.needsConfirm) {
@@ -25,12 +26,10 @@ function SaveResult({ result, onConfirm, busy }) {
       </Alert>
     )
   }
-  if (result.errors) return <Alert variant="error" title="Not saved">{result.errors.join('; ')}</Alert>
+  if (result.errors) return <Notify kind="failed" title="Failed to save budget">{result.errors.join('; ')}</Notify>
   if (result.ok) {
     return (
-      <Alert variant="success">
-        Saved.{(result.warnings || []).map((w) => <span key={w} className="block">{w}</span>)}
-      </Alert>
+      <Notify token={result} kind="activated" title="Saved budget" detail={(result.warnings || []).join(' ') || undefined} />
     )
   }
   return null

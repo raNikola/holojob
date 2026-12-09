@@ -7,6 +7,7 @@ import { retryMirrorSync, undoLastImport } from '../../modules/profile/importApp
 import { clearIntelligenceStale, currentProfile, isIntelligenceStale, isSyncPending, realImportDeps, snapshotStore } from '../../modules/profile/importDeps'
 import { regenerateIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
 import { saveIntelligenceToDataDir } from '../../modules/jobs/intelligenceSync'
+import { Notify } from '../../context/ToastContext'
 
 /**
  * The two things an import can leave open, shown wherever they matter: the profile mirror is behind ("not synced yet", Retry resends the
@@ -101,7 +102,7 @@ export default function ImportResult({ result, onContinue }) {
         </p>
       </Card>
       <ProfileChangeNotices onChange={() => refresh((n) => n + 1)} />
-      {undoMessage && <Alert variant="error">{undoMessage}</Alert>}
+      <Notify when={undoMessage} kind="failed" title="Failed to undo import">{undoMessage}</Notify>
       {canUndo && <UndoNote />}
       <div className="flex flex-wrap justify-end gap-2">
         {canUndo && <Button variant="ghost" onClick={undo}>Undo this import</Button>}

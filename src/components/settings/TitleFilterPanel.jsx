@@ -4,6 +4,7 @@ import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import Textarea from '../ui/Textarea'
 import { loadGateUsage, saveGateSettings } from '../../modules/ai/gateClient'
+import { Notify } from '../../context/ToastContext'
 
 // The discovery title filter's phrase lists (Settings `roleFilter`, package 3). The server validates and holds the defaults; this panel
 // only shows and saves them, one phrase per line. A change applies from the next discovery run.
@@ -74,8 +75,8 @@ export default function TitleFilterPanel() {
           <div>
             <Button onClick={save} disabled={busy}>Save title filter</Button>
           </div>
-          {result?.errors && <Alert variant="error" title="Not saved">{result.errors.join('; ')}</Alert>}
-          {result?.ok && <Alert variant="success">Saved.</Alert>}
+          <Notify when={result?.errors} token={result} kind="failed" title="Failed to save title filter">{result?.errors?.join('; ')}</Notify>
+          <Notify when={result?.ok} token={result} kind="activated" title="Saved title filter" />
         </div>
       )}
     </Card>

@@ -4,7 +4,6 @@ import Card from '../ui/Card'
 import { formatLanguages } from '../../utils/languages'
 import { BASIS_LABELS, RELOCATION_LABELS, jurisdictionName, placeName } from '../../utils/workLabels'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { useProfile } from '../../context/ProfileContext'
 import { validateProfileForIntelligence } from '../../modules/intelligence/intelligenceValidators'
 import { regenerateIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
@@ -16,6 +15,7 @@ import { QUESTIONS } from '../../data/questions'
 import { describeAnswer } from '../../modules/profile/answerDisplay'
 import CompleteProfileCard from './CompleteProfileCard'
 import { confirmedQuestionIds } from '../../modules/profile/questionnaireStatus'
+import { Notify } from '../../context/ToastContext'
 
 // Wizard steps, as numbered in OnboardingWizard.
 const RESUME_STEP = 1
@@ -104,8 +104,8 @@ export default function ProfileHome({ onNavigate }) {
 
       <CompleteProfileCard profile={profile} onAnswer={() => editStep(QUESTIONNAIRE_STEP)} onDismiss={dismissCompleteProfile} />
 
-      {status && <p className="text-xs text-teal-700 dark:text-teal-300">{status}</p>}
-      {error && <Alert variant="error" title="Error">{error}</Alert>}
+      <Notify when={status} token={status} kind="activated" title="Regenerated intelligence">{status}</Notify>
+      <Notify when={error} kind="failed" title="Failed to regenerate intelligence">{error}</Notify>
 
       <Card title="Basic profile" action={sectionEdit(PROFILE_STEP, 'basic profile')}>
         <dl className="divide-y divide-stone-100 dark:divide-stone-800">

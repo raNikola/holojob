@@ -9,6 +9,7 @@ import { useProfile } from '../../context/ProfileContext'
 import { drawerTracking } from '../../modules/applications/trackingSummary'
 import { describeError, markApplied, newApplicationDefaults } from '../../modules/applications/trackerController'
 import { MISSING_JOB_HINT } from '../../modules/jobs/jobRoute'
+import { Notify } from '../../context/ToastContext'
 
 const NOT_RECORDED = 'Not recorded'
 
@@ -55,10 +56,10 @@ function MarkApplied({ job, cache, voidedOnly }) {
         No application recorded for this job.{voidedOnly ? ' An earlier entry was voided and stays in the history.' : ''}
       </p>
       {error && (
-        <Alert variant="error">
+        <Notify kind="failed" title="Failed to mark applied">
           {describeError(error)}
           {error.extra?.conflictingId && ' Open full details to see it, or to record a separate attempt through another channel.'}
-        </Alert>
+        </Notify>
       )}
       <Button variant="secondary" onClick={() => submit()} disabled={busy}>Mark Applied</Button>
     </div>

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { fetchSources, saveSourceNumbers } from '../../modules/sources/sourcesClient'
 import { numbersChanges, numbersDraftFrom } from '../../modules/sources/numberSettings'
+import { Notify } from '../../context/ToastContext'
 
 const INPUT = 'w-24 rounded-lg border border-stone-300 bg-white px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-900'
 
@@ -81,9 +81,9 @@ export default function SourceNumbersPanel() {
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           Save
         </Button>
-        {message && <p className="text-xs text-teal-700 dark:text-teal-300">{message}</p>}
+        <Notify when={message} token={message} kind="activated" title="Saved source numbers">{message}</Notify>
       </div>
-      {error && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+      <Notify when={error} kind="failed" title="Failed to save source numbers">{error}</Notify>
     </Card>
   )
 }

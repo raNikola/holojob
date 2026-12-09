@@ -16,7 +16,6 @@ import JobStatePanel from './JobStatePanel'
 import AboutPanel from './AboutPanel'
 import ApplicationSettingsPanel from './ApplicationSettingsPanel'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { useProfile } from '../../context/ProfileContext'
 import { clearIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
 import { JOBS_STORAGE_KEY, importJobsFromFile, loadJobs, saveJobs } from '../../modules/jobs/jobStorage'
@@ -33,6 +32,7 @@ import {
   OPEN_SETTINGS_EVENT, loadSettingsCategory, persistSettingsCategory, takePendingSettingsSection,
 } from '../../modules/appNavigation'
 import { SETTINGS_CATEGORIES, findSection, searchSettings, sectionsOf } from '../../modules/settings/settingsRegistry'
+import { Notify } from '../../context/ToastContext'
 
 const FIELD_CLASS = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100'
 
@@ -298,7 +298,7 @@ const RENDERERS = {
             Import jobs JSON only
           </Button>
         </div>
-        {c.importError && <Alert variant="error" title="Import failed">{c.importError}</Alert>}
+        <Notify when={c.importError} kind="failed" title="Failed to import settings">{c.importError}</Notify>
       </div>
     </Card>
   ),

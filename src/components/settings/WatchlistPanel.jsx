@@ -2,9 +2,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Loader2, Star } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { followCompany, getWatchlist, refreshWatchlist, resolveCompany, subscribe, unfollowCompany } from '../../modules/watchlist/watchlistStore'
 import { boardLine, linkedinLine } from '../../modules/watchlist/watchlistText'
+import { Notify } from '../../context/ToastContext'
 
 const INPUT = 'w-64 rounded-lg border border-stone-300 bg-white px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-900'
 
@@ -79,8 +79,8 @@ export default function WatchlistPanel() {
           onRemove={(key) => run(key, () => unfollowCompany(key), 'Removed.')}
         />
       )}
-      {message && <p className="mt-3 text-xs text-teal-700 dark:text-teal-300">{message}</p>}
-      {(error || state.error) && <div className="mt-3"><Alert variant="error">{error || state.error}</Alert></div>}
+      <Notify when={message} token={message} kind="activated" title="Watchlist">{message}</Notify>
+      <Notify when={error || state.error} kind="failed" title="Watchlist failed">{error || state.error}</Notify>
     </Card>
   )
 }

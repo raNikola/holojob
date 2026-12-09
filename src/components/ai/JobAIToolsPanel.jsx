@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import Tabs from '../ui/Tabs'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import OperationConsole from '../ui/OperationConsole'
 import { useOperationLog } from '../../hooks/useOperationLog'
 import { runAiFeature } from '../../modules/ai/aiClient'
@@ -11,6 +10,7 @@ import OutreachComposer from '../outreach/OutreachComposer'
 import CoverLetterAccept from './CoverLetterAccept'
 import { rankContacts } from '../../modules/outreach/contactRanking'
 import { isApiAvailable } from '../../utils/apiAvailability'
+import { Notify } from '../../context/ToastContext'
 
 const TABS = [
   { id: 'analysis', label: 'Analysis' },
@@ -252,7 +252,7 @@ export default function JobAIToolsPanel({ job, onJobUpdated, documents = null })
     <AiToolsSection documents={documents}>
       <div className="space-y-4">
         <Tabs tabs={TABS} active={tab} onChange={setTab} />
-        {error && <Alert variant="error" title="AI error">{error}</Alert>}
+        <Notify when={error} kind="failed" title="AI request failed">{error}</Notify>
         <div className="flex gap-2">
           <Button onClick={() => run(tab)} disabled={primary.disabled} title={primary.title || undefined}>
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

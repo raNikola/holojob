@@ -122,7 +122,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
           <dt className="text-xs text-stone-500">Remote</dt>
           <dd title={workMode === WORK_MODE_NOT_STATED ? 'Neither the board nor the ad says whether the job is remote, hybrid or onsite.' : workMode === WORK_MODE_UNKNOWN ? "The ad's read is not loaded in this view: open the full details." : undefined}>{WORK_MODE_WORDS[workMode] ?? workMode}</dd>
         </div>
-        <div><dt className="text-xs text-stone-500">Status</dt><dd><Badge>{jobStatusLabel(job.status)}</Badge></dd></div>
+        <div><dt className="text-xs text-stone-500">Status</dt><dd><Badge variant={job.status === 'applied_manually' ? 'applied' : 'default'}>{jobStatusLabel(job.status)}</Badge></dd></div>
         {job.salaryMonthlyEur && (
           <div>
             <dt className="text-xs text-stone-500">Pay (as listed)</dt>

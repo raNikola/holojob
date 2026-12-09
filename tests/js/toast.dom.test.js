@@ -4,6 +4,7 @@ import { createElement, act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TOAST_AUTO_HIDE_MS, Toast, ToastStack } from '../../src/components/ui/Toast.jsx'
+import { ToastProvider } from '../../src/context/ToastContext.jsx'
 import StorageNotice, { DISMISSED_KEY } from '../../src/components/layout/StorageNotice.jsx'
 import { resetStorageHealth, setStorageHealth } from '../../src/modules/jobs/storageHealth.js'
 
@@ -88,7 +89,7 @@ describe('StorageNotice dismissal is remembered', () => {
   const lean = async () => {
     setStorageHealth({ level: 'lean' })
     document.body.innerHTML = ''
-    await mount(createElement(StorageNotice))
+    await mount(createElement(ToastProvider, null, createElement(StorageNotice)))
   }
   it('a dismissed notice stays dismissed after a remount (localStorage)', async () => {
     await lean()
@@ -116,7 +117,7 @@ describe('StorageNotice dismissal is remembered', () => {
   it('the error notice cannot be closed and is never remembered as dismissed', async () => {
     window.localStorage.setItem(DISMISSED_KEY, JSON.stringify(['error']))
     setStorageHealth({ level: 'error' })
-    await mount(createElement(StorageNotice))
+    await mount(createElement(ToastProvider, null, createElement(StorageNotice)))
     expect(container.querySelector('[role=alert]')).toBeTruthy()
     expect(container.querySelector('button[aria-label=Dismiss]')).toBeNull()
   })

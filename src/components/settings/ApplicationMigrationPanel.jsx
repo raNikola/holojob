@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { loadJobs } from '../../modules/jobs/jobStorage'
 import { previewMigration, runMigration } from '../../modules/applications/migrationClient'
+import { Notify } from '../../context/ToastContext'
 
 const COUNT_LABELS = [
   ['scanned', 'Jobs scanned'],
@@ -64,7 +64,7 @@ export default function ApplicationMigrationPanel() {
           {busy && !plan ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Dry run
         </Button>
-        {error && <Alert variant="error">{error}</Alert>}
+        <Notify when={error} kind="failed" title="Migration failed">{error}</Notify>
         {plan && (
           <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
@@ -91,11 +91,9 @@ export default function ApplicationMigrationPanel() {
             </Button>
           </>
         )}
-        {done && (
-          <Alert variant="success">
-            Migrated {done.counts.created} application{done.counts.created === 1 ? '' : 's'}. Backup: {done.backupPath}
-          </Alert>
-        )}
+        <Notify when={done} kind="activated" title="Migrated applications">
+          {done && `${done.counts.created} application${done.counts.created === 1 ? '' : 's'}. Backup: ${done.backupPath}`}
+        </Notify>
       </div>
     </Card>
   )

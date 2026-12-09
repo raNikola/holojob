@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ProfileProvider, useProfile } from './context/ProfileContext'
 import { JobsProvider } from './context/JobsHolder'
+import { ToastProvider } from './context/ToastContext'
 import DemoBootstrapGate, { useDemoBootstrapContext } from './components/demo/DemoBootstrapGate'
 import AppShell from './components/layout/AppShell'
 import OnboardingWizard from './components/onboarding/OnboardingWizard'
@@ -32,6 +33,7 @@ import {
   OPEN_SETTINGS_EVENT,
   OPEN_ONBOARDING_EVENT,
   OPEN_ACTIVITY_EVENT,
+  OPEN_JOBS_TAB_EVENT,
   OPEN_TRACKER_EVENT,
   OPEN_QUESTIONNAIRE_EVENT,
   loadDemoInitialView,
@@ -61,6 +63,12 @@ function AppContent() {
     const open = () => navigate(VIEWS.SETTINGS)
     window.addEventListener(OPEN_SETTINGS_EVENT, open)
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open)
+  }, [navigate])
+
+  useEffect(() => {
+    const open = () => navigate(VIEWS.JOBS)
+    window.addEventListener(OPEN_JOBS_TAB_EVENT, open)
+    return () => window.removeEventListener(OPEN_JOBS_TAB_EVENT, open)
   }, [navigate])
 
   useEffect(() => {
@@ -172,7 +180,7 @@ function useMustsRoute() {
   return on
 }
 
-export default function App() {
+function AppRoutes() {
   const musts = useMustsRoute()
   const calibration = useCalibrationRoute()
   if (musts) {
@@ -194,4 +202,8 @@ export default function App() {
         </div>
     </ProfileProvider>
   )
+}
+
+export default function App() {
+  return <ToastProvider><AppRoutes /></ToastProvider>
 }

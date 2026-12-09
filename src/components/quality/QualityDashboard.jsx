@@ -14,6 +14,7 @@ import {
 import { ensureApiAvailable } from '../../utils/apiAvailability'
 import SortableTh, { useTableSort } from '../ui/SortableTh'
 import { sortRows } from '../../modules/tableSort'
+import { Notify } from '../../context/ToastContext'
 
 const AUDIT_COLUMNS = {
   company: { type: 'text', value: (j) => j.company },
@@ -116,7 +117,7 @@ export default function QualityDashboard() {
         </div>
       </div>
 
-      {error && <Alert variant="error" title="Audit error">{error}</Alert>}
+      <Notify when={error} kind="failed" title="Audit failed">{error}</Notify>
 
       {!apiReady && (
         <Alert variant="info" title="API server required">

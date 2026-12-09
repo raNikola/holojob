@@ -23,6 +23,7 @@ import { saveProfileToDataDir } from '../../modules/jobs/profileSync'
 import { deleteCvFile } from '../../modules/cvs/cvApi'
 import { takeResetNotice } from '../../modules/profile/profileReset'
 import { cvFilesToDiscard } from '../../utils/cvLibrary'
+import { Notify } from '../../context/ToastContext'
 
 const STEP_CONFIG = [
   { title: 'Welcome', description: '' },
@@ -226,7 +227,7 @@ export default function OnboardingWizard({ mode = 'onboarding', onComplete }) {
       )}
 
       <main className={isEdit ? '' : 'mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12'}>
-        {resetNotice && <div className="mb-4"><Alert variant="success">{resetNotice}</Alert></div>}
+        <Notify when={resetNotice} token={resetNotice} kind="deleted" title="Reset profile">{resetNotice}</Notify>
         {(isEdit || currentStep > minStep) && <ProgressBar currentStep={currentStep} editMode={isEdit} onStepClick={isEdit ? jumpToStep : undefined} />}
 
         {currentStep > minStep || (isEdit && currentStep >= EDIT_START_STEP) ? (

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { FileText, Link2, Loader2 } from 'lucide-react'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { importJobsByUrl } from '../../modules/jobs/pipelineRunner'
 import { useProfile } from '../../context/ProfileContext'
+import { Notify } from '../../context/ToastContext'
 
 export default function JobUrlImport({ onImported }) {
   const { profile } = useProfile()
@@ -58,16 +58,15 @@ export default function JobUrlImport({ onImported }) {
         </Button>
         {urls.length > 0 && <span className="text-xs text-stone-500">{urls.length} URL{urls.length > 1 ? 's' : ''}</span>}
       </div>
-      {error && (
-        <div className="mt-3">
-          <Alert variant="error" title="Import failed">{error}</Alert>
-        </div>
-      )}
+      <Notify when={error} kind="failed" title="Failed to import job">{error}</Notify>
       {result?.imported?.length > 0 && (
-        <p className="mt-3 text-xs text-teal-700 dark:text-teal-300">
-          Imported {result.imported.map((j) => `${j.title}${j.company ? ` @ ${j.company}` : ''}`).join(', ')}.
-          Find {result.imported.length > 1 ? 'them' : 'it'} in the Jobs tab.
-        </p>
+        <Notify
+          kind="added"
+          token={result}
+          title={result.imported.length > 1 ? 'Imported jobs' : 'Imported job'}
+          item={result.imported.map((j) => `${j.title}${j.company ? ` @ ${j.company}` : ''}`).join(', ')}
+          detail={`Find ${result.imported.length > 1 ? 'them' : 'it'} in the Jobs tab.`}
+        />
       )}
       {result?.errors?.length > 0 && (
         <ul className="mt-2 space-y-1 text-xs text-amber-700 dark:text-amber-400">

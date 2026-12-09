@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import InfoTip from '../ui/InfoTip'
 import { fetchSources, migrateLegacyDiscoveryOptions, saveSources } from '../../modules/sources/sourcesClient'
 import {
   BOARD_HELP, BOARD_SUBTEXT, CONSENT_LABEL, boardLabel, canSave, changesFrom, consentSummary, draftFrom, turningOn,
 } from '../../modules/sources/jobBoards'
+import { Notify } from '../../context/ToastContext'
 
 const CHIP = 'inline-flex flex-col items-start rounded-xl border px-3 py-2 text-left text-sm'
 const CHIP_ON = 'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-100'
@@ -127,9 +127,9 @@ export default function JobBoardsPanel() {
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           Save sources
         </Button>
-        {message && <p className="text-xs text-teal-700 dark:text-teal-300">{message}</p>}
+        <Notify when={message} token={message} kind="activated" title="Saved job boards">{message}</Notify>
       </div>
-      {error && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+      <Notify when={error} kind="failed" title="Failed to save job boards">{error}</Notify>
     </Card>
   )
 }

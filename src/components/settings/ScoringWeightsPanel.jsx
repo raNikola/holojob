@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { Loader2, Save } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { loadIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
 import { saveIntelligenceToDataDir } from '../../modules/jobs/intelligenceSync'
 import { runScoring } from '../../modules/jobs/pipelineRunner'
 import { DEFAULT_SCORING_WEIGHTS } from '../../modules/intelligence/candidateIntelligenceEngine'
+import { Notify } from '../../context/ToastContext'
 
 const WEIGHT_KEYS = [
   { key: 'roleMatch', label: 'Role match' },
@@ -118,8 +118,8 @@ export default function ScoringWeightsPanel() {
           Reset defaults
         </Button>
       </div>
-      {status && <p className="mt-2 text-xs text-teal-700 dark:text-teal-300">{status}</p>}
-      {error && <Alert variant="error" title="Weights error" className="mt-2">{error}</Alert>}
+      <Notify when={status} token={status} kind="activated" title="Scoring weights">{status}</Notify>
+      <Notify when={error} kind="failed" title="Failed to save weights">{error}</Notify>
     </Card>
   )
 }

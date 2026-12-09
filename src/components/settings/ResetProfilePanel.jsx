@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { Download, Loader2, RotateCcw } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { useProfile } from '../../context/ProfileContext'
 import { loadIntelligence } from '../../modules/intelligence/intelligenceExport'
 import { openOnboarding } from '../../modules/appNavigation'
 import {
   RESET_KEEPS, RESET_REMOVES, RESET_WORD, backupFileName, buildProfileBackup, canRunReset, requestProfileReset, setResetNotice,
 } from '../../modules/profile/profileReset'
+import { Notify } from '../../context/ToastContext'
 
 const FIELD = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-900'
 
@@ -61,7 +61,7 @@ export default function ResetProfilePanel() {
 
   return (
     <Card title="Reset profile" description="Start onboarding again. Jobs, the tracker, settings and keys stay.">
-      {result && <Alert variant={result.ok ? 'success' : 'error'}>{result.text}</Alert>}
+      <Notify when={result} token={result} kind={result?.ok ? 'deleted' : 'failed'} title={result?.ok ? 'Reset profile' : 'Failed to reset profile'}>{result?.text}</Notify>
       {!open ? (
         <Button variant="ghost" onClick={() => { setResult(null); setOpen(true) }} className="text-red-600 hover:text-red-700">
           <RotateCcw className="h-4 w-4" />

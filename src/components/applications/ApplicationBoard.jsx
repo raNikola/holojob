@@ -6,6 +6,7 @@ import { useApplications } from '../../hooks/useApplications'
 import SettingsLink from '../settings/SettingsLink'
 import Badge from '../ui/Badge'
 import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
+import { Notify } from '../../context/ToastContext'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -108,7 +109,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   return (
     <div className="space-y-3">
       {board.total === 0 && <p className="text-sm text-stone-600 dark:text-stone-400">No applications in the tracker yet. Open a job and use Mark applied.</p>}
-      {notice && <Alert variant="info">{notice}</Alert>}
+      <Notify when={notice} token={notice} kind="edited" title="Application">{notice}</Notify>
       <div className="flex gap-3 overflow-x-auto pb-2">
         {board.columns.map((column) => (
           <section

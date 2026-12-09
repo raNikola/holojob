@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Bookmark, Loader2 } from 'lucide-react'
-import Alert from '../ui/Alert'
 import { KEEP_FAILED, keepAd } from '../../modules/jobs/keepAd'
 import { writeJobState } from '../../modules/jobs/jobStateClient'
+import { Notify, useToast } from '../../context/ToastContext'
 
 /** Keeps a row only the server holds. Nothing else stores one; opening it does not. On success the stored row takes over everywhere. */
 export default function KeepAdButton({ row }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const { toast } = useToast()
   const keep = async () => {
     if (busy) return
     setBusy(true)
@@ -15,7 +16,10 @@ export default function KeepAdButton({ row }) {
     const result = await keepAd(row).catch(() => ({ ok: false, message: KEEP_FAILED }))
     if (!result.ok) setError(result.message)
     // Mirror the flag to the server. A failure leaves the ad kept here and shows the "not on the server yet" notice until it is imported.
-    else writeJobState(result.job, { keep: true }).catch(() => {})
+    else {
+      writeJobState(result.job, { keep: true }).catch(() => {})
+      toast({ kind: 'edited', title: 'Kept ad', item: row.title || row.jobId })
+    }
     setBusy(false)
   }
   return (
@@ -24,7 +28,7 @@ export default function KeepAdButton({ row }) {
         {busy ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Bookmark className="h-3 w-3" aria-hidden="true" />}
         Keep this ad
       </button>
-      {error && <Alert variant="error">{error}</Alert>}
+      <Notify when={error} kind="failed" title="Failed to keep ad">{error}</Notify>
     </span>
   )
 }

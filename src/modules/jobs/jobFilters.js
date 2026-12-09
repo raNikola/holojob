@@ -1,3 +1,4 @@
+import { statusFilterLabel } from '../applications/appliedFilter.js'
 import { sourceLabel } from '../sources/sourceLabel.js'
 import { fitScoreOf } from './matchScore.js'
 import { isBlockedByVisa } from './workAuthorization.js'
@@ -211,7 +212,7 @@ export function activeFilterChips(filters = {}) {
   if (filters.location?.trim()) add('location', `Location: ${filters.location.trim()}`, { location: '' })
   const sites = normalizeMultiFilter(filters.site)
   if (sites.length) add('site', `Source: ${sites.join(', ')}`, { site: [] })
-  if (filters.status) add('status', `Status: ${filters.status}`, { status: '' })
+  if (filters.status) add('status', `Status: ${statusFilterLabel(filters.status)}`, { status: '' })
   const priorities = normalizePriorityFilter(filters.priority)
   if (priorities.length) add('priority', `Priority: ${priorities.join(', ')}`, { priority: [] })
   if (isSet(filters.minScore)) add('minScore', `Min score: ${filters.minScore}`, { minScore: '' })

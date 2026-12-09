@@ -13,6 +13,7 @@ import {
   NUMBER_HELP, OUTCOME_IDS, OUTCOME_LABELS, OUTCOME_TONES, PROOF_HELP, RETENTION_NOTE, RUN_TYPE_LABELS, costText, filterRuns, formatDuration, formatTime, outcomeLabel, outcomeOf, paidSummary, protectedSummary,
   runTypeLabel, savedShort, show, statusSentence, stepLines, triggerLabel,
 } from '../../modules/activity/runView.js'
+import { Notify } from '../../context/ToastContext'
 
 const muted = 'text-stone-500 dark:text-stone-400'
 
@@ -124,12 +125,7 @@ export default function ActivityScreen({ fetchFn }) {
         </details>
       </Card>
 
-      {notice && (
-        <Alert variant={notice.tone}>
-          <p>{notice.text}</p>
-          <button type="button" className="mt-2 text-sm underline" onClick={() => setNotice(null)}>Dismiss</button>
-        </Alert>
-      )}
+      <Notify when={notice} token={notice} kind={notice?.tone === 'error' ? 'failed' : 'edited'} title={notice?.tone === 'error' ? 'Run refused' : 'Run'}>{notice?.text}</Notify>
 
       {going && <LiveRunPanel key={going.runId} run={going} fetchFn={fetchFn} onFinished={runEnded} onNotice={(answer) => setNotice({ text: answer.message, tone: answer.kind === 'refused' ? 'error' : 'info' })} />}
 

@@ -26,7 +26,7 @@ export function inventoryFigures({ figures, stats }) {
     { label: 'New', value: stats?.new ?? null },
     { label: 'Saved', value: stats?.saved ?? null },
     { label: 'Rejected', value: stats?.rejected ?? null },
-    { label: 'Applied manually', value: stats?.applied_manually ?? null },
+    { label: 'Applied', value: stats?.applied_manually ?? null },
   ]
   return rows
 }

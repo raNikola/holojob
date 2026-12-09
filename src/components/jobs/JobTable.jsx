@@ -32,7 +32,7 @@ const STATUS_VARIANT = {
   new: 'default',
   saved: 'high',
   rejected: 'low',
-  applied_manually: 'medium',
+  applied_manually: 'applied',
 }
 
 /** A history-only row nobody reviewed says so in other words: "Unreviewed" would claim a triage the owner never saw. */

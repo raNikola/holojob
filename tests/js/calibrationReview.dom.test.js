@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The calibration review screen, driven in jsdom against a stub of the server.
 import { createElement, act } from 'react'
+import { ToastProvider } from '../../src/context/ToastContext.jsx'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import CalibrationReview from '../../src/components/calibration/CalibrationReview.jsx'
@@ -39,7 +40,7 @@ async function mount() {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  await act(async () => { root.render(createElement(CalibrationReview, { fetchFn: fakeFetch })) })
+  await act(async () => { root.render(createElement(ToastProvider, null, createElement(CalibrationReview, { fetchFn: fakeFetch }))) })
   await settle()
 }
 

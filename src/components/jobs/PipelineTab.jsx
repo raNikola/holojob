@@ -13,6 +13,7 @@ import { currentSource } from '../../modules/jobs/rescrapeRun'
 import { lastPaidRun, stripOf } from '../../modules/jobs/pipelineView'
 import { InlineLoading } from '../ui/Loading'
 import { sourceLabel } from '../../modules/sources/sourceLabel'
+import { Notify } from '../../context/ToastContext'
 
 /**
  * The Pipeline tab (owner brief 2026-12-09): the state of the list and the last run, the three runs, the import actions, the health of what the pipeline needs.
@@ -73,7 +74,7 @@ export default function PipelineTab({
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-stone-700 dark:text-stone-300">Advanced tools</summary>
         <div className="space-y-3 border-t border-stone-200 px-4 py-4 dark:border-stone-800">
           <Card title="Import scored jobs" description="Loads the scored list the server holds into this browser. Use it when the list on screen looks older than the last run." className="!p-4">
-            {loadError && <Alert variant="error">{loadError}</Alert>}
+            <Notify when={loadError} kind="failed" title="Failed to import scored jobs">{loadError}</Notify>
             <Button variant="secondary" onClick={loadScored} disabled={loadingScored || !apiAvailable}>{loadingScored ? 'Loading…' : 'Import scored jobs'}</Button>
           </Card>
         </div>

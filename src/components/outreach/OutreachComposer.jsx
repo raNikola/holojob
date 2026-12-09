@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Check, Copy, Loader2, Sparkles } from 'lucide-react'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import OperationConsole from '../ui/OperationConsole'
 import { useOperationLog } from '../../hooks/useOperationLog'
 import { MESSAGE_TYPES } from '../../modules/outreach/outreachStorage'
 import { generateOutreachMessage } from '../../modules/outreach/outreachAi'
+import { Notify } from '../../context/ToastContext'
 
 const CHAR_LIMITS = {
   connection_request: 300,
@@ -91,7 +91,7 @@ export default function OutreachComposer({ job, contact, onJobUpdated, compact =
         </select>
       </label>
 
-      {error && <Alert variant="error" title="Error">{error}</Alert>}
+      <Notify when={error} kind="failed" title="Failed to draft message">{error}</Notify>
 
       <OperationConsole
         lines={log.lines}

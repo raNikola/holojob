@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { ArrowRight, Loader2, Sparkles, Zap } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
-import Alert from '../ui/Alert'
 import { useProfile } from '../../context/ProfileContext'
 import { useAppConfig } from '../../hooks/useAppConfig'
 import { QUESTION_COUNT } from '../../data/questions'
 import { loadDemoData, isDemoProfileLoaded } from '../../modules/demo/loadDemoData'
+import { Notify } from '../../context/ToastContext'
 
 const STEPS_PREVIEW = ['Bring in your history', 'Review profile', 'Add repositories', `Answer ${QUESTION_COUNT} questions`, 'Export JSON']
 
@@ -56,11 +56,7 @@ export default function WelcomeStep({ onNext, onDemoComplete }) {
             ? 'Reset the Alex Dev sample profile and scored jobs.'
             : 'Pre-loaded with a fictional Alex Dev profile and scored jobs.'}
         >
-          {demoError && (
-            <div className="mb-3">
-              <Alert variant="error">{demoError}</Alert>
-            </div>
-          )}
+          <Notify when={demoError} kind="failed" title="Failed to load demo">{demoError}</Notify>
           <Button onClick={handleExploreDemo} disabled={demoLoading} className="w-full justify-center sm:w-auto">
             {demoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
             {demoLoaded ? 'Reset demo' : 'Explore live demo'}
