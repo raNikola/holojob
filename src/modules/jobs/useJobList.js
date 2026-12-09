@@ -27,7 +27,7 @@ import { useJobState } from '../../hooks/useJobState'
 import { pendingRows, withServerState } from './jobStateClient'
 import { withProfileSalaryDefaults } from './jobSalary'
 import { importLatestRun, serverNotices } from './screenLoad'
-import { listFigures } from './listFigures'
+import { listFigures, statusCounts } from './listFigures'
 
 // The Jobs list: the server's list or the browser's own, its numbers and the selection. Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09), moved as it was.
 export function useJobList({ state, setState, profile, demoMode, pipelineApiAvailable }) {
@@ -162,6 +162,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     () => ({
       ...computeJobStats(stampRanking(localActiveRows, localRanking, reference), { minFitScore: localLine }),
       total: localActiveRows.length, // the whole Active list, as the server counts it
+      ...statusCounts(localActiveRows),
       ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings),
       ...(localRecommended !== null ? { recommended: localRecommended } : {}),
     }),

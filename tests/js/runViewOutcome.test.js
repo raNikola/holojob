@@ -52,3 +52,28 @@ describe('the filters', () => {
     expect(ids({ type: 'full', outcome: 'limit' })).toEqual([])
   })
 })
+
+// A record as the orchestrator writes it, through the real projection into the Analytics "Latest run" group: no figure may silently read "—" because a name differs.
+describe('the latest-run figures from a real record', async () => {
+  const { project } = await import('../../scripts/run-history.js')
+  const { latestRunFigures } = await import('../../src/modules/jobs/analyticsView.js')
+
+  it('read the projected paid block, sources and duration', () => {
+    const record = {
+      runId: 'abc', status: 'ok', orchestrator: 'rescrape', runType: 'full', trigger: 'manual', startedAt: '2026-12-08T10:00:00Z', finishedAt: '2026-12-08T10:30:00Z',
+      sources: [{ name: 'jobspy', status: 'ok', returned: 10, collected: 10 }, { name: 'infostud', status: 'skipped' }],
+      steps: [{ name: 'discovery', status: 'ok' }, { name: 'reading', status: 'ok' }],
+      paid: { limits: { usd: 2, ads: 300 }, spentUsd: 1.5, ads: 120, waiting: 0, groups: { new: { reading: { candidates: 10, done: 10, failed: 0, waiting: 0, spentUsd: 1.5, ads: 10 } } } },
+      import: { saved: 5, new: 5, refreshed: 0 },
+    }
+    const figures = latestRunFigures([project(record, { alive: false })])
+    const by = Object.fromEntries(figures.rows.map((row) => [row.label, row.value]))
+    expect(by['New jobs']).toBe(5)
+    expect(by['Sources read']).toBe(2)
+    expect(by['Ads sent to a paid step']).toBe(120)
+    expect(by.Spent).toBe('$1.50')
+    expect(by['Paid steps']).toBe(1)
+    expect(by.Duration).not.toBeNull()
+    expect(figures.title).toContain('Run full pipeline')
+  })
+})

@@ -60,7 +60,7 @@ export default function JobDiscoveryScreen() {
   const [selectedJob, setSelectedJob] = useState(null)
   const [applyJob, setApplyJob] = useState(null) // the job whose Applied form is open; nothing is written until it is saved
   const [rerunning, setRerunning] = useState(false)
-  // Which button's work this page is waiting on ('scrape' | 'score'), and the end-of-run toast (errors stay until closed).
+  // Which button's work this page is waiting on ('full' | 'pending' | 'score', the ids the Pipeline buttons use), and the end-of-run toast (errors stay until closed).
   const [busyAction, setBusyAction] = useState(null)
   const [runToast, setRunToast] = useState(null)
   const [addJobOpen, setAddJobOpen] = useState(false)
@@ -135,7 +135,7 @@ export default function JobDiscoveryScreen() {
   // Both server runs start the same way (`rescrape.start`); only the mode differs. `excluded` is the one-off source choice of this run: never saved.
   const startRun = async (request, failedText) => {
     setRerunning(true)
-    setBusyAction('scrape')
+    setBusyAction(request.mode === 'pending' ? 'pending' : 'full')
     setRunToast(null)
     try {
       await rescrape.start(request)

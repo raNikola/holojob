@@ -63,3 +63,13 @@ export function listFigures({ active, filtered = null, cuts = null, recommended 
 
 /** Whether the filters narrow the list: the two numbers differ. Both are shown only then. */
 export const filtersNarrow = (figures) => Boolean(figures?.filtered && figures.filtered.total !== figures.active.total)
+
+/** The owner's status counts over the SAME rows as the total (the Active list, the saved ads that left the scored file included): New, Saved, Rejected, Applied manually. */
+export function statusCounts(rows) {
+  const counts = { new: 0, saved: 0, rejected: 0, applied_manually: 0 }
+  for (const row of rows || []) {
+    const status = row?.status || 'new'
+    if (status in counts) counts[status] += 1
+  }
+  return counts
+}

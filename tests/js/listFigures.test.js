@@ -1,7 +1,7 @@
 // One definition of the Jobs counts (owner brief 2026-12-09): every row in exactly one category, the thresholds from Settings (never in the file),
 // the boundary at or above, Blocked wins over a stamped match.
 import { describe, expect, it } from 'vitest'
-import { CATEGORY_IDS, categoryCounts, categoryLabels, categoryOf, filtersNarrow, listFigures } from '../../src/modules/jobs/listFigures.js'
+import { CATEGORY_IDS, categoryCounts, categoryLabels, categoryOf, filtersNarrow, listFigures, statusCounts } from '../../src/modules/jobs/listFigures.js'
 
 const matched = (percent) => ({ jobId: `m${percent}`, qualification: 'matched', matchPercent: percent })
 const rows = [
@@ -40,5 +40,14 @@ describe('the two numbers', () => {
     expect(filtersNarrow(figures)).toBe(true)
     expect(filtersNarrow(listFigures({ active: rows, filtered: rows }))).toBe(false)
     expect(listFigures({ active: rows }).filtered).toBeNull()
+  })
+})
+
+describe('the status counts', () => {
+  it('are counted over the same rows as the total, a saved ad that left the scored file included', () => {
+    const rows = [{ status: 'saved', offList: true }, { status: 'saved' }, {}, { status: 'rejected' }, { status: 'applied_manually' }, { status: 'something_else' }]
+    const counts = statusCounts(rows)
+    expect(counts).toEqual({ new: 1, saved: 2, rejected: 1, applied_manually: 1 })
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(rows.length) // an unknown status is in the total, in no named count
   })
 })

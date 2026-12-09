@@ -24,7 +24,7 @@ The always-on privacy rules are in CLAUDE.md; this is the per-feature inventory 
 
 
 Personal data stays on the server. Four steps send candidate data to the configured
-provider, each behind an explicit confirm (CV analysis, fit judge, evidence matcher, LLM tailoring); the browser AI features send redacted text with no confirm yet (Step 6).
+provider, each behind an explicit confirm (CV analysis, fit judge, evidence matcher, LLM tailoring); since 2026-12-09 the fit judge has no browser entry point (its card was removed): only `run_scoring.py --judge` and `POST /api/scoring/judge` with `confirm: true` reach it; the browser AI features send redacted text with no confirm yet (Step 6).
 
 - **CV analysis** sends the text of one CV with name, e-mails, phones and links replaced
   by placeholders (`redact.py`), only after the confirm dialog has shown that exact text
@@ -43,7 +43,7 @@ provider, each behind an explicit confirm (CV analysis, fit judge, evidence matc
   the index, and again in the matcher), each time with the profile's name and links. Never sent: gates
   (work authorization, locations, languages, salary), confirmed facts or their notes,
   name, contacts, links. `languagesVersion` and `languageSettled` (a hash of the language list and requirement ids) are stored in the local cache entry only, never in the request; a changed list marks a cached answer stale locally (`staleReason`), and nothing is re-sent. Runs only in a judged scoring run with `HOLOJOB_ENGINE_SHADOW` on
-  (shadow mode, `match_engine/shadow.py`); the judge's confirm dialog then lists it.
+  (shadow mode, `match_engine/shadow.py`); the judge's confirm step (now the CLI / route, not a dialog) lists it.
   `tests/python/test_engine_privacy.py` checks all of these at `requests.post`.
   `scripts/measure_holdout_matcher.py` is one more caller of `calibration/engine_sample.py` (same payload, same scan, same gate and confirm), pointed at a scratch data dir; it sends nothing without `--confirm` and `--max-usd`.
 - **Fill from ad, AI step** (Add job form, `python/job_import/ad_ai.py`, `POST /api/jobs/ad/ai-preview` / `ai-extract`): sends **no candidate data**. It sends the text of one

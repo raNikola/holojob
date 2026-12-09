@@ -117,7 +117,7 @@ describe('an action on a browser-only ad', () => {
     expect(storedNow().find((j) => j.jobId === 'off1').status).toBe('rejected') // saved in this browser
     const after = (await fetchListPage(bodyNow(), fetchFn)).page
     expect(after.rows.find((r) => r.jobId === 'off1').status).toBe('rejected')
-    expect(after.counts.stats.rejected).toBe(before.counts.stats.rejected) // off1 is off the list: not counted, as ever
+    expect(after.counts.stats.rejected).toBe(before.counts.stats.rejected + 1) // off1 is a row of the Active list the page shows, so its status counts with the total
     expect(after.total).toBe(before.total)
   })
 

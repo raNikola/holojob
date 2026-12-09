@@ -20,7 +20,7 @@ import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification.js'
-import { listFigures } from './listFigures.js'
+import { listFigures, statusCounts } from './listFigures.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
@@ -125,6 +125,7 @@ export function queryJobList({
       stats: {
         ...computeJobStats(stampRanking(activeRows, ranking, reference), { minFitScore: line }),
         total: activeRows.length, // every row of the Active list, the saved ads that left the scored list included: the same number as figures.active.total
+        ...statusCounts(activeRows), // and the statuses are counted over those same rows
         ...trackerStats(store, settings),
         recommended: activeRecommended,
       },
