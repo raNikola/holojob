@@ -268,7 +268,7 @@ describe.skipIf(!hasPython)('a real run over fake steps', () => {
     ])
     expect((await startRescrape(body, opts)).status).toBe(202)
     await until(async () => !(await rescrapeStatus(0, opts)).body.active)
-  })
+  }, 15000) // two whole Re-scrapes of real processes: about 4 s alone, over the 5 s default when the whole suite loads the machine
 
   it('a dead running record becomes interrupted at the first status; a live one does not', async () => {
     const opts = driver()
