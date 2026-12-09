@@ -28,6 +28,7 @@ import { fitBandCounts, validMinFitScore } from '../../modules/jobs/fitTier'
 import { useAllAds } from '../../modules/jobs/useAllAds'
 import { useServerList } from '../../modules/jobs/useServerList'
 import { fetchListCounts, listRows } from '../../modules/jobs/jobListClient'
+import { waitingFigures } from '../../modules/activity/runView.js'
 import { adoptRows, applyWorkedRows, fetchWorkedRows, refreshWorkedRows } from '../../modules/jobs/workedRows'
 import { ensureApiAvailable } from '../../utils/apiAvailability'
 import { isServerListActive } from '../../modules/jobs/serverListSwitch'
@@ -373,9 +374,10 @@ export default function JobDiscoveryScreen() {
     try {
       const { total, scored } = await importLatestRun({ serverList: serverOn, setState })
       if (serverOn) refreshList()
-      const waiting = run.status === 'waiting' ? run.paid?.waiting : null
-      setRunToast(waiting !== null && waiting !== undefined
-        ? { kind: 'warn', text: `Re-scrape finished, but ${waiting} ${waiting === 1 ? 'ad is' : 'ads are'} still waiting: a limit stopped the paid steps (${total} jobs, ${scored} with a fit score). The next Re-scrape continues; Activity says which limit.` }
+      const { queue, shortfall } = waitingFigures(run)
+      const left = queue > 0 ? `${queue} ${queue === 1 ? 'ad is' : 'ads are'} still waiting` : shortfall > 0 ? `the list is ${shortfall} short of its target` : 'some paid work is still waiting'
+      setRunToast(run.status === 'waiting'
+        ? { kind: 'warn', text: `Re-scrape finished, but ${left}: a limit stopped the paid steps (${total} jobs, ${scored} with a fit score). The next Re-scrape continues; Activity says which limit.` }
         : { kind: 'success', text: `Re-scrape done: ${total} jobs, ${scored} with a fit score.` })
     } catch (e) {
       setRunToast({ kind: 'error', text: `Re-scrape finished, but the new jobs could not be loaded: ${e.message}` })

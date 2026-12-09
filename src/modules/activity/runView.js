@@ -45,8 +45,9 @@ export function formatDuration(seconds) {
 
 /** The badge words. A run that completed with ads left behind a limit says how many: "Completed, 12 ads waiting". */
 export function statusLabel(status, run) {
-  const waiting = run?.paid?.waiting
-  if (status === 'waiting' && Number.isFinite(waiting) && waiting > 0) return `Completed, ${waiting.toLocaleString()} ${waiting === 1 ? 'ad' : 'ads'} waiting`
+  const { queue, shortfall } = waitingFigures(run)
+  if (status === 'waiting' && queue > 0) return `Completed, ${queue.toLocaleString()} ${queue === 1 ? 'ad' : 'ads'} waiting`
+  if (status === 'waiting' && shortfall > 0) return `Completed, ${shortfall.toLocaleString()} short of the target`
   return STATUS_LABELS[status] ?? STATUS_LABELS.unknown
 }
 export const triggerLabel = (trigger) => TRIGGER_LABELS[trigger] ?? TRIGGER_LABELS.unknown
@@ -90,10 +91,40 @@ const STOP_WORDS = {
 }
 // The priority groups, in the order the passes run: the same one budget is spent on them in this order.
 const GROUP_ORDER = ['protected', 'new', 'rank', 'existing', 'backlog', 'all']
-const GROUP_TITLES = { protected: 'Applied, Saved and Keep ads', new: 'New ads', rank: 'Down the rank', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
-const STEP_TITLES = { classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', jobops: 'job-ops fit score', engine: 'Engine fill' }
+export const GROUP_TITLES = { protected: 'Applied, Saved and Keep ads', new: 'New ads', rank: 'Down the rank', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
+export const STEP_TITLES = { classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', jobops: 'job-ops fit score', engine: 'Engine fill' }
 const DONE_WORDS = { classification: 'classified', reading: 'read', fit: 'assessed', jobops: 'scored', engine: 'filled' }
 const adWord = (n) => `${n.toLocaleString()} ${n === 1 ? 'ad' : 'ads'}`
+
+/** The walk down the rank reads until `target` ads are in the list: its "waiting" is what is still missing to the target, not a queue of ads. */
+const hasTarget = (step) => Number.isFinite(step?.target)
+const shortOfTarget = (step) => Math.max(0, step.target - (Number.isFinite(step.inList) ? step.inList : 0))
+
+/** The run's paid steps as { steps: [[group, key, step]] } in pass order, for the lines and the summary. */
+export function paidSteps(run) {
+  const groups = run?.paid?.groups
+  if (!groups) return []
+  return GROUP_ORDER.flatMap((group) => Object.entries(groups[group] ?? {}).flatMap(([key, step]) => (step ? [[group, key, step]] : [])))
+}
+
+/** Ads left behind a limit (a real queue, per step) and how far the list is short of its target (a gap, kept apart so it is never read as a queue). */
+export function waitingFigures(run) {
+  const steps = paidSteps(run)
+  let shortfall = 0
+  let gapWaiting = 0 // the target steps' own "waiting": counted in the run's total, taken out of the queue here
+  let stepQueue = 0
+  for (const [, , step] of steps) {
+    if (hasTarget(step)) {
+      shortfall += shortOfTarget(step)
+      gapWaiting += Number.isFinite(step.waiting) ? step.waiting : 0
+    } else if (Number.isFinite(step.waiting)) stepQueue += step.waiting
+  }
+  const total = run?.paid?.waiting
+  return { queue: Number.isFinite(total) ? Math.max(0, total - gapWaiting) : stepQueue, shortfall }
+}
+
+/** The limit that stopped a paid step, in words. */
+export const stopWords = (code) => STOP_WORDS[code] ?? code
 
 /**
  * What a Re-scrape's paid steps did, from the one `paid` block of its record: a headline (limit, spend, distinct ads) and one line per step
@@ -110,7 +141,9 @@ export function paidSummary(run) {
     if (!step) return []
     const parts = [`${Number.isFinite(step.done) ? step.done : 0} ${DONE_WORDS[key]}`]
     if (step.failed) parts.push(`${step.failed} failed (tried again next run)`)
-    const stop = step.stopped ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${Number.isFinite(step.waiting) ? `, ${adWord(step.waiting)} waiting` : ''}.` : ''
+    // A target step says how far the list is short of its target; "waiting" would read as a queue of ads.
+    const gap = hasTarget(step) ? `, ${shortOfTarget(step).toLocaleString()} short of the target (a gap to fill, not a queue)` : Number.isFinite(step.waiting) ? `, ${adWord(step.waiting)} waiting` : ''
+    const stop = step.stopped ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${gap}.` : ''
     const below = Number.isFinite(step.belowLine) && step.belowLine > 0 ? ` ${adWord(step.belowLine)} below the fit line, not sent.` : ''
     const over = Number.isFinite(step.overCeiling) && step.overCeiling > 0 ? ` ${adWord(step.overCeiling)} outside the reading ceiling (the top scores), not read.` : ''
     const matched = step.matched ? ` ${adWord(step.matched)} matched against your profile.` : ''

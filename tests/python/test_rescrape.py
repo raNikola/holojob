@@ -601,7 +601,8 @@ with ledger.open("a") as out:
 done_key = {{"classification": "classified", "reading": "read", "engine": "filled", "jobops": "scored"}}[step]
 print(json.dumps({{"step": step, "candidates": len(spec.get("ids", [])) + spec.get("waiting", 0), done_key: len(spec.get("ids", [])), "failed": 0,
                    "waiting": spec.get("waiting", 0), "stopped": spec.get("stopped"), **({{"sent": len(spec.get("ids", []))}} if group == "rank" else {{}}),
-                   **({{"belowLine": spec.get("below", 0)}} if "--only-ids" in argv else {{}})}}))
+                   **({{"belowLine": spec.get("below", 0)}} if "--only-ids" in argv else {{}}),
+                   **({{"target": spec["target"], "inList": spec.get("inList", 0)}} if "target" in spec else {{}})}}))
 """
 
 DRIVER = """
@@ -893,6 +894,16 @@ def test_a_limit_stop_still_scores_and_the_run_is_not_shown_as_plainly_finished(
     assert saved["status"] == "waiting" and saved["paid"]["waiting"] == 5
     assert "Stopped: ads-per-run limit, 5 ads waiting (classification, new ads)" in [i["message"] for i in saved["issues"]]
     assert flag(call(fake, "reading", "rank"), "--max-ads") == "0", "the ads limit is used up: reading is told so and sends nothing"
+
+
+def test_a_target_walk_says_how_short_of_the_target_it_is_not_that_ads_wait(fake, tmp_path):
+    """The walk's "waiting" is what is still missing to the target (at most the unread ads left): the issue must not read as a queue."""
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=2)
+    plan = {"reading:rank": {"ids": ["a", "b"], "each": 0.05, "waiting": 193, "stopped": "run_ads", "target": 200, "inList": 7}}
+    assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
+    messages = [i["message"] for i in on_disk(RUN_ID)["issues"]]
+    assert "Stopped: ads-per-run limit, 193 short of the target (reading, down the rank)" in messages
+    assert not any("ads waiting (reading, down the rank)" in m for m in messages)
 
 
 def test_reading_down_the_rank_comes_before_any_backlog_classification_call(fake, tmp_path):

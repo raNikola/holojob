@@ -12,8 +12,8 @@ const fullRun = () => ({
   steps: [{ name: 'discovery', status: 'ok', exitCode: 0 }, { name: 'scoring', status: 'ok', exitCode: 0 }],
   classification: null, cancel: null, incompleteCommit: false, staging: { ok: true },
   paid: {
-    limits: { usd: 1, ads: 50 }, spentUsd: 0.4321, ads: 20, waiting: 14,
-    groups: { new: { classification: { done: 3, failed: 0, waiting: 0, stopped: null }, reading: { done: 3, failed: 0, waiting: 0, stopped: null } }, all: { engine: { done: 0, failed: 0, waiting: null, stopped: 'engine_not_allowed' } } },
+    limits: { usd: 1, ads: 50 }, spentUsd: 0.4321, ads: 20, waiting: 205,
+    groups: { rank: { reading: { done: 50, failed: 2, waiting: 193, stopped: 'run_ads', matched: 50, inList: 7, target: 200 } }, backlog: { classification: { done: 15, failed: 0, waiting: 12, stopped: 'run_usd' } }, new: { classification: { done: 3, failed: 0, waiting: 0, stopped: null }, reading: { done: 3, failed: 0, waiting: 0, stopped: null } }, all: { engine: { done: 0, failed: 0, waiting: null, stopped: 'engine_not_allowed' } } },
   },
   protectedAds: { left: [{ jobId: 'j1', title: 'Product Manager', company: 'Acme', items: [{ step: 'reading', reason: 'no_text' }] }], more: 0, expected: { closed: 2 } },
   counts: { returned: 1001, filteredOut: 427, collected: 574, saved: 455, new: 3, refreshed: 452 },
@@ -51,6 +51,34 @@ describe('buildRunReport', () => {
     expect(text).toContain('Engine fill: 0 filled')
     expect(text).toContain('beta: ')
     expect(text).toContain('the answer reports 9 postings and 8 were read')
+  })
+
+  it('opens with a Summary of facts: outcome, spend, list status, new ads, capped searches, what is not confirmed', () => {
+    const text = buildRunReport(fullRun())
+    const summary = text.slice(text.indexOf('## Summary'), text.indexOf('## Limits and spend'))
+    expect(text.indexOf('## Summary')).toBeLessThan(text.indexOf('- Duration:') + 200) // right after the header block
+    expect(summary).toContain('Outcome: Completed, 12 ads waiting. Paid steps stopped by: the ads-per-run limit in Settings was reached; the run spend limit in Settings was reached; engine fill not allowed in Settings.')
+    expect(summary).toContain('Spend: $0.4321 of the $1.00 run limit; 20 of the 50 ads-per-run limit.')
+    expect(summary).toContain('7 of target 200 in the list')
+    expect(summary).toContain('classification: backlog 12')
+    expect(summary).toContain('New ads per source: LinkedIn 77, greenhouse 1, joberty 0.')
+    expect(summary).toContain('LinkedIn searches that hit the results cap: 10; split: 1, not split: 7.')
+    expect(summary).toContain('sources not proven: greenhouse')
+    expect(summary).toContain('ads whose paid call failed: reading (down the rank) 2 ads')
+  })
+
+  it('never reads the gap to the target as ads waiting', () => {
+    const text = buildRunReport(fullRun())
+    expect(text).not.toMatch(/193 ads waiting/)
+    expect(text).toContain('193 short of the target')
+  })
+
+  it('keeps only the lines the run has data for', () => {
+    const run = { runId: 'x2', status: 'ok', trigger: 'manual', startedAt: '2026-12-09T10:00:00.000Z', durationSeconds: 5, steps: [], sources: [{ name: 'greenhouse', status: 'ok', returned: 1, filteredOut: 0, collected: 1, new: null, filterReasons: {}, proof: null }], counts: {}, import: null, paid: null, classification: null, cancel: null, protectedAds: null, staging: { ok: null }, issues: [], issuesCount: 0 }
+    const text = buildRunReport(run)
+    const summary = text.slice(text.indexOf('## Summary'), text.indexOf('## Sources'))
+    expect(summary).toContain('Outcome: OK.')
+    for (const missing of ['Spend:', 'List:', 'New ads per source', 'results cap', 'Not confirmed']) expect(summary, missing).not.toContain(missing)
   })
 
   it('does not drop the 13th issue or any search row', () => {

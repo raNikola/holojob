@@ -3,10 +3,10 @@
 // both use it. Only counts, titles of searches, source names and reasons go in: no profile data and no ad text.
 import { sourceLabel } from '../sources/sourceLabel.js'
 import {
-  NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SEARCH_NOTE, SEARCH_STATE_LABELS, SOURCE_NEW_NOTE,
+  GROUP_TITLES, STEP_TITLES, NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SEARCH_NOTE, SEARCH_STATE_LABELS, SOURCE_NEW_NOTE,
   completeReadText, engineLines, filterReasonText, formatDuration, formatTime, harvestedText, ledgerText, paidSummary, pickedText, proofView,
   protectedSummary, savedText, scoringText, searchStatesText, searchWindowText, show, sourceStatusLabel, stagingText, statusLabel, statusSentence,
-  triggerLabel, watchedText,
+  triggerLabel, watchedText, paidSteps, stopWords,
 } from './runView.js'
 
 const cell = (value) => String(value ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
@@ -34,6 +34,64 @@ function headerLines(run) {
   if (sentence) out.push(`- ${sentence}`)
   return out
 }
+
+const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1)
+
+/** The LinkedIn-style searches that hit the results cap: how many, how many were cut into narrower ones and how many were not. */
+function cappedFigures(source) {
+  const capped = source.searchStates?.capped
+  if (!Number.isFinite(capped)) return null
+  const cs = source.engine?.capSplits
+  if (cs && (Number.isFinite(cs.splitCount) || Number.isFinite(cs.noSplitCount))) return { capped, split: cs.splitCount ?? 0, notSplit: cs.noSplitCount ?? 0 }
+  const rows = (source.searches ?? []).filter((row) => row.kind !== 'split' && row.state === 'capped')
+  return { capped, split: rows.filter((row) => row.splitBy).length, notSplit: rows.filter((row) => !row.splitBy).length }
+}
+
+/** Facts only, from the run record: no advice, no reading of what they mean. A line with no data behind it is left out. */
+function summaryLines(run) {
+  const lines = []
+  const steps = paidSteps(run)
+  const paid = run.paid
+  const stops = [...new Set(steps.map(([, , step]) => step.stopped).filter(Boolean))].map(stopWords)
+  lines.push(`Outcome: ${statusLabel(run.status, run)}.${paid ? (stops.length ? ` Paid steps stopped by: ${stops.join('; ')}.` : ' No limit stopped a paid step.') : ''}`)
+
+  if (paid) {
+    const spend = []
+    if (paid.spentUsd !== null && paid.spentUsd !== undefined) spend.push(paid.limits && Number.isFinite(paid.limits.usd) ? `$${paid.spentUsd.toFixed(4)} of the $${paid.limits.usd.toFixed(2)} run limit` : `$${paid.spentUsd.toFixed(4)} (no run limit set)`)
+    if (Number.isFinite(paid.ads)) spend.push(paid.limits && Number.isFinite(paid.limits.ads) ? `${paid.ads.toLocaleString()} of the ${paid.limits.ads.toLocaleString()} ads-per-run limit` : `${adCount(paid.ads)} (no ads-per-run limit set)`)
+    if (spend.length) lines.push(`Spend: ${spend.join('; ')}.`)
+  }
+
+  const list = []
+  for (const [group, key, step] of steps) {
+    if (Number.isFinite(step.target)) list.push(`${(step.inList ?? 0).toLocaleString()} of target ${step.target.toLocaleString()} in the list (${lower(GROUP_TITLES[group] ?? group)}, ${lower(STEP_TITLES[key])})`)
+  }
+  const waiting = {}
+  for (const [group, key, step] of steps) {
+    if (!Number.isFinite(step.target) && Number.isFinite(step.waiting) && step.waiting > 0) (waiting[key] ??= []).push(`${lower(GROUP_TITLES[group] ?? group)} ${step.waiting.toLocaleString()}`)
+  }
+  const waits = Object.entries(waiting).map(([key, parts]) => `${lower(STEP_TITLES[key])}: ${parts.join(', ')}`)
+  if (list.length || waits.length) lines.push(`List: ${[...list, ...(waits.length ? [`ads waiting per step and group: ${waits.join('; ')}`] : [])].join('; ')}.`)
+
+  const fresh = (run.sources ?? []).filter((source) => Number.isFinite(source.new)).map((source) => `${sourceLabel(source.name)} ${source.new.toLocaleString()}`)
+  if (fresh.length) lines.push(`New ads per source: ${fresh.join(', ')}.`)
+  for (const source of run.sources ?? []) {
+    const caps = cappedFigures(source)
+    if (caps) lines.push(`${sourceLabel(source.name)} searches that hit the results cap: ${caps.capped}; split: ${caps.split}, not split: ${caps.notSplit}.`)
+  }
+
+  const open = []
+  const unproven = (run.sources ?? []).filter((source) => source.status !== 'skipped' && proofView(source.proof).state === 'not_proven').map((source) => sourceLabel(source.name))
+  if (unproven.length) open.push(`sources not proven: ${unproven.join(', ')}`)
+  const failedSteps = (run.steps ?? []).filter((step) => step.status === 'failed').map((step) => step.name)
+  if (failedSteps.length) open.push(`steps that failed: ${failedSteps.join(', ')}`)
+  const failedAds = steps.filter(([, , step]) => step.failed > 0).map(([group, key, step]) => `${lower(STEP_TITLES[key])} (${lower(GROUP_TITLES[group] ?? group)}) ${adCount(step.failed)}`)
+  if (failedAds.length) open.push(`ads whose paid call failed: ${failedAds.join(', ')}`)
+  if (open.length) lines.push(`Not confirmed: ${open.join('; ')}.`)
+  return ['## Summary', '', ...lines.map((line) => `- ${line}`)]
+}
+
+const adCount = (n) => `${n.toLocaleString()} ${n === 1 ? 'ad' : 'ads'}`
 
 function limitsLines(run) {
   const paid = paidSummary(run)
@@ -145,6 +203,7 @@ function issueLines(run) {
 export function buildRunReport(run) {
   const blocks = [
     headerLines(run),
+    summaryLines(run),
     limitsLines(run),
     stepLines(run),
     figureLines(run),

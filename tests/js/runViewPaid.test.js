@@ -70,3 +70,25 @@ describe('the run limit fields of Settings', () => {
     expect([sent.runLimitUsd, sent.runLimitAds, sent.allowEngineFill]).toEqual([0.5, 40, true])
   })
 })
+
+describe('a walk to a target is a gap, never a queue', () => {
+  const walk = () => run({
+    paid: {
+      limits: { usd: 1, ads: 50 }, spentUsd: 0.4, ads: 50, waiting: 193,
+      groups: { rank: { reading: { candidates: 300, done: 50, failed: 0, waiting: 193, stopped: 'run_ads', matched: 50, inList: 7, target: 200 } } },
+    },
+  })
+  it('says how short of the target the list is, and not that ads wait', () => {
+    const { lines } = paidSummary(walk())
+    expect(lines[0]).toContain('7 of the target 200 in the list')
+    expect(lines[0]).toContain('193 short of the target')
+    expect(lines[0]).not.toContain('waiting')
+  })
+  it('keeps the gap out of the badge count; ads that really wait are still counted', () => {
+    expect(statusLabel('waiting', walk())).toBe('Completed, 193 short of the target')
+    const both = walk()
+    both.paid.waiting = 205 // the run's total: the gap's 193 and the backlog's 12
+    both.paid.groups.backlog = { classification: { candidates: 30, done: 15, failed: 0, waiting: 12, stopped: 'run_usd' } }
+    expect(statusLabel('waiting', both)).toBe('Completed, 12 ads waiting')
+  })
+})

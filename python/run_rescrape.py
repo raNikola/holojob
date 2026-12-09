@@ -427,6 +427,9 @@ class PaidBudget:
             if not step["stopped"]:
                 continue
             tail = f", {step['waiting']} ads waiting" if step["waiting"] is not None else ""
+            if "target" in step:
+                # The walk down the rank counts what is still missing to reach the target (at most the unread ads left), not a queue of ads that wait.
+                tail = f", {max(0, step['target'] - step.get('inList', 0))} short of the target"
             where = f", {GROUP_WORDS[group]}" if group in GROUP_WORDS else ""
             run_log.add_issue(record, "warning", f"Stopped: {LIMIT_WORDS[step['stopped']]}{tail} ({STEP_WORDS[name]}{where})")
         return waiting
