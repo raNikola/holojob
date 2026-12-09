@@ -125,7 +125,7 @@ const ACTION_ICON = {
 }
 
 // `triage`: a status on a row only the server holds is written to the server's job state, so it is allowed (the server list is on). Without it such a row is read-only until Keep.
-function JobActions({ job, onStatusChange, onApply, triage = false }) {
+function JobActions({ job, onStatusChange, onApply, triage = false, keepable = false }) {
   const serverRow = rowKind(job) === 'server' && !triage
   const others = JOB_STATUSES.filter((s) => s !== job.status)
   return (
@@ -149,6 +149,7 @@ function JobActions({ job, onStatusChange, onApply, triage = false }) {
           </button>
         )
       })}
+      {keepable && <KeepAdButton row={job} iconOnly />}
     </div>
   )
 }
@@ -214,10 +215,7 @@ function JobCard({
                 Open link <ExternalLink className="h-3.5 w-3.5" />
               </a>
             ) : <span />}
-            <div className="flex flex-col items-end gap-1">
-              <JobActions job={job} onStatusChange={onStatusChange} onApply={onApply} triage={triage} />
-              {kind === 'server' && <KeepAdButton row={job} />}
-            </div>
+            <JobActions job={job} onStatusChange={onStatusChange} onApply={onApply} triage={triage} keepable={kind === 'server'} />
           </>
         )}
       </div>
@@ -360,8 +358,7 @@ export default function JobTable({
                 {showProvider && <td className="px-3 py-2 align-top"><ProviderBadge job={job} /></td>}
                 <td className="px-3 py-2 align-top"><StatusBadge status={job.status} historyOnly={rowKind(job) === 'server' && !triage} /></td>
                 <td className="px-3 py-2 align-top" onClick={(e) => e.stopPropagation()}>
-                  {rowKind(job) === 'filtered' ? <FilteredRowActions job={job} onAddFromRow={onAddFromRow} /> : <JobActions job={job} onStatusChange={onStatusChange} onApply={onApply} triage={triage} />}
-                  {rowKind(job) === 'server' && <div className="mt-1"><KeepAdButton row={job} /></div>}
+                  {rowKind(job) === 'filtered' ? <FilteredRowActions job={job} onAddFromRow={onAddFromRow} /> : <JobActions job={job} onStatusChange={onStatusChange} onApply={onApply} triage={triage} keepable={rowKind(job) === 'server'} />}
                 </td>
               </tr>
               </Fragment>

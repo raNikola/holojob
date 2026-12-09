@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Bookmark, Loader2 } from 'lucide-react'
+import { Bookmark, Loader2, Pin } from 'lucide-react'
 import { KEEP_FAILED, keepAd } from '../../modules/jobs/keepAd'
 import { writeJobState } from '../../modules/jobs/jobStateClient'
 import { Notify, useToast } from '../../context/ToastContext'
 
 /** Keeps a row only the server holds. Nothing else stores one; opening it does not. On success the stored row takes over everywhere. */
-export default function KeepAdButton({ row }) {
+export default function KeepAdButton({ row, iconOnly = false }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const { toast } = useToast()
@@ -21,6 +21,17 @@ export default function KeepAdButton({ row }) {
       toast({ kind: 'edited', title: 'Kept ad', item: row.title || row.jobId })
     }
     setBusy(false)
+  }
+  if (iconOnly) {
+    // List rows: one icon in the row of the other actions, same handler.
+    return (
+      <>
+        <button type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); keep() }} title="Keep this ad" aria-label="Keep this ad" className="rounded-md p-1.5 text-teal-700 hover:bg-teal-50 disabled:opacity-50 dark:text-teal-300 dark:hover:bg-teal-950">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Pin className="h-4 w-4" aria-hidden="true" />}
+        </button>
+        <Notify when={error} kind="failed" title="Failed to keep ad">{error}</Notify>
+      </>
+    )
   }
   return (
     <span className="inline-flex flex-col items-start gap-1" onClick={(e) => e.stopPropagation()}>

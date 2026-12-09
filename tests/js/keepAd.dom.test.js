@@ -27,7 +27,7 @@ afterEach(async () => {
   vi.doUnmock('../../src/components/jobs/JobTailorActions.jsx')
 })
 
-const keep = async (where) => { await screen.click(screen.button(/Keep this ad/, where)); await settle() }
+const keep = async (where) => { await screen.click(screen.button(/^Keep this ad$/, where)); await settle() }
 const kept = () => screen.storedJobs().find((j) => j.jobId === 'abs')
 const absentRow = () => screen.row('The absent ad') ?? screen.row('Ledger abs')
 
@@ -63,7 +63,7 @@ describe('Keep this ad', () => {
     expect(absentRow().querySelector('button[aria-label^="Save"]').disabled).toBe(!on)
     await keep(absentRow())
     expect(absentRow().querySelector('button[aria-label="Save"]').disabled).toBe(false)
-    expect(screen.button(/Keep this ad/, absentRow())).toBeUndefined()
+    expect(screen.button(/^Keep this ad$/, absentRow())).toBeUndefined()
     expect(absentRow().querySelector('input[type=checkbox]').disabled).toBe(false)
     await screen.click(absentRow().querySelector('button[aria-label="Save"]'))
     await settle()
@@ -87,7 +87,7 @@ describe('Keep this ad', () => {
     viewport(false)
     stubList({ route: good, ledger: ledgerRow() })
     screen = await mountList({ stored: STORED })
-    await screen.click(screen.button(/Keep this ad/))
+    await screen.click(screen.button(/^Keep this ad$/))
     await settle()
     expect(kept().keptByUser).toBe(true)
   })
@@ -99,7 +99,7 @@ describe('Keep this ad', () => {
     await settle()
     expect(screen.text()).toContain('AI tools, outreach, document generation and status changes need it saved')
     const drawer = screen.container.querySelector('aside')
-    await screen.click(screen.button(/Keep this ad/, drawer))
+    await screen.click(screen.button(/^Keep this ad$/, drawer))
     await settle()
     expect(kept().keptByUser).toBe(true)
     expect(screen.container.querySelector('aside')?.textContent).not.toContain('AI tools, outreach, document generation and status changes need it saved')
@@ -109,10 +109,10 @@ describe('Keep this ad', () => {
     stubList({ ledger: ledgerRow() })
     screen = await mountList({ stored: STORED, file: PAGE, props: { jobId: 'abs' } })
     expect(screen.text()).toContain('THE LEDGER AD TEXT')
-    await screen.click(screen.button(/Keep this ad/))
+    await screen.click(screen.button(/^Keep this ad$/))
     await settle()
     expect(kept().keptByUser).toBe(true)
-    expect(screen.button(/Keep this ad/)).toBeUndefined()
+    expect(screen.button(/^Keep this ad$/)).toBeUndefined()
   })
 
   it('Keep does not open the drawer of the row it is on', async () => {
@@ -167,7 +167,7 @@ describe('Keep this ad', () => {
     stubList({ route: good, ledger: ledgerRow() })
     screen = await mountList({ stored: STORED })
     await screen.click(screen.button(/^History$/))
-    expect(screen.button(/Keep this ad/, screen.row('Filtered Chef'))).toBeUndefined()
+    expect(screen.button(/^Keep this ad$/, screen.row('Filtered Chef'))).toBeUndefined()
   })
 })
 
@@ -301,7 +301,7 @@ describe('what needs a stored ad waits for Keep, and says why', () => {
     expect(screen.text()).toContain('AI tools, outreach, document generation and status changes need it saved: press Keep this ad first')
     expect(screen.text()).not.toContain(AI_PANEL_TEXT)
     expect(screen.text()).not.toMatch(/Related contacts/i)
-    await screen.click(screen.button(/Keep this ad/))
+    await screen.click(screen.button(/^Keep this ad$/))
     await settle()
     expect(screen.text()).not.toContain('press Keep this ad first')
     expect(screen.text()).toMatch(/Contacts/i)

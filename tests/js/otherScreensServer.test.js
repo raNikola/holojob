@@ -58,7 +58,7 @@ describe('Job Details when the server holds the list', () => {
     await settle()
     expect(screen.text()).toContain('Server ad 5')
     expect(screen.text()).toContain('The text of server ad 5')
-    expect(screen.button(/Keep this ad/)).toBeTruthy() // read-only until Keep
+    expect(screen.button(/^Keep this ad$/)).toBeTruthy() // read-only until Keep
     expect(screen.raw()).toBe(before)
     expect(screen.storedJobs()).toEqual([])
   })
@@ -68,7 +68,7 @@ describe('Job Details when the server holds the list', () => {
     screen = await mountScreen({ file: PAGE, props: { jobId: 'r07' }, server: true, stored: [storedJob('r07', { title: 'My own copy', status: 'saved', description: 'My own text' })] })
     await settle()
     expect(screen.text()).toContain('My own copy')
-    expect(screen.button(/Keep this ad/)).toBeUndefined() // a stored row: nothing to keep
+    expect(screen.button(/^Keep this ad$/)).toBeUndefined() // a stored row: nothing to keep
   })
 })
 
