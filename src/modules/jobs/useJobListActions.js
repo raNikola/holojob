@@ -1,0 +1,123 @@
+import { useCallback, useRef, useState } from 'react'
+import { stripDisplayFields } from './allAds'
+import { adoptRows } from './workedRows'
+import { selectableIds } from './jobListView'
+import { toggleAllSelected, toggleSelected } from './jobTableModel'
+import { runTailor } from './pipelineRunner'
+import { jobMatchKey } from './jobStorage'
+import { writeJobState, writeJobStates } from './jobStateClient'
+import { importJobsFromFile, updateJobRecord, updateJobStatus } from './jobStorage'
+import { tailoredRows } from './screenLoad'
+
+// The Jobs list's handlers: a status, a bulk action, select-all. Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09), moved as it was.
+export function useJobListActions({ list, state, setState, profile, setSelectedJob }) {
+  const { setSelection, serverOn, setStatusError, serverList, serverShown, serverRows, refreshList, filteredJobs, filterKey, selectedJobIds } = list
+  const [bulkRunning, setBulkRunning] = useState(false)
+
+  const handleStatusChange = useCallback(async (jobId, status) => {
+    const stored = state.jobs.find((j) => j.jobId === jobId)
+    const job = stored ?? (serverShown ? serverRows?.find((row) => row.jobId === jobId) : null)
+    if (!job) return
+    try {
+      await writeJobState(job, { status })
+      setStatusError(null)
+    } catch (e) {
+      // The server is the single source of truth: any failed write (unreachable included) changes nothing and says so.
+      setStatusError(`The status was not saved: ${e.message}`)
+      return
+    }
+    // A row only the server holds has no stored copy to change: the server's job state is the record, and the list is read again where it stands.
+    if (stored) {
+      setState((prev) => ({
+        ...prev,
+        jobs: updateJobStatus(prev.jobs, jobId, status),
+      }))
+    } else {
+      refreshList()
+    }
+    setSelectedJob((prev) => (prev?.jobId === jobId ? { ...prev, status } : prev))
+  }, [state.jobs, serverShown, serverRows, refreshList, setSelectedJob, setState, setStatusError])
+
+  const handleJobUpdated = useCallback((updatedJob) => {
+    setState((prev) => ({
+      ...prev,
+      jobs: updateJobRecord(prev.jobs, updatedJob.jobId, stripDisplayFields(updatedJob)), // the row may be a composed one
+    }))
+    setSelectedJob((prev) => (prev?.jobId === updatedJob.jobId ? updatedJob : prev))
+  }, [setSelectedJob, setState])
+
+  const handleToggleSelect = useCallback((jobId) => {
+    setSelection((prev) => toggleSelected(prev, filterKey, jobId))
+  }, [filterKey, setSelection])
+
+  // The match keys select-all got for ads this browser has no row for (`{ jobId: key }`).
+  const serverKeys = useRef({})
+
+  const handleToggleSelectAll = useCallback(async () => {
+    if (!serverShown) {
+      setSelection((prev) => toggleAllSelected(prev, filterKey, selectableIds(filteredJobs)))
+      return
+    }
+    // The ads of every page, not only the ones loaded: the server names them.
+    const everyone = await serverList.ids()
+    if (everyone.error) {
+      setStatusError(`Select all did not work: ${everyone.error}`)
+      return
+    }
+    // Every ad of the list, the ones only the server holds too: a status goes to the server's job state. Their match keys are kept for the write.
+    serverKeys.current = { ...serverKeys.current, ...everyone.keys }
+    setSelection((prev) => toggleAllSelected(prev, filterKey, everyone.selectableIds))
+  }, [serverShown, serverList.ids, filteredJobs, filterKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The bulk buttons only open the confirm dialog; `runBulkTailor` runs when its own button is pressed.
+  const [tailorAsk, setTailorAsk] = useState(null)
+  const handleBulkTailor = useCallback((opts) => setTailorAsk(opts), [])
+
+  const runBulkTailor = useCallback(async (opts, mode) => {
+    setTailorAsk(null)
+    setBulkRunning(true)
+    try {
+      const result = await runTailor({ ...opts, profile, ...mode })
+      if (result.payload && serverOn) {
+        // The documents just made are the owner's work: those ads are taken into the browser's list, the rest of the scored list stays on the server.
+        setState((prev) => ({ ...prev, jobs: adoptRows(prev.jobs, tailoredRows(result.payload)), meta: result.payload.meta || prev.meta, importedAt: new Date().toISOString() }))
+      } else if (result.payload) {
+        setState((prev) => {
+          const next = importJobsFromFile(result.payload, prev)
+          return { ...next, meta: result.payload.meta || next.meta }
+        })
+      }
+    } finally {
+      setBulkRunning(false)
+    }
+  }, [profile, serverOn, setState])
+
+  // Mark saved / rejected on every selected ad, the server-only ones included: one batched request to the server's job state, written first like a single row's.
+  // A failed write changes nothing. Rows stored in the browser follow the server's answer; the rest are read again from the server.
+  const handleBulkStatus = useCallback(async (status) => {
+    const storedIds = new Set(state.jobs.map((job) => job.jobId))
+    const known = new Map([...(serverRows ?? []), ...filteredJobs].map((row) => [row.jobId, row]))
+    const items = []
+    for (const jobId of selectedJobIds) {
+      const row = state.jobs.find((job) => job.jobId === jobId) ?? known.get(jobId)
+      const key = row ? jobMatchKey(row) : serverKeys.current[jobId]
+      if (key) items.push({ jobId, key })
+    }
+    if (!items.length) return
+    setBulkRunning(true)
+    try {
+      await writeJobStates(items, { status })
+      setStatusError(null)
+    } catch (e) {
+      setStatusError(`The status was not saved: ${e.message}`)
+      return
+    } finally {
+      setBulkRunning(false)
+    }
+    setState((prev) => ({ ...prev, jobs: prev.jobs.map((j) => (selectedJobIds.has(j.jobId) ? { ...j, status } : j)) }))
+    if (items.some((item) => !storedIds.has(item.jobId))) refreshList()
+  }, [state.jobs, serverRows, filteredJobs, selectedJobIds, refreshList, setState, setStatusError])
+
+
+  return { bulkRunning, handleStatusChange, handleJobUpdated, handleToggleSelect, handleToggleSelectAll, tailorAsk, setTailorAsk, handleBulkTailor, runBulkTailor, handleBulkStatus }
+}

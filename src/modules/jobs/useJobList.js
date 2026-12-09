@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { composeJobList } from './allAds'
+import { recommendedCountOf } from './jobListQuery'
+import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification'
+import { isClosedAd } from './jobHistory'
+import { fitBandCounts, validMinFitScore } from './fitTier'
+import { useAllAds } from './useAllAds'
+import { useServerList } from './useServerList'
+import { listRows } from './jobListClient'
+import { isServerListActive } from './serverListSwitch'
+import { dayOf } from './jobDeadline'
+import { useTableSort } from '../../components/ui/SortableTh'
+import { useActiveWindowDays } from './useActiveWindowDays'
+import { useMinFitScore } from './useMinFitScore'
+import { useRankingSettings } from './useRankingSettings'
+import { applyRanking, stampRanking } from './rankingLayer'
+import { GATE_SETTINGS_SAVED_EVENT } from '../ai/gateClient'
+import { applyAllControls, filterComposed, fitViewApplies, fitViewCut, listNotices } from './jobListView'
+import { appliedJobIds } from '../applications/appliedFilter'
+import { filterJobs, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard, listedJobs } from './jobFilters'
+import { computeJobStats } from './jobStats'
+import { DEFAULT_SORT, SORT_COLUMNS, selectionFor } from './jobTableModel'
+import { usePipelineAutoRefresh } from './usePipelineAutoRefresh'
+import { overlayTracking, trackerStats } from '../applications/trackingView'
+import { useApplications } from '../../hooks/useApplications'
+import { useJobState } from '../../hooks/useJobState'
+import { pendingRows, withServerState } from './jobStateClient'
+import { withProfileSalaryDefaults } from './jobSalary'
+import { importLatestRun, serverNotices } from './screenLoad'
+
+// The Jobs list: the server's list or the browser's own, its numbers and the selection. Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09), moved as it was.
+export function useJobList({ state, setState, profile, demoMode, pipelineApiAvailable }) {
+  // Active or All, and All's own filters. Plain state, outside `state.filters`, so changing them saves nothing.
+  const [selection, setSelection] = useState(null)
+  const [listMode, setListMode] = useState('active')
+  const [listClasses, setListClasses] = useState(() => new Set())
+  const [seenRecentlyOnly, setSeenRecentlyOnly] = useState(false)
+  const [reference, setReference] = useState(() => Date.now())
+
+  const routeEnabled = pipelineApiAvailable && !demoMode
+  // The server's list (docs/redesign/JOBS_LIST_SERVER_PLAN.md): the server filters, orders, pages and counts, and the browser holds the pages in memory. Demo data and no
+  // API have no server list, and keep working from the browser's own rows as before.
+  const serverOn = routeEnabled && isServerListActive()
+  // The Active period is a Settings field. The server's list reads it on the server and says which it used; only the list the browser works out itself needs it here.
+  const activeWindowDays = useActiveWindowDays({ enabled: !serverOn })
+  const localMinFitScore = useMinFitScore({ enabled: !serverOn })
+  const localRanking = useRankingSettings({ enabled: !serverOn }) // the ranking layer (owner brief 2026-12-01); the server's list reads it on the server
+  const allAds = useAllAds({ enabled: routeEnabled && !serverOn })
+  const refetchAllAds = allAds.refetch
+
+
+  // The 14 days run to the current date, and the screen can stay open past midnight.
+  useEffect(() => {
+    const timer = setInterval(() => setReference(Date.now()), 60 * 60 * 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const applications = useApplications()
+  const jobState = useJobState()
+  const [statusError, setStatusError] = useState(null)
+  // Tracking comes from the application store; `state.jobs` stays as saved and is what gets persisted.
+  const viewJobs = useMemo(
+    () => overlayTracking(withServerState(state.jobs, jobState.doc), applications.status === 'ready' ? applications.store : null, applications.settings),
+    [state.jobs, jobState.doc, applications.status, applications.store, applications.settings],
+  )
+  // Browser rows the server does not hold yet stay visible here, and this says so until they are imported (Settings).
+  const pending = useMemo(() => pendingRows(state.jobs, jobState.doc).length, [state.jobs, jobState.doc])
+  const applicationStore = applications.status === 'ready' ? applications.store : null
+  const appliedIds = useMemo(() => appliedJobIds(applicationStore), [applicationStore])
+  // What is stored, as ever: Export and the numbers elsewhere keep reading it.
+  const listed = useMemo(() => listedJobs(state.jobs, state.filters), [state.jobs, state.filters])
+
+  const effectiveFilters = useMemo(() => withProfileSalaryDefaults(state.filters, profile?.basicProfile), [state.filters, profile?.basicProfile])
+
+  // The server's list: one request for the query and the browser's own rows (the allowlist in extraRows.js), pages kept in memory only, the sort asked of the server.
+  const [tableSort, onTableSort] = useTableSort(DEFAULT_SORT, SORT_COLUMNS)
+  const listRequest = useMemo(
+    () => ({ stored: state.jobs, mode: listMode, filters: effectiveFilters, classes: [...listClasses], recent: seenRecentlyOnly, sort: tableSort, today: dayOf(reference) }),
+    [state.jobs, listMode, effectiveFilters, listClasses, seenRecentlyOnly, tableSort, reference],
+  )
+  const serverList = useServerList({ enabled: serverOn, request: listRequest })
+  // The server's list is shown from its first answer on (empty while it loads a new query). Until then, and when it cannot be made at all, the rows saved in this
+  // browser are shown with the notice and a way to try again, as the route's list always did: a list that failed is never an empty one.
+  const serverShown = serverOn && (serverList.status === 'ready' || serverList.status === 'loading')
+  const serverRows = useMemo(() => (serverShown ? listRows(serverList.rows, state.jobs) : null), [serverShown, serverList.rows, state.jobs])
+  const facets = serverShown ? serverList.counts?.facets ?? null : null
+  const refreshList = useCallback(() => (serverOn ? serverList.refresh() : refetchAllAds()), [serverOn, serverList.refresh, refetchAllAds]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The page size and the Active period are Settings: saving them changes the list, so it is read again where it stands.
+  useEffect(() => {
+    if (!serverOn) return undefined
+    window.addEventListener(GATE_SETTINGS_SAVED_EVENT, refreshList)
+    return () => window.removeEventListener(GATE_SETTINGS_SAVED_EVENT, refreshList)
+  }, [serverOn, refreshList])
+
+  // A new import means a new ledger: Re-scrape, Re-score, auto-refresh and the URL import all set `importedAt`.
+  const lastImportedAt = useRef(state.importedAt)
+  useEffect(() => {
+    if (lastImportedAt.current === state.importedAt) return
+    lastImportedAt.current = state.importedAt
+    if (routeEnabled) refreshList()
+  }, [state.importedAt, routeEnabled, refreshList])
+
+  usePipelineAutoRefresh({
+    enabled: pipelineApiAvailable,
+    state,
+    onImport: setState,
+    refreshRows: isServerListActive() && !demoMode ? async () => { await importLatestRun({ serverList: true, setState }); refreshList() } : null,
+  })
+
+  // Display only, recomputed from its inputs and never saved. Until the route has answered, Active is today's list.
+  const composed = useMemo(
+    () => (routeEnabled && !serverOn ? composeJobList({ stored: state.jobs, server: allAds.rows, applications, reference, activeWindowDays, jobStateDoc: jobState.doc }) : null),
+    [routeEnabled, serverOn, state.jobs, allAds.rows, applications, reference, activeWindowDays, jobState.doc],
+  )
+  const useComposed = serverShown || (!serverOn && routeEnabled && (allAds.rows !== null || listMode === 'all'))
+  const composedRows = useMemo(() => {
+    if (!useComposed || serverOn) return null
+    const rows = overlayTracking(withServerState(listMode === 'all' ? composed.all : composed.active, jobState.doc), applicationStore, applications.settings)
+    // An application needs no stored row: the row says Applied as Job Details does, for display only.
+    return rows.map((row) => (row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row))
+  }, [useComposed, serverOn, listMode, composed, applicationStore, applications.settings, jobState.doc])
+  const shownRows = useMemo(
+    () => (useComposed && !serverOn && listMode === 'all' ? applyAllControls(composedRows, { classes: listClasses, recent: seenRecentlyOnly, reference, windowDays: activeWindowDays }) : composedRows),
+    [useComposed, serverOn, listMode, composedRows, listClasses, seenRecentlyOnly, reference, activeWindowDays],
+  )
+
+  const baseRows = useMemo(() => (serverShown ? (serverRows ?? []) : (composedRows ?? listed)), [serverShown, serverRows, composedRows, listed])
+  const sites = useMemo(() => (serverShown ? facets?.sites ?? [] : getUniqueSites(baseRows)), [serverShown, facets, baseRows])
+  const providers = useMemo(() => (serverShown ? facets?.providers ?? [] : getUniqueProviders(baseRows)), [serverShown, facets, baseRows])
+  // The fit view (owner decision 2026-12-01): Active shows the recommended ads (job-ops score at or above Settings minFitScore) unless the owner picks
+  // All active; All never applies it. The rows before the cut give the toggle's counts, so both numbers show.
+  const fitView = listMode === 'all' ? 'all' : (effectiveFilters.fitView ?? 'all')
+  const unrankedRows = useMemo(() => {
+    if (serverShown) return null // the server has filtered, cut and ordered them, and counted
+    // All is the full list (its class filters find the ads the board no longer lists); only Active leaves them out by default.
+    if (useComposed) return filterComposed(shownRows, listMode === 'all' ? { ...effectiveFilters, showNotOnBoard: true, fitView: 'all' } : { ...effectiveFilters, fitView: 'all' }, { appliedJobIds: appliedIds })
+    // Until the route answers, Active still leaves closed ads out. Demo mode and no API have no All list to find them in.
+    return filterJobs(routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs, effectiveFilters, { appliedJobIds: appliedIds })
+  }, [serverShown, useComposed, listMode, shownRows, viewJobs, effectiveFilters, appliedIds, routeEnabled])
+  // The ranking layer's adjusted scores and cut line, laid over the rows as the server's list does (`queryJobList`); off, the same rows and Settings minFitScore.
+  const layer = useMemo(
+    () => (unrankedRows ? applyRanking(unrankedRows, localRanking, { reference, minFitScore: validMinFitScore(localMinFitScore) }) : null),
+    [unrankedRows, localRanking, reference, localMinFitScore],
+  )
+  const beforeFitView = layer ? layer.rows : null
+  const localLine = layer ? layer.line : null
+  // The stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01). The Recommended card counts the
+  // list's own rows (owner decision 2026-12-05); without the composed list (no route) it counts the stored rows, as the list does then.
+  const localStats = useMemo(
+    // The tracker cards count applications from the store, whether or not their ad still has a row.
+    () => ({
+      ...computeJobStats(stampRanking(viewJobs, localRanking, reference), { minFitScore: localLine }),
+      ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings),
+      ...(composed ? {
+        recommended: recommendedCountOf(overlayTracking(withServerState(composed.active, jobState.doc), applicationStore, applications.settings), { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds }),
+      } : {}),
+    }),
+    [viewJobs, localLine, localRanking, reference, applications.status, applications.store, applications.settings, composed, jobState.doc, applicationStore, localMinFitScore, appliedIds],
+  )
+  const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
+  const matching = useMemo(() => !serverShown && hasMatches(baseRows), [serverShown, baseRows])
+  const localCut = useMemo(() => ({ matching, target: localRanking?.matchTarget }), [matching, localRanking])
+  const filteredJobs = useMemo(
+    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localLine, localCut)),
+    [serverShown, serverRows, beforeFitView, fitView, localLine, localCut],
+  )
+  const fitState = useMemo(() => {
+    if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, line: serverList.fitView?.line ?? null, percentile: serverList.fitView?.percentile ?? null, matchCuts: serverList.fitView?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: serverList.counts?.fit ?? null }
+    const min = validMinFitScore(localMinFitScore)
+    const matched = matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)), recommended: fitViewCut(beforeFitView, 'recommended', localLine, localCut).length } : {}
+    return { view: fitView, applied: fitViewApplies(fitView, localLine, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, matchCuts: localRanking?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched } }
+  }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, localLine, localCut, localRanking, matching, layer, beforeFitView, filteredJobs.length])
+  // Ads the default list leaves out because the board no longer lists them (the notice says how many, and where to find them).
+  const notOnBoardHidden = useMemo(
+    () => (serverShown ? serverList.counts?.notOnBoardHidden ?? 0 : (useComposed && listMode === 'active' ? shownRows.filter((job) => hiddenAsNotOnBoard(job, effectiveFilters)).length : 0)),
+    [serverShown, serverList.counts, useComposed, listMode, shownRows, effectiveFilters],
+  )
+  // Changing a filter starts the selection and the paging again; a sort, Show more or a row's new status do not.
+  const filterKey = useMemo(
+    () => JSON.stringify([effectiveFilters, listMode, [...listClasses].sort(), seenRecentlyOnly]),
+    [effectiveFilters, listMode, listClasses, seenRecentlyOnly],
+  )
+  const notices = serverOn ? serverNotices({ list: serverList, mode: listMode, unlisted: notOnBoardHidden, hasServerOnly: Boolean(serverRows?.some((row) => row.serverOnly)) }) : routeEnabled ? listNotices({
+    mode: listMode, status: allAds.status, error: allAds.error, meta: allAds.meta, rows: allAds.rows, copies: composed?.copies,
+    hasServerOnly: Boolean(composedRows?.some((row) => row.serverOnly)), unlisted: notOnBoardHidden,
+  }) : []
+  const filtersShown = useComposed ? { ...effectiveFilters, showOffList: false } : effectiveFilters
+  const selectedJobIds = selectionFor(selection, filterKey)
+
+  const hasJobs = serverOn
+    ? state.jobs.length > 0 || serverList.status === 'loading' || serverList.total > 0 || (serverList.counts?.baseTotal ?? 0) > 0
+    : state.jobs.length > 0 || Boolean(allAds.rows?.length && routeEnabled)
+
+  return { setSelection, listMode, setListMode, listClasses, setListClasses, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs }
+}

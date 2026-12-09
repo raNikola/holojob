@@ -158,7 +158,7 @@ describe('select all means every filtered row', () => {
   })
 
   it('the screen hands it every filtered row', () => {
-    expect(fs.readFileSync('src/components/jobs/JobDiscoveryScreen.jsx', 'utf-8')).toContain('toggleAllSelected(prev, filterKey, selectableIds(filteredJobs))')
+    expect(fs.readFileSync('src/modules/jobs/useJobListActions.js', 'utf-8')).toContain('toggleAllSelected(prev, filterKey, selectableIds(filteredJobs))')
   })
 
 })
@@ -201,7 +201,7 @@ describe('storage', () => {
   })
 
   it('selection and paging state stay out of what is saved', () => {
-    const screen = fs.readFileSync('src/components/jobs/JobDiscoveryScreen.jsx', 'utf-8')
+    const screen = fs.readFileSync('src/modules/jobs/useJobList.js', 'utf-8')
     expect(screen).toContain('const [selection, setSelection] = useState(null)')
     expect(fs.readFileSync('src/modules/jobs/jobStorage.js', 'utf-8')).not.toMatch(/selection|paging/i)
   })
