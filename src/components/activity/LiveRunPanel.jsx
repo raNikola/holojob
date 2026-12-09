@@ -4,8 +4,8 @@ import Badge from '../ui/Badge'
 import Card from '../ui/Card'
 import CancelRun from './CancelRun'
 import { useLiveRun } from '../../modules/activity/useLiveRun.js'
-import { CANCEL_REQUESTED_TEXT, currentStepText, elapsedText, liveSourceRows } from '../../modules/activity/liveView.js'
-import { formatTime } from '../../modules/activity/runView.js'
+import { CANCEL_REQUESTED_TEXT, currentStepFromEvents, currentStepText, elapsedText, liveSourceRows } from '../../modules/activity/liveView.js'
+import { formatTime, hasDiscovery } from '../../modules/activity/runView.js'
 import { eventText } from '../../modules/jobs/rescrapeRun.js'
 
 const muted = 'text-stone-500 dark:text-stone-400'
@@ -50,7 +50,10 @@ export default function LiveRunPanel({ run: listed, fetchFn, onFinished, onNotic
           </p>
         )}
 
-        {rows.length === 0 ? (
+        {!hasDiscovery(run) ? (
+          // Process pending jobs and Recalculate scores read no source: the step they are in, from the event log, and no source line (owner decision 2026-12-09).
+          <p className="text-sm" data-testid="live-step">{currentStepFromEvents(run, live.events) ?? 'Starting…'}</p>
+        ) : rows.length === 0 ? (
           <p className={`text-sm ${muted}`}>No source has reported yet.</p>
         ) : (
           <div className="overflow-x-auto">

@@ -28,12 +28,30 @@ export function elapsedText(run, receivedAt) {
   return `Running for ${formatDuration(Math.max(0, Math.round((receivedAt - started) / 1000)))}`
 }
 
+const STEP_WORDS = { scoring: 'Scoring the jobs', classification: 'Classifying new ads', reading: 'Reading ads', fit: 'Assessing fit', jobops: 'Scoring ads with job-ops', 'fit-line': 'Choosing the ads to read', 'scoring-prepare': 'Scoring for the engine', engine: 'Filling the engine' }
+
 /** Which step the run is in, from the record's steps. */
 export function currentStepText(run) {
   const step = (run?.steps ?? []).find((one) => one.status === 'running')
   if (!step) return null
-  const words = { scoring: 'Scoring the jobs', classification: 'Classifying new ads', reading: 'Reading ads', fit: 'Assessing fit', jobops: 'Scoring ads with job-ops', 'fit-line': 'Choosing the ads to read', 'scoring-prepare': 'Scoring for the engine', engine: 'Filling the engine' }
-  return words[step.name] ?? 'Reading the sources'
+  return STEP_WORDS[step.name] ?? 'Reading the sources'
+}
+
+/**
+ * The step a run with no discovery is in, from its event log (owner decision 2026-12-09): the last step that started and has not ended or been skipped, in the same words as
+ * `currentStepText`; with none open, the record's own running step. Null when there is neither (the run is starting, or between steps).
+ */
+export function currentStepFromEvents(run, events) {
+  const open = []
+  for (const event of events ?? []) {
+    if (event.type === 'step_start' && event.step) open.push(event.step)
+    else if ((event.type === 'step_end' || event.type === 'step_skipped') && event.step) {
+      const at = open.lastIndexOf(event.step)
+      if (at >= 0) open.splice(at, 1)
+    }
+  }
+  const step = open[open.length - 1]
+  return step ? STEP_WORDS[step] ?? 'Working' : currentStepText(run)
 }
 
 /**

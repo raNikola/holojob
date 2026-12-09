@@ -51,6 +51,11 @@ export function statusLabel(status, run) {
   return STATUS_LABELS[status] ?? STATUS_LABELS.unknown
 }
 export const RUN_TYPE_LABELS = { full: 'Run full pipeline', pending: 'Process pending jobs', recalculate: 'Recalculate scores', legacy: 'Earlier run' }
+/**
+ * Whether the run looked for ads. Process pending jobs and Recalculate scores run no discovery, so a run record has no numbers, sources, ledger effect or staging to
+ * show for them (owner decision 2026-12-09); a full run, and an earlier record of unknown type, keep them.
+ */
+export const hasDiscovery = (run) => run?.runType !== 'pending' && run?.runType !== 'recalculate'
 /** Old records carry no type: they are named by what they are, never dropped (`run.runType` is the history's own mapping by record shape). */
 export const runTypeLabel = (run) => RUN_TYPE_LABELS[run?.runType] ?? RUN_TYPE_LABELS.legacy
 

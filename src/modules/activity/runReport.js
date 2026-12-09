@@ -6,7 +6,7 @@ import {
   GROUP_TITLES, STEP_TITLES, NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SEARCH_NOTE, SEARCH_STATE_LABELS, SOURCE_NEW_NOTE,
   completeReadText, engineLines, filterReasonText, formatDuration, formatTime, harvestedText, ledgerText, paidSummary, pickedText, proofView,
   protectedSummary, savedText, scoringText, searchStatesText, searchWindowText, show, sourceStatusLabel, stagingText, statusLabel, statusSentence,
-  triggerLabel, watchedText, paidSteps, stopWords,
+  triggerLabel, watchedText, paidSteps, stopWords, hasDiscovery,
 } from './runView.js'
 
 const cell = (value) => String(value ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
@@ -201,16 +201,18 @@ function issueLines(run) {
 
 /** The whole report as markdown text. `run` is one entry of the API's run list. */
 export function buildRunReport(run) {
+  const discovered = hasDiscovery(run)
   const blocks = [
     headerLines(run),
     summaryLines(run),
     limitsLines(run),
     stepLines(run),
-    figureLines(run),
-    sourcesLines(run),
-    ...searchBlocks(run),
+    // A run with no discovery has no numbers, sources, ledger effect or staging to report (owner decision 2026-12-09).
+    discovered ? figureLines(run) : [],
+    discovered ? sourcesLines(run) : [],
+    ...(discovered ? searchBlocks(run) : []),
     protectedLines(run),
-    ['## Effect', '', `- Ledger effect: ${ledgerText(run)}`, `- Scoring: ${scoringText(run)}`, `- Staging: ${stagingText(run)}`],
+    ['## Effect', '', ...(discovered ? [`- Ledger effect: ${ledgerText(run)}`] : []), `- Scoring: ${scoringText(run)}`, ...(discovered ? [`- Staging: ${stagingText(run)}`] : [])],
     issueLines(run),
   ]
   return `${blocks.filter((block) => block.length).map((block) => block.join('\n')).join('\n\n')}\n`

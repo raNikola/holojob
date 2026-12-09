@@ -88,6 +88,15 @@ describe('the run in progress', () => {
     expect(server.count(/GET \/api\/runs\/run0009\?after=3$/)).toBe(1)
   })
 
+  it('Process pending jobs: the step from the event log, and no "No source has reported yet" or source table', async () => {
+    const w = world({ rec: running(9, { runType: 'pending' }), events: [ev('run_start'), ev('step_start', { step: 'jobops' })] })
+    const screen = await mount(w.server())
+    const panel = screen.panel()
+    expect(panel.querySelector('[data-testid="live-step"]').textContent).toBe('Scoring ads with job-ops')
+    expect(panel.textContent).not.toContain('No source has reported yet')
+    expect(panel.querySelector('table[aria-label="Sources so far"]')).toBeNull()
+  })
+
   it('has a collapsible list of every event, in the words the Jobs screen uses', async () => {
     const w = world({ events: [ev('run_start'), ev('step_start', { step: 'discovery' }), ev('source_start', { source: 'jobspy' })] })
     const screen = await mount(w.server())

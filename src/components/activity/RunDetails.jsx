@@ -5,7 +5,7 @@ import Button from '../ui/Button'
 import { buildRunReport, copyText, downloadText, runReportFileName } from '../../modules/activity/runReport.js'
 import {
   NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SOURCE_NEW_NOTE, SOURCE_STATUS_TONES, completeReadText, filterReasonText, formatDuration, formatTime, ledgerText, proofView, savedText,
-  pickedText, scoringText, show, sourceStatusLabel, stagingText,
+  pickedText, scoringText, show, sourceStatusLabel, stagingText, hasDiscovery,
   SEARCH_NOTE, SEARCH_STATE_LABELS, SEARCH_STATE_TONES, engineLines, harvestedText, searchStatesText, searchWindowText, watchedText,
 } from '../../modules/activity/runView.js'
 
@@ -180,12 +180,13 @@ function ReportButtons({ run }) {
 }
 
 export default function RunDetails({ run }) {
+  const discovered = hasDiscovery(run) // Process pending jobs and Recalculate scores look for no ads: no numbers, sources, ledger effect or staging
   return (
     <div className="mt-3 space-y-4 border-t border-stone-200 pt-3 text-sm dark:border-stone-800" data-testid="run-details">
       <ReportButtons run={run} />
-      <RunNumbers run={run} />
+      {discovered && <RunNumbers run={run} />}
 
-      <div>
+      {discovered && <div>
         <h4 className="font-medium">Sources</h4>
         {run.sources.length === 0 ? (
           <p className={muted}>No source is recorded for this run.</p>
@@ -209,12 +210,12 @@ export default function RunDetails({ run }) {
             <p className={`text-xs ${muted}`}>{PROOF_HELP}</p>
           </>
         )}
-      </div>
+      </div>}
 
-      <dl className="grid gap-3 sm:grid-cols-3">
-        <div><dt className="text-xs font-medium">Ledger effect</dt><dd>{ledgerText(run)}</dd></div>
+      <dl className={`grid gap-3 ${discovered ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}>
+        {discovered && <div><dt className="text-xs font-medium">Ledger effect</dt><dd>{ledgerText(run)}</dd></div>}
         <div><dt className="text-xs font-medium">Scoring</dt><dd>{scoringText(run)}</dd></div>
-        <div><dt className="text-xs font-medium">Staging</dt><dd>{stagingText(run)}</dd></div>
+        {discovered && <div><dt className="text-xs font-medium">Staging</dt><dd>{stagingText(run)}</dd></div>}
       </dl>
 
       <div>
