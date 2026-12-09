@@ -224,6 +224,8 @@ Settings > AI & costs: `AIBudgetPanel` (Spend and limits; Paid steps and service
 
 ## Re-scrape: the manual intake run
 
+**Run types (2026-12-09):** `run_rescrape.py --mode full|pending` (`record.runType`). `pending` runs no discovery, needs no `--providers`, and goes straight to `intake()` (the same passes, budget, lock, cancel and run record), then scoring; Recalculate scores (`run_scoring.py --record-run`) writes a minimal record of its own. The Jobs counts have one definition, `src/modules/jobs/listFigures.js` (the Active list; the filtered number apart). The Pipeline tab starts the runs (`PipelineTab.jsx`, `pipelineView.js`); Analytics reads `analyticsView.js`.
+
 `python/run_rescrape.py` (started by `scripts/run-rescrape.js`; one lock, one Activity record, cancellable) does the whole intake of new
 ads in one manual run. It is a manual action: the gate trigger is `manual` on every step, so it does not depend on `automation.enabled`.
 
