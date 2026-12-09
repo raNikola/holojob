@@ -8,7 +8,8 @@ import LiveRunPanel from './LiveRunPanel'
 import RunDetails from './RunDetails'
 import { useRunHistory } from '../../modules/activity/useRunHistory.js'
 import {
-  NUMBER_HELP, PROOF_HELP, RETENTION_NOTE, STATUS_TONES, formatDuration, formatTime, paidSummary, protectedSummary, savedShort, show, statusLabel, statusSentence, triggerLabel,
+  NUMBER_HELP, OUTCOME_IDS, OUTCOME_LABELS, OUTCOME_TONES, PROOF_HELP, RETENTION_NOTE, RUN_TYPE_LABELS, costText, filterRuns, formatDuration, formatTime, outcomeLabel, outcomeOf, paidSummary, protectedSummary,
+  runTypeLabel, savedShort, show, statusSentence, stepLines, triggerLabel,
 } from '../../modules/activity/runView.js'
 
 const muted = 'text-stone-500 dark:text-stone-400'
@@ -30,13 +31,18 @@ function RunCard({ run, open, onToggle }) {
   return (
     <li className="rounded-lg border border-stone-200 p-3 dark:border-stone-800" data-testid="run-row">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-medium">{formatTime(run.startedAt)}</span>
-        <Badge variant={STATUS_TONES[run.status] ?? 'low'}>{statusLabel(run.status, run)}</Badge>
+        <span className="font-medium">{runTypeLabel(run)}</span>
+        <span className="text-sm">{formatTime(run.startedAt)}</span>
+        <Badge variant={OUTCOME_TONES[outcomeOf(run)] ?? 'low'}>{outcomeLabel(run)}</Badge>
         <span className={`text-sm ${muted}`}>{triggerLabel(run.trigger)}</span>
         <span className={`text-sm ${muted}`}>{run.status === 'running' ? 'In progress' : formatDuration(run.durationSeconds)}</span>
         <span className={`text-sm ${muted}`}>{run.issuesCount === 0 ? 'No issues' : `${run.issuesCount} ${run.issuesCount === 1 ? 'issue' : 'issues'}`}</span>
       </div>
-      {!run.classification && (
+      <p className={`mt-1 text-sm ${muted}`} data-testid="run-facts">
+        {Number.isFinite(run.counts.new) ? `${run.counts.new.toLocaleString()} new ${run.counts.new === 1 ? 'job' : 'jobs'}` : 'New jobs not recorded'} · {costText(run)}
+      </p>
+      {stepLines(run).length > 0 && <ul className={`mt-1 flex flex-wrap gap-x-4 text-xs ${muted}`} aria-label="Steps">{stepLines(run).map((line) => <li key={line}>{line}</li>)}</ul>}
+      {!run.classification && !['recalculate', 'pending'].includes(run.runType) && (
         <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
           <Figure label="Returned" value={show(run.counts.returned)} />
           <Figure label="Collected" value={show(run.counts.collected)} />
@@ -81,6 +87,8 @@ export default function ActivityScreen({ fetchFn }) {
     else next.add(runId)
     return next
   })
+  const [filters, setFilters] = useState({ type: '', outcome: '' })
+  const shown = filterRuns(history.runs, filters)
   const busy = history.status === 'loading'
   const [notice, setNotice] = useState(null)
   const going = history.runs.find((run) => run.status === 'running') ?? null
@@ -134,13 +142,29 @@ export default function ActivityScreen({ fetchFn }) {
       )}
 
       {history.status === 'ready' && history.runs.length === 0 && (
-        <Card><p role="status">No runs yet. A run appears here once a Re-scrape or a pipeline run has started.</p></Card>
+        <Card><p role="status">No runs yet. A run appears here once Run full pipeline, Process pending jobs or Recalculate scores has started.</p></Card>
       )}
 
       {history.runs.length > 0 && (
         <Card>
+          <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-2">Run type
+              <select className="rounded-md border border-stone-300 bg-white px-2 py-1 dark:border-stone-700 dark:bg-stone-900" value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))}>
+                <option value="">All</option>
+                {Object.entries(RUN_TYPE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">Status
+              <select className="rounded-md border border-stone-300 bg-white px-2 py-1 dark:border-stone-700 dark:bg-stone-900" value={filters.outcome} onChange={(e) => setFilters((f) => ({ ...f, outcome: e.target.value }))}>
+                <option value="">All</option>
+                {OUTCOME_IDS.map((id) => <option key={id} value={id}>{OUTCOME_LABELS[id]}</option>)}
+              </select>
+            </label>
+            {shown.length !== history.runs.length && <span className={muted}>{shown.length} of {history.runs.length} loaded runs</span>}
+          </div>
+          {shown.length === 0 && <p role="status" className={muted}>No loaded run matches these filters.{history.next ? ' Show more loads older runs.' : ''}</p>}
           <ul className="space-y-3" aria-label="Runs, newest first">
-            {history.runs.map((run) => <RunCard key={run.runId} run={run} open={open.has(run.runId)} onToggle={() => toggle(run.runId)} />)}
+            {shown.map((run) => <RunCard key={run.runId} run={run} open={open.has(run.runId)} onToggle={() => toggle(run.runId)} />)}
           </ul>
           {history.next && (
             <div className="mt-4">

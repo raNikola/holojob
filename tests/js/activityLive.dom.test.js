@@ -196,7 +196,7 @@ describe('cancelling', () => {
     await screen.click(screen.button(/Yes, cancel the run/))
     for (let i = 0; i < 3; i += 1) {
       await tick(3000) // the polls that follow: the record still says running, and the server now reports the request
-      const text = screen.text()
+      const text = [screen.panel().textContent, ...screen.cards().map((card) => card.textContent)].join(' ') // the run's own words; the status filter lists every outcome by name
       expect(screen.panel().textContent).toContain('A run is in progress')
       expect(screen.panel().textContent).toContain('Running')
       expect(screen.panel().textContent).toContain('Cancel requested. The run stops at its next safe point.')

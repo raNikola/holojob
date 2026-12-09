@@ -50,6 +50,50 @@ export function statusLabel(status, run) {
   if (status === 'waiting' && shortfall > 0) return `Completed, ${shortfall.toLocaleString()} short of the target`
   return STATUS_LABELS[status] ?? STATUS_LABELS.unknown
 }
+export const RUN_TYPE_LABELS = { full: 'Run full pipeline', pending: 'Process pending jobs', recalculate: 'Recalculate scores', legacy: 'Earlier run' }
+/** Old records carry no type: they are named by what they are, never dropped (`run.runType` is the history's own mapping by record shape). */
+export const runTypeLabel = (run) => RUN_TYPE_LABELS[run?.runType] ?? RUN_TYPE_LABELS.legacy
+
+/**
+ * What the run came to, in the owner's words. A limit that stopped paid work, a source or step that did not finish, a phase that was skipped, a run that
+ * finished with warnings, and a real error are different things and are told apart here (owner brief 2026-12-09):
+ *   success · limit (a limit stopped paid work) · partial · skipped_phase · warning (done, with issues to read) · error · cancelled · running.
+ */
+export const OUTCOME_LABELS = { success: 'OK', limit: 'Limit reached', partial: 'Partial', skipped_phase: 'Phase skipped', warning: 'OK with warnings', error: 'Error', cancelled: 'Cancelled', running: 'Running' }
+export const OUTCOME_TONES = { success: 'high', limit: 'medium', partial: 'medium', skipped_phase: 'low', warning: 'medium', error: 'warn', cancelled: 'medium', running: 'derived' }
+export const OUTCOME_IDS = Object.keys(OUTCOME_LABELS)
+export function outcomeOf(run) {
+  switch (run?.status) {
+    case 'running': return 'running'
+    case 'cancelled': return 'cancelled'
+    case 'failed': case 'interrupted': case 'unknown': return 'error'
+    case 'waiting': return 'limit'
+    case 'partial': return 'partial'
+    case 'skipped': return 'skipped_phase'
+    default: break
+  }
+  if ((run?.steps ?? []).some((step) => step.status === 'skipped')) return 'skipped_phase'
+  return (run?.issuesCount ?? 0) > 0 ? 'warning' : 'success'
+}
+/** The badge words: a limit says how many ads wait (`statusLabel`); every other outcome has its own label. */
+export const outcomeLabel = (run) => (['limit', 'error'].includes(outcomeOf(run)) ? statusLabel(run.status, run) : OUTCOME_LABELS[outcomeOf(run)])
+
+const STEP_WORDS = { discovery: 'Discovery', classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', jobops: 'job-ops fit score', 'fit-line': 'Fit line', 'scoring-prepare': 'Scoring preparation', engine: 'Engine fill', scoring: 'Scoring' }
+const STEP_STATE_WORDS = { ok: 'done', failed: 'failed', skipped: 'skipped', running: 'running', waiting: 'done, ads waiting', partial: 'partly done', cancelled: 'cancelled', interrupted: 'interrupted', unknown: 'not recorded' }
+/** One line per step the run ran, from its record, in run order: "Reading: done". A recalculation says how many ads it scored. */
+export function stepLines(run) {
+  return (run?.steps ?? []).map((step) => {
+    const base = `${STEP_WORDS[step.name] ?? step.name}: ${STEP_STATE_WORDS[step.status] ?? step.status}`
+    return step.name === 'scoring' && Number.isFinite(run.scoring?.jobs) ? `${base} (${run.scoring.jobs.toLocaleString()} ads)` : base
+  })
+}
+
+/** The cost line of a card: what the paid steps spent, or that none ran. */
+export const costText = (run) => (Number.isFinite(run?.paid?.spentUsd) ? `$${run.paid.spentUsd.toFixed(2)} spent` : run?.runType === 'recalculate' ? 'Free: local scoring' : 'No paid step recorded')
+
+/** The history after the owner's two filters (run type, outcome); an empty value is "all". */
+export const filterRuns = (runs, { type = '', outcome = '' } = {}) => runs.filter((run) => (!type || (run.runType ?? 'legacy') === type) && (!outcome || outcomeOf(run) === outcome))
+
 export const triggerLabel = (trigger) => TRIGGER_LABELS[trigger] ?? TRIGGER_LABELS.unknown
 export const sourceStatusLabel = (status) => SOURCE_STATUS_LABELS[status] ?? SOURCE_STATUS_LABELS.unknown
 
@@ -127,7 +171,7 @@ export function waitingFigures(run) {
 export const stopWords = (code) => STOP_WORDS[code] ?? code
 
 /**
- * What a Re-scrape's paid steps did, from the one `paid` block of its record: a headline (limit, spend, distinct ads) and one line per step
+ * What a run's paid steps did, from the one `paid` block of its record: a headline (limit, spend, distinct ads) and one line per step
  * (done, failed, spend, "Stopped: <limit>, N ads waiting"). Null for a run with none.
  */
 export function paidSummary(run) {
@@ -185,7 +229,7 @@ const PROTECTED_REASON_WORDS = {
 }
 
 /**
- * The Applied, Saved and Keep ads a Re-scrape left unfinished for an unexpected reason, one line per ad, and one count line for the expected states. Null
+ * The Applied, Saved and Keep ads a run left unfinished for an unexpected reason, one line per ad, and one count line for the expected states. Null
  * when the run did not check or left none.
  */
 export function protectedSummary(run) {
@@ -207,7 +251,7 @@ export function protectedSummary(run) {
   return { headline: `${total} of your Applied, Saved and Keep ads ${total === 1 ? 'is' : 'are'} not fully processed.${counted ? ` ${counted}` : ''}`, lines }
 }
 
-/** The Fit 3 classification run in words (Re-score applies the classes). Null for any other run. */
+/** The Fit 3 classification run in words (Recalculate scores applies the classes). Null for any other run. */
 export function classificationSentence(run) {
   const c = run.classification
   if (!c) return null
@@ -227,7 +271,7 @@ export function statusSentence(run) {
   if (run.classification) return classificationSentence(run)
   switch (run.status) {
     case 'waiting':
-      return 'The run finished, but a limit stopped some work and the ads that waited are counted below. The next Re-scrape continues with them; nothing already paid for is repeated.'
+      return 'The run finished, but a limit stopped some work and the ads that waited are counted below. The next run continues with them; nothing already paid for is repeated.'
     case 'cancelled':
       return cancelledText(run.cancel ? { ...run.cancel, saved: run.cancel.saved ?? run.counts.saved } : undefined)
     case 'interrupted':
