@@ -76,6 +76,7 @@ Notes:
 | `layout/Sidebar.jsx`: collapse saved through `modules/sidebarState.js` (allowlisted key), bottom bar and "More" on mobile | **Compose, with the required edit below** | `ds/sidebar` as supplied conflicts with the repo. See the next section |
 | `layout/TopBar.jsx` | Compose | Keep the dark toggle and its class handling |
 | `layout/StorageNotice.jsx` | Compose | `ds/alert` |
+| `layout/AppShell.jsx` page box (owner 2026-12-09) | **Own rule** | One centered box, `max-w-6xl` (1152 px), set once in the shell (`layout/ShellWidth.jsx`). A screen never sets a page width of its own. The Jobs list and Applications opt out with one `useFullWidth()` call; a wide table scrolls inside the box (`overflow-x-auto`); a form column (Settings `max-w-4xl`) sits inside it |
 
 ## Tabs
 

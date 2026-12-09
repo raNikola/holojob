@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
+import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -325,6 +328,44 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
     return enhancer.enhance(job, result, intelligence)
 
 
+# --- scoring the rows (scoring pass speed, owner brief 2026-12-09) ------------------------------------------------------------------
+# `score_job` is a function of its row, the profile and the corpus rarity table, and nothing else: the rows are independent of each other, so scoring them in several
+# processes gives the same rows as scoring them one after another (tests/python/test_scoring_parallel.py compares them bit for bit). The inputs are shared with the workers
+# by fork (nothing is pickled on the way in), the answers come back in input order. Below `PARALLEL_MIN_ROWS` rows, or with one worker, it is the plain loop.
+PARALLEL_MIN_ROWS = 400
+MAX_SCORING_PROCESSES = 8
+_CHUNK_ROWS = 64
+_SHARED: tuple | None = None  # (jobs, intelligence, enhancer, idf), set before the workers fork
+
+
+def scoring_processes(workers: int) -> int:
+    """How many processes score the rows: the caller's `workers`, at most the CPUs and `MAX_SCORING_PROCESSES`. `HOLOJOB_SCORING_PROCESSES` overrides it (1 = in this process)."""
+    override = os.environ.get("HOLOJOB_SCORING_PROCESSES", "").strip()
+    wanted = int(override) if override.isdigit() else workers
+    return max(1, min(wanted, os.cpu_count() or 1, MAX_SCORING_PROCESSES))
+
+
+def _score_range(bounds: tuple[int, int]) -> list[dict]:
+    jobs, intelligence, enhancer, idf = _SHARED
+    return [score_job(job, intelligence, enhancer, idf) for job in jobs[bounds[0]:bounds[1]]]
+
+
+def score_each(jobs: list[dict], intelligence: dict, enhancer, idf, workers: int = 1) -> list[dict]:
+    """`[score_job(job, intelligence, enhancer, idf) for job in jobs]`, in several processes when there are enough rows. An error in a row ends the pass, as in the loop."""
+    global _SHARED
+    processes = scoring_processes(workers)
+    # Never fork from a process that has other threads (the child could inherit a held lock): the scoring pass has none, anything else scores in the loop.
+    if processes <= 1 or len(jobs) < PARALLEL_MIN_ROWS or threading.active_count() > 1 or "fork" not in multiprocessing.get_all_start_methods():
+        return [score_job(job, intelligence, enhancer, idf) for job in jobs]
+    _SHARED = (jobs, intelligence, enhancer, idf)
+    try:
+        ranges = [(start, min(start + _CHUNK_ROWS, len(jobs))) for start in range(0, len(jobs), _CHUNK_ROWS)]
+        with multiprocessing.get_context("fork").Pool(processes) as pool:
+            return [row for chunk in pool.map(_score_range, ranges, chunksize=1) for row in chunk]
+    finally:
+        _SHARED = None
+
+
 def score_jobs(
     jobs: list[dict], intelligence: dict, enhancer=None, workers: int = 8
 ) -> list[dict]:
@@ -333,11 +374,11 @@ def score_jobs(
     # find, and closed ads, are scored with it but are no part of it: keeping them can move no other ad's score.
     idf = build_idf([job for job in jobs if row_state.in_idf_corpus(job)])
     if enhancer is None or isinstance(enhancer, NoOpEnhancer):
-        return [score_job(j, intelligence, enhancer, idf) for j in jobs]
+        return score_each(jobs, intelligence, enhancer, idf, workers)
 
     # Every job is scored locally first, so an enhancer that ranks (select) sees
     # the whole run before it decides which jobs to spend a model call on.
-    local = [score_job(j, intelligence, None, idf) for j in jobs]
+    local = score_each(jobs, intelligence, None, idf, workers)
     if hasattr(enhancer, "select"):
         enhancer.select(local)
 
