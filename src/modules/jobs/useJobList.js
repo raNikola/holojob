@@ -27,6 +27,7 @@ import { useJobState } from '../../hooks/useJobState'
 import { pendingRows, withServerState } from './jobStateClient'
 import { withProfileSalaryDefaults } from './jobSalary'
 import { importLatestRun, serverNotices } from './screenLoad'
+import { listFigures } from './listFigures'
 
 // The Jobs list: the server's list or the browser's own, its numbers and the selection. Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09), moved as it was.
 export function useJobList({ state, setState, profile, demoMode, pipelineApiAvailable }) {
@@ -147,16 +148,23 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   const localLine = layer ? layer.line : null
   // The stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01). The Recommended card counts the
   // list's own rows (owner decision 2026-12-05); without the composed list (no route) it counts the stored rows, as the list does then.
+  // The whole Active list, as the server's counts take it (`queryJobList`): one definition, `listFigures.js`. Without the composed list (no route) the stored rows are Active.
+  const localActiveRows = useMemo(
+    () => (composed ? overlayTracking(withServerState(composed.active, jobState.doc), applicationStore, applications.settings) : viewJobs),
+    [composed, jobState.doc, applicationStore, applications.settings, viewJobs],
+  )
+  const localRecommended = useMemo(
+    () => (composed ? recommendedCountOf(localActiveRows, { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds }) : null),
+    [composed, localActiveRows, localRanking, reference, localMinFitScore, appliedIds],
+  )
   const localStats = useMemo(
     // The tracker cards count applications from the store, whether or not their ad still has a row.
     () => ({
-      ...computeJobStats(stampRanking(viewJobs, localRanking, reference), { minFitScore: localLine }),
+      ...computeJobStats(stampRanking(localActiveRows, localRanking, reference), { minFitScore: localLine }),
       ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings),
-      ...(composed ? {
-        recommended: recommendedCountOf(overlayTracking(withServerState(composed.active, jobState.doc), applicationStore, applications.settings), { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds }),
-      } : {}),
+      ...(localRecommended !== null ? { recommended: localRecommended } : {}),
     }),
-    [viewJobs, localLine, localRanking, reference, applications.status, applications.store, applications.settings, composed, jobState.doc, applicationStore, localMinFitScore, appliedIds],
+    [localActiveRows, localLine, localRanking, reference, applications.status, applications.store, applications.settings, localRecommended],
   )
   const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
   const matching = useMemo(() => !serverShown && hasMatches(baseRows), [serverShown, baseRows])
@@ -171,6 +179,14 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     const matched = matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)), recommended: fitViewCut(beforeFitView, 'recommended', localLine, localCut).length } : {}
     return { view: fitView, applied: fitViewApplies(fitView, localLine, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, matchCuts: localRanking?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched } }
   }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, localLine, localCut, localRanking, matching, layer, beforeFitView, filteredJobs.length])
+  // The two numbers, kept apart (owner brief 2026-12-09): the whole Active list, and the rows shown after the owner's filters.
+  const figures = useMemo(() => {
+    if (serverShown && serverList.counts?.figures) return serverList.counts.figures
+    return listFigures({
+      active: localActiveRows, filtered: listMode === 'active' ? beforeFitView : null, cuts: localRanking?.matchCuts ?? null,
+      recommended: localRecommended, filteredRecommended: fitState.counts?.recommended ?? null,
+    })
+  }, [serverShown, serverList.counts, localActiveRows, listMode, beforeFitView, localRanking, localRecommended, fitState])
   // Ads the default list leaves out because the board no longer lists them (the notice says how many, and where to find them).
   const notOnBoardHidden = useMemo(
     () => (serverShown ? serverList.counts?.notOnBoardHidden ?? 0 : (useComposed && listMode === 'active' ? shownRows.filter((job) => hiddenAsNotOnBoard(job, effectiveFilters)).length : 0)),
@@ -192,5 +208,5 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     ? state.jobs.length > 0 || serverList.status === 'loading' || serverList.total > 0 || (serverList.counts?.baseTotal ?? 0) > 0
     : state.jobs.length > 0 || Boolean(allAds.rows?.length && routeEnabled)
 
-  return { setSelection, listMode, setListMode, listClasses, setListClasses, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs }
+  return { setSelection, listMode, setListMode, listClasses, setListClasses, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs, figures }
 }

@@ -2,9 +2,11 @@ import { useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
+import Card from '../ui/Card'
 import { importJobsFromFile } from '../../modules/jobs/jobStorage'
 import { onListJobs } from '../../modules/jobs/jobFilters'
 
+/** Import jobs from file: a `discovered_jobs.json` or `scored_jobs.json` the owner picks (the same import as before, now an action of the Pipeline tab). */
 export default function JobImportPanel({ state, onImport }) {
   const inputRef = useRef(null)
   const [error, setError] = useState(null)
@@ -28,15 +30,8 @@ export default function JobImportPanel({ state, onImport }) {
   }
 
   return (
-    <details className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-stone-700 dark:text-stone-300">
-        Advanced import/export
-      </summary>
-      <div className="space-y-3 border-t border-stone-200 px-4 py-4 dark:border-stone-800">
-        <p className="text-sm text-stone-600 dark:text-stone-400">
-          Import <code className="text-xs">discovered_jobs.json</code> or{' '}
-          <code className="text-xs">scored_jobs.json</code> manually when dev API is unavailable.
-        </p>
+    <Card title="Import jobs from file" description="A discovered_jobs.json or scored_jobs.json you have on disk.">
+      <div className="space-y-3">
         {error && (
           <Alert variant="error" title="Import failed">
             {error}
@@ -59,6 +54,6 @@ export default function JobImportPanel({ state, onImport }) {
           </p>
         )}
       </div>
-    </details>
+    </Card>
   )
 }

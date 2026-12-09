@@ -2,16 +2,19 @@
 import { sourceLabel } from '../sources/sourceLabel.js'
 import { syncManualJobs } from './manualScoring.js'
 
-/** Starts a run on the server. Hand-entered jobs go over first, so this run scores them. Throws with the server's reason. */
-export async function startRescrapeRun({ providers, country, intelligence, profile, excludeProviders }, { fetchFn = globalThis.fetch, sync = syncManualJobs } = {}) {
+/**
+ * Starts a run on the server: `mode` 'full' is Run full pipeline (discovery, then the paid passes and scoring), 'pending' is Process pending jobs (the same run with no discovery).
+ * Hand-entered jobs go over first, so this run scores them. Throws with the server's reason.
+ */
+export async function startRescrapeRun({ mode = 'full', providers, country, intelligence, profile, excludeProviders }, { fetchFn = globalThis.fetch, sync = syncManualJobs } = {}) {
   await sync()
   const res = await fetchFn('/api/rescrape', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ providers, country, intelligence, profile, ...(excludeProviders?.length ? { excludeProviders } : {}) }),
+    body: JSON.stringify(mode === 'pending' ? { mode, intelligence, profile } : { providers, country, intelligence, profile, ...(excludeProviders?.length ? { excludeProviders } : {}) }),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.message || data.error || 'Re-scrape did not start')
+  if (!res.ok) throw new Error(data.message || data.error || 'The run did not start')
   return data
 }
 
@@ -70,8 +73,11 @@ export function latestEventText(view) {
   return last ? eventText(last) : ''
 }
 
-/** What a cancelled run did, in the words the progress line and the Re-scrape message share. `cancel` is the run record's field. */
-export function cancelledText(cancel) {
+/** What a cancelled run did, in the words the progress line and the run's message share. `cancel` is the run record's field; `runType` its type. */
+export function cancelledText(cancel, runType = 'full') {
+  if (runType === 'pending' || cancel?.outcome === 'stopped_pending') {
+    return 'The last run was cancelled. Paid answers already received are kept and no ad was added or removed. Scoring was skipped.'
+  }
   const saved = cancel?.saved ?? 0
   const what = saved > 0 ? `${saved} collected ${saved === 1 ? 'ad was' : 'ads were'} saved.` : 'No ads were saved.'
   return `The last run was cancelled. ${what} Nothing else changed. Scoring was skipped.`

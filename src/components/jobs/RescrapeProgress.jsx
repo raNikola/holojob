@@ -7,7 +7,7 @@ function eventTime(event) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString()
 }
 
-/** Cancel for a Re-scrape that is going. Cancel is the same control Activity uses; this screen's own poll is unchanged. */
+/** Cancel for a run that is going. Cancel is the same control Activity uses; this screen's own poll is unchanged. */
 function RunActions({ view }) {
   const [said, setSaid] = useState(null)
   const cancellable = view.active && view.run.orchestrator === 'rescrape'
@@ -30,9 +30,9 @@ export default function RescrapeProgress({ view }) {
     <div role="status" className="w-full space-y-1 text-xs text-stone-600 dark:text-stone-400">
       <RunActions view={view} />
       {view.run.status === 'interrupted' && (
-        <p className="text-amber-700 dark:text-amber-400">The last run was interrupted before it finished. It is not resumed: start it again when you want fresh jobs.</p>
+        <p className="text-amber-700 dark:text-amber-400">The last run was interrupted before it finished. It is not resumed: start it again when you want it.</p>
       )}
-      {view.run.status === 'cancelled' && <p className="text-amber-700 dark:text-amber-400">{cancelledText(view.run.cancel)}</p>}
+      {view.run.status === 'cancelled' && <p className="text-amber-700 dark:text-amber-400">{cancelledText(view.run.cancel, view.run.runType)}</p>}
       {view.run.cancel?.outcome === 'imported_before_cancel' && (
         <p className="text-amber-700 dark:text-amber-400">The cancel came after the jobs were saved, so the scrape counts. Scoring was skipped.</p>
       )}
@@ -42,10 +42,10 @@ export default function RescrapeProgress({ view }) {
           {commit.unreadable
             ? 'A save of the job files is incomplete, and its record cannot be read.'
             : `A save of the job files is incomplete. Written: ${commit.written.join(', ') || 'none'}. Not written: ${commit.pending.join(', ') || 'none'}.`}
-          {' '}These files may not match each other. Nothing was repaired; a finished Re-scrape writes them all again.
+          {' '}These files may not match each other. Nothing was repaired; a finished run writes them all again.
         </p>
       )}
-      {view.scoringBehind && <p className="text-amber-700 dark:text-amber-400">The latest jobs have not been scored yet. Re-score to score them.</p>}
+      {view.scoringBehind && <p className="text-amber-700 dark:text-amber-400">The latest jobs have not been scored yet. Recalculate scores to score them.</p>}
     </div>
   )
 }

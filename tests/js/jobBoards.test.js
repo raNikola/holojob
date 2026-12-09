@@ -147,13 +147,13 @@ describe('the Jobs screen', () => {
 
   it('has no Joberty checkbox and asks for the standard run only; the server decides about opt-in sources', () => {
     expect(screen).not.toMatch(/Joberty|DiscoverySourceOptions|discoveryProviders/)
-    expect(screen).toContain("providers: 'serbia', country: searchCountry(profile, intelligence), intelligence, profile,")
-    expect(screen).toContain("...(skipJobspyOnce ? { excludeProviders: ['jobspy'] } : {})")
+    expect(screen).toContain("providers: 'serbia', country: searchCountry(profile, intelligence), intelligence, profile, excludeProviders: excluded")
   })
 
-  it('the one-off skip is a plain checkbox that is not stored anywhere', () => {
-    expect(screen).toContain('Skip LinkedIn this time')
-    expect(screen).not.toMatch(/localStorage[^\n]*skipJobspy|skipJobspy[^\n]*localStorage/)
+  it('the one-off source choice is plain state of the Pipeline tab that is not stored anywhere', () => {
+    const actions = fs.readFileSync('src/components/jobs/PipelineActions.jsx', 'utf8')
+    expect(actions).toContain('Sources for this run only')
+    expect(actions).not.toMatch(/localStorage|saveSources/)
   })
 
   it('moves the old checkbox value once on load', () => {

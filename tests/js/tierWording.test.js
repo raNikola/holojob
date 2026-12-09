@@ -4,7 +4,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import BulkActionsBar from '../../src/components/jobs/BulkActionsBar.jsx'
-import JobDiscoverySummary from '../../src/components/jobs/JobDiscoverySummary.jsx'
+import AnalyticsTab from '../../src/components/jobs/AnalyticsTab.jsx'
+import { qualityFigures } from '../../src/modules/jobs/analyticsView.js'
+import { listFigures } from '../../src/modules/jobs/listFigures.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
 import { describeRun } from '../../src/modules/jobs/pipelineSummary.js'
 
@@ -22,10 +24,13 @@ describe('fit counts replace the tier and P1 / P2 / P3 count cards', () => {
     expect(stats.fitScored).toBe(3)
   })
 
-  it('the summary shows the fit buckets and neither P3 tier names nor priority cards', () => {
-    const html = renderToStaticMarkup(createElement(JobDiscoverySummary, { stats: computeJobStats(jobs, { minFitScore: 70 }), meta: null }))
-    for (const label of ['Recommended', 'Below minimum', 'Not scored', 'Blocked']) expect(html).toContain(label)
-    for (const label of ['Excellent fit', 'Strong fit', 'Possible fit']) expect(html).not.toContain(label)
+  it('Analytics shows the six categories and Recommended as a derived figure, with neither P3 tier names nor priority cards', () => {
+    const figures = listFigures({ active: jobs.filter((j) => !j.isClosed), recommended: 2 })
+    const labels = qualityFigures(figures).categories.map((c) => c.label)
+    expect(labels).toHaveLength(6)
+    const html = renderToStaticMarkup(createElement(AnalyticsTab, { figures, stats: computeJobStats(jobs, { minFitScore: 70 }), hasJobs: true }))
+    for (const label of ['Not matched yet', 'Blocked', 'Unclear', 'Recommended']) expect(html).toContain(label)
+    for (const label of ['Excellent fit', 'Strong fit', 'Possible fit', 'Below minimum']) expect(html).not.toContain(label)
     expect(html).not.toMatch(/>P[123]</)
   })
 })

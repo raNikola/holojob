@@ -221,19 +221,22 @@ describe('Active and All', () => {
     expect(screen.rows()).toHaveLength(3)
   })
 
-  it('the Analytics numbers are the same with the route on and off', async () => {
+  it('the Analytics numbers are the Active list\'s: the route\'s Active rows with the route on, the stored rows when it is off', async () => {
     const scored = () => ({ meta: {}, jobs: STORED })
+    const activeJobs = (text) => Number(/Active jobs(\d+)/.exec(text)?.[1])
     stubList({ route: good, scored })
     screen = await mountList({ stored: STORED })
+    const listed = screen.rows().length
     await screen.click(screen.button(/^Analytics$/))
     await settle()
-    const on = screen.text()
+    expect(activeJobs(screen.text())).toBe(listed) // the number is the list's own count, never a stored file's
     await screen.unmount()
     stubList({ route: failed, scored })
     screen = await mountList({ stored: STORED })
+    const localListed = screen.rows().length
     await screen.click(screen.button(/^Analytics$/))
     await settle()
-    expect(screen.text()).toBe(on)
+    expect(activeJobs(screen.text())).toBe(localListed)
   })
 })
 
@@ -316,7 +319,8 @@ describe('asking the route again', () => {
     const server = stubList({ route: good, scored: () => ({ meta: {}, jobs: STORED }) })
     screen = await mountList({ stored: STORED })
     const before = server.allCalls
-    await screen.click(screen.button(/^Re-score$/))
+    await screen.click(screen.button(/^Pipeline$/))
+    await screen.click(screen.button(/^Recalculate scores$/))
     await settle()
     expect(server.allCalls).toBeGreaterThan(before)
   })
@@ -344,8 +348,8 @@ describe('a Re-scrape that found nothing usable', () => {
     await screen.click(screen.container)
     await (await import('react')).act(async () => { await finished({ status, import: { kind: 'nothing', nothingSaved: 'no_usable_source' } }) })
     await settle()
-    expect(screen.text()).toContain('Re-scrape found nothing usable: no source gave a usable result, so the list was not changed.')
-    expect(screen.text()).not.toContain('Re-scrape failed')
+    expect(screen.text()).toContain('Run full pipeline found nothing usable: no source gave a usable result, so the list was not changed.')
+    expect(screen.text()).not.toContain('Run full pipeline failed')
     expect(screen.raw()).toBe(before)
     expect(server.allCalls).toBeGreaterThan(0)
   })
@@ -470,7 +474,8 @@ describe('the server\'s list on the screen', () => {
     expect(server.paths).not.toContain('/api/scoring/jobs') // the scored file is not fetched
     expect(screen.storedJobs().map((j) => j.jobId)).toEqual(['wide007']) // 300 rows on the server, one in the browser
     expect(screen.storedJobs()[0]).toMatchObject({ title: 'Wide 7', matchScore: 57, status: 'saved', notes: 'private' }) // its score is the server's, the owner's work is kept
-    await screen.click(screen.button(/^Re-score$/))
+    await screen.click(screen.button(/^Pipeline$/))
+    await screen.click(screen.button(/^Recalculate scores$/))
     await settle()
     expect(server.paths).not.toContain('/api/scoring/jobs')
     expect(screen.storedJobs().map((j) => j.jobId)).toEqual(['wide007'])
@@ -483,7 +488,8 @@ describe('the server\'s list on the screen', () => {
     stubList({ route: () => routeAnswer([]), scoredRows: null, scored: () => ({ meta: {}, jobs: scored }) })
     screen = await mountList({ stored: [{ ...before[0], status: 'saved' }, { ...before[1], status: 'saved' }] })
     scored = after // a new scoring
-    await screen.click(screen.button(/^Re-score$/))
+    await screen.click(screen.button(/^Pipeline$/))
+    await screen.click(screen.button(/^Recalculate scores$/))
     await settle()
     const kept = Object.fromEntries(screen.storedJobs().map((j) => [j.jobId, j]))
     expect(kept.a1).toMatchObject({ title: 'After', matchScore: 90, status: 'saved' })

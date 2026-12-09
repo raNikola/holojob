@@ -29,7 +29,7 @@ function mockRescrape(view, capture = {}) {
 }
 
 describe('end of a run', () => {
-  it('a failed Re-scrape is a persistent error toast, not only an Activity entry', async () => {
+  it('a failed run is a persistent error toast, not only an Activity entry', async () => {
     const capture = {}
     mockRescrape(idleView, capture)
     stubServer({ route: good, scored: () => ({ meta: {}, jobs: STORED }) })
@@ -37,17 +37,17 @@ describe('end of a run', () => {
     await act(async () => { await capture.finished({ status: 'failed' }) })
     await settle()
     const alert = screen.container.querySelector('[data-testid="toast-stack"] [role="alert"]')
-    expect(alert?.textContent).toContain('Re-scrape failed')
+    expect(alert?.textContent).toContain('Run full pipeline failed')
     expect(alert.querySelector('button[aria-label="Dismiss"]')).toBeTruthy()
   })
 
-  it('a finished Re-scrape is a status toast', async () => {
+  it('a finished run is a status toast', async () => {
     const capture = {}
     mockRescrape(idleView, capture)
     stubServer({ route: good, scored: () => ({ meta: {}, jobs: STORED }) })
     screen = await mountScreen({ stored: STORED })
     await act(async () => { await capture.finished({ status: 'ok' }) })
     await settle()
-    expect(screen.container.querySelector('[data-testid="toast-stack"] [role="status"]')?.textContent).toContain('Re-scrape done: 2 jobs')
+    expect(screen.container.querySelector('[data-testid="toast-stack"] [role="status"]')?.textContent).toContain('Run full pipeline done: 2 jobs')
   })
 })

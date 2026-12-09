@@ -34,7 +34,7 @@ export default function JobUrlImport({ onImported }) {
     <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
       <div className="mb-2 flex items-center gap-2">
         <Link2 className="h-4 w-4 text-teal-600" />
-        <h3 className="text-sm font-medium text-stone-700 dark:text-stone-300">Import job by URL</h3>
+        <h3 className="text-sm font-medium text-stone-700 dark:text-stone-300">Import jobs from URLs</h3>
       </div>
       <p className="mb-3 text-xs text-stone-500">
         Paste job posting links (one per line). The JD is scraped, scored against your profile,
@@ -66,7 +66,7 @@ export default function JobUrlImport({ onImported }) {
       {result?.imported?.length > 0 && (
         <p className="mt-3 text-xs text-teal-700 dark:text-teal-300">
           Imported {result.imported.map((j) => `${j.title}${j.company ? ` @ ${j.company}` : ''}`).join(', ')}.
-          Find {result.imported.length > 1 ? 'them' : 'it'} in the jobs table below.
+          Find {result.imported.length > 1 ? 'them' : 'it'} in the Jobs tab.
         </p>
       )}
       {result?.errors?.length > 0 && (
