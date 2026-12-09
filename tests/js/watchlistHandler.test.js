@@ -38,7 +38,8 @@ describe('/api/watchlist', () => {
     cli({ ok: true, companies: [] })
     await post('/api/watchlist/add', { name: 'Acme', linkedin: { id: 1, status: 'verified' }, boards: [{ slug: 'evil' }] })
     await post('/api/watchlist/resolve', { key: 'acme', linkedin: { id: 9 } })
-    expect(calls).toEqual([{ command: 'add', input: { name: 'Acme' } }, { command: 'resolve', input: { key: 'acme' } }])
+    await post('/api/watchlist/reprobe', { key: 'acme', boards: [{ slug: 'evil' }] })
+    expect(calls).toEqual([{ command: 'add', input: { name: 'Acme' } }, { command: 'resolve', input: { key: 'acme' } }, { command: 'reprobe', input: { key: 'acme' } }])
   })
 
   it('answers 400 for a refusal, 405 for a wrong method and ignores other paths', async () => {

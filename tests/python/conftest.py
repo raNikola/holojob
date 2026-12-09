@@ -106,6 +106,7 @@ def _watchlist_and_regional_rules_in_tmp(tmp_path, monkeypatch):
     """No test reads the server's data/config/watchlist.json or regional-rules.json: nothing is watched and the default rules apply."""
     monkeypatch.setenv("HOLOJOB_WATCHLIST", str(tmp_path / "config" / "watchlist.json"))
     monkeypatch.setenv("HOLOJOB_REGIONAL_RULES", str(tmp_path / "config" / "regional-rules.json"))
+    monkeypatch.setenv("HOLOJOB_BOARD_HEALTH", str(tmp_path / "jobs" / "board_health.json"))
 
 
 @pytest.fixture(autouse=True)

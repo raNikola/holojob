@@ -170,21 +170,50 @@ def candidate_slugs(root: Path | None = None) -> dict[str, list[str]]:
     return {p: sorted(s for s in (mine.get(p) or {}) if isinstance(s, str) and SLUG.match(s)) for p in PLATFORMS}
 
 
-def verify(platform: str, slug: str, get) -> tuple[bool, int]:
-    """(answered, postings) from the board's public API. `get(url)` returns an object with `.status_code` and `.json()`. A board
-    that answers with a postings list, even an empty one, is real; a 404, an error or any other shape is not."""
+def probe(platform: str, slug: str, get) -> tuple[str, int]:
+    """(status, postings) from the board's public API: the same request `verify` makes, with the reason it failed.
+
+    Status words are the ones `board_health` stores: `ok` (a postings list, possibly empty), `slug_gone` (404 / 410), `auth` (401 / 403),
+    `rate_limit` (429), `server` (5xx), `network` (no answer), `bad_payload` (200 with another shape), `unknown`. When a platform has more than
+    one host (Lever's EU instance) the first host that answers with a list wins, else the most telling failure of the hosts. No AI, no LinkedIn."""
+    worst = "unknown"
+    rank = {"slug_gone": 1, "bad_payload": 2, "auth": 3, "server": 4, "rate_limit": 5, "network": 6}  # a later one says more about a board that may be alive
     for template in API[platform]:
         try:
             response = get(template.format(slug=slug))
-            if response.status_code != 200:
-                continue
-            data = response.json()
-        except Exception:  # a network error or a bad body: this host did not answer
-            continue
-        postings = data.get("jobs") if isinstance(data, dict) else data if platform == "lever" else None
-        if isinstance(postings, list):
-            return True, len(postings)
-    return False, 0
+        except Exception:  # a network error: this host did not answer
+            status = "network"
+        else:
+            code = getattr(response, "status_code", 0)
+            if code == 200:
+                try:
+                    data = response.json()
+                except Exception:
+                    data = None
+                postings = data.get("jobs") if isinstance(data, dict) else data if platform == "lever" else None
+                if isinstance(postings, list):
+                    return "ok", len(postings)
+                status = "bad_payload"
+            elif code in (404, 410):
+                status = "slug_gone"
+            elif code in (401, 403):
+                status = "auth"
+            elif code == 429:
+                status = "rate_limit"
+            elif code >= 500:
+                status = "server"
+            else:
+                status = "unknown"
+        if rank.get(status, 0) > rank.get(worst, 0):
+            worst = status
+    return worst, 0
+
+
+def verify(platform: str, slug: str, get) -> tuple[bool, int]:
+    """(answered, postings) from the board's public API. `get(url)` returns an object with `.status_code` and `.json()`. A board
+    that answers with a postings list, even an empty one, is real; a 404, an error or any other shape is not."""
+    status, postings = probe(platform, slug, get)
+    return status == "ok", postings
 
 
 def write_harvested(root: Path | None, boards: dict[str, list[dict]]) -> None:

@@ -7,6 +7,8 @@
  *   POST /api/watchlist/remove    { key }
  *   POST /api/watchlist/resolve   { key }   -> look up the LinkedIn company id and the ATS boards (public requests: the company's name, nothing else)
  *
+ *   POST /api/watchlist/reprobe   { key }   -> ask the company's stored boards again (one public request per board; no LinkedIn request, no AI call) and record their health
+ *
  * Answers: 200 done, 400 invalid, 500 the store could not be run. Resolving is a button, never a background loop: LinkedIn answers 429 quickly.
  */
 
@@ -63,6 +65,7 @@ const ROUTES = {
   '/api/watchlist/add': ['POST'],
   '/api/watchlist/remove': ['POST'],
   '/api/watchlist/resolve': ['POST'],
+  '/api/watchlist/reprobe': ['POST'],
 }
 
 /** Returns true when it answered the request. */

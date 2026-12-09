@@ -69,6 +69,11 @@ export async function resolveCompany(key, fetchImpl) {
   return apply(await request('POST', '/api/watchlist/resolve', { key }, fetchImpl))
 }
 
+/** Asks the stored boards again: one public request per board, no LinkedIn request and no AI call. Records their health. */
+export async function reprobeCompany(key, fetchImpl) {
+  return apply(await request('POST', '/api/watchlist/reprobe', { key }, fetchImpl))
+}
+
 /** Whether a company name is on the watchlist (by key, so spellings agree). */
 export const isWatched = (name) => keys.has(companyKey(name))
 export const keyOf = (name) => companyKey(name)

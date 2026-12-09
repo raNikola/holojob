@@ -26,3 +26,41 @@ export function boardLine(company) {
     .map((b) => `${b.platform}/${b.slug} (${b.postings} postings, ${b.nameMatch === true ? 'name matches' : b.nameMatch === false ? 'name differs: check it' : 'name not confirmed'})`)
     .join('; ')
 }
+
+// Source health (python/job_discovery/board_health.py). Quiet and Failed are different things and are never worded alike:
+// Quiet = the board answers but has held no posting for 14 days; Failed = it could not be read on two checks in a row.
+const HEALTH = {
+  ok: { label: 'OK', variant: 'high' },
+  quiet: { label: 'Quiet', variant: 'medium' },
+  failing: { label: 'Failing', variant: 'medium' },
+  failed: { label: 'Failed', variant: 'warn' },
+  unchecked: { label: 'Not checked', variant: 'low' },
+  no_boards: { label: 'No board', variant: 'low' },
+}
+
+const HEALTH_HELP = {
+  ok: 'Answers, and has postings.',
+  quiet: 'Answers, but has held no posting for 14 days. Nothing is broken.',
+  failing: 'The last check failed. One more failed check marks it Failed.',
+  failed: 'The last two checks failed. The board cannot be read.',
+  unchecked: 'Not read yet. Re-probe, or the next Re-scrape.',
+  no_boards: 'No ATS board found for this company. LinkedIn is searched if an id was verified.',
+}
+
+export const healthOf = (company) => HEALTH[company?.health?.state] || HEALTH.unchecked
+export const healthHelp = (company) => HEALTH_HELP[company?.health?.state] || HEALTH_HELP.unchecked
+
+const STATUS_WORDS = {
+  ok: 'answered',
+  slug_gone: 'board not found (404)',
+  auth: 'board is gated (401/403)',
+  rate_limit: 'rate-limited (429)',
+  server: 'vendor error (5xx)',
+  network: 'unreachable',
+  bad_payload: 'answer unreadable',
+  unknown: 'unknown error',
+}
+export const statusWord = (status) => STATUS_WORDS[status] || '—'
+
+/** "2026-12-10" of an ISO moment, or a dash. */
+export const dayOf = (iso) => (typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : '—')

@@ -27,6 +27,8 @@ from discovery_common import (  # noqa: E402
 from providers import role_filter  # noqa: E402
 from providers.base_provider import ProviderOutcome  # noqa: E402
 from providers.provider_registry import PROVIDER_GROUPS, get_provider, resolve_providers  # noqa: E402
+import board_harvest  # noqa: E402
+import board_health  # noqa: E402
 import discovery_config  # noqa: E402
 import regional_gate  # noqa: E402
 import run_log  # noqa: E402
@@ -341,6 +343,8 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
                 provider, name, search_terms, locations, remote_filters, country, stage=stage_run.open_source(name)
             )
             run_log.add_source(record, name, outcome)
+            if name in board_harvest.PLATFORMS:  # how each company board answered, for the health of the watched companies (board_health.py; never raises)
+                board_health.record_outcome(name, outcome)
             record["sources"][-1]["textCheck"] = role_filter.text_check_counts(name)
             role_filter.begin_text_check(None)
             record["sources"][-1].update(startedAt=source_started, finishedAt=run_log.now_iso())

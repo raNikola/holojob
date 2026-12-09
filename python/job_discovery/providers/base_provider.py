@@ -104,7 +104,7 @@ def _settled_boards(boards_read: list[dict], failures: dict[str, str], empty: li
     """The one place that says a failed or empty board is not complete, whatever its provider's proof said. Every such board gets a line."""
     settled = {row["board"]: dict(row) for row in boards_read}
     for board in failures:
-        settled[board] = {**board_read(board, read=0, postings=0, complete=False, reason="the board could not be read"), "readClass": READ_FAILED}
+        settled[board] = {**board_read(board, read=0, postings=0, complete=False, reason="the board could not be read", failure=failures[board]), "readClass": READ_FAILED}
     for board in empty:
         settled[board] = {**settled.get(board, board_read(board, read=0, postings=0, complete=False, reason=None)),
                           "complete": False, "reason": "the board answered with no ads", "readClass": READ_CONFIRMED_EMPTY}

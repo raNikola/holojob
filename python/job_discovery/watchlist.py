@@ -38,6 +38,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:  # run as a script by t
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import board_harvest  # noqa: E402
+import board_health  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -115,12 +116,25 @@ def _write(data: dict) -> None:
 
 
 def view(data: dict | None = None, error: str | None = None) -> dict:
+    """The rows the screen shows. Each board carries its `health` and each company a `health` of its own (board_health.py): the state (`unchecked`, `ok`, `quiet`,
+    `failing`, `failed`), the last successful check, the last time a board held a posting. Quiet (answers, no postings for 14 days) is never Failed."""
     data = data or empty()
+    ledger = board_health.read()
     rows = []
     for key, entry in sorted(data["companies"].items(), key=lambda kv: str(kv[1].get("name") or "").lower()):
+        boards = [{**b, "health": board_health.describe(b.get("platform"), b.get("slug"), ledger)} for b in entry.get("boards") or [] if isinstance(b, dict)]
+        healths = [b["health"] for b in boards]
+        reachable = [h["lastReachableAt"] for h in healths if h["lastReachableAt"]]
+        health = {
+            "state": board_health.company_state([h["state"] for h in healths]) if boards else "no_boards",
+            "lastCheckedAt": max((h["lastCheckedAt"] for h in healths if h["lastCheckedAt"]), default=None),
+            "lastSuccessAt": max(reachable, default=None),
+            "lastPostingsAt": max((h["lastPostingsAt"] for h in healths if h["lastPostingsAt"]), default=None),
+            "postings": sum(int(h["postings"] or 0) for h in healths) if healths and any(h["postings"] is not None for h in healths) else None,
+        }
         rows.append({
             "key": key, "name": entry.get("name"), "names": entry.get("names") or [], "addedAt": entry.get("addedAt"), "resolvedAt": entry.get("resolvedAt"),
-            "linkedin": entry.get("linkedin"), "boards": entry.get("boards") or [],
+            "linkedin": entry.get("linkedin"), "boards": boards, "health": health,
         })
     return {"companies": rows, "updatedAt": data.get("updatedAt"), "limit": MAX_COMPANIES, **({"error": error} if error else {})}
 
@@ -223,9 +237,9 @@ def resolve_boards(name: str, get=_http_get, sleep=time.sleep) -> list[dict]:
     found: list[dict] = []
     for platform in board_harvest.PLATFORMS:
         for slug in slug_guesses(name):
-            answered, postings = board_harvest.verify(platform, slug, get)
+            status, postings = board_harvest.probe(platform, slug, get)
             sleep(0.4)
-            if not answered:
+            if status != "ok":
                 continue
             match: bool | None = None
             if platform == "greenhouse":
@@ -235,6 +249,7 @@ def resolve_boards(name: str, get=_http_get, sleep=time.sleep) -> list[dict]:
                     match = bool(title) and company_key(str(title)) == key
                 except Exception:
                     match = None
+            board_health.record_probe(platform, slug, "ok", postings)
             found.append({"platform": platform, "slug": slug, "postings": postings, "verifiedAt": now_iso(), "nameMatch": match})
             break
     return found
@@ -328,8 +343,42 @@ def resolve(key: str, get=_http_get, sleep=time.sleep) -> dict:
     return {"ok": True, **view(data)}
 
 
+def reprobe(key: str, get=_http_get, sleep=time.sleep) -> dict:
+    """Re-check the boards already stored for one company: one public request per board (`board_harvest.probe`), nothing else. No AI call, no LinkedIn request, no new
+    slug guess, no change to which boards the company has: it records how each board answered (`board_health`) and refreshes its posting count when it answered. A board
+    that no longer answers stays on the list, marked by its health, so the owner decides whether to remove it."""
+    try:
+        data = read()
+    except WatchlistError as exc:
+        return {"ok": False, "errors": [str(exc)]}
+    entry = data["companies"].get(key)
+    if not entry:
+        return {"ok": False, "errors": ["that company is not on the watchlist"]}
+    boards = [b for b in entry.get("boards") or [] if isinstance(b, dict) and b.get("platform") in board_harvest.PLATFORMS and isinstance(b.get("slug"), str)]
+    if not boards:
+        return {"ok": False, "errors": ["this company has no stored board to re-check: use Look up first"]}
+    results = []
+    for i, board in enumerate(boards):
+        if i:
+            sleep(0.4)
+        status, postings = board_harvest.probe(board["platform"], board["slug"], get)
+        results.append((board["platform"], board["slug"], status, postings if status == "ok" else None))
+    board_health.record_many(results)
+    with _locked():
+        data = read()
+        if key not in data["companies"]:
+            return {"ok": False, "errors": ["that company was removed meanwhile"]}
+        answered = {(p, s): n for p, s, status, n in results if status == "ok"}
+        for board in data["companies"][key].get("boards") or []:
+            hit = answered.get((board.get("platform"), board.get("slug")))
+            if hit is not None:
+                board.update(postings=hit, verifiedAt=now_iso())
+        _write(data)
+    return {"ok": True, "key": key, **view(data)}
+
+
 def _cli(argv: list[str]) -> int:
-    """`get`, `add` ({name}), `remove` ({key}), `resolve` ({key}): JSON on stdin, one JSON object on stdout."""
+    """`get`, `add` ({name}), `remove` ({key}), `resolve` ({key}), `reprobe` ({key}): JSON on stdin, one JSON object on stdout."""
     command = argv[0] if argv else ""
     raw = sys.stdin.read() if command != "get" else ""
     try:
@@ -347,8 +396,10 @@ def _cli(argv: list[str]) -> int:
         print(json.dumps(remove(args.get("key"))))
     elif command == "resolve":
         print(json.dumps(resolve(args.get("key"))))
+    elif command == "reprobe":
+        print(json.dumps(reprobe(args.get("key"))))
     else:
-        print("usage: watchlist.py get|add|remove|resolve  (JSON on stdin)", file=sys.stderr)
+        print("usage: watchlist.py get|add|remove|resolve|reprobe  (JSON on stdin)", file=sys.stderr)
         return 2
     return 0
 

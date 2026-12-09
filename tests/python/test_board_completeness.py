@@ -87,7 +87,7 @@ def test_greenhouse_failed_and_empty_boards_are_not_complete(tmp_path, monkeypat
         "empty": {"jobs": [], "meta": {"total": 0}},
     })
     assert rows["good"]["complete"] is True
-    assert rows["down"] == {"board": "down", "read": 0, "postings": 0, "complete": False, "reason": "the board could not be read", "readClass": "failed"}
+    assert rows["down"] == {"board": "down", "read": 0, "postings": 0, "complete": False, "reason": "the board could not be read", "readClass": "failed", "failure": "unexpected_error (HTTPError)"}
     assert rows["empty"]["complete"] is False and rows["empty"]["reason"] == "the board answered with no ads"
     assert rows["empty"]["readClass"] == "confirmed_empty" and rows["good"]["readClass"] == "ok"  # Wave 1
 
