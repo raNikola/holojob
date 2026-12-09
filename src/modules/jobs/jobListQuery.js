@@ -20,6 +20,7 @@ import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification.js'
+import { listFigures } from './listFigures.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
@@ -107,6 +108,8 @@ export function queryJobList({
   const filtered = fitViewCut(beforeFitView, effective.fitView, line, cut)
   const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()))
 
+  const activeRows = !withCounts ? null : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow)
+  const activeRecommended = !withCounts ? null : recommendedCountOf(activeRows, { ranking, reference, minFitScore: min, appliedIds: appliedJobIds(store) })
   return {
     rows: ordered.slice(offset, offset + limit),
     total: ordered.length,
@@ -117,12 +120,20 @@ export function queryJobList({
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"
-      // the stats cards use the same adjusted scores and the same cut as the Recommended list (owner decision 2026-12-01)
+      // The stats and the figures count the WHOLE Active list, never the stored file (which also holds History) and never the filtered rows: one definition,
+      // `listFigures.js`. The filtered rows get their own, labelled number (`figures.filtered`). The same adjusted scores and the same cut as the Recommended list.
       stats: {
-        ...computeJobStats(stampRanking(overlayTracking(withServerState(stored, jobStateDoc), store, settings), ranking, reference), { minFitScore: line }),
+        ...computeJobStats(stampRanking(activeRows, ranking, reference), { minFitScore: line }),
         ...trackerStats(store, settings),
-        recommended: recommendedCountOf(overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow), { ranking, reference, minFitScore: min, appliedIds: appliedJobIds(store) }),
+        recommended: activeRecommended,
       },
+      figures: listFigures({
+        active: activeRows,
+        filtered: mode === 'active' ? beforeFitView : null,
+        cuts: ranking?.matchCuts ?? null,
+        recommended: activeRecommended,
+        filteredRecommended: matching ? fitViewCut(beforeFitView, 'recommended', line, cut).length : fitBandCounts(beforeFitView, line).recommended,
+      }),
       fit: {
         ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length,
         ...(matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)), recommended: fitViewCut(beforeFitView, 'recommended', line, cut).length } : {}),

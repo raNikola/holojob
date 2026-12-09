@@ -13,6 +13,7 @@ import { composeJobList } from '../../src/modules/jobs/allAds.js'
 import { applyAllControls, classOptions, filterComposed, fitViewCut } from '../../src/modules/jobs/jobListView.js'
 import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
+import { CATEGORY_IDS } from '../../src/modules/jobs/listFigures.js'
 import { fitBandCounts, validMinFitScore } from '../../src/modules/jobs/fitTier.js'
 import { fitScoreOf } from '../../src/modules/jobs/listRanking.js'
 import { DEFAULT_SORT, SORT_COLUMNS, blockedLast, closedLast, defaultOrder, neutralCompare, neutralOrder, orderDefault, orderRows } from '../../src/modules/jobs/jobTableModel.js'
@@ -259,7 +260,18 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     // and archived rows are not counted.
     const recommendedList = queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, minFitScore: query.minFitScore, mode: 'active', filters: { fitView: 'recommended' }, offset: 0, limit: 1, today })
     const recommended = recommendedList.fitView.applied ? recommendedList.total : 0
-    expect(counts.stats).toEqual({ ...computeJobStats(viewJobs, { minFitScore: min }), ...trackerStats(ref.store, ref.settings), recommended })
+    // One definition (listFigures.js): the stats and the figures count the WHOLE Active list, not the stored file and not the filtered rows.
+    const activeRows = overlayTracking(withServerState(ref.composed.active, input.jobStateDoc), ref.store, ref.settings).map((row) => (row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row))
+    expect(counts.stats).toEqual({ ...computeJobStats(activeRows, { minFitScore: min }), ...trackerStats(ref.store, ref.settings), recommended })
+    expect(counts.figures.active.total).toBe(ref.composed.active.length)
+    expect(CATEGORY_IDS.reduce((sum, id) => sum + counts.figures.active[id], 0)).toBe(counts.figures.active.total) // every row in exactly one category
+    expect(counts.figures.active.recommended).toBe(recommended)
+    if (query.mode === 'active') {
+      expect(counts.figures.filtered.total).toBe(ref.beforeFitView.length) // the filtered number is the rows after the owner's filters, inside Active
+      expect(counts.figures.filtered.total).toBeLessThanOrEqual(counts.figures.active.total)
+    } else {
+      expect(counts.figures.filtered).toBeNull()
+    }
     expect(counts.fit).toEqual({ ...fitBandCounts(ref.beforeFitView, min), shown: ref.filtered.length, all: ref.beforeFitView.length })
     // the recommended view only cuts: every row it shows is in All active, and the counts add up
     expect(ref.filtered.every((row) => ref.beforeFitView.includes(row))).toBe(true)
