@@ -1,5 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
 import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import Badge from '../ui/Badge'
+import Button from '../ui/Button'
+import { buildRunReport, copyText, downloadText, runReportFileName } from '../../modules/activity/runReport.js'
 import {
   NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SOURCE_NEW_NOTE, SOURCE_STATUS_TONES, completeReadText, filterReasonText, formatDuration, formatTime, ledgerText, proofView, savedText,
   pickedText, scoringText, show, sourceStatusLabel, stagingText,
@@ -153,9 +156,37 @@ function SourceRow({ source }) {
   )
 }
 
+/** Copy report and Download .md: the same text, built from the run record (not from this screen), so it is whole whatever is open here. */
+function ReportButtons({ run }) {
+  const [state, setState] = useState(null)
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const say = (text) => {
+    setState(text)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setState(null), 4000)
+  }
+  const copy = async () => say((await copyText(buildRunReport(run))) ? 'Copied' : 'Copy failed, use Download')
+  const download = () => {
+    try {
+      downloadText(buildRunReport(run), runReportFileName(run))
+    } catch {
+      say('Download failed')
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" onClick={copy}>Copy report</Button>
+      <Button variant="secondary" onClick={download}>Download .md</Button>
+      <span role="status" className={`text-sm ${muted}`}>{state}</span>
+    </div>
+  )
+}
+
 export default function RunDetails({ run }) {
   return (
     <div className="mt-3 space-y-4 border-t border-stone-200 pt-3 text-sm dark:border-stone-800" data-testid="run-details">
+      <ReportButtons run={run} />
       <RunNumbers run={run} />
 
       <div>

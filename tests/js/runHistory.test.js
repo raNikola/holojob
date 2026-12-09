@@ -412,11 +412,11 @@ describe('the allow-list', () => {
   })
 
   it('caps what could be large', () => {
-    plant(1, { issues: Array.from({ length: 50 }, (_, i) => ({ level: 'warning', source: null, message: `m${i} ${'y'.repeat(1000)}` })),
+    plant(1, { issues: Array.from({ length: 150 }, (_, i) => ({ level: 'warning', source: null, message: `m${i} ${'y'.repeat(1000)}` })),
       sources: Array.from({ length: 40 }, (_, i) => ({ name: `s${i}`, status: 'ok', read: 1, kept: 1, new: 0 })) })
     const [run] = list().body.runs
-    expect(run.issues).toHaveLength(10)
-    expect(run.issuesCount).toBe(50)
+    expect(run.issues).toHaveLength(100)
+    expect(run.issuesCount).toBe(150)
     expect(run.issues[0].message.length).toBeLessThanOrEqual(300)
     expect(run.sources).toHaveLength(20)
   })
