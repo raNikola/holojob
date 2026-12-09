@@ -29,6 +29,9 @@ import { withProfileSalaryDefaults } from './jobSalary'
 import { importLatestRun, serverNotices } from './screenLoad'
 import { listFigures, statusCounts } from './listFigures'
 
+// Applied ads are not in the Active list (owner decision 2026-12-09); they are in History. The tracking overlay has already set `applied_manually` on a row with an application.
+const notApplied = (job) => job.status !== 'applied_manually'
+
 // The Jobs list: the server's list or the browser's own, its numbers and the selection. Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09), moved as it was.
 export function useJobList({ state, setState, profile, demoMode, pipelineApiAvailable }) {
   // Active or All, and All's own filters. Plain state, outside `state.filters`, so changing them saves nothing.
@@ -137,7 +140,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     // All is the full list (its class filters find the ads the board no longer lists); only Active leaves them out by default.
     if (useComposed) return filterComposed(shownRows, listMode === 'all' ? { ...effectiveFilters, showNotOnBoard: true, fitView: 'all' } : { ...effectiveFilters, fitView: 'all' }, { appliedJobIds: appliedIds })
     // Until the route answers, Active still leaves closed ads out. Demo mode and no API have no All list to find them in.
-    return filterJobs(routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs, effectiveFilters, { appliedJobIds: appliedIds })
+    return filterJobs((routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs).filter(notApplied), effectiveFilters, { appliedJobIds: appliedIds })
   }, [serverShown, useComposed, listMode, shownRows, viewJobs, effectiveFilters, appliedIds, routeEnabled])
   // The ranking layer's adjusted scores and cut line, laid over the rows as the server's list does (`queryJobList`); off, the same rows and Settings minFitScore.
   const layer = useMemo(
@@ -150,7 +153,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   // list's own rows (owner decision 2026-12-05); without the composed list (no route) it counts the stored rows, as the list does then.
   // The whole Active list, as the server's counts take it (`queryJobList`): one definition, `listFigures.js`. Without the composed list (no route) the stored rows are Active.
   const localActiveRows = useMemo(
-    () => (composed ? overlayTracking(withServerState(composed.active, jobState.doc), applicationStore, applications.settings) : viewJobs),
+    () => (composed ? overlayTracking(withServerState(composed.active, jobState.doc), applicationStore, applications.settings) : viewJobs.filter(notApplied)),
     [composed, jobState.doc, applicationStore, applications.settings, viewJobs],
   )
   const localRecommended = useMemo(

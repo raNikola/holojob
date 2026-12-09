@@ -40,7 +40,7 @@ const result = queryJobList({
   server: answer.rows,
   jobStateDoc: stateDoc,
   applications: { status: 'ready', store, settings: loadApplicationSettings(DATA_ROOT) },
-  reference: Date.now(), mode: PROTECTED_ONLY ? 'all' : 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false,
+  reference: Date.now(), mode: PROTECTED_ONLY ? 'all' : 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false, withApplied: !PROTECTED_ONLY, // the paid steps still read Applied ads in the list they are given (they go first); the screen's Active no longer shows them
   activeWindowDays: (fs.existsSync(`${DATA_ROOT}/data/ai/settings.json`) ? read('data/ai/settings.json').activeWindowDays : null) ?? 14, // the default of ai_gate.DEFAULT_SETTINGS when Settings holds none
 })
 // Applied, Saved or Keep (owner decision 2026-12-05): these go first in the paid steps. Rejected is not one of them.

@@ -12,7 +12,9 @@ const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const DAY = 24 * 60 * 60 * 1000
 // The period is Settings' (default 14 there); code has no constant of its own, so these tests hand it in, as the screen does.
 const SETTINGS_DAYS = 14
-const composeJobList = (input) => allAds.composeJobList({ activeWindowDays: SETTINGS_DAYS, ...input })
+// Most tests here are about class, protection and copies, which an Applied ad still has; they read the list WITH the applied ads (`withApplied`, what the paid steps
+// read). That Applied ads are not in the shown Active list is its own block at the end, which hands `withApplied: false`.
+const composeJobList = (input) => allAds.composeJobList({ activeWindowDays: SETTINGS_DAYS, withApplied: true, ...input })
 const ago = (ms) => new Date(NOW - ms).toISOString()
 const READY = { status: 'ready', store: { applications: {} } }
 const withApplications = (...jobIds) => ({
@@ -675,7 +677,7 @@ describe('server-only rows cannot reach the stored list', () => {
 
   it.each(sources)('%s imports only what it may', (file, source) => {
     const imports = [...source.matchAll(/^import\s+(.*?)\s+from\s+'([^']+)'/gm)].map((m) => `${m[1]} from ${m[2]}`)
-    const allowed = ["{ hasUserData, jobMatchKey } from ./jobStorage.js", '{ isClosedAd } from ./jobHistory.js', '{ identityJobUrl } from ./manualJob.js', '{ useEffect, useSyncExternalStore } from react']
+    const allowed = ["{ hasUserData, jobMatchKey } from ./jobStorage.js", '{ isClosedAd } from ./jobHistory.js', '{ identityJobUrl } from ./manualJob.js', '{ appliedJobIds } from ../applications/appliedFilter.js', '{ useEffect, useSyncExternalStore } from react']
     for (const line of imports) expect(allowed).toContain(line)
     expect(source).not.toMatch(/import\s*\(/)
     expect(source).not.toMatch(/require\s*\(/)
@@ -713,5 +715,41 @@ describe('server-only rows cannot reach the stored list', () => {
     expect(all[0].class).toBe('absent')
     expect(all[0]).not.toBe(stored[0])
     for (const field of ROUTE_FIELDS) expect(field in stored[0]).toBe(false)
+  })
+})
+
+describe('Applied ads are not in the Active list (owner decision 2026-12-09)', () => {
+  const shown = (input) => compose({ ...input, withApplied: false })
+  const voidedStore = { status: 'ready', store: { applications: { a0: { id: 'a0', posting: { jobId: 'gone' }, events: [{ type: 'application_voided' }] } } } }
+
+  it('an ad with a tracked application, or the stored status, is in History and not in Active; Saved and Keep stay', () => {
+    const stored = [local('app'), local('hand', { status: 'applied_manually' }), local('saved', { status: 'saved' }), local('kept', { keptByUser: true }), local('plain')]
+    const rows = ['app', 'hand', 'saved', 'kept', 'plain'].map((id) => route(id))
+    const result = shown({ stored, server: rows, applications: withApplications('app') })
+    expect(ids(result.active).sort()).toEqual(['kept', 'plain', 'saved'])
+    expect(ids(result.all).sort()).toEqual(['app', 'hand', 'kept', 'plain', 'saved'])
+  })
+
+  it('the paid steps\' reading of the list (withApplied) still holds them', () => {
+    const result = compose({ stored: [local('hand', { status: 'applied_manually' })], server: [route('hand')], withApplied: true })
+    expect(ids(result.active)).toEqual(['hand'])
+  })
+
+  it('a repost of an applied ad is not new: the other copy stays hidden or marked, never shown as a fresh ad', () => {
+    const rows = [route('one', 'found', { copyGroup: 'g' }), route('two', 'found', { copyGroup: 'g' })]
+    const result = shown({ stored: [local('one'), local('two')], server: rows, applications: withApplications('one') })
+    expect(ids(result.active)).toEqual([])
+    expect(ids(result.all).sort()).toEqual(['one', 'two'])
+  })
+
+  it('an application that was voided does not take the ad out of Active', () => {
+    const result = shown({ stored: [local('gone', { status: 'saved' })], server: [route('gone')], applications: voidedStore })
+    expect(ids(result.active)).toEqual(['gone'])
+  })
+
+  it('an applied ad that is closed or archived is History as before, and keeps its Applied status there', () => {
+    const result = shown({ stored: [local('hand', { status: 'applied_manually' })], server: [route('hand', 'closed')] })
+    expect(ids(result.active)).toEqual([])
+    expect(result.all.find((row) => row.jobId === 'hand').status).toBe('applied_manually')
   })
 })

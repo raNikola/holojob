@@ -83,7 +83,7 @@ export function recommendedCountOf(active, { ranking = null, reference, minFitSc
  */
 export function queryJobList({
   stored = [], server = null, applications = null, jobStateDoc = null, reference, mode, filters = {}, classes = [], recent = false, sort = null, offset, limit, today, withIds = false, withCounts = true, activeWindowDays,
-  minFitScore = null, ranking = null,
+  minFitScore = null, ranking = null, withApplied = false,
 }) {
   if (!LIST_MODES.includes(mode)) throw new TypeError(`queryJobList: mode must be one of ${LIST_MODES.join(', ')}`)
   if (!Number.isInteger(offset) || offset < 0) throw new TypeError('queryJobList: offset must be a whole number, 0 or more')
@@ -93,7 +93,7 @@ export function queryJobList({
   const store = applications?.status === 'ready' ? applications.store : null
   const settings = applications?.settings
 
-  const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc })
+  const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc, withApplied })
   const base = overlayTracking(withServerState(mode === 'all' ? composed.all : composed.active, jobStateDoc), store, settings).map(shownRow)
   const shown = mode === 'all' ? applyAllControls(base, { classes: new Set(classes), recent, reference, windowDays: activeWindowDays }) : base
   // The fit view applies to Active only; All shows every ad. The counts by fit come from the rows before the cut, so the toggle shows both numbers.

@@ -7,6 +7,7 @@
 import { hasUserData, jobMatchKey } from './jobStorage.js'
 import { isClosedAd } from './jobHistory.js'
 import { identityJobUrl } from './manualJob.js'
+import { appliedJobIds } from '../applications/appliedFilter.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -119,7 +120,8 @@ export function historyStateOf(row, { protectedAd, now, windowDays }) {
 }
 
 /** The two statuses that keep an ad out of Archived: Saved, and applied by hand (an application in the store protects on its own). */
-const PROTECTED_STATUSES = new Set(['saved', 'applied_manually'])
+const APPLIED_STATUS = 'applied_manually'
+const PROTECTED_STATUSES = new Set(['saved', APPLIED_STATUS])
 
 function storeState(applications) {
   if (applications?.status === 'ready') return 'ready'
@@ -196,13 +198,15 @@ function copiesToShow(copies) {
  * stays in Active and carries `historyState: 'expired'` there too, so its Expired badge shows. `jobStateDoc`: the server's statuses and Keep (data/jobs/job-state.json),
  * which win over the stored row's, so a Saved ad held only there is protected too. While the application store is loading, or if it failed, its work is not known, so
  * copies are not collapsed (`copies.state` says which). A stored row is in the result whatever the route answers.
+ * Applied ads (a non-voided application, or status `applied_manually`) are in `all` (History) and not in `active` (owner decision 2026-12-09), unless `withApplied`.
  * @returns {{ active: object[], all: object[], copies: { state: 'collapsed'|'waiting'|'failed', hidden: number } }}
  */
-export function composeJobList({ stored = [], server = null, applications = null, reference, activeWindowDays = null, jobStateDoc = null }) {
+export function composeJobList({ stored = [], server = null, applications = null, reference, activeWindowDays = null, jobStateDoc = null, withApplied = false }) {
   const now = toTime(reference)
   if (now === null) throw new TypeError('composeJobList needs the current time as `reference`')
   const state = storeState(applications)
   const applied = state === 'ready' ? jobsWithApplications(applications.store) : new Set()
+  const appliedNow = state === 'ready' ? appliedJobIds(applications.store) : new Set() // a non-voided application: what the owner sees as Applied
 
   const entries = pairRows(stored, server).map(({ local, route }) => {
     const entry = { local, row: mergeRow(local, route) }
@@ -210,6 +214,8 @@ export function composeJobList({ stored = [], server = null, applications = null
     const status = serverState?.status ?? local?.status ?? null
     entry.applied = applied.has(entry.row.jobId) || applied.has(route?.jobId)
     entry.worked = hasUserData(local) || entry.applied || serverState?.keep === true || (status !== null && status !== 'new')
+    // Applied leaves the Active list (owner decision 2026-12-09): a non-voided application, or the stored status. Everything else about the ad is unchanged.
+    entry.leavesAsApplied = appliedNow.has(entry.row.jobId) || appliedNow.has(route?.jobId) || status === APPLIED_STATUS || local?.status === APPLIED_STATUS
     entry.eligible = isEligible(entry, now, activeWindowDays)
     // Saved, an application or Keep (owner decision 2026-11-26). The server stores a hand-applied ad as `new` (applied is derived), so the
     // stored row's own mark counts as well.
@@ -248,8 +254,11 @@ export function composeJobList({ stored = [], server = null, applications = null
     }
     shown = candidates.filter((entry) => !hidden.has(entry))
   }
+  // Applied ads are taken out last, so the copy grouping above still hides a repost of an applied ad (it is not new). `withApplied` is for the paid steps' own
+  // reading of the list (`scripts/list-active-groups.js`), which still needs the applied ads: they go first there.
+  const listed = withApplied ? shown : shown.filter((entry) => !entry.leavesAsApplied)
   return {
-    active: shown.map((entry) => (others.has(entry) ? { ...marked(entry), otherCopies: others.get(entry) } : marked(entry))),
+    active: listed.map((entry) => (others.has(entry) ? { ...marked(entry), otherCopies: others.get(entry) } : marked(entry))),
     all: entries.map((entry) => entry.shownRow),
     copies: { state: state === 'ready' ? 'collapsed' : state === 'failed' ? 'failed' : 'waiting', hidden: candidates.length - shown.length },
   }

@@ -17,7 +17,7 @@ export const applicationFigures = (stats) => [
 
 /**
  * Group 2, Job inventory. The whole Active count comes first and is labelled as such; the count after the owner's filters is a second, labelled number shown only
- * when the filters narrow the list. The status counts are over the Active list too.
+ * when the filters narrow the list. The status counts are over the Active list too; Applied ads are not in it (owner decision 2026-12-09), so there is no Applied row here: Application performance counts them.
  */
 export function inventoryFigures({ figures, stats }) {
   const rows = [
@@ -26,7 +26,6 @@ export function inventoryFigures({ figures, stats }) {
     { label: 'New', value: stats?.new ?? null },
     { label: 'Saved', value: stats?.saved ?? null },
     { label: 'Rejected', value: stats?.rejected ?? null },
-    { label: 'Applied', value: stats?.applied_manually ?? null },
   ]
   return rows
 }
