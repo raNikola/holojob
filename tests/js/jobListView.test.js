@@ -319,9 +319,15 @@ describe('Stale in Active and All', () => {
   it.each([
     ['a status', { stored: [stored('t', { status: 'saved' })] }],
     ['notes through keeping', { stored: [stored('t', { keptByUser: true })] }],
-    ['an application', { applications: { status: 'ready', store: { applications: { a: { posting: { jobId: 't' } } } } } }],
   ])('with %s it stays in Active', (_, input) => {
     expect(ids(compose(input).active)).toEqual(['t'])
+  })
+
+  it('with an application it is in History as it was, not archived, and no longer in Active (owner decision 2026-12-09)', () => {
+    const result = compose({ applications: { status: 'ready', store: { applications: { a: { posting: { jobId: 't' } } } } } })
+    expect(ids(result.active)).toEqual([])
+    expect(ids(result.all)).toEqual(['t'])
+    expect(result.all[0].historyState).not.toBe('archived')
   })
 
   it('a worked stale copy does not hide the live ad', () => {

@@ -348,19 +348,18 @@ describe('Mark Applied, the same in the drawer and on Job Details', () => {
     expect(page.posts[0].posting.description).toBe('THE LEDGER AD TEXT')
   })
 
-  it('the application stays after a refresh and a re-import, with the ad still not stored, and keeps the row in Active', async () => {
+  it('the application stays after a refresh and a re-import, with the ad still not stored; the row is not in Active (Applied is in History, owner decision 2026-12-09)', async () => {
     const applications = { a1: makeApplication('a1', 'abs') }
     const answer = () => routeAnswer([routeRow('s1'), routeRow('abs', 'older_key', { title: 'The absent ad', lastSeen: ago(90) })])
     stubList({ route: answer, ledger: ledgerRow(), applications, scored: () => ({ meta: {}, jobs: [storedJob('s1')] }) })
     screen = await mountList({ stored: STORED })
     await settle()
-    expect(absentRow()).toBeTruthy()
+    expect(absentRow()).toBeFalsy()
     expect(kept()).toBeUndefined()
-    expect(screen.text()).toContain('Applied')
     await screen.unmount()
     screen = await mountList({ keepStorage: true })
     await settle()
-    expect(absentRow()).toBeTruthy()
+    expect(absentRow()).toBeFalsy()
     expect(kept()).toBeUndefined()
   })
 })

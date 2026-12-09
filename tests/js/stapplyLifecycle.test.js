@@ -19,10 +19,12 @@ describe('Stapply lifecycle', () => {
     expect(all.filter((row) => row.historyState === 'archived')).toHaveLength(3)
   })
 
-  it('never takes a Saved, applied or kept ad out of Active', () => {
+  it('never archives a Saved, applied or kept ad; Saved and kept stay in Active, an applied one is in History as Applied (owner decision 2026-12-09)', () => {
     const stored = [local('saved', { status: 'saved' }), local('byhand', { status: 'applied_manually' }), local('kept', { keptByUser: true }), local('tracked', {})]
     const server = ['saved', 'byhand', 'kept', 'tracked'].map((id) => stapply(id, 40))
-    const { active } = compose({ server, stored, applications: { a1: { posting: { jobId: 'tracked' } } } })
-    expect(ids(active)).toEqual(['byhand', 'kept', 'saved', 'tracked'])
+    const { active, all } = compose({ server, stored, applications: { a1: { posting: { jobId: 'tracked' } } } })
+    expect(ids(active)).toEqual(['kept', 'saved'])
+    expect(all.filter((row) => row.historyState === 'archived')).toHaveLength(0)
+    expect(ids(all).sort()).toEqual(['byhand', 'kept', 'saved', 'tracked'])
   })
 })
