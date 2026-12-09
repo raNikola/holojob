@@ -76,7 +76,7 @@ export default function ApplicationTrackingSummary({ job, onOpenFull, canOpenFul
   else if (view.kind === 'migrate-first') {
     body = (
       <Alert variant="info">
-        This job still has tracking saved in the old format. Run the migration first (<SettingsLink section="application-migration">Settings → Application tracking migration</SettingsLink>).
+        This job still has tracking saved in the old format. Run the migration first (<SettingsLink section="data-migration">Settings → Data & backups → Data migration</SettingsLink>).
       </Alert>
     )
   } else if (view.kind === 'none') body = <MarkApplied job={job} cache={cache} voidedOnly={view.voidedOnly} />

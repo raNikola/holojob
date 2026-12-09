@@ -4,6 +4,7 @@ import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import StorageNotice from './StorageNotice'
 import SaveRefusedNotice from './SaveRefusedNotice'
+import UpdateNotice from './UpdateNotice'
 import { HeaderSlotContext } from './HeaderSlot'
 import { ShellWidthContext, shellWidthClass } from './ShellWidth'
 import { VIEWS, VIEW_TITLES } from '../../modules/appNavigation'
@@ -36,6 +37,7 @@ export default function AppShell({ activeView, onNavigate, children }) {
         <TopBar title={title} slotRef={setHeaderSlot} />
         <StorageNotice />
         <SaveRefusedNotice />
+        <UpdateNotice />
         <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 sm:px-6 md:pb-6">
           <div className={shellWidthClass(fullWidth)} data-shell-box={fullWidth ? 'full' : 'boxed'}>
             <ShellWidthContext.Provider value={setFullWidth}>

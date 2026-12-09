@@ -102,3 +102,5 @@ provider, each behind an explicit confirm (CV analysis, fit judge, evidence matc
 - **Protected-ads check in run records** (`protected_audit.py`, 2026-12-08; local only, nothing sent): the record of a Re-scrape holds the id, title, company and reason codes of the Applied, Saved and Keep ads it left out, for the Activity screen.
 - **Provider error text** (`claude_code.safe_error`): output the provider returns inside an error string is cut to 200 characters with e-mails, phones and
   links removed before it reaches an error, the ledger or `llmIssues`.
+
+**Dependency update check (not a model call).** `scripts/update-check.js` sends public package names (from `requirements.txt`, `requirements-jobdrop.txt`, `package.json`) to `pypi.org` and `registry.npmjs.org`, one GET each, generic User-Agent, no owner data. Manual button and an automatic check every 1 to 90 days (default 3, can be switched off).

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import Card from '../ui/Card'
+import Part from './MigrationPart'
 import Button from '../ui/Button'
 import { loadJobs } from '../../modules/jobs/jobStorage'
 import { previewMigration, runMigration } from '../../modules/applications/migrationClient'
@@ -54,7 +54,7 @@ export default function ApplicationMigrationPanel() {
   const flagged = plan?.entries.filter((e) => e.warnings.length || e.action === 'unmappable') ?? []
 
   return (
-    <Card title="Application tracking migration">
+    <Part title="Application tracking">
       <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
         Copies the tracking saved on each job in this browser into the application store on the server. The dry run
         writes nothing; the migration backs up first and can be run again without adding anything.
@@ -95,6 +95,6 @@ export default function ApplicationMigrationPanel() {
           {done && `${done.counts.created} application${done.counts.created === 1 ? '' : 's'}. Backup: ${done.backupPath}`}
         </Notify>
       </div>
-    </Card>
+    </Part>
   )
 }

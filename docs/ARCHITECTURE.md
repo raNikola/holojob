@@ -658,3 +658,9 @@ UUIDv7 moment of the whole dataset (`stapply_provider.newest_entry`; unreadable 
 (default: the United States keeps "Product Manager", "Technical Product Manager", "Senior Product Manager") limits the profile's terms for a place (`search_split.terms_for`; the terms are
 never changed or added, and a list that keeps none of them keeps all); the US search stays whole. `scripts/run-history.js` now projects the source's `engine` block through an allow-list
 (`projectEngine`): before, it was never passed on, so the engine and Stapply lines of `runView.engineLines` never reached the screen.
+
+## Settings map and the Updates check (2026-12-09)
+
+Settings has eight categories (`src/modules/settings/settingsRegistry.js`): Job search, Sources, Applications, AI & costs, Privacy & security, Data & backups, System, Danger zone; the sections and the removals are in DECISIONS, "Settings reorganised and System > Updates". Sources settings apply to Run full pipeline only (Process pending jobs searches nothing).
+
+**Updates check.** `scripts/update-check.js` compares the pinned version of each direct dependency (Python imports + pytest, `jobdrop`, npm `dependencies` at the lock-file version) with PyPI / the npm registry. Routes: `GET /api/updates`, `POST /api/updates/tick` (app load; starts a due automatic check in the background), `POST /api/updates/check` (manual), `PUT /api/updates/settings`, `POST /api/updates/seen`. State: `data/config/update-check.json`. Needs `requirements.txt`, `requirements-jobdrop.txt`, `package.json`, `package-lock.json` next to `scripts/` (the Dockerfile copies all four). Tests inject a temp root, a fake fetch and a clock.

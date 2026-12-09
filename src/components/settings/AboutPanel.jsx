@@ -1,7 +1,7 @@
 import Card from '../ui/Card'
 import { buildCommit, sourceUrl } from '../../modules/about/sourceInfo'
 
-/** Settings > General > About and source code: the licence and the link to the source of this running version. */
+/** Settings > System > About and source code: the licence and the link to the source of this running version. */
 export default function AboutPanel() {
   const commit = buildCommit()
   return (

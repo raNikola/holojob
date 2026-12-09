@@ -280,7 +280,7 @@ export default function ApplicationTrackerPanel({ job }) {
   } else if (mode.mode === 'migrate-first') {
     body = (
       <Alert variant="info">
-        Run the migration first (<SettingsLink section="application-migration">Settings → Application tracking migration</SettingsLink>). This job still has tracking saved in the
+        Run the migration first (<SettingsLink section="data-migration">Settings → Data & backups → Data migration</SettingsLink>). This job still has tracking saved in the
         old format{mode.reason ? `, and it cannot be migrated: ${mode.reason}` : ''}, so a new entry is not allowed until it is moved into the tracker.
       </Alert>
     )

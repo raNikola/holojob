@@ -360,3 +360,7 @@ codes; no profile text is echoed. Only after the server says ok does the browser
 `job-dashboard-candidate-intelligence`, reset the context, and open onboarding. Jobs, applications, AI data, secrets, config and
 `project-intelligence.json` are not touched. Scoring weights live inside the intelligence file, so they go back to the defaults (the
 backup keeps them). A second open tab still holds the old profile in memory until it reloads.
+
+## As built, 2026-12-09 (reorganisation)
+
+General was dissolved: Complete your profile moved to Job search, About and source code to the new System category with Updates; Notifications, Data paths, Pipeline API status and Advanced CLI commands were removed; the two migrations became one "Data migration" card under Data & backups (`data-migration`). Reasons and the dependency-check design: DECISIONS, "Settings reorganised and System > Updates".

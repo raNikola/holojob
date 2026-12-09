@@ -102,7 +102,7 @@ export function pendingRows(jobs, doc) {
   })
 }
 
-export const PENDING_NOTICE = (count) => `${count} status${count === 1 ? '' : 'es'} or Keep flag${count === 1 ? ' is' : 's are'} only in this browser, not on the server yet. They stay visible here. Settings > Application tracking > Job statuses: export them, then import.`
+export const PENDING_NOTICE = (count) => `${count} status${count === 1 ? '' : 'es'} or Keep flag${count === 1 ? ' is' : 's are'} only in this browser, not on the server yet. They stay visible here. Settings > Data & backups > Data migration: export them, then import.`
 
 // --- writes -------------------------------------------------------------------------------------
 

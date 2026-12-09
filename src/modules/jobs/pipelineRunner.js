@@ -3,26 +3,6 @@ import { ensureApiAvailable, isApiAvailable } from '../../utils/apiAvailability.
 import { syncManualJobs } from './manualScoring.js'
 import { syncKeptIds } from './keptRescore.js'
 
-export function buildScoringCommand() {
-  return 'source .venv/bin/activate && python python/job_scoring/run_scoring.py'
-}
-
-export function buildTailorCommand(opts = {}) {
-  const parts = ['source .venv/bin/activate && python python/resume_generator/run_tailor.py --confirm']
-  if (opts.jobId) parts.push(`--job-id ${opts.jobId}`)
-  if (opts.jobIds?.length) parts.push(`--job-ids ${opts.jobIds.join(',')}`)
-  if (opts.applyOnly) parts.push('--apply-only')
-  if (opts.priority) parts.push(`--priority ${opts.priority}`)
-  if (opts.limit) parts.push(`--limit ${opts.limit}`)
-  return parts.join(' ')
-}
-
-export function buildDiscoveryCommand(opts = {}) {
-  const providers = opts.providers || 'serbia'
-  const country = opts.country ? ` --country ${opts.country}` : ''
-  return `source .venv/bin/activate && python python/job_discovery/run_discovery.py --providers ${providers}${country}`
-}
-
 export async function fetchPipelineHealth() {
   const res = await fetch('/api/pipeline/health')
   if (!res.ok) throw new Error(`Pipeline health unavailable (${res.status})`)
@@ -160,8 +140,4 @@ export function getTailoredFilenames(assets) {
   return entries
     .filter((e) => assets[e.key])
     .map((e) => ({ ...e, filename: assets[e.key].split(/[/\\]/).pop() }))
-}
-
-export async function copyToClipboard(text) {
-  await navigator.clipboard.writeText(text)
 }

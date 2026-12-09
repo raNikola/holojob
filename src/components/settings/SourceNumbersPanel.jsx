@@ -17,7 +17,7 @@ export function SourceNumberFields({ data, draft, onChange, errors = {}, disable
         <label htmlFor="retry-max-total" className="block text-sm font-medium text-stone-800 dark:text-stone-200">Description retries per ad</label>
         <input id="retry-max-total" inputMode="numeric" className={INPUT} value={draft.maxTotal} disabled={disabled} onChange={(e) => onChange({ ...draft, maxTotal: e.target.value })} />
         <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-          How many times an ad with an empty description is read again, one retry per scan (0 turns it off, up to {limits.retryMax}; default {limits.retryDefault}). An empty reply never means the ad has expired.
+          How many times an ad with an empty description is read again, one retry per full run (0 turns it off, up to {limits.retryMax}; default {limits.retryDefault}). An empty reply never means the ad has expired.
         </p>
         {errors.maxTotal && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{errors.maxTotal}</p>}
       </div>
@@ -66,7 +66,7 @@ export default function SourceNumbersPanel() {
     setBusy(false)
     if (result.ok) {
       apply(result.data)
-      setMessage('Saved. The next scan and the next list read use these values.')
+      setMessage('Saved. The next Run full pipeline and the next list read use these values.')
     } else {
       setError(result.data?.errors?.join('; ') || result.data?.error || 'Not saved.')
     }

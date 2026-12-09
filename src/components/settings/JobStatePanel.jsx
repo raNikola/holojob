@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import Card from '../ui/Card'
+import Part from './MigrationPart'
 import Button from '../ui/Button'
 import { loadJobs } from '../../modules/jobs/jobStorage'
 import { exportBrowserState, previewJobStateImport, runJobStateImport } from '../../modules/jobs/jobStateClient'
@@ -54,7 +54,7 @@ export default function JobStatePanel() {
   })
 
   return (
-    <Card title="Job statuses and Keep on the server">
+    <Part title="Statuses and Keep">
       <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
         Saved, Rejected and Keep are kept in this browser until you copy them to the server. Step 1 saves a private export file on the
         server (ids and flags only). Step 2 is a dry run that writes nothing. Step 3 adds what the server lacks, after a backup; an entry
@@ -85,6 +85,6 @@ export default function JobStatePanel() {
         )}
         <Notify when={done} token={done} kind={done?.changed ? 'added' : 'edited'} title={done?.changed ? 'Added statuses' : 'Statuses'}>{done && (done.changed ? `${done.counts.toAdd} added. Backup: ${done.backupPath}` : 'Nothing to add.')}</Notify>
       </div>
-    </Card>
+    </Part>
   )
 }

@@ -50,6 +50,9 @@ COPY requirements.txt ./
 COPY scripts/setup-job-discovery.sh ./scripts/
 RUN HOLOJOB_SKIP_JOBDROP=1 bash scripts/setup-job-discovery.sh
 
+# Read-only reference for Settings > System > Updates (the pinned versions it compares); the JobDrop environment itself comes from its stage below.
+COPY requirements-jobdrop.txt ./
+
 # The JobDrop environment comes from its own stage above (the setup script skips it here, so it is created exactly once). Holojob starts it as a
 # subprocess (python/job_discovery/jobdrop_adapter.py); .venv-jobdrop is not on PATH.
 COPY --from=jobdrop /app/.venv-jobdrop ./.venv-jobdrop

@@ -100,14 +100,14 @@ export default function JobBoardsPanel() {
     setBusy(false)
     if (result.ok) {
       apply(result.data)
-      setMessage('Sources saved. The next discovery run uses them.')
+      setMessage('Sources saved. The next Run full pipeline uses them.')
     } else {
       setError(result.data?.needsConsent ? `Tick "${CONSENT_LABEL}" first.` : result.data?.errors?.join('; ') || result.data?.error || 'Not saved.')
     }
   }
 
   return (
-    <Card title="Job boards" description="Where discovery looks. A board switched off here is skipped by every run; its ads stay as they are. Opt-in boards also need your consent.">
+    <Card title="Job boards" description="Where Run full pipeline searches (Process pending jobs does no search). A board switched off here is skipped; its ads stay as they are. Opt-in boards also need your consent.">
       {boards === null && !error && <p className="text-sm text-stone-500"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Loading…</p>}
       {boards && (
         <JobBoardChips

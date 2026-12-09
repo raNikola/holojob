@@ -89,14 +89,14 @@ export default function DiscoveryOptionsPanel() {
     setBusy(false)
     if (result.ok) {
       apply(result.data)
-      setMessage('Saved. The next discovery run uses these.')
+      setMessage('Saved. The next Run full pipeline uses these.')
     } else {
       setError(result.data?.errors?.join('; ') || result.data?.error || 'Not saved.')
     }
   }
 
   return (
-    <Card title="Search sites and ad text" description="Which sites the LinkedIn search reads, and whether ad pages are read after the search. Tuning numbers stay in data/config/discovery.json.">
+    <Card title="Search sites and ad text" description="Which sites the LinkedIn search reads, and whether ad pages are read during Run full pipeline. Tuning numbers stay in data/config/discovery.json.">
       {!data && !error && <p className="text-sm text-stone-500"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Loading…</p>}
       {data && <DiscoveryOptionFields data={data} draft={draft} disabled={busy} onChange={setDraft} />}
       <div className="mt-4 flex items-center gap-3">

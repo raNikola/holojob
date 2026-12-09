@@ -7,7 +7,7 @@ import { loadGateUsage, saveGateSettings } from '../../modules/ai/gateClient'
 import { Notify } from '../../context/ToastContext'
 
 // The discovery title filter's phrase lists (Settings `roleFilter`, package 3). The server validates and holds the defaults; this panel
-// only shows and saves them, one phrase per line. A change applies from the next discovery run.
+// only shows and saves them, one phrase per line. A change applies from the next Run full pipeline.
 const LISTS = [
   { key: 'exclude', label: 'Exclude (dropped: a title holding one of these never reaches scoring)' },
   { key: 'include', label: 'Target (a title holding one of these is a target role; at least one phrase)' },
@@ -56,8 +56,8 @@ export default function TitleFilterPanel() {
   return (
     <Card title="Title filter">
       <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
-        Which ad titles discovery keeps. One phrase per line; matching ignores case and Serbian diacritics, on whole words. A change applies
-        from the next discovery run.
+        Which ad titles a search keeps. One phrase per line; matching ignores case and Serbian diacritics, on whole words. A change applies
+        from the next Run full pipeline; Process pending jobs searches nothing, so it is not affected.
       </p>
       {loadError && <Alert variant="error" title="Could not read the title filter">{loadError}</Alert>}
       {form && (

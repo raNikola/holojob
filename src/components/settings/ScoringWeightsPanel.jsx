@@ -59,7 +59,7 @@ export default function ScoringWeightsPanel() {
     setSaving(true)
     try {
       const intel = loadIntelligence()
-      if (!intel) throw new Error('Generate candidate intelligence first (Module 2).')
+      if (!intel) throw new Error('Candidate intelligence is missing: complete your profile first.')
       const normalized = normalizeWeights(weights)
       const next = { ...intel, scoringWeights: normalized }
       saveIntelligence(next)
@@ -83,8 +83,9 @@ export default function ScoringWeightsPanel() {
   return (
     <Card title="Scoring weights">
       <p className="mb-4 text-sm text-stone-600 dark:text-stone-400">
-        Adjust how jobs are ranked. Weights are normalized to 100% on save.
-        Example: increase Location if you care more about where you work than industry fit.
+        These weights feed only the old Fit Score (scored_jobs.json), which still picks the ads for the paid steps. They do not change the
+        job-ops score or the order of the Jobs list. Weights are normalized to 100% on save. Save &amp; re-score jobs runs the free
+        Recalculate scores.
       </p>
       <div className="space-y-3">
         {WEIGHT_KEYS.map(({ key, label }) => (
