@@ -75,11 +75,13 @@ const signatureOf = (kind, title, item, detail) => JSON.stringify([kind, title ?
  * Declarative form of `toast()`, for where an inline banner used to sit: raises the toast when `when` becomes truthy and again when its text changes.
  * `token` (any value, e.g. the result object) raises it again when it changes even if the text is the same. Renders nothing. A toast already raised is not taken back when the component goes away (it is a message about something that happened).
  */
-export function Notify({ when = true, kind = 'failed', title, item, children, detail = children, token = null, ...rest }) {
+export function Notify(props) {
+  const { when, kind = 'failed', title, item, children, detail = children, token = null, ...rest } = props
   const { toast } = useToast()
   const latest = useRef(null)
   useEffect(() => { latest.current = { detail, rest } })
-  const active = Boolean(when)
+  // `when` omitted means always on; an explicit undefined/null (e.g. `result?.errors` before any result) means off.
+  const active = Object.hasOwn(props, 'when') ? Boolean(when) : true
   const signature = signatureOf(kind, title, item, detail)
   useEffect(() => {
     if (!active) return

@@ -35,6 +35,20 @@ function Probe() {
 beforeEach(() => { vi.useFakeTimers(); document.body.innerHTML = '' })
 afterEach(() => { act(() => root?.unmount()); root = null; vi.useRealTimers(); vi.restoreAllMocks() })
 
+describe('Notify with an undefined condition', () => {
+  it('raises nothing when `when` is explicitly undefined or null (Settings opened with no result yet), and raises when omitted or truthy', async () => {
+    await mount(createElement('div', null,
+      createElement(Notify, { when: undefined, kind: 'failed', title: 'Undefined' }),
+      createElement(Notify, { when: null, kind: 'failed', title: 'Null' })))
+    expect(toasts()).toHaveLength(0)
+    act(() => root.unmount())
+    await mount(createElement('div', null,
+      createElement(Notify, { kind: 'failed', title: 'Omitted' }),
+      createElement(Notify, { when: 'x', kind: 'failed', title: 'Truthy' })))
+    expect(toasts()).toHaveLength(2)
+  })
+})
+
 describe('toast()', () => {
   it('stacks newest at the bottom and each can be dismissed on its own', async () => {
     await mount(createElement(Probe))
