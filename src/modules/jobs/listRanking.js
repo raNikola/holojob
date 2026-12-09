@@ -40,7 +40,7 @@ export const isStaleFitScore = (row) => fitScoreOf(row) !== null && row?.jobopsC
 /** The rank group of a row (see the head of this file). */
 export const rankGroupOf = (row) => (fitScoreOf(row) === null ? RANK_NOT_SCORED : RANK_SCORED)
 
-// The match bands come first (owner spec 2026-12-08: the Fit Score orders within a band); an ad below 65% sits after the ads not matched yet.
+// The match bands come first (owner spec 2026-12-08: the Fit Score orders within a band); an ad below the lower threshold sits after the ads not matched yet.
 const BAND_INDEX = { high: -3, main: -2, unclear: -1, low: 0.5 }
 
 /** The two sort fields the default order takes from the ranking: the group index (lowest first) and the score as a descending key in 0..1 (0 first). */

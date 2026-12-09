@@ -97,7 +97,7 @@ export function percentileLine(scores, percent) {
 
 /**
  * Lay the layer over rows: each scored row gets `rankScore` (the adjusted score), `rankAdjustments` and, with `excludeClosed`, `rankExcluded`; returns the rows and
- * `line`, the cut Recommended uses (minFitScore, or the percentile's score). With the layer off it returns the SAME rows and minFitScore, untouched.
+ * `line`, the cut Recommended uses (minFitScore, or the percentile's score). With the layer off it takes nothing off and returns minFitScore; matched rows only gain the current match thresholds.
  * The percentile is taken over the open, scored, not Blocked ads of `rows` after the adjustments (an open decision of the owner: on the raw score instead).
  */
 export function stampRanking(rows, config, reference) {

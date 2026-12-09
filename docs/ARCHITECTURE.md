@@ -235,7 +235,7 @@ ads in one manual run. It is a manual action: the gate trigger is `manual` on ev
 
 **Reading walks down the rank (owner spec 2026-12-08; replaces the reading ceiling and reading's per-group passes).** The free fit-line step writes the open Active ads at or above the line in job-ops order
 (`jobops_fit.reading_rank_ids`, `enrich_jobs.py --rank-ids`). `reading_walk.walk` goes down it: read an unread ad, then (Settings `allowQualification`) match it against the profile (`qualification.py`), until
-Settings `matchTarget` ads are at 65% or more. It runs twice, after this run's new ads are scored and again after the backlog is scored; stored answers cost nothing, and both walks share one safety cap of ads.
+Settings `matchTarget` ads are at Settings `matchMainPercent` (default 65) or more. It runs twice, after this run's new ads are scored and again after the backlog is scored; stored answers cost nothing, and both walks share one safety cap of ads.
 Applied, Saved and Keep ads go first in the `protected` pass, with no target and no cap. Every scoring path stamps the stored match after scoring (`qualification.stamp_quietly`, no call).
 It does not apply to the full pipeline or a hand-run `enrich_jobs.py`.
 

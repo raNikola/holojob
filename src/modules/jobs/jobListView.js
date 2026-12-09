@@ -2,7 +2,7 @@
 // what may be done with a row, and the notices. Pure, and nothing here writes anywhere. The controls behind it live in React state
 // only: they are not in `state.filters`, so changing one saves nothing.
 import { isRecommended, validFitLine } from './fitTier.js'
-import { rankKey } from './listRanking.js'
+import { compareDefault } from './jobTableModel.js'
 import { MATCH_VIEWS, hasMatches, matchBandOf } from './qualification.js'
 import { isClosedAd } from './jobHistory.js'
 import { classLabel, seenRecently } from './allAds.js'
@@ -50,21 +50,19 @@ export function filterComposed(rows, filters, options) {
 }
 
 /**
- * At most `target` of the matched ads, the first in the list's own order (band, then fit score), so no ad is cut while a lower one stays. Saved, applied and Keep ads are never dropped and
+ * At most `target` of the matched ads, the first in the list's own default order, so no ad is cut while a lower one stays. Saved, applied and Keep ads are never dropped and
  * take no place. No target (Settings not read, or 0): all of them.
  */
 function capToTarget(rows, target) {
   if (!Number.isInteger(target) || target < 1) return rows
   const others = rows.filter((row) => row.protectedAd !== true)
   if (others.length <= target) return rows
-  const keys = new Map(others.map((row) => [row, rankKey(row)]))
-  const order = (a, b) => keys.get(a)[0] - keys.get(b)[0] || keys.get(a)[1] - keys.get(b)[1] || String(a.jobId).localeCompare(String(b.jobId))
-  const kept = new Set([...others].sort(order).slice(0, target))
+  const kept = new Set([...others].sort(compareDefault).slice(0, target))
   return rows.filter((row) => row.protectedAd === true || kept.has(row))
 }
 
 /**
- * The fit view. 'recommended' is the main list: once ads are matched against the profile (`matching`), the open ads at 65% and more, at most `target`
+ * The fit view. 'recommended' is the main list: once ads are matched against the profile (`matching`), the open ads at the lower match threshold and more, at most `target`
  * (owner spec 2026-12-08); before that, the ads at or above Settings minFitScore that are not Blocked (owner decision 2026-12-01). 'high', 'unclear' and
  * 'low' are the open ads of that band. Anything else keeps every row. Without a valid minimum and nothing matched nothing is cut, so no ad is dropped on a
  * guessed line; `fitViewApplies` says whether it was. `matching` is a fact of the whole list, so a search cannot switch the rule.

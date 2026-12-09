@@ -122,7 +122,7 @@ DEFAULT_SETTINGS = {
     # 2026-12-01); how the list marks the line is an open owner decision. Not a spend loosening: no confirm. The one place the default is written.
     "minFitScore": 70,
     # The target of the main list (owner spec 2026-12-08, replaces the reading ceiling): Re-scrape's reading walks down the job-ops rank until this many
-    # ads are matched at 65% or more, or none above minFitScore is left (whole number 0..MAX_COUNT; 0 = reads only Applied, Saved and Keep ads).
+    # ads are matched at matchMainPercent or more, or none above minFitScore is left (whole number 0..MAX_COUNT; 0 = reads only Applied, Saved and Keep ads).
     # Raising it can spend more, so it needs the confirm.
     "matchTarget": 200,
     # The two match-percentage thresholds of the bands (owner decision 2026-12-09; whole numbers 0..100, the high one never under the main one). A match at
