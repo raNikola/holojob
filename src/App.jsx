@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ProfileProvider, useProfile } from './context/ProfileContext'
+import { JobsProvider } from './context/JobsHolder'
 import DemoBootstrapGate, { useDemoBootstrapContext } from './components/demo/DemoBootstrapGate'
 import AppShell from './components/layout/AppShell'
 import OnboardingWizard from './components/onboarding/OnboardingWizard'
@@ -185,7 +186,9 @@ export default function App() {
         <div className="min-h-screen bg-[var(--color-surface)]">
           <DemoBootstrapGate>
             <JobTextGate>
-              <AppContent />
+              <JobsProvider>
+                <AppContent />
+              </JobsProvider>
             </JobTextGate>
           </DemoBootstrapGate>
         </div>

@@ -1,28 +1,8 @@
-// What the Pipeline tab shows, worked out from data the app already has (owner brief 2026-12-09). Nothing is decided here: the sources are the discovery
-// config's (`GET /api/sources`), the limits are Settings', the counts are `listFigures.js`, the last run is the run record's.
-import { sourceLabel } from '../sources/sourceLabel.js'
+// What the Pipeline tab shows, worked out from data the app already has (owner brief 2026-12-09). Nothing is decided here: the limits are Settings', the counts are `listFigures.js`, the last run is the run record's.
 import { waitingFigures } from '../activity/runView.js'
 
 /** The run types that read the list's work (Activity names them): a record of Recalculate scores says nothing about the paid steps or the reading target. */
 const PAID_RUN_TYPES = ['full', 'pending']
-
-/**
- * The sources a Run full pipeline searches, from the answer of `GET /api/sources` (`boards`): the standard run's sources, and any opt-in source the owner has switched
- * on (it joins the standard run). `off` is a source Settings has switched off: it is shown, unticked and not changeable here (Settings > Sources owns that switch).
- */
-export function runSources(boards) {
-  return (boards ?? [])
-    .filter((row) => row.inStandardRun || (row.optIn && row.active))
-    .map((row) => ({ name: row.name, label: sourceLabel(row.name), off: !row.active }))
-}
-
-/**
- * The names to leave out of ONE run: the sources the owner unticked here. A source Settings has already switched off is not named (the run skips it by itself and
- * records it as skipped). The server records each as skipped, and a skipped source closes and drops nothing.
- */
-export function excludedFor(sources, unticked) {
-  return sources.filter((source) => !source.off && unticked.has(source.name)).map((source) => source.name)
-}
 
 /** The run limits as Settings holds them; a field that is not a number is null ("not set": the paid steps then run no call). */
 export function limitsOf(settings) {

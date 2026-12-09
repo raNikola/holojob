@@ -152,20 +152,16 @@ describe('starting a run', () => {
     expect(args.slice(1)).toEqual(['start', '--run-id', answer.runId, '--providers', 'serbia', '--country', 'Serbia'])
   })
 
-  it('passes the one-off excluded sources to this run only, and refuses a malformed list', async () => {
+  it('ignores a source choice in the request: a run uses the saved Settings switches only', async () => {
     const { spawnFn, calls } = fakeSpawn()
     const ok = await startRescrape({ ...body, excludeProviders: ['jobspy'] }, { spawnFn, ...idle, ...noMirrors })
     expect(ok.status).toBe(202)
-    expect(calls[0].args.slice(1)).toEqual(['start', '--run-id', ok.body.runId, '--providers', 'serbia', '--country', 'Serbia', '--exclude', 'jobspy'])
-    for (const excludeProviders of ['jobspy', ['--judge'], ['a,b'], [7], new Array(21).fill('a')]) {
-      expect((await startRescrape({ ...body, excludeProviders }, { spawnFn, ...idle, ...noMirrors })).status).toBe(422)
-    }
-    expect(calls).toHaveLength(1)
+    expect(calls[0].args).not.toContain('--exclude')
   })
 
-  it('starts Process pending jobs with no providers, no country and no sources to leave out', async () => {
+  it('starts Process pending jobs with no providers and no country', async () => {
     const { spawnFn, calls } = fakeSpawn()
-    const ok = await startRescrape({ mode: 'pending', providers: 'jobspy', country: 'Serbia', excludeProviders: ['jobspy'] }, { spawnFn, ...idle, ...noMirrors })
+    const ok = await startRescrape({ mode: 'pending', providers: 'jobspy', country: 'Serbia' }, { spawnFn, ...idle, ...noMirrors })
     expect(ok.status).toBe(202)
     expect(calls[0].args.slice(1)).toEqual(['start', '--run-id', ok.body.runId, '--mode', 'pending'])
     expect((await startRescrape({ mode: 'discover' }, { spawnFn, ...idle, ...noMirrors })).status).toBe(422)

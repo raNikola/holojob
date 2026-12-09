@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Download, MoreHorizontal, Plus } from 'lucide-react'
+import { Download, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import Button from '../ui/Button'
 import { EXPORT_NOTE } from '../../modules/jobs/jobListView'
 import { downloadJobsCsv, downloadJobsJson } from '../../modules/jobs/jobExport'
 
-/** The Jobs tab's two header buttons: Add job and Export (the saved rows, as before). Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09). */
-export default function JobsHeaderActions({ hasJobs, listed, meta, onAdd }) {
+/** The Jobs tab's header buttons: Add job, Refresh (the one explicit way to read the list again) and Export (the saved rows, as before). Split out of JobDiscoveryScreen.jsx (owner brief 2026-12-09). */
+export default function JobsHeaderActions({ hasJobs, listed, meta, onAdd, onRefresh, refreshing }) {
   const [exportOpen, setExportOpen] = useState(false)
 
   const handleExportJson = () => {
@@ -24,6 +24,12 @@ export default function JobsHeaderActions({ hasJobs, listed, meta, onAdd }) {
         <Plus className="h-4 w-4" />
         Add job
       </Button>
+      {onRefresh && (
+        <Button variant="secondary" className="!min-h-0 !py-1.5" onClick={onRefresh} disabled={refreshing} title="Reads the list from the server again">
+          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+          Refresh
+        </Button>
+      )}
       {hasJobs && (
         <div className="relative">
           <Button variant="secondary" className="!min-h-0 !py-1.5" title={EXPORT_NOTE} onClick={() => setExportOpen(!exportOpen)}>

@@ -143,17 +143,17 @@ describe('the old Jobs-screen checkbox', () => {
 })
 
 describe('the Jobs screen', () => {
-  const screen = fs.readFileSync('src/components/jobs/JobDiscoveryScreen.jsx', 'utf8')
+  const screen = fs.readFileSync('src/context/JobsHolder.jsx', 'utf8') // the holder starts the runs and reads the page-load state
 
   it('has no Joberty checkbox and asks for the standard run only; the server decides about opt-in sources', () => {
     expect(screen).not.toMatch(/Joberty|DiscoverySourceOptions|discoveryProviders/)
-    expect(screen).toContain("providers: 'serbia', country: searchCountry(profile, intelligence), intelligence, profile, excludeProviders: excluded")
+    expect(screen).toContain("providers: 'serbia', country: searchCountry(profile, intelligence), intelligence, profile }")
   })
 
-  it('the one-off source choice is plain state of the Pipeline tab that is not stored anywhere', () => {
+  it('the Pipeline tab has no source choice: a run uses the Settings switches only', () => {
     const actions = fs.readFileSync('src/components/jobs/PipelineActions.jsx', 'utf8')
-    expect(actions).toContain('Sources for this run only')
-    expect(actions).not.toMatch(/localStorage|saveSources/)
+    expect(actions).not.toMatch(/Sources for this run|fetchSources|excludeProviders|localStorage|saveSources/)
+    expect(screen).not.toContain('excludeProviders')
   })
 
   it('moves the old checkbox value once on load', () => {

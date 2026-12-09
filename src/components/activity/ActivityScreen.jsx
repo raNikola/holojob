@@ -6,6 +6,8 @@ import Button from '../ui/Button'
 import Card from '../ui/Card'
 import LiveRunPanel from './LiveRunPanel'
 import RunDetails from './RunDetails'
+import { BusyArea, LoadingState } from '../ui/Loading'
+import { useDelayedFlag } from '../../hooks/useDelayedFlag'
 import { useRunHistory } from '../../modules/activity/useRunHistory.js'
 import {
   NUMBER_HELP, OUTCOME_IDS, OUTCOME_LABELS, OUTCOME_TONES, PROOF_HELP, RETENTION_NOTE, RUN_TYPE_LABELS, costText, filterRuns, formatDuration, formatTime, outcomeLabel, outcomeOf, paidSummary, protectedSummary,
@@ -90,6 +92,7 @@ export default function ActivityScreen({ fetchFn }) {
   const [filters, setFilters] = useState({ type: '', outcome: '' })
   const shown = filterRuns(history.runs, filters)
   const busy = history.status === 'loading'
+  const updating = useDelayedFlag(busy && history.runs.length > 0) // a refresh with runs held: they stay, dimmed, once the wait is real
   const [notice, setNotice] = useState(null)
   const going = history.runs.find((run) => run.status === 'running') ?? null
 
@@ -138,7 +141,7 @@ export default function ActivityScreen({ fetchFn }) {
       )}
 
       {(history.status === 'idle' || (busy && history.runs.length === 0)) && (
-        <p role="status" className={`flex items-center gap-2 text-sm ${muted}`}><Loader2 className="h-4 w-4 animate-spin" />Loading the run history…</p>
+        <LoadingState label="Loading the run history…" />
       )}
 
       {history.status === 'ready' && history.runs.length === 0 && (
@@ -146,6 +149,7 @@ export default function ActivityScreen({ fetchFn }) {
       )}
 
       {history.runs.length > 0 && (
+        <BusyArea active={updating} label="Updating the run history…">
         <Card>
           <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-2">Run type
@@ -176,6 +180,7 @@ export default function ActivityScreen({ fetchFn }) {
           )}
           <p className={`mt-4 text-xs ${muted}`}>{RETENTION_NOTE}</p>
         </Card>
+        </BusyArea>
       )}
     </div>
   )

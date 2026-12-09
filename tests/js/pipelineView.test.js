@@ -1,32 +1,6 @@
-// The Pipeline tab's data (owner brief 2026-12-09): the sources are the discovery config's, the one-off choice names only what the owner unticked, the limits are
-// Settings', the strip reads the shared counts and the last run's record.
+// The Pipeline tab's data (owner brief 2026-12-09): the limits are Settings', the strip reads the shared counts and the last run's record.
 import { describe, expect, it } from 'vitest'
-import { excludedFor, healthTiles, lastPaidRun, limitsOf, readingTarget, runSources, stripOf } from '../../src/modules/jobs/pipelineView.js'
-
-const boards = [
-  { name: 'jobspy', optIn: false, active: true, inStandardRun: true },
-  { name: 'infostud', optIn: false, active: true, inStandardRun: true },
-  { name: 'lever', optIn: false, active: false, inStandardRun: true },
-  { name: 'remoteok', optIn: false, active: true, inStandardRun: false },
-  { name: 'joberty', optIn: true, active: true, inStandardRun: false },
-  { name: 'wellfound', optIn: true, active: false, inStandardRun: false },
-]
-
-describe('the sources of a run', () => {
-  it('are the standard run\'s sources and an opt-in source that is on, with the switched-off ones shown but not changeable', () => {
-    const sources = runSources(boards)
-    expect(sources.map((s) => s.name)).toEqual(['jobspy', 'infostud', 'lever', 'joberty'])
-    expect(sources.find((s) => s.name === 'jobspy').label).toBe('LinkedIn')
-    expect(sources.find((s) => s.name === 'lever').off).toBe(true)
-  })
-
-  it('leave out only what the owner unticked, LinkedIn being one of them, and never name a source Settings switched off', () => {
-    const sources = runSources(boards)
-    expect(excludedFor(sources, new Set(['jobspy', 'infostud']))).toEqual(['jobspy', 'infostud'])
-    expect(excludedFor(sources, new Set(['lever']))).toEqual([])
-    expect(excludedFor(sources, new Set())).toEqual([])
-  })
-})
+import { healthTiles, lastPaidRun, limitsOf, readingTarget, stripOf } from '../../src/modules/jobs/pipelineView.js'
 
 describe('the limits', () => {
   it('are Settings\' numbers, and a field that is not a number is not set', () => {

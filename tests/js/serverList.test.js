@@ -61,11 +61,22 @@ describe('pages', () => {
 })
 
 describe('a new query is a new list', () => {
-  it('drops the old rows at once and loads the new first page', async () => {
+  it('an explicit reload drops the rows: it is a list read again from nothing', async () => {
     await loader.setRequest(request())
-    const pending = loader.setRequest(request({ filters: { searchText: 'delivery' } }))
-    expect(loader.getState()).toMatchObject({ status: 'loading', rows: [] })
+    const pending = loader.reload()
+    expect(loader.getState()).toMatchObject({ status: 'loading', rows: [], stale: false })
     await pending
+    expect(loader.getState().status).toBe('ready')
+  })
+
+  it('keeps the old rows on screen, marked as the previous query\'s, until the new first page replaces them whole', async () => {
+    await loader.setRequest(request())
+    const before = loader.getState().rows
+    const pending = loader.setRequest(request({ filters: { searchText: 'delivery' } }))
+    expect(loader.getState()).toMatchObject({ status: 'loading', stale: true })
+    expect(loader.getState().rows).toEqual(before)
+    await pending
+    expect(loader.getState().stale).toBe(false)
     const state = loader.getState()
     expect(state.status).toBe('ready')
     expect(state.total).toBeLessThan(13)

@@ -6,19 +6,24 @@ import BulkActionsBar from './BulkActionsBar'
 import JobTable from './JobTable'
 import { ALL_SEARCH_NOTE, OFF_LIST_NOTE, classOptions } from '../../modules/jobs/jobListView'
 import { PENDING_NOTICE } from '../../modules/jobs/jobStateClient'
+import { BusyArea, LoadingState } from '../ui/Loading'
+import { useDelayedFlag } from '../../hooks/useDelayedFlag'
 
 /**
  * The Jobs tab's list: the counts line, the Active / History switch, the filters, the bulk bar and the table. The Jobs tab is the list and nothing else
  * (owner brief 2026-12-09): running, re-scoring and importing are on the Pipeline tab. Split out of JobDiscoveryScreen.jsx; `list` is `useJobList`'s answer and
- * `actions` is `useJobListActions`'s.
+ * `actions` is `useJobListActions`'s. `wait` is the holder's `{ first, busy }` (owner brief 2026-12-09): the first load (and an explicit Refresh) shows the loader instead
+ * of the list; a new answer being made with rows held dims them under a bar, after about 150 ms, so a quick change does not flicker.
  */
-export default function JobsListTab({ list, actions, state, profile, pipelineApiAvailable, autoLoadNote, onFilterChange, onApply, onJobSelect, onAddFromRow }) {
+export default function JobsListTab({ list, wait, actions, state, profile, pipelineApiAvailable, autoLoadNote, onFilterChange, onApply, onJobSelect, onAddFromRow }) {
   const {
     listMode, setListMode, listClasses, setListClasses, seenRecentlyOnly, setSeenRecentlyOnly, reference, serverList, serverShown, facets, composedRows, useComposed,
     baseRows, sites, providers, filteredJobs, fitState, filtersShown, selectedJobIds, hasJobs, routeEnabled, activeWindowDays, applicationStore, tableSort,
     onTableSort, statusError, pending,
   } = list
   const { bulkRunning, handleStatusChange, handleJobUpdated, handleToggleSelect, handleToggleSelectAll, handleBulkTailor, handleBulkStatus } = actions
+  const busy = useDelayedFlag(Boolean(wait?.busy))
+  if (wait?.first) return <LoadingState label="Loading jobs…" />
   return (
     <>
     {!hasJobs ? (
@@ -58,6 +63,7 @@ export default function JobsListTab({ list, actions, state, profile, pipelineApi
         />
         {statusError && <Alert variant="error">{statusError}</Alert>}
         {pending > 0 && <Alert variant="info">{PENDING_NOTICE(pending)}</Alert>}
+        <BusyArea active={busy} label="Updating the list…">
         <JobTable
           jobs={filteredJobs}
           onStatusChange={handleStatusChange}
@@ -83,6 +89,7 @@ export default function JobsListTab({ list, actions, state, profile, pipelineApi
             hasProvider: (facets?.providers?.length ?? 0) > 0,
           } : null}
         />
+        </BusyArea>
       </div>
     )}
     </>

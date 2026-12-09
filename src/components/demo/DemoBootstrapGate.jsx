@@ -30,7 +30,7 @@ export default function DemoBootstrapGate({ children }) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--color-surface)] px-4">
         <Loader2 className="h-10 w-10 animate-spin text-teal-600" />
-        <p className="text-sm text-stone-600 dark:text-stone-400">Loading Alex Dev demo…</p>
+        <p className="text-sm text-stone-600 dark:text-stone-400">{demoMode ? 'Loading Alex Dev demo…' : 'Loading…'}</p>
       </div>
     )
   }

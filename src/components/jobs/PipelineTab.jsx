@@ -11,6 +11,7 @@ import JobUrlImport from './JobUrlImport'
 import { useRunHistory } from '../../modules/activity/useRunHistory'
 import { currentSource } from '../../modules/jobs/rescrapeRun'
 import { lastPaidRun, stripOf } from '../../modules/jobs/pipelineView'
+import { InlineLoading } from '../ui/Loading'
 import { sourceLabel } from '../../modules/sources/sourceLabel'
 
 /**
@@ -37,6 +38,8 @@ export default function PipelineTab({
   // Which button the page is waiting on: a run the server holds (full or pending, by its record) or a local scoring.
   const serverRun = rescrape.view.active ? (rescrape.view.run?.runType === 'pending' ? 'pending' : 'full') : ''
   const running = serverRun || (rerunning ? busyAction : '')
+  const { view } = rescrape
+  const cancel = { runId: view.run?.runId, enabled: view.active && view.run?.orchestrator === 'rescrape', requested: Boolean(view.cancelRequested) }
   const runningSource = rescrape.view.active ? sourceLabel(currentSource(rescrape.view.events)) : ''
 
   const loadScored = async () => {
@@ -53,10 +56,11 @@ export default function PipelineTab({
 
   return (
     <div className="space-y-6">
+      {(history.status === 'idle' || (history.status === 'loading' && history.runs.length === 0)) && <InlineLoading label="Loading the last run…" />}
       <PipelineStrip strip={strip} />
       {apiAvailable ? (
         <>
-          <PipelineActions busy={false} running={running} runningSource={runningSource} onRunFull={onRunFull} onProcessPending={onProcessPending} onRecalculate={onRecalculate} />
+          <PipelineActions busy={false} running={running} runningSource={runningSource} cancel={cancel} onRunFull={onRunFull} onProcessPending={onProcessPending} onRecalculate={onRecalculate} />
           <RescrapeProgress view={rescrape.view} />
         </>
       ) : (

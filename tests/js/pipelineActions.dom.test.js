@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// The Pipeline tab's run buttons (owner brief 2026-12-09): the source choice is for one run, is cleared when it starts, and writes nothing to Settings.
+// The Pipeline tab's run buttons (owner brief 2026-12-09): four buttons that never change their label or leave, a status line beside them while a run is going,
+// Cancel enabled only then, and no source choice (a run uses the Settings switches).
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,34 +8,32 @@ import PipelineActions from '../../src/components/jobs/PipelineActions.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const BOARDS = [
-  { name: 'jobspy', optIn: false, active: true, inStandardRun: true },
-  { name: 'infostud', optIn: false, active: true, inStandardRun: true },
-  { name: 'lever', optIn: false, active: false, inStandardRun: true },
-]
 let root
 let container
+const LABELS = ['Run full pipeline', 'Process pending jobs', 'Recalculate scores', 'Cancel run']
 
 function stubFetch() {
   const calls = []
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
     calls.push({ url, method: init?.method ?? 'GET' })
-    const body = url === '/api/sources' ? { boards: BOARDS } : { settings: { runLimitUsd: 2, runLimitAds: 300 } }
+    const body = String(url).includes('cancel') ? { ok: true, requested: true } : { settings: { runLimitUsd: 2, runLimitAds: 300 } }
     return { ok: true, status: 200, json: async () => body }
   }))
   return calls
 }
 
-async function mount(props) {
+async function mount(props = {}) {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  await act(async () => { root.render(createElement(PipelineActions, { busy: false, running: '', runningSource: '', ...props })) })
+  const base = { busy: false, running: '', runningSource: '', cancel: { runId: 'r1', enabled: false, requested: false }, onRunFull: vi.fn(), onProcessPending: vi.fn(), onRecalculate: vi.fn() }
+  const render = async (next) => { await act(async () => { root.render(createElement(PipelineActions, { ...base, ...props, ...next })) }) }
+  await render({})
   await act(async () => { await Promise.resolve() })
-  const box = (pattern) => [...container.querySelectorAll('label')].find((l) => pattern.test(l.textContent))?.querySelector('input')
+  const buttons = () => [...container.querySelectorAll('button')].map((b) => b.textContent.trim())
   const button = (pattern) => [...container.querySelectorAll('button')].find((b) => pattern.test(b.textContent))
   const click = async (el) => { await act(async () => { el.click() }) }
-  return { box, button, click, text: () => container.textContent }
+  return { render, button, buttons, click, text: () => container.textContent, spinning: () => container.querySelector('svg.animate-spin') !== null, base: { ...base, ...props } }
 }
 
 afterEach(async () => {
@@ -44,44 +43,73 @@ afterEach(async () => {
 })
 
 describe('the run buttons', () => {
-  it('start a full run with the unticked sources left out, clear the choice, and never write the Settings switches', async () => {
-    const calls = stubFetch()
-    const onRunFull = vi.fn()
-    const screen = await mount({ onRunFull, onProcessPending: vi.fn(), onRecalculate: vi.fn() })
-    expect(screen.box(/LinkedIn/).checked).toBe(true)
-    expect(screen.box(/lever/).disabled).toBe(true) // switched off in Settings: shown, not changeable here
-    await screen.click(screen.box(/LinkedIn/))
+  it('start the runs with no source choice, and show no checkbox at all', async () => {
+    stubFetch()
+    const screen = await mount()
+    expect(container.querySelectorAll('input[type="checkbox"]').length).toBe(0)
+    expect(container.textContent).not.toMatch(/Sources for this run/)
     await screen.click(screen.button(/Run full pipeline/))
-    expect(onRunFull).toHaveBeenCalledWith(['jobspy'])
-    expect(screen.box(/LinkedIn/).checked).toBe(true) // "this time" means one run
-    await screen.click(screen.button(/Run full pipeline/))
-    expect(onRunFull).toHaveBeenLastCalledWith([])
-    expect(calls.some((c) => c.method !== 'GET')).toBe(false)
+    await screen.click(screen.button(/Process pending jobs/))
+    await screen.click(screen.button(/Recalculate scores/))
+    expect(screen.base.onRunFull).toHaveBeenCalledTimes(1)
+    expect(screen.base.onRunFull.mock.calls[0]).toEqual([])
+    expect(screen.base.onProcessPending).toHaveBeenCalledWith()
+    expect(screen.base.onRecalculate).toHaveBeenCalledTimes(1)
   })
 
   it('show the limits Settings holds, read only, with a way to Settings', async () => {
     stubFetch()
-    const screen = await mount({ onRunFull: vi.fn(), onProcessPending: vi.fn(), onRecalculate: vi.fn() })
+    const screen = await mount()
     expect(screen.text()).toContain('300 ads')
     expect(screen.text()).toContain('$2')
     expect(screen.button(/Settings, AI budget/)).toBeTruthy()
     expect(container.querySelectorAll('input[type="number"]').length).toBe(0)
   })
 
-  it('start Process pending jobs and Recalculate scores with no source choice', async () => {
+  it('keep the same four buttons with the same labels in every state, and none is replaced by "Running…"', async () => {
     stubFetch()
-    const onProcessPending = vi.fn()
-    const onRecalculate = vi.fn()
-    const screen = await mount({ onRunFull: vi.fn(), onProcessPending, onRecalculate })
-    await screen.click(screen.button(/Process pending jobs/))
-    await screen.click(screen.button(/Recalculate scores/))
-    expect(onProcessPending).toHaveBeenCalledWith()
-    expect(onRecalculate).toHaveBeenCalledTimes(1)
+    const screen = await mount()
+    const idle = screen.buttons().filter((label) => LABELS.includes(label))
+    expect(idle).toEqual(LABELS)
+    for (const running of ['full', 'pending', 'score']) {
+      await screen.render({ running, runningSource: 'LinkedIn', cancel: { runId: 'r1', enabled: running !== 'score', requested: false } })
+      expect(screen.buttons().filter((label) => LABELS.includes(label))).toEqual(LABELS)
+      expect(screen.text()).not.toMatch(/Running…/)
+    }
   })
 
-  it('are all disabled while a run is going', async () => {
+  it('with no run: no spinner, the three run buttons enabled, Cancel disabled', async () => {
     stubFetch()
-    const screen = await mount({ running: 'pending', onRunFull: vi.fn(), onProcessPending: vi.fn(), onRecalculate: vi.fn() })
-    for (const pattern of [/Run full pipeline/, /Running/, /Recalculate scores/]) expect(screen.button(pattern).disabled).toBe(true)
+    const screen = await mount()
+    expect(screen.spinning()).toBe(false)
+    for (const pattern of [/Run full pipeline/, /Process pending jobs/, /Recalculate scores/]) expect(screen.button(pattern).disabled).toBe(false)
+    expect(screen.button(/Cancel run/).disabled).toBe(true)
+  })
+
+  it('while a run is going: spinner and a status line with the run type and source, run buttons disabled, Cancel enabled', async () => {
+    stubFetch()
+    const screen = await mount({ running: 'full', runningSource: 'LinkedIn', cancel: { runId: 'r1', enabled: true, requested: false } })
+    expect(screen.spinning()).toBe(true)
+    expect(screen.text()).toContain('Run full pipeline is running: reading LinkedIn')
+    for (const pattern of [/Run full pipeline/, /Process pending jobs/, /Recalculate scores/]) expect(screen.button(pattern).disabled).toBe(true)
+    expect(screen.button(/Cancel run/).disabled).toBe(false)
+    await screen.render({ running: 'pending', runningSource: '' })
+    expect(screen.text()).toContain('Process pending jobs is running')
+  })
+
+  it('Recalculate scores runs locally and cannot be cancelled: Cancel stays disabled', async () => {
+    stubFetch()
+    const screen = await mount({ running: 'score', cancel: { runId: undefined, enabled: false, requested: false } })
+    expect(screen.text()).toContain('Recalculate scores is running')
+    expect(screen.button(/Cancel run/).disabled).toBe(true)
+  })
+
+  it('Cancel asks first and sends the cancel once', async () => {
+    const calls = stubFetch()
+    const screen = await mount({ running: 'full', cancel: { runId: 'r1', enabled: true, requested: false } })
+    await screen.click(screen.button(/Cancel run/))
+    expect(calls.some((c) => /cancel/.test(c.url))).toBe(false) // nothing sent before the confirm
+    await screen.click(screen.button(/Yes, cancel the run/))
+    expect(calls.filter((c) => /cancel/.test(c.url))).toHaveLength(1)
   })
 })

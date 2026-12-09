@@ -8,7 +8,8 @@
 //  - The page size is the server's (Settings `jobsPageSize`); this file has no number.
 //  - A page carries the revision of the list it came from. If the data moved since, the server says so (`changed`), and the loader starts again from the first
 //    page and says so in `notice`: a list is never cut or spliced from two states.
-//  - A change of query starts a new list (the rows of the old query are dropped at once). A change only in the browser's own rows (the owner set a status, or
+//  - A change of query makes a new list, but the rows of the old query stay on screen (`status: 'loading'` with rows held) until the new answer replaces them
+//    wholesale (owner brief 2026-12-09: never a blank list; the screen dims them). An explicit `reload` drops them: that is a list read again from nothing. A change only in the browser's own rows (the owner set a status, or
 //    worked on an ad) reloads in place: the rows stay on screen and are replaced by the same number of rows from the new state.
 //  - A refusal (a request that is too large, a failure) never empties or shortens the list silently: the rows already loaded stay, `error` says what happened.
 //  - A late answer to an old request is ignored.
@@ -19,7 +20,7 @@ import { pickFilters } from './listFilters.js'
 const IDLE = {
   status: 'idle', // idle | loading | ready | error
   rows: [], total: 0, limit: null, activeWindowDays: null, fitView: null, nextOffset: null, revision: null, counts: null, meta: null, extra: null,
-  loadingMore: false, refreshing: false, error: null, notice: null,
+  loadingMore: false, refreshing: false, stale: false, error: null, notice: null, // stale: the rows held are those of the query before this one
 }
 
 /** What makes two requests the same list: the query, not the browser's own rows. */
@@ -43,13 +44,17 @@ export function createServerListLoader({ fetchFn } = {}) {
 
   const failure = (answer, mine) => {
     if (mine !== latest) return
+    // The rows of an older query are not this query's list: they are dropped, never shown as if they were.
+    if (state.stale) return set({ ...IDLE, status: 'error', notice: state.notice, error: { message: answer.message, tooLarge: Boolean(answer.tooLarge), rowCount: answer.rowCount ?? null } })
     set({ ...state, status: state.rows.length ? 'ready' : 'error', loadingMore: false, refreshing: false, error: { message: answer.message, tooLarge: Boolean(answer.tooLarge), rowCount: answer.rowCount ?? null } })
   }
 
   /** The first page (and, when `through` is given, the pages after it until that many rows are held): a new list, or the same one made again. */
-  async function load({ through = 0, keep = false } = {}) {
+  async function load({ through = 0, keep = false, fresh = false } = {}) {
     const mine = ++latest
-    set(keep ? { ...state, refreshing: true, error: null } : { ...IDLE, status: 'loading', notice: state.notice })
+    if (keep) set({ ...state, refreshing: true, error: null })
+    else if (fresh || !state.rows.length) set({ ...IDLE, status: 'loading', notice: state.notice })
+    else set({ ...state, status: 'loading', stale: true, loadingMore: false, refreshing: false, error: null }) // a new query: the old rows stay until the answer
     let rows = []
     let first = null
     let revision = null
@@ -72,7 +77,7 @@ export function createServerListLoader({ fetchFn } = {}) {
       if (offset === null || rows.length >= through) {
         set({
           status: 'ready', rows, total: first.total, limit: first.limit, activeWindowDays: first.activeWindowDays ?? null, fitView: first.fitView ?? null, nextOffset: offset, revision, counts: first.counts, meta: first.meta ?? null, extra: first.extra ?? null,
-          loadingMore: false, refreshing: false, error: null, notice: state.notice,
+          loadingMore: false, refreshing: false, stale: false, error: null, notice: state.notice,
         })
         return
       }
@@ -125,7 +130,7 @@ export function createServerListLoader({ fetchFn } = {}) {
     /** Loads the list again from the first page, as it is now. */
     reload() {
       if (!request) return Promise.resolve()
-      return load()
+      return load({ fresh: true })
     },
 
     /** Every matching ad (for select-all across pages): `{ ids, selectableIds, keys }` (`keys`: the match key of each selectable ad), or `{ error }`. */

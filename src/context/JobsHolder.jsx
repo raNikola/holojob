@@ -1,0 +1,213 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useProfile } from './ProfileContext'
+import { useDemoBootstrapContext } from '../components/demo/DemoBootstrapGate'
+import { migrateLegacyDiscoveryOptions } from '../modules/sources/sourcesClient'
+import { waitingFigures } from '../modules/activity/runView.js'
+import { adoptRows } from '../modules/jobs/workedRows'
+import { isServerListActive } from '../modules/jobs/serverListSwitch'
+import { onListJobs } from '../modules/jobs/jobFilters'
+import { probePipelineApi, runScoring } from '../modules/jobs/pipelineRunner'
+import { searchCountry } from '../utils/searchCountry'
+import { autoLoadJobs } from '../modules/jobs/autoLoadJobs'
+import { useJobsSync } from '../hooks/useJobs'
+import { importJobsFromFile, loadJobs, saveJobs, updateFilters } from '../modules/jobs/jobStorage'
+import { useRescrapeRun } from '../modules/jobs/useRescrapeRun'
+import { cancelledText } from '../modules/jobs/rescrapeRun'
+import { loadIntelligence } from '../modules/intelligence/intelligenceExport'
+import { useJobList } from '../modules/jobs/useJobList'
+import { importLatestRun, refreshStoredRowsOnLoad } from '../modules/jobs/screenLoad'
+import { useJobRoute } from '../hooks/useJobRoute'
+
+/**
+ * The Jobs list's one holder, above every screen (owner brief 2026-12-09). It keeps the list (the browser's rows, the server's pages, the controls and the filters that
+ * are saved through `updateFilters`), the run the server holds and the handlers that start a run, so leaving the Jobs tab, or opening a job, throws nothing away.
+ *
+ * The list is read again only on: a page load, an explicit Refresh (`refresh`), the end of a run (full, pending or recalculate), and what already read it again
+ * before (Settings saved, a new import, a newer scored file, a status written on the job page). Returning to a screen shows the held list at once.
+ */
+const JobsHolderContext = createContext(null)
+
+export function useJobsHolder() {
+  const value = useContext(JobsHolderContext)
+  if (!value) throw new Error('useJobsHolder needs the JobsProvider above it')
+  return value
+}
+
+export function JobsProvider({ children }) {
+  const { profile } = useProfile()
+  const { demoMode } = useDemoBootstrapContext()
+  const [state, setState] = useState(() => loadJobs())
+  const [autoLoadNote, setAutoLoadNote] = useState(null)
+  const [pipelineApiAvailable, setPipelineApiAvailable] = useState(false)
+  const [apiProbed, setApiProbed] = useState(false)
+  const [initialRead, setInitialRead] = useState(false) // the browser's own rows are settled (the one read at page load has answered)
+  const [health, setHealth] = useState(null)
+  const [rerunning, setRerunning] = useState(false)
+  // Which button's work the page is waiting on ('full' | 'pending' | 'score', the ids the Pipeline buttons use), and the end-of-run toast (errors stay until closed).
+  const [busyAction, setBusyAction] = useState(null)
+  const [runToast, setRunToast] = useState(null)
+
+  // The old opt-in source checkbox lived on the Jobs screen; its value moves to Settings > Sources on the server once.
+  useEffect(() => { migrateLegacyDiscoveryOptions() }, [])
+
+  useEffect(() => {
+    saveJobs(state)
+  }, [state])
+  useJobsSync(setState)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = isServerListActive() && !demoMode ? refreshStoredRowsOnLoad(loadJobs()) : autoLoadJobs(loadJobs())
+    load.then(({ state: next, source }) => {
+      if (cancelled) return
+      if (source !== 'local') {
+        setState(next)
+        if (source !== 'refreshed') setAutoLoadNote(`Loaded ${onListJobs(next.jobs).length} jobs from ${source} file`)
+      }
+    }).finally(() => { if (!cancelled) setInitialRead(true) })
+    probePipelineApi().then((probe) => {
+      if (cancelled) return
+      setPipelineApiAvailable(probe.available)
+      if (probe.health) setHealth(probe.health)
+    }).finally(() => { if (!cancelled) setApiProbed(true) })
+    return () => { cancelled = true }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- read once, at page load (demo mode is settled by then: the gate renders this after it)
+
+  const list = useJobList({ state, setState, profile, demoMode, pipelineApiAvailable })
+  const { routeEnabled, serverOn, refreshList, serverList, allAds } = list
+
+  // What the owner is waiting on. `first`: nothing to show yet (the page just loaded, or an explicit Refresh dropped the rows). `busy`: a new answer is being made while the
+  // previous rows stay on screen (a filter, a sort, a band or a search changed).
+  const listWait = useMemo(() => {
+    const serverRows = serverList.rows.length > 0
+    const first = !apiProbed || !initialRead
+      || (serverOn && (serverList.status === 'idle' || (serverList.status === 'loading' && !serverRows)))
+      || (!serverOn && routeEnabled && allAds.status === 'loading' && allAds.rows === null)
+    const busy = !first && ((serverOn && serverList.status === 'loading' && serverRows) || (!serverOn && routeEnabled && allAds.status === 'loading' && allAds.rows !== null))
+    return { first, busy }
+  }, [apiProbed, initialRead, serverOn, routeEnabled, serverList.status, serverList.rows.length, allAds.status, allAds.rows])
+
+  /** An explicit Refresh: the list is read again from the start, with its loader. */
+  const refresh = useCallback(() => (serverOn ? serverList.reload() : list.refetchAllAds()), [serverOn, serverList.reload, list.refetchAllAds]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A status or Keep set on the job page changes what the list holds: leaving that page reads the list again where it stands (rows stay on screen).
+  const routedJobId = useJobRoute()
+  const wasOnJobPage = useRef(Boolean(routedJobId))
+  useEffect(() => {
+    if (wasOnJobPage.current && !routedJobId && routeEnabled) refreshList()
+    wasOnJobPage.current = Boolean(routedJobId)
+  }, [routedJobId, routeEnabled, refreshList])
+
+  const handleRescrapeFinished = useCallback(async (run) => {
+    const what = run?.runType === 'pending' ? 'Process pending jobs' : 'Run full pipeline'
+    if (routeEnabled) refreshList() // the ledger may have moved even if the scored file below cannot be read
+    if (run?.status === 'cancelled') {
+      setRunToast({ kind: 'warn', text: cancelledText(run.cancel, run.runType).replace('The last run was cancelled.', `${what} was cancelled.`) })
+      return
+    }
+    if (run?.import?.nothingSaved === 'no_usable_source') {
+      setRunToast({ kind: 'warn', text: `${what} found nothing usable: no source gave a usable result, so the list was not changed. The event log is in the Activity tab.` })
+      return
+    }
+    if (!run || run.status === 'failed' || run.status === 'interrupted') {
+      setRunToast({ kind: 'error', text: run?.status === 'interrupted' ? `${what} was interrupted. It is not resumed: start it again when you want it.` : `${what} failed. The event log is in the Activity tab.` })
+      return
+    }
+    try {
+      const { total, scored } = await importLatestRun({ serverList: serverOn, setState })
+      if (serverOn) refreshList()
+      const { queue, shortfall } = waitingFigures(run)
+      const left = queue > 0 ? `${queue} ${queue === 1 ? 'ad is' : 'ads are'} still waiting` : shortfall > 0 ? `the list is ${shortfall} short of its target` : 'some paid work is still waiting'
+      setRunToast(run.status === 'waiting'
+        ? { kind: 'warn', text: `${what} finished, but ${left}: a limit stopped the paid steps (${total} jobs, ${scored} with a fit score). The next run continues; Activity says which limit.` }
+        : { kind: 'success', text: `${what} done: ${total} jobs, ${scored} with a fit score.` })
+    } catch (e) {
+      setRunToast({ kind: 'error', text: `${what} finished, but the new jobs could not be loaded: ${e.message}` })
+    }
+  }, [routeEnabled, serverOn, refreshList])
+
+  const rescrape = useRescrapeRun({ enabled: pipelineApiAvailable, onFinished: handleRescrapeFinished })
+
+  // Both server runs start the same way (`rescrape.start`); only the mode differs. A run searches the sources the Settings switches leave on: there is no one-off choice.
+  const startRun = async (request, failedText) => {
+    setRerunning(true)
+    setBusyAction(request.mode === 'pending' ? 'pending' : 'full')
+    setRunToast(null)
+    try {
+      await rescrape.start(request)
+    } catch (e) {
+      setRunToast({ kind: 'error', text: `${failedText}: ${e.message}` })
+    } finally {
+      setRerunning(false)
+      setBusyAction(null)
+    }
+  }
+
+  const handleRunFull = () => {
+    const intelligence = loadIntelligence()
+    if (!intelligence?.searchStrategy?.jobSpySearchTerms?.length) {
+      setRunToast({ kind: 'error', text: 'Run full pipeline did not start: run candidate intelligence generation first (Module 2).' })
+      return undefined
+    }
+    return startRun({ mode: 'full', providers: 'serbia', country: searchCountry(profile, intelligence), intelligence, profile }, 'Run full pipeline did not start')
+  }
+
+  // Process pending jobs searches nothing, so it needs no search terms: it works on what the list already holds.
+  const handleProcessPending = () => startRun({ mode: 'pending', intelligence: loadIntelligence(), profile }, 'Process pending jobs did not start')
+
+  const handleRecalculate = useCallback(async () => {
+    setRerunning(true)
+    setBusyAction('score')
+    setRunToast(null)
+    try {
+      const run = await runScoring()
+      const { total, scored } = await importLatestRun({ serverList: serverOn, setState })
+      refreshList()
+      const text = `Recalculated scores: ${total} jobs, ${scored} with a fit score.`
+      setRunToast(run?.keptSynced === false
+        ? { kind: 'warn', text: `${text} Your kept and applied ads could not be registered for scoring, so some may be missing from this run. Check the server, then Recalculate scores again.` }
+        : { kind: 'success', text })
+    } catch (e) {
+      setRunToast({ kind: 'error', text: `Recalculate scores failed: ${e.message}` })
+    } finally {
+      setRerunning(false)
+      setBusyAction(null)
+      // A finished scoring run settles "scoring behind"; without this the banner stays after a cancelled run.
+      rescrape.refresh()
+    }
+  }, [rescrape, serverOn, refreshList])
+
+  // "Import scored jobs" (Advanced tools): the scored list the server holds. With the server's list the rows the browser holds are brought up to date instead.
+  const handleLoadScored = useCallback(async () => {
+    await importLatestRun({ serverList: serverOn, setState })
+    if (serverOn) refreshList()
+  }, [serverOn, refreshList])
+
+  const handleImport = useCallback((next) => {
+    setState(next)
+  }, [])
+
+  const handleUrlImported = useCallback((payload, imported) => {
+    if (serverOn) {
+      // The ads the owner imported by address are theirs now; the rest of the scored list stays on the server.
+      const ids = new Set((imported ?? []).map((job) => job.jobId))
+      setState((prev) => ({ ...prev, jobs: adoptRows(prev.jobs, (payload?.jobs ?? []).filter((job) => ids.has(job.jobId))), meta: payload?.meta || prev.meta, importedAt: new Date().toISOString() }))
+      return
+    }
+    setState((prev) => {
+      const next = importJobsFromFile(payload, prev)
+      return { ...next, meta: payload.meta || next.meta }
+    })
+  }, [serverOn])
+
+  // The filters are saved with the list (`updateFilters`); this holder never resets them, and a refresh does not touch them.
+  const handleFilterChange = useCallback((patch) => {
+    setState((prev) => updateFilters(prev, patch))
+  }, [])
+
+  const value = {
+    state, setState, list, listWait, refresh, autoLoadNote, pipelineApiAvailable, health, rescrape, busyAction, rerunning, runToast, setRunToast,
+    handleRunFull, handleProcessPending, handleRecalculate, handleLoadScored, handleImport, handleUrlImported, handleFilterChange,
+  }
+  return <JobsHolderContext.Provider value={value}>{children}</JobsHolderContext.Provider>
+}

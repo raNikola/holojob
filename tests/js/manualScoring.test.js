@@ -350,7 +350,7 @@ describe('every place that replaces the job list goes through importJobsFromFile
     'src/modules/jobs/usePipelineAutoRefresh.js',
     'src/components/jobs/JobImportPanel.jsx',
     'src/components/settings/SettingsHome.jsx',
-    'src/components/jobs/JobDiscoveryScreen.jsx',
+    'src/context/JobsHolder.jsx',
     'src/modules/jobs/autoLoadJobs.js',
   ])('%s', (file) => {
     expect(fs.readFileSync(path.resolve(file), 'utf-8')).toMatch(/importJobsFromFile\(/)
