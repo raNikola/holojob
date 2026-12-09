@@ -7,7 +7,12 @@ const run = (over = {}) => ({ runType: 'full', status: 'ok', issuesCount: 0, ste
 describe('outcomes', () => {
   it.each([
     [{ status: 'ok' }, 'success'],
-    [{ status: 'ok', issuesCount: 2 }, 'warning'],
+    [{ status: 'ok', issuesCount: 2, issues: [{ level: 'warning', source: 'lever', message: '12 ads kept (read 12, all filtered out); nothing was closed for this source' }] }, 'success'],
+    [{ status: 'ok', issuesCount: 1, issues: [{ level: 'error', source: 'lever', message: 'HTTPError 503' }] }, 'warning'],
+    [{ status: 'ok', sources: [{ name: 'jobspy', status: 'failed' }] }, 'warning'],
+    [{ status: 'ok', paid: { groups: { new: { reading: { done: 3, failed: 1 } } } } }, 'warning'],
+    [{ status: 'ok', steps: [{ name: 'reading', status: 'failed' }] }, 'warning'],
+    [{ status: 'waiting', issuesCount: 1, issues: [{ level: 'error', message: 'x' }] }, 'limit'],
     [{ status: 'ok', steps: [{ name: 'engine', status: 'skipped' }] }, 'skipped_phase'],
     [{ status: 'waiting' }, 'limit'],
     [{ status: 'partial' }, 'partial'],
@@ -21,7 +26,19 @@ describe('outcomes', () => {
     expect(outcomeLabel(run({ status: 'interrupted' }))).toBe('Interrupted')
     expect(outcomeLabel(run({ status: 'failed' }))).toBe('Failed')
     expect(outcomeLabel(run({ status: 'waiting', paid: { waiting: 12, groups: { new: { reading: { waiting: 12 } } } } }))).toBe('Completed, 12 ads waiting')
-    expect(outcomeLabel(run({ status: 'ok', issuesCount: 1 }))).toBe('OK with warnings')
+    expect(outcomeLabel(run({ status: 'ok', issuesCount: 1, issues: [{ level: 'warning', message: 'informational' }] }))).toBe('OK')
+    expect(outcomeLabel(run({ status: 'ok', sources: [{ name: 'a', status: 'failed' }] }))).toBe('OK with warnings')
+  })
+})
+
+describe('informational issues are not warnings (owner decision 2026-12-09)', () => {
+  const informational = [
+    'board holycode answered with 4 ads; its open ads were kept', '30 ads kept (read 30, all filtered out); nothing was closed for this source',
+    'Stopped: the run spend limit in Settings was reached, 12 ads waiting (Reading, new ads)', 'Every source was skipped: no source searched in this run',
+  ]
+  it('a finished run whose issues are all warnings of that kind is OK, whatever their number', () => {
+    const issues = informational.map((message) => ({ level: 'warning', source: null, message }))
+    expect(outcomeOf(run({ status: 'ok', issuesCount: issues.length, issues, sources: [{ name: 'lever', status: 'ok', error: null, skipReason: null }], paid: { groups: { new: { reading: { done: 3, failed: 0, waiting: 12 } } } } }))).toBe('success')
   })
 })
 

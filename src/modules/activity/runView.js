@@ -62,11 +62,24 @@ export const runTypeLabel = (run) => RUN_TYPE_LABELS[run?.runType] ?? RUN_TYPE_L
 /**
  * What the run came to, in the owner's words. A limit that stopped paid work, a source or step that did not finish, a phase that was skipped, a run that
  * finished with warnings, and a real error are different things and are told apart here (owner brief 2026-12-09):
- *   success · limit (a limit stopped paid work) · partial · skipped_phase · warning (done, with issues to read) · error · cancelled · running.
+ *   success · limit (a limit stopped paid work; it keeps its own outcome and the waiting count) · partial · skipped_phase · warning (done, but something went wrong: `wentWrong`) · error · cancelled · running.
  */
 export const OUTCOME_LABELS = { success: 'OK', limit: 'Limit reached', partial: 'Partial', skipped_phase: 'Phase skipped', warning: 'OK with warnings', error: 'Error', cancelled: 'Cancelled', running: 'Running' }
 export const OUTCOME_TONES = { success: 'high', limit: 'medium', partial: 'medium', skipped_phase: 'low', warning: 'medium', error: 'warn', cancelled: 'medium', running: 'derived' }
 export const OUTCOME_IDS = Object.keys(OUTCOME_LABELS)
+/**
+ * Whether something actually went wrong in a run that finished (owner decision 2026-12-09): a source failed, a paid step failed or a paid call on an ad failed, a step
+ * failed, or the record holds an error. Informational issues (a limit reached, a source that kept its ads because all were filtered out, "Not proven", skipped phases, ads waiting)
+ * are not this: they are told elsewhere on the card and are not "warnings".
+ */
+export function wentWrong(run) {
+  if ((run?.sources ?? []).some((source) => source.status === 'failed' || source.error)) return true
+  if ((run?.steps ?? []).some((step) => step.status === 'failed')) return true
+  if ((run?.issues ?? []).some((issue) => issue.level === 'error')) return true
+  const groups = run?.paid?.groups ?? {}
+  return Object.values(groups).some((steps) => Object.values(steps ?? {}).some((step) => Number.isFinite(step?.failed) && step.failed > 0))
+}
+
 export function outcomeOf(run) {
   switch (run?.status) {
     case 'running': return 'running'
@@ -78,7 +91,7 @@ export function outcomeOf(run) {
     default: break
   }
   if ((run?.steps ?? []).some((step) => step.status === 'skipped')) return 'skipped_phase'
-  return (run?.issuesCount ?? 0) > 0 ? 'warning' : 'success'
+  return wentWrong(run) ? 'warning' : 'success'
 }
 /** The badge words: a limit says how many ads wait (`statusLabel`); every other outcome has its own label. */
 export const outcomeLabel = (run) => (['limit', 'error'].includes(outcomeOf(run)) ? statusLabel(run.status, run) : OUTCOME_LABELS[outcomeOf(run)])
