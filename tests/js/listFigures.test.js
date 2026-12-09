@@ -43,6 +43,15 @@ describe('the two numbers', () => {
   })
 })
 
+describe('the thresholds in force', () => {
+  it('are the ones passed in (Settings), carried on the figures so every screen names its categories with them', () => {
+    const cuts = { high: 80, main: 50 }
+    expect(listFigures({ active: [], cuts }).cuts).toEqual(cuts)
+    expect(Object.values(categoryLabels(cuts)).join(' ')).toMatch(/80/)
+    expect(Object.values(categoryLabels(cuts)).join(' ')).toMatch(/50/)
+  })
+})
+
 describe('the status counts', () => {
   it('are counted over the same rows as the total, a saved ad that left the scored file included', () => {
     const rows = [{ status: 'saved', offList: true }, { status: 'saved' }, {}, { status: 'rejected' }, { status: 'applied_manually' }, { status: 'something_else' }]

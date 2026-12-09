@@ -40,3 +40,25 @@ def test_a_record_that_cannot_be_written_never_changes_the_scoring(monkeypatch, 
     monkeypatch.setattr(run_scoring, "score", lambda args: 0)
     monkeypatch.setattr(run_log, "save", lambda record: None)
     assert run_scoring._record_recalculation("rec3", _args(tmp_path, 1)) == 0
+
+
+class _Lock:
+    def release(self):
+        pass
+
+
+def _main_with(monkeypatch, argv):
+    """`main()` with scoring and the lock faked: which entry did it take, the recorded recalculation or the plain scoring?"""
+    taken = []
+    monkeypatch.setattr(sys, "argv", ["run_scoring.py", *argv])
+    monkeypatch.setattr(run_scoring.pipeline_lock, "acquire", lambda: _Lock())
+    monkeypatch.setattr(run_scoring, "score", lambda args: taken.append("plain") or 0)
+    monkeypatch.setattr(run_scoring, "_record_recalculation", lambda run_id, args: taken.append("recorded") or 0)
+    assert run_scoring.main() == 0
+    return taken
+
+
+def test_only_a_plain_recalculation_is_recorded_never_a_judged_run(monkeypatch):
+    assert _main_with(monkeypatch, ["--record-run", "abc123"]) == ["recorded"]
+    assert _main_with(monkeypatch, ["--judge", "--record-run", "abc123"]) == ["plain"], "a judged run is not a Recalculate scores run"
+    assert _main_with(monkeypatch, ["--record-run", "bad id!"]) == ["plain"], "a run id that is not plain letters and digits is ignored"
