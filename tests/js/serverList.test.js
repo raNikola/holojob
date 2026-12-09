@@ -32,7 +32,7 @@ describe('pages', () => {
     const first = loader.getState()
     expect(first).toMatchObject({ status: 'ready', total: 13, nextOffset: 4, error: null })
     expect(first.rows).toHaveLength(4)
-    expect(first.counts.stats.total).toBe(12)
+    expect(first.counts.stats.total).toBe(first.total) // the whole Active list, not the stored file
     while (loader.getState().nextOffset !== null) await loader.more()
     const all = loader.getState()
     expect(all.rows).toHaveLength(13)
@@ -118,7 +118,7 @@ describe('a list that moved', () => {
     expect(state.status).toBe('ready')
     const ids = state.rows.map((r) => r.jobId)
     expect(new Set(ids).size).toBe(ids.length) // no ad twice
-    expect(state.counts.stats.total).toBe(7) // the new first page's counts, from the data as it is now
+    expect(state.counts.stats.total).toBe(state.total) // the new first page's counts, from the data as it is now: the Active list's own count
     loader.clearNotice()
     expect(loader.getState().notice).toBeNull()
   })
@@ -142,7 +142,7 @@ describe('a list that moved', () => {
     expect(fetches.map((f) => f.offset)).toEqual([0, 4, 0, 4]) // the second page of the old list was refused ("changed"), so it began again
     const state = loader.getState()
     expect(state.status).toBe('ready')
-    expect(state.counts.stats.total).toBe(9)
+    expect(state.counts.stats.total).toBe(state.total)
     expect(new Set(state.rows.map((r) => r.jobId)).size).toBe(state.rows.length)
   })
 })

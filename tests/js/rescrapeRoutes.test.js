@@ -359,7 +359,7 @@ describe('the progress line', () => {
 
   it('says when the scores do not come from the latest discovery', () => {
     const out = html(view({ active: false, run: { runId: 'r2', status: 'failed' }, scoringBehind: true }))
-    expect(out).toMatch(/not scored|Re-score/)
+    expect(out).toMatch(/not scored|Recalculate scores/)
   })
 })
 

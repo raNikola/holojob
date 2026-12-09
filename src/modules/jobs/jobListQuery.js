@@ -124,6 +124,7 @@ export function queryJobList({
       // `listFigures.js`. The filtered rows get their own, labelled number (`figures.filtered`). The same adjusted scores and the same cut as the Recommended list.
       stats: {
         ...computeJobStats(stampRanking(activeRows, ranking, reference), { minFitScore: line }),
+        total: activeRows.length, // every row of the Active list, the saved ads that left the scored list included: the same number as figures.active.total
         ...trackerStats(store, settings),
         recommended: activeRecommended,
       },

@@ -101,7 +101,7 @@ describe('a page', () => {
     expect(new Set(pages.map((p) => p.revision)).size).toBe(1)
     expect(pages[0].total).toBe(13)
     for (const row of rows) for (const field of ['description', 'llmFacts', 'engineShadow']) expect(row).not.toHaveProperty(field)
-    expect(pages[0].counts.stats.total).toBe(12) // the stored rows, as the screen's cards count them
+    expect(pages[0].counts.stats.total).toBe(pages[0].total) // the whole Active list, as the cards count it
     expect(pages.length).toBe(4)
     expect(pages.slice(1).every((p) => p.counts === null)).toBe(true) // "Show more" pages are rows only: the first page's counts stand
     expect(pages[0].meta.filteredFile).toBe('ok')
@@ -164,7 +164,7 @@ describe('the revision', () => {
     writeScored(SCORED.slice(0, 9))
     const after = await call(q({ mode: 'all' }), { spawned })
     expect(spawned.calls).toHaveLength(2)
-    expect(after.json.counts.stats.total).toBe(9)
+    expect(after.json.counts.stats.total).toBe(after.json.total)
   })
 
   it('two requests at once build the index once', async () => {

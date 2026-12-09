@@ -161,6 +161,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     // The tracker cards count applications from the store, whether or not their ad still has a row.
     () => ({
       ...computeJobStats(stampRanking(localActiveRows, localRanking, reference), { minFitScore: localLine }),
+      total: localActiveRows.length, // the whole Active list, as the server counts it
       ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings),
       ...(localRecommended !== null ? { recommended: localRecommended } : {}),
     }),

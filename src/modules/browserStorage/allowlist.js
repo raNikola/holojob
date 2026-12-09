@@ -40,7 +40,6 @@ export const STORAGE_API_USERS = [
   'src/components/ai/AICommandCenter.jsx',
   'src/components/dashboard/DashboardHome.jsx',
   'src/components/layout/StorageNotice.jsx',
-  'src/components/resumes/ResumeLibrary.jsx',
   'src/components/settings/SettingsHome.jsx',
   'src/context/ProfileContext.jsx',
   'src/modules/ai/aiMemory.js',

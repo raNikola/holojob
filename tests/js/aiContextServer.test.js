@@ -38,7 +38,7 @@ describe('with the server\'s list on', () => {
     await load({ on: true, stored: [mine] })
     await ctx.prefetchJobContext()
     const context = ctx.buildAiContext({ featureId: 'careerStrategy' })
-    expect(context.jobStats.total).toBe(12) // the scored list; the browser holds one row
+    expect(context.jobStats.total).toBe(13) // the whole Active list of the fixture; the browser holds one row
     expect(context.jobStats.scored).toBe(12)
   })
 

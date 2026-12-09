@@ -18,7 +18,7 @@ describe('the numbers with no rows', () => {
     expect(json).not.toHaveProperty('rows')
     expect(json.total).toBe(page.total)
     expect(json.counts).toEqual(page.counts)
-    expect(json.counts.stats.total).toBe(12)
+    expect(json.counts.stats.total).toBe(json.counts.figures.active.total)
   })
 
   it('take the same filters as a page', async () => {
