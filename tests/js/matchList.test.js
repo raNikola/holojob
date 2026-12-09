@@ -38,7 +38,7 @@ describe('the matched main list', () => {
     const banded = applyRanking(rows, config, { reference: 0, minFitScore: 70 }).rows
     expect(ids(fitViewCut(banded, 'high', 70))).toEqual(['high', 'saved'])
     expect(ids(fitViewCut(banded, 'recommended', 70))).toEqual(['high', 'main', 'low', 'saved'])
-    expect(ids(fitViewCut(banded, 'recommended', 70, { target: config.matchTarget }))).toEqual(['high', 'main', 'saved'])
+    expect(ids(fitViewCut(banded, 'recommended', 70, { target: config.matchTarget }))).toEqual(['high', 'low', 'saved']) // 'low' is now in the main band; same fit score as 'main', so the ad id decides
   })
 
   it('keeps the earlier fit-score cut until an ad has been matched', () => {
