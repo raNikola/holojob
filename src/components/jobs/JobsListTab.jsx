@@ -9,6 +9,7 @@ import { PENDING_NOTICE } from '../../modules/jobs/jobStateClient'
 import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
 import { Notify } from '../../context/ToastContext'
+import { useFullWidth } from '../layout/ShellWidth'
 
 /**
  * The Jobs tab's list: the counts line, the Active / History switch, the filters, the bulk bar and the table. The Jobs tab is the list and nothing else
@@ -23,6 +24,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
     onTableSort, statusError, pending,
   } = list
   const { bulkRunning, handleStatusChange, handleJobUpdated, handleToggleSelect, handleToggleSelectAll, handleBulkTailor, handleBulkStatus } = actions
+  useFullWidth() // the Jobs list keeps the whole width; the other Jobs tabs sit in the page box
   const busy = useDelayedFlag(Boolean(wait?.busy))
   if (wait?.first) return <LoadingState label="Loading jobs…" />
   return (

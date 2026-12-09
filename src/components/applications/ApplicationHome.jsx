@@ -28,6 +28,7 @@ import Badge from '../ui/Badge'
 import { closedAdIds, AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { useAllAds } from '../../modules/jobs/useAllAds'
 import { sortRows } from '../../modules/tableSort'
+import { useFullWidth } from '../layout/ShellWidth'
 
 const stageOf = (job) => {
   const t = normalizeApplicationTracking(job)
@@ -64,6 +65,7 @@ function formatDate(value) {
 }
 
 export default function ApplicationHome() {
+  useFullWidth() // Applications keep the whole width (the page box is for the other screens)
   const [state, setState] = useState(() => loadJobs())
   const [selectedJob, setSelectedJob] = useState(null)
   const [pipelineApiAvailable, setPipelineApiAvailable] = useState(false)

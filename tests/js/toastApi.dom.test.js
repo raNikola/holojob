@@ -133,7 +133,8 @@ describe('the Applied label', () => {
     expect(statusFilterLabel('applied_manually')).toBe('Applied')
     expect(statusFilterLabel('applied')).toBe('Applied')
     expect(activeFilterChips({ status: 'applied_manually' }).find((c) => c.key === 'status').label).toBe('Status: Applied')
-    expect(inventoryFigures({ figures: {}, stats: { applied_manually: 3 } }).find((r) => r.value === 3).label).toBe('Applied')
+    // Applied ads are not in the Active list (owner decision 2026-12-09), so the Job inventory has no Applied row (Application performance counts them).
+    expect(inventoryFigures({ figures: {}, stats: { applied_manually: 3 } }).some((r) => r.label === 'Applied')).toBe(false)
   })
   it('is a teal tag, not the amber warning colour', async () => {
     await mount(createElement(Badge, { variant: 'applied' }, 'Applied'))

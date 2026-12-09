@@ -5,6 +5,7 @@ import TopBar from './TopBar'
 import StorageNotice from './StorageNotice'
 import SaveRefusedNotice from './SaveRefusedNotice'
 import { HeaderSlotContext } from './HeaderSlot'
+import { ShellWidthContext, shellWidthClass } from './ShellWidth'
 import { VIEWS, VIEW_TITLES } from '../../modules/appNavigation'
 import { useAppConfig } from '../../hooks/useAppConfig'
 
@@ -12,6 +13,7 @@ export default function AppShell({ activeView, onNavigate, children }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const { demoMode } = useAppConfig()
   const [headerSlot, setHeaderSlot] = useState(null)
+  const [fullWidth, setFullWidth] = useState(false) // set by a screen that opts out of the box (`useFullWidth`)
   const title = VIEW_TITLES[activeView] || 'Holojob'
 
   return (
@@ -35,10 +37,12 @@ export default function AppShell({ activeView, onNavigate, children }) {
         <StorageNotice />
         <SaveRefusedNotice />
         <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 sm:px-6 md:pb-6">
-          <div className="w-full min-w-0">
-            <HeaderSlotContext.Provider value={headerSlot}>
-              {children}
-            </HeaderSlotContext.Provider>
+          <div className={shellWidthClass(fullWidth)} data-shell-box={fullWidth ? 'full' : 'boxed'}>
+            <ShellWidthContext.Provider value={setFullWidth}>
+              <HeaderSlotContext.Provider value={headerSlot}>
+                {children}
+              </HeaderSlotContext.Provider>
+            </ShellWidthContext.Provider>
           </div>
         </main>
       </div>

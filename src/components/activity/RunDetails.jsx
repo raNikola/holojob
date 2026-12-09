@@ -85,6 +85,7 @@ function SearchDetails({ source }) {
       {rows.length > 0 && (
         <details className="mt-1">
           <summary className="cursor-pointer">Every search ({rows.length})</summary>
+          <div className="overflow-x-auto">
           <table className="mt-1 w-full min-w-[40rem] text-left">
             <thead className={muted}>
               <tr><th className="pr-3 font-medium">Search</th><th className="pr-3 font-medium">State</th><th className="pr-3 font-medium">Read</th><th className="pr-3 font-medium">Kept</th><th className="pr-3 font-medium">New</th><th className="pr-3 font-medium">Picked</th><th className="font-medium">Window</th></tr>
@@ -110,6 +111,7 @@ function SearchDetails({ source }) {
               ))}
             </tbody>
           </table>
+          </div>
         </details>
       )}
     </div>
