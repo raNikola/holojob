@@ -3,6 +3,16 @@ import { ensureApiAvailable, isApiAvailable } from '../../utils/apiAvailability.
 import { syncManualJobs } from './manualScoring.js'
 import { syncKeptIds } from './keptRescore.js'
 
+export function buildTailorCommand(opts = {}) {
+  const parts = ['source .venv/bin/activate && python python/resume_generator/run_tailor.py --confirm']
+  if (opts.jobId) parts.push(`--job-id ${opts.jobId}`)
+  if (opts.jobIds?.length) parts.push(`--job-ids ${opts.jobIds.join(',')}`)
+  if (opts.applyOnly) parts.push('--apply-only')
+  if (opts.priority) parts.push(`--priority ${opts.priority}`)
+  if (opts.limit) parts.push(`--limit ${opts.limit}`)
+  return parts.join(' ')
+}
+
 export async function fetchPipelineHealth() {
   const res = await fetch('/api/pipeline/health')
   if (!res.ok) throw new Error(`Pipeline health unavailable (${res.status})`)
