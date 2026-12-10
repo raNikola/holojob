@@ -147,7 +147,9 @@ export const settle = () => act(async () => { await new Promise((resolve) => set
 export async function mountScreen({ stored = [], file = '../../../src/components/jobs/JobDiscoveryScreen.jsx', props = {}, keepStorage = false, filters = {}, server = true } = {}) {
   vi.resetModules()
   // the server's list is on; a test of the list the browser works out itself turns it off (the module is new after the reset, so it is set after it)
-  ;(await import('../../../src/modules/jobs/serverListSwitch.js')).setServerListActive(server)
+  const listSwitch = await import('../../../src/modules/jobs/serverListSwitch.js')
+  listSwitch.setServerListActive(server)
+  listSwitch.setListChangeWait(0) // the short wait before a changed query is read is for people typing; a test asks at once
   const storage = await import('../../../src/modules/jobs/jobStorage.js')
   if (!keepStorage) {
     localStorage.clear()

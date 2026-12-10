@@ -75,6 +75,12 @@ const server = http.createServer(async (req, res) => {
   res.end('Not found. Run npm run build first.')
 })
 
+// The reverse proxy (Caddy) keeps its connections to this server idle for up to two minutes. Node's own idle limit is 5 s, and a list request holds the event loop for
+// seconds, so a socket Node had already decided to close could be handed a request: the proxy saw "EOF" and answered 502 (the list route, 2026-12-10). The idle limit
+// is longer than the proxy's, and the header limit longer than that.
+server.keepAliveTimeout = 125_000
+server.headersTimeout = 130_000
+
 ensureClaudeLogin().then((status) => {
   if (!status.installed) {
     console.warn(`⚠ Claude Code: ${status.reason}`)

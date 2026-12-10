@@ -15,7 +15,7 @@
 import { composeJobList, validWindowDays } from './allAds.js'
 import { applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, rowKind, selectableIds } from './jobListView.js'
 import { jobMatchKey } from './jobStorage.js'
-import { NO_USER_FILTERS, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
+import { NO_USER_FILTERS, getCompanyOptions, userFiltersDiffer, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
@@ -119,6 +119,9 @@ export function queryJobList({
   const filtered = fitViewCut(beforeFitView, effective.fitView, line, cut)
   const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()))
 
+  // The "M" of "Showing N of M jobs" is the rows of the view before the owner's filters. With none set (and, in History, no class or "seen recently" control) that is the very
+  // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).
+  const noOwnerFilters = !userFiltersDiffer(mode === 'all' ? { ...effective, showNotOnBoard: false } : effective) && (mode === 'active' || (new Set(classes).size === 0 && !recent))
   const activeRows = !withCounts ? null : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow)
   const activeRecommended = !withCounts ? null : recommendedCountOf(activeRows, { ranking, reference, minFitScore: min, appliedIds: appliedJobIds(store) })
   return {
@@ -131,7 +134,7 @@ export function queryJobList({
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters
-      viewTotal: viewTotalOf({ filterRows: (f) => filterComposed(base, f, { appliedJobIds: appliedJobIds(store) }), fitView: effective.fitView ?? 'all', mode, ranking, reference, minFitScore: min, matching }), // the "M" of "Showing N of M jobs"
+      viewTotal: noOwnerFilters ? filtered.length : viewTotalOf({ filterRows: (f) => filterComposed(base, f, { appliedJobIds: appliedJobIds(store) }), fitView: effective.fitView ?? 'all', mode, ranking, reference, minFitScore: min, matching }), // the "M" of "Showing N of M jobs"
       // The stats and the figures count the WHOLE Active list, never the stored file (which also holds History) and never the filtered rows: one definition,
       // `listFigures.js`. The filtered rows get their own, labelled number (`figures.filtered`). The same adjusted scores and the same cut as the Recommended list.
       stats: {

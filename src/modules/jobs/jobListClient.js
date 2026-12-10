@@ -57,14 +57,15 @@ export function tooLargeMessage(extraRows, limitBytes) {
  * One page, or why there is none. Never throws, and a refusal is never an empty list: `{ ok: false, message }` is shown to the owner as it is.
  * `{ ok: true, changed: true, revision }` says the list moved since the revision sent: the caller starts again from the first page.
  */
-export async function fetchListPage(body, fetchFn = globalThis.fetch) {
+export async function fetchListPage(body, fetchFn = globalThis.fetch, signal = undefined) {
   try {
-    const res = await fetchFn(LIST_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const res = await fetchFn(LIST_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) })
     const json = await res.json().catch(() => null)
     if (res.ok && json?.ok === true) return json.changed ? { ok: true, changed: true, revision: json.revision } : { ok: true, page: json }
     if (res.status === 413) return { ok: false, status: 413, tooLarge: true, rowCount: (body.extraRows ?? []).length, message: tooLargeMessage(body.extraRows, json?.limitBytes) }
     return { ok: false, status: res.status, message: json?.message || json?.error || `The list could not be loaded (${res.status}).` }
   } catch (error) {
+    if (error?.name === 'AbortError') return { ok: false, aborted: true, status: 0, message: 'The request was cancelled.' } // a newer query replaced it: never shown
     return { ok: false, status: 0, message: `The list could not be loaded: ${error.message}` }
   }
 }

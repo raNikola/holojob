@@ -33,6 +33,9 @@ export function companyParts(value) {
   return { name: words.join(' '), key: lower.join(' ') }
 }
 
+// One collator for the sort: `localeCompare(..., options)` makes a new one on every comparison, which was most of the options' cost on the real list.
+const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base' })
+
 /** The Company filter's entries, one per company, `{ value, label }` with the number of jobs in `jobs`, sorted by name. */
 export function getCompanyOptions(jobs) {
   const entries = new Map()
@@ -44,7 +47,7 @@ export function getCompanyOptions(jobs) {
     entries.set(key, entry)
   }
   return [...entries.values()]
-    .sort((a, b) => a.value.localeCompare(b.value, undefined, { sensitivity: 'base' }))
+    .sort((a, b) => NAME_ORDER.compare(a.value, b.value))
     .map(({ value, count }) => ({ value, label: `${value} (${count})` }))
 }
 

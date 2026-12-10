@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import Alert from '../ui/Alert'
 import JobEmptyState from './JobEmptyState'
 import JobListControls from './JobListControls'
@@ -6,12 +7,23 @@ import BulkActionsBar from './BulkActionsBar'
 import JobTable from './JobTable'
 import { ALL_SEARCH_NOTE } from '../../modules/jobs/jobListView'
 import { shownCountText } from '../../modules/jobs/fitTabs'
-import { CLEAR_ALL_FILTERS, userFiltersDiffer } from '../../modules/jobs/jobFilters'
+import { CLEAR_ALL_FILTERS, normalizeTerms, userFiltersDiffer } from '../../modules/jobs/jobFilters'
 import { PENDING_NOTICE } from '../../modules/jobs/jobStateClient'
 import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
-import { Notify } from '../../context/ToastContext'
+import { Notify, useToast } from '../../context/ToastContext'
 import { useFullWidth } from '../layout/ShellWidth'
+
+// Said once per session, the first time a Search term is entered in History (owner brief 2026-12-10); the same sentence is in the Search info tooltip.
+let historySearchToldInMemory = false
+const SEARCH_TOLD_KEY = 'holojob:history-search-note'
+function historySearchTold() {
+  try { return historySearchToldInMemory || sessionStorage.getItem(SEARCH_TOLD_KEY) === '1' } catch { return historySearchToldInMemory }
+}
+function markHistorySearchTold() {
+  historySearchToldInMemory = true
+  try { sessionStorage.setItem(SEARCH_TOLD_KEY, '1') } catch { /* the in-memory flag is enough */ }
+}
 
 /**
  * The Jobs tab's list: the one toolbar (Active / History, the fit tabs, the filters, the count), the bulk bar and the table. The Jobs tab is the list and nothing else
@@ -23,30 +35,38 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
   const {
     listMode, setListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, serverList, serverShown, facets, viewTotal, useComposed,
     baseRows, sites, providers, filteredJobs, fitState, filtersShown, selectedJobIds, hasJobs, routeEnabled, activeWindowDays, applicationStore, tableSort,
-    onTableSort, statusError, pending,
+    onTableSort, statusError, pending, serverOn, allAds,
   } = list
   const { bulkRunning, handleStatusChange, handleJobUpdated, handleToggleSelect, handleToggleSelectAll, handleBulkTailor, handleBulkStatus } = actions
   useFullWidth() // the Jobs list keeps the whole width; the other Jobs tabs sit in the page box
   const busy = useDelayedFlag(Boolean(wait?.busy))
+  const { toast } = useToast()
+  // Loading is told by the loader, never by a control's absence: the toolbar below is always drawn (owner brief 2026-12-10), its counters say "…" meanwhile.
+  const loading = Boolean(wait?.first) || (serverOn ? serverList.status === 'loading' : routeEnabled && allAds?.status === 'loading')
+  const searchingHistory = listMode === 'all' && normalizeTerms(state.filters.searchText).length > 0
+  useEffect(() => {
+    if (!searchingHistory || historySearchTold()) return
+    markHistorySearchTold()
+    toast({ key: 'history-search-note', kind: 'edited', title: 'Search in History', detail: ALL_SEARCH_NOTE })
+  }, [searchingHistory, toast])
   // Clear all (owner brief 2026-12-10) resets the user filters, and in History its "seen recently" box; never the view, the list options or the sort.
   const canClear = userFiltersDiffer(state.filters) || (listMode === 'all' && seenRecentlyOnly)
   const onClearAll = () => {
     onFilterChange(CLEAR_ALL_FILTERS)
     if (listMode === 'all') setSeenRecentlyOnly(false)
   }
-  if (wait?.first) return <LoadingState label="Loading jobs…" />
   return (
     <>
-    {!hasJobs ? (
+    {!hasJobs && !wait?.first ? (
       <JobEmptyState />
     ) : (
       <div className="space-y-6 animate-fade-in">
         <JobFilters
           filters={filtersShown}
-          searchNote={useComposed && listMode === 'all' ? ALL_SEARCH_NOTE : null}
           top={(
             <JobListControls
-              tabs={routeEnabled}
+              tabs={routeEnabled || Boolean(wait?.first)}
+              loading={loading}
               mode={listMode}
               onMode={setListMode}
               recent={seenRecentlyOnly}
@@ -54,7 +74,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
               windowDays={serverShown ? serverList.activeWindowDays : activeWindowDays}
               fit={fitState}
               onFitView={(view) => onFilterChange({ fitView: view })}
-              shownText={shownCountText(serverShown ? serverList.total : filteredJobs.length, viewTotal)}
+              shownText={shownCountText(serverShown ? serverList.total : filteredJobs.length, viewTotal, { loading })}
               note={autoLoadNote}
             />
           )}
@@ -72,6 +92,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
         />
         <Notify when={statusError} kind="failed" title="Failed to change status">{statusError}</Notify>
         {pending > 0 && <Alert variant="info">{PENDING_NOTICE(pending)}</Alert>}
+        {wait?.first ? <LoadingState label="Loading jobs…" /> : (
         <BusyArea active={busy} label="Updating the list…">
         <JobTable
           jobs={filteredJobs}
@@ -99,6 +120,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
           } : null}
         />
         </BusyArea>
+        )}
       </div>
     )}
     </>

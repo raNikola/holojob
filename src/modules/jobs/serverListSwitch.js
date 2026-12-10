@@ -6,3 +6,9 @@ let active = true
 
 export const isServerListActive = () => active
 export const setServerListActive = (value) => { active = Boolean(value) }
+
+// How long a changed query waits before the list is asked for (so a run of changes is one read). The tests set it to 0 so a change asks at once.
+let changeWaitMs = 250
+
+export const getListChangeWait = () => changeWaitMs
+export const setListChangeWait = (value) => { changeWaitMs = Math.max(0, Number(value) || 0) }

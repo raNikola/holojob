@@ -78,7 +78,7 @@ function FilterChip({ chip, onRemove }) {
 
 // `facets` is the server list's answer (`counts.facets` of /api/jobs/list): the filter panel's option lists and counts, worked out where the whole list is. Without it
 // they are worked out from `jobs`, as ever (the local list: demo data, no API).
-export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, searchNote = null, top = null, clear = null }) {
+export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, top = null, clear = null }) {
   const showScoreFilters = facets ? facets.hasScores : hasMatchScores(jobs)
   const [moreOpen, setMoreOpen] = useState(false)
   // Until the open animation ends the extras clip their content; afterwards dropdowns may extend past the box.
@@ -106,7 +106,6 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
   return (
     <div className="rounded-xl border border-stone-200 bg-white p-3 shadow-sm dark:border-stone-800 dark:bg-stone-900">
       {top}
-      {searchNote && <p className="mb-2 text-xs text-stone-500 dark:text-stone-400">{searchNote}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Tipped className="min-w-[12rem] flex-[2_1_12rem]" help={tip('searchText', 'Search')}>
           <TermsInput id="filter-search" label="Search" noun="search term" terms={normalizeTerms(filters.searchText)} onChange={(v) => onChange({ searchText: v })} placeholder="Search title, company, description… (Enter adds)" />

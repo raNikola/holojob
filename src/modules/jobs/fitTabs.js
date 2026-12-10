@@ -14,20 +14,20 @@ export function middleBandRange(cuts = DEFAULT_MATCH_CUTS) {
  * is the open view). Recommended is not exclusive: an ad in a band tab may be in Recommended too. "Not matched yet" and Blocked are not tabs (see `FitCountTags`).
  * @returns {{ id: string, label: string }[]}
  */
-export function fitTabs(fit) {
+export function fitTabs(fit, { loading = false } = {}) {
   if (!fit) return []
   const c = fit.counts
   const cuts = fit.matchCuts ?? DEFAULT_MATCH_CUTS
   const bands = c?.matching || MATCH_VIEWS.includes(fit.view)
   return [
-    { id: 'recommended', label: `Recommended${c ? ` (${c.recommended})` : ''}` },
+    { id: 'recommended', label: `Recommended${loading ? ' (…)' : c ? ` (${c.recommended})` : ''}` },
     ...(bands ? [
-      { id: 'high', label: `Match ${cuts.high}%+ (${c?.matchHigh ?? 0})` },
-      { id: 'main', label: `Match ${middleBandRange(cuts)} (${c?.matchMain ?? 0})` },
-      { id: 'unclear', label: `Unclear (${c?.unclear ?? 0})` },
-      { id: 'low', label: `Below ${cuts.main}% (${c?.matchLow ?? 0})` },
+      { id: 'high', label: `Match ${cuts.high}%+ (${loading ? '…' : c?.matchHigh ?? 0})` },
+      { id: 'main', label: `Match ${middleBandRange(cuts)} (${loading ? '…' : c?.matchMain ?? 0})` },
+      { id: 'unclear', label: `Unclear (${loading ? '…' : c?.unclear ?? 0})` },
+      { id: 'low', label: `Below ${cuts.main}% (${loading ? '…' : c?.matchLow ?? 0})` },
     ] : []),
-    { id: 'all', label: `All active${c ? ` (${c.all})` : ''}` },
+    { id: 'all', label: `All active${loading ? ' (…)' : c ? ` (${c.all})` : ''}` },
   ]
 }
 
@@ -37,7 +37,8 @@ const jobs = (n) => `${n} ${n === 1 ? 'job' : 'jobs'}`
  * "Showing N of M jobs": N the results after the owner's filters, M the jobs the selected view holds before them. "Showing M jobs" when no filter leaves anything out.
  * Both are counts of the whole list, not of the rows drawn so far. Without M (not loaded yet) only N is said.
  */
-export function shownCountText(total, viewTotal) {
+export function shownCountText(total, viewTotal, { loading = false } = {}) {
+  if (loading) return 'Showing … jobs'
   if (!Number.isInteger(total)) return null
   if (!Number.isInteger(viewTotal) || total >= viewTotal) return `Showing ${jobs(total)}`
   return `Showing ${total} of ${jobs(viewTotal)}`

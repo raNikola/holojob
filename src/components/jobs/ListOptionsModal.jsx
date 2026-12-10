@@ -36,11 +36,12 @@ export default function ListOptionsModal() {
   useEffect(() => { load() }, [load])
 
   const close = useCallback(() => setOpen(false), [])
-  if (!saved) return null
-  const draft = form ?? saved
+  // The icon is always there (a control's presence never depends on loading): until the saved options have been read the form shows the defaults and Apply waits.
+  const draft = form ?? saved ?? listOptionsForm(LIST_OPTION_DEFAULTS)
   const set = (key) => (event) => setForm({ ...draft, [key]: event.target.value })
-  const openModal = () => { setForm(saved); setMessage(null); setOpen(true) }
+  const openModal = () => { setForm(saved); setMessage(saved ? null : 'The saved list options are still loading.'); setOpen(true); if (!saved) load() }
   const apply = async () => {
+    if (!saved) return
     setBusy(true)
     const result = await saveGateSettings(listOptionsPatch(draft), false).catch((e) => ({ errors: [e.message] }))
     setBusy(false)
@@ -104,7 +105,7 @@ export default function ListOptionsModal() {
             <button type="button" disabled={busy} onClick={() => setForm(listOptionsForm(LIST_OPTION_DEFAULTS))} className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800">Restore defaults</button>
             <span className="ml-auto flex items-center gap-2">
               <button type="button" disabled={busy} onClick={close} className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800">Cancel</button>
-              <button type="button" disabled={busy} onClick={apply} className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50">Apply</button>
+              <button type="button" disabled={busy || !saved} onClick={apply} className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50">Apply</button>
             </span>
           </div>
           {message && <p role="status" className="text-xs text-red-600">{message}</p>}

@@ -64,8 +64,22 @@ const PEOPLE_AFTER = /^\W{0,2}\s*(?:workers|employees|colleagues|staff|teammates
 const ALLOWANCE_BEFORE = /\b(?:weeks?|days?|months?|benefits?|perks?|stipend|policy|programme?)\b[^.;\n]{0,25}$/
 const ALLOWANCE_AFTER = /^\W{0,2}\s*(?:each|per|a|every)\s+(?:year|month|quarter)\b|^\W{0,2}\s*annually\b/
 
+// The same ad text is read on every list request (the work mode of each row), and the regexes over a long description cost most of a warm request on the real list
+// (measured 2026-12-10: about 6 s of 24 s over 12 requests). The answer depends on the text only, so it is held by the text, bounded.
+const REMOTE_MEMO = new Map()
+const REMOTE_MEMO_MAX = 60000
+
 /** The phrase of the ad text that says the job is fully remote, or null. Tags and case are ignored. */
 export function clearRemoteText(description) {
+  const key = String(description || '')
+  if (REMOTE_MEMO.has(key)) return REMOTE_MEMO.get(key)
+  const found = findClearRemote(key)
+  if (REMOTE_MEMO.size >= REMOTE_MEMO_MAX) REMOTE_MEMO.clear()
+  REMOTE_MEMO.set(key, found)
+  return found
+}
+
+function findClearRemote(description) {
   const text = String(description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/\u2019/g, "'").toLowerCase()
   for (const pattern of CLEAR_REMOTE) {
     for (const m of text.matchAll(new RegExp(pattern.source, 'g'))) {

@@ -1,6 +1,8 @@
 import ListOptionsModal from './ListOptionsModal'
 import { fitTabs } from '../../modules/jobs/fitTabs'
 
+// Before the first answer: the tabs are there, their counters say "…" (a control's presence depends on the mode only, never on loading).
+const NOT_LOADED_FIT = { view: 'recommended', counts: null }
 const MODES = [{ id: 'active', label: 'Active' }, { id: 'all', label: 'History' }]
 
 /**
@@ -8,11 +10,11 @@ const MODES = [{ id: 'active', label: 'Active' }, { id: 'all', label: 'History' 
  * which is the first level (a filled segmented control). Recommended is not exclusive, so an ad can be in a band tab and in Recommended. Without the Settings minimum
  * the Recommended view shows every ad and says so.
  */
-export function FitViewToggle({ fit, onFitView }) {
+export function FitViewToggle({ fit, onFitView, loading = false }) {
   if (!fit) return null
   return (
     <div role="group" aria-label="Which active jobs to show" className="flex flex-wrap items-end gap-x-1">
-      {fitTabs(fit).map(({ id, label }) => {
+      {fitTabs(fit, { loading }).map(({ id, label }) => {
         const open = fit.view === id
         return (
           <button key={id} type="button" aria-pressed={open} onClick={() => onFitView(id)}
@@ -59,7 +61,7 @@ export function FitCountTags({ fit }) {
  * JobFilters puts the filters under it in the same block. All of it is held by the screen in memory: nothing here is saved.
  * `tabs` is false when the list route is off (demo data, no API): only the count shows.
  */
-export default function JobListControls({ mode, onMode, recent, onRecent, windowDays = null, fit = null, onFitView = () => {}, shownText = null, note = null, tabs = true }) {
+export default function JobListControls({ mode, onMode, recent, onRecent, windowDays = null, fit = null, onFitView = () => {}, shownText = null, note = null, tabs = true, loading = false }) {
   return (
     <div className="mb-3 space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -78,11 +80,11 @@ export default function JobListControls({ mode, onMode, recent, onRecent, window
             ))}
           </div>
         )}
-        {tabs && mode === 'active' && fit && (
+        {tabs && mode === 'active' && (
           <>
             <span aria-hidden="true" className="h-5 w-px bg-stone-300 dark:bg-stone-700" />
-            <FitViewToggle fit={fit} onFitView={onFitView} />
-            <FitCountTags fit={fit} />
+            <FitViewToggle fit={fit ?? NOT_LOADED_FIT} onFitView={onFitView} loading={loading || !fit} />
+            {!loading && <FitCountTags fit={fit} />}
           </>
         )}
         {tabs && mode === 'all' && (
@@ -94,10 +96,10 @@ export default function JobListControls({ mode, onMode, recent, onRecent, window
         <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600 dark:text-stone-400">
           {shownText && <span>{shownText}</span>}
           {note && <span className="text-xs text-teal-700 dark:text-teal-300">{note}</span>}
-          {tabs && mode === 'active' && fit && <ListOptionsModal />}
+          {tabs && mode === 'active' && <ListOptionsModal />}
         </span>
       </div>
-      {tabs && mode === 'active' && fit?.view === 'recommended' && !fit.applied && (
+      {tabs && mode === 'active' && !loading && fit?.view === 'recommended' && !fit.applied && (
         <p className="text-xs text-amber-700 dark:text-amber-300">The minimum fit score could not be read from Settings, so every active ad is shown.</p>
       )}
     </div>

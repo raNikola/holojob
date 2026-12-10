@@ -4,7 +4,7 @@ Personal job-hunt pipeline in Podman on a home server (DS9). Single user (DECISI
 
 ## Always
 
-- **Branch for the owner's packages (owner, 2026-12-10):** commit them to the branch `list-cleanup`, in the main checkout `/srv/holojob`. Do not make a new worktree or a new branch for them.
+- **Branch for the owner's packages (owner, 2026-12-10):** commit them to the branch `list-cleanup`, in its worktree `/srv/holojob/.claude/worktrees/list-cleanup` (the owner merges it into main with `--ff-only`). Do not make a new worktree or a new branch for them.
 - Work only inside /srv/holojob. Do not read other projects under /srv (applypack, jobapply).
 - Never print secret values (passwords, keys, tokens) from any file; refer to them by name only. Do not read `data/secrets/`.
 - Never `cat`, dump, grep out or print values from the owner's private files under `data/` (profile, intelligence incl. `atsKeywordBank`, CVs, resumes, applications, `data/cache`), not even filtered or truncated: tool output goes to the model provider. Use `.venv/bin/python scripts/inspect-private-data.py FILE` (shape, counts, hashes). Analysis scripts print counts, ids and public ad titles only.

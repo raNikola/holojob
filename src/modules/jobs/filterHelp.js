@@ -1,6 +1,7 @@
+import { ALL_SEARCH_NOTE } from './jobListView.js'
 /** Tooltip texts of the Jobs filters. Each says what the filter does in `filterJobs` (jobFilters.js), not what it might be expected to do. */
 export const FILTER_HELP = {
-  searchText: 'Type a word and press Enter to add it (up to 3, each its own tag). Keeps jobs whose title, company, location, source, provider, description or search term contains ANY of the words. Case does not matter. Other filters still apply on top (AND).',
+  searchText: 'Type a word and press Enter to add it (up to 3, each its own tag). Keeps jobs whose title, company, location, source, provider, description or search term contains ANY of the words. Case does not matter. Other filters still apply on top (AND). ' + ALL_SEARCH_NOTE,
   location: 'Type a place and press Enter to add it (up to 3). Keeps jobs whose location text contains ANY of them. Case does not matter; a job with no location is hidden once you add one.',
   site: 'Where the ad was found: LinkedIn, Infostud, or a company career page such as nebius. Tick several to see them together; none ticked shows all.',
   status: 'Your own status for the job. “applied” lists jobs that have an application in the tracker, and shows nothing until the tracker has loaded.',

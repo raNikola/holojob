@@ -8,7 +8,7 @@ import JobFilters from '../../src/components/jobs/JobFilters.jsx'
 import JobListControls from '../../src/components/jobs/JobListControls.jsx'
 import JobTable from '../../src/components/jobs/JobTable.jsx'
 import {
-  ALL_SEARCH_NOTE, CLASS_FILTERS, EXPORT_NOTE, INCOMPLETE_FILTERED, INCOMPLETE_ROUTE, SAVED_IN_BROWSER, SERVER_ONLY_NOTE,
+  ALL_SEARCH_NOTE, CLASS_FILTERS, EXPORT_NOTE, INCOMPLETE_FILTERED, SAVED_IN_BROWSER, SERVER_ONLY_NOTE,
   applyAllControls as applyAll, classBadges, classFilterLabel, classOptions, filterComposed, listNotices, rowKind, selectableIds,
 } from '../../src/modules/jobs/jobListView.js'
 import { composeJobList as compose } from '../../src/modules/jobs/allAds.js'
@@ -247,9 +247,11 @@ describe('notices', () => {
     expect(texts({ mode: 'all', meta: null })).toEqual([INCOMPLETE_FILTERED])
   })
 
-  it('a 503 in All says it is incomplete', () => {
-    const notices = texts({ mode: 'all', status: 'error', error: 'x', rows: null, meta: null })
-    expect(notices).toContain(INCOMPLETE_ROUTE)
+  it('a failed list is one notice, also in All, and says it is incomplete there; the message has no doubled full stop', () => {
+    const notices = texts({ mode: 'all', status: 'error', error: 'The list could not be loaded (502).', rows: null, meta: null })
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toContain('This list is incomplete')
+    expect(notices[0]).not.toContain('..')
   })
 
   it('copies not collapsed are noted, a failure as an error', () => {

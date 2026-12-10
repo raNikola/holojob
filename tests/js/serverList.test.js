@@ -228,3 +228,55 @@ describe('select-all across pages', () => {
     expect(fs.existsSync(path.join(server.root, 'data/jobs'))).toBe(true)
   })
 })
+
+describe('a changed query (owner brief 2026-12-10)', () => {
+  const asked = (signals) => (url, options) => {
+    fetches.push(JSON.parse(options.body))
+    signals.push(options.signal)
+    return server.fetchFn(url, options)
+  }
+
+  it('cancels the read of a query that nobody wants any more, and shows only the last one', async () => {
+    const signals = []
+    loader = createServerListLoader({ fetchFn: asked(signals) })
+    const first = loader.setRequest(request({ mode: 'all' }))
+    const second = loader.setRequest(request({ mode: 'active' }))
+    await Promise.all([first, second])
+    expect(signals[0].aborted).toBe(true)
+    expect(signals[1].aborted).toBe(false)
+    expect(loader.getState()).toMatchObject({ status: 'ready', error: null })
+    expect(loader.getState().rows.length).toBeGreaterThan(0)
+  })
+
+  it('a run of quick changes is one read, of the last query', async () => {
+    loader = createServerListLoader({ fetchFn: wrap(), debounceMs: 20 })
+    await loader.setRequest(request({ mode: 'all' })) // the first read is not delayed
+    fetches.length = 0
+    const runs = ['a', 'ab', 'abc'].map((term) => loader.setRequest(request({ mode: 'all', filters: { searchText: [term] } })))
+    expect(loader.getState().status).toBe('loading') // the old rows stay, dimmed, while it waits
+    expect(loader.getState().rows.length).toBeGreaterThan(0)
+    await Promise.all(runs)
+    expect(fetches).toHaveLength(1)
+    expect(fetches[0].filters.searchText).toEqual(['abc'])
+  })
+
+  it('coming back to a query shows its held answer at once and reads it again behind it; a refresh drops what was held', async () => {
+    await loader.setRequest(request({ mode: 'active' }))
+    const held = loader.getState().rows.map((r) => r.jobId)
+    await loader.setRequest(request({ mode: 'all' }))
+    fetches.length = 0
+    const back = loader.setRequest(request({ mode: 'active' }))
+    expect(loader.getState()).toMatchObject({ status: 'ready', stale: false })
+    expect(loader.getState().rows.map((r) => r.jobId)).toEqual(held) // shown before the read answers
+    await back
+    expect(fetches).toHaveLength(1) // and read again
+    expect(loader.getState().refreshing).toBe(false)
+
+    await loader.setRequest(request({ mode: 'all' }))
+    await loader.refresh() // an import, saved Settings or a row's new status: what was held for the other query is not the list now
+    const again = loader.setRequest(request({ mode: 'active' }))
+    expect(loader.getState().status).toBe('loading')
+    await again
+    expect(loader.getState().status).toBe('ready')
+  })
+})
