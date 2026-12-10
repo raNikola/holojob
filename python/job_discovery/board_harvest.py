@@ -22,12 +22,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import ats_boards  # the six platforms added in phase 2: URLs, parsers (this directory is on sys.path wherever board_harvest is imported)
+
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("_board_harvest_atomic", Path(__file__).resolve().parent.parent / "job_scoring" / "atomic_write.py")
 _atomic = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_atomic)
 
-PLATFORMS = ("ashby", "greenhouse", "lever")
+PLATFORMS = ("ashby", "greenhouse", "lever")  # the platforms whose slugs are harvested from ad URLs and guessed from a company name (Look up)
+# Every platform a board can be on. The new ones are added by a pasted link or a starter pack only: a name-derived guess on them would cost 3 requests per platform
+# and cannot tell whose board it is (ApplyPack ADR 0017: "wise" on Greenhouse is a farm-supply firm).
+KNOWN_PLATFORMS = PLATFORMS + ats_boards.NEW_PLATFORMS
 VERSION = 1
 SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
 RESERVED = {"embed", "jobs", "job", "careers", "api", "v1", "boards", "www", "apply"}
@@ -37,6 +42,7 @@ _GREENHOUSE_HOSTS = {"boards.greenhouse.io", "job-boards.greenhouse.io", "boards
 _LEVER_HOSTS = {"jobs.lever.co", "jobs.eu.lever.co"}
 
 API = {
+    **ats_boards.LIST_URLS,
     "ashby": ["https://api.ashbyhq.com/posting-api/job-board/{slug}"],
     "greenhouse": ["https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"],
     "lever": ["https://api.lever.co/v0/postings/{slug}?mode=json&limit=1", "https://api.eu.lever.co/v0/postings/{slug}?mode=json&limit=1"],
@@ -170,31 +176,41 @@ def candidate_slugs(root: Path | None = None) -> dict[str, list[str]]:
     return {p: sorted(s for s in (mine.get(p) or {}) if isinstance(s, str) and SLUG.match(s)) for p in PLATFORMS}
 
 
-def probe(platform: str, slug: str, get) -> tuple[str, int]:
+def probe(platform: str, slug: str, get, info: dict | None = None) -> tuple[str, int]:
     """(status, postings) from the board's public API: the same request `verify` makes, with the reason it failed.
 
-    Status words are the ones `board_health` stores: `ok` (a postings list, possibly empty), `slug_gone` (404 / 410), `auth` (401 / 403),
-    `rate_limit` (429), `server` (5xx), `network` (no answer), `bad_payload` (200 with another shape), `unknown`. When a platform has more than
-    one host (Lever's EU instance) the first host that answers with a list wins, else the most telling failure of the hosts. No AI, no LinkedIn."""
+    Status words are the ones `board_health` stores: `ok` (a postings list, possibly empty), `slug_gone` (404 / 410, or a redirect where the platform answers a dead slug with one),
+    `auth` (401 / 403), `rate_limit` (429), `server` (5xx), `network` (no answer), `bad_payload` (200 with another shape), `demo` (a vendor's shared demo board), `unknown`. When a
+    platform has more than one host (Lever's EU instance) the first host that answers with a list wins, else the most telling failure of the hosts. No AI, no LinkedIn.
+    `info`, when given, receives `name` when the answer itself names the company (`ats_boards.company_hint`): no extra request."""
     worst = "unknown"
-    rank = {"slug_gone": 1, "bad_payload": 2, "auth": 3, "server": 4, "rate_limit": 5, "network": 6}  # a later one says more about a board that may be alive
+    rank = {"slug_gone": 1, "bad_payload": 2, "demo": 2, "auth": 3, "server": 4, "rate_limit": 5, "network": 6}  # a later one says more about a board that may be alive
+    no_redirect = platform in ats_boards.NO_REDIRECT
     for template in API[platform]:
         try:
-            response = get(template.format(slug=slug))
+            url = template.format(slug=slug)
+            response = get(url, allow_redirects=False) if no_redirect else get(url)
         except Exception:  # a network error: this host did not answer
             status = "network"
         else:
             code = getattr(response, "status_code", 0)
             if code == 200:
                 try:
-                    data = response.json()
+                    if platform in ats_boards.NEW_PLATFORMS:
+                        postings = ats_boards.postings_of(platform, response)
+                    else:
+                        data = response.json()
+                        postings = data.get("jobs") if isinstance(data, dict) else data if platform == "lever" else None
+                except ats_boards.DemoBoard:
+                    return "demo", 0
                 except Exception:
-                    data = None
-                postings = data.get("jobs") if isinstance(data, dict) else data if platform == "lever" else None
+                    postings = None
                 if isinstance(postings, list):
+                    if info is not None and platform in ats_boards.NEW_PLATFORMS:
+                        info["name"] = ats_boards.company_hint(platform, postings, response)
                     return "ok", len(postings)
                 status = "bad_payload"
-            elif code in (404, 410):
+            elif code in (404, 410) or (no_redirect and 300 <= code < 400):
                 status = "slug_gone"
             elif code in (401, 403):
                 status = "auth"

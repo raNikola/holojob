@@ -42,6 +42,19 @@ describe('/api/watchlist', () => {
     expect(calls).toEqual([{ command: 'add', input: { name: 'Acme' } }, { command: 'resolve', input: { key: 'acme' } }, { command: 'reprobe', input: { key: 'acme' } }])
   })
 
+  it('routes the link paste and the starter packs, each with only its own field', async () => {
+    cli({ ok: true, companies: [], segments: [] })
+    await fetch(`${base}/api/watchlist/packs`)
+    await post('/api/watchlist/add-links', { text: 'https://acme.recruitee.com', key: 'x', boards: [1] })
+    await post('/api/watchlist/import-pack', { segments: ['remote-first'], text: 'x' })
+    expect(calls).toEqual([
+      { command: 'packs', input: null },
+      { command: 'add-links', input: { text: 'https://acme.recruitee.com' } },
+      { command: 'import-pack', input: { segments: ['remote-first'] } },
+    ])
+    expect((await fetch(`${base}/api/watchlist/packs`, { method: 'POST' })).status).toBe(405)
+  })
+
   it('answers 400 for a refusal, 405 for a wrong method and ignores other paths', async () => {
     cli({ ok: false, errors: ['a company name is needed'] })
     expect((await post('/api/watchlist/add', {})).status).toBe(400)

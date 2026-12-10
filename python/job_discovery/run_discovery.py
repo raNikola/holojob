@@ -343,7 +343,7 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
                 provider, name, search_terms, locations, remote_filters, country, stage=stage_run.open_source(name)
             )
             run_log.add_source(record, name, outcome)
-            if name in board_harvest.PLATFORMS:  # how each company board answered, for the health of the watched companies (board_health.py; never raises)
+            if name in board_harvest.KNOWN_PLATFORMS:  # how each company board answered, for the health of the watched companies (board_health.py; never raises)
                 board_health.record_outcome(name, outcome)
             record["sources"][-1]["textCheck"] = role_filter.text_check_counts(name)
             role_filter.begin_text_check(None)

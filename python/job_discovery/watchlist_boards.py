@@ -1,0 +1,163 @@
+"""Adding boards to the watchlist by pasted link, and starter packs (owner brief 2026-12-10, phase 2).
+
+Benchmark: ApplyPack `src/web/add-company.ts` (several links, one board each), `src/ats-probe.ts` (probe before adding) and `src/starter-packs/` with ADR 0017 (a catalog of
+hand-verified pinned boards; a board is accepted only with at least one posting; every company not added is listed, never dropped). The store and the key are `watchlist.py`'s:
+there is no second registry. No AI call and no LinkedIn request anywhere in here; the only requests are one public board request per link or pinned board.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from pathlib import Path
+
+import ats_boards
+import board_harvest
+import board_health
+import watchlist as wl
+
+MAX_LINKS = 40  # per paste
+PACKS_FILE = Path(__file__).resolve().parent / "starter_packs.json"
+SAY = {
+    "slug_gone": "no board answers under this address (404 or redirect)",
+    "auth": "the board is gated (401/403)",
+    "rate_limit": "the vendor answered 429: try again later",
+    "server": "the vendor answered with a server error",
+    "network": "the vendor could not be reached",
+    "bad_payload": "the answer is not this platform's posting list",
+    "demo": "the vendor's shared demo board, not this company's",
+    "unknown": "the vendor answered in a way that is not understood",
+}
+
+
+def board_of_link(link: str) -> tuple[str, str] | None:
+    """(platform, slug) of a board or posting link on any of the nine platforms; None for any other link."""
+    return board_harvest.slug_from_url(link) or ats_boards.board_from_url(link)
+
+
+def split_links(text) -> list[str]:
+    """The links in a pasted text, in order, once each. Anything that is not a link is kept as it is (it is reported, never dropped)."""
+    seen: list[str] = []
+    for part in re.split(r"[\s,;]+", str(text or "")):
+        part = part.strip().strip("<>\"'")
+        if part and part not in seen:
+            seen.append(part)
+    return seen
+
+
+def _board_name(platform: str, slug: str, hint: str, get) -> str:
+    if platform == "greenhouse":
+        try:
+            reply = get(wl.GREENHOUSE_NAME.format(slug=slug))
+            title = reply.json().get("name") if reply.status_code == 200 else None
+            if title:
+                return " ".join(str(title).split())[: wl.MAX_NAME]
+        except Exception:
+            pass
+    return " ".join(str(hint or "").split())[: wl.MAX_NAME] or ats_boards.humanise(slug)[: wl.MAX_NAME]
+
+
+def _put_board(data: dict, name: str, board: dict, origin: str, at: str) -> str:
+    """Add the board to the company of that name (created when new). Returns "added", "board_added" (the company was already watched) or "exists"."""
+    key = wl.company_key(name)
+    entry = data["companies"].get(key)
+    state = "added"
+    if entry is None:
+        entry = data["companies"][key] = {"name": name, "names": [name], "addedAt": at, "resolvedAt": at, "linkedin": None, "boards": [], "origin": origin}
+    else:
+        state = "board_added"
+        if name not in entry.get("names", []):
+            entry["names"] = [*entry.get("names", []), name][-10:]
+    boards = entry.setdefault("boards", [])
+    if any(b.get("platform") == board["platform"] and str(b.get("slug")).lower() == board["slug"].lower() for b in boards if isinstance(b, dict)):
+        return "exists"
+    boards.append(board)
+    entry["resolvedAt"] = entry.get("resolvedAt") or at
+    return state
+
+
+def _store(results: list[dict], origin_of, extra: dict) -> dict:
+    """Write every `found` row under the lock; a row that does not fit gets `limit`, a read failure of the file stops it with the file untouched."""
+    with wl._locked():
+        try:
+            data = wl.read()
+        except wl.WatchlistError as exc:
+            return {"ok": False, "errors": [f"{exc}; fix or remove the file, it was left as it is"]}
+        at = wl.now_iso()
+        for row in results:
+            if row["state"] != "found":
+                continue
+            if wl.company_key(row["name"]) not in data["companies"] and len(data["companies"]) >= wl.MAX_COMPANIES:
+                row.update(state="limit", reason=f"the watchlist holds {wl.MAX_COMPANIES} companies at most")
+                continue
+            board = {"platform": row["platform"], "slug": row["slug"], "postings": row["postings"], "verifiedAt": at, "nameMatch": None, **extra}
+            row["state"] = _put_board(data, row["name"], board, origin_of(row), at)
+        wl._write(data)
+    return {"ok": True, "results": results, **wl.view(data)}
+
+
+def add_links(text, get=wl._http_get, sleep=time.sleep) -> dict:
+    """Watch the companies behind several pasted board links at once. Each link is read as a board of one of nine platforms and asked once (`board_harvest.probe`); it is stored
+    only when it answered with a postings list. A link that is not a board, a board that does not answer and a vendor demo board are reported with the reason, never dropped
+    silently. A board with no posting is stored (the owner pasted it on purpose): its health will say Quiet."""
+    links = split_links(text)
+    if not links:
+        return {"ok": False, "errors": ["paste at least one link to a company's job board"]}
+    if len(links) > MAX_LINKS:
+        return {"ok": False, "errors": [f"at most {MAX_LINKS} links at a time ({len(links)} pasted)"]}
+    results, probes = [], []
+    for i, link in enumerate(links):
+        board = board_of_link(link)
+        if board is None:
+            results.append({"link": link, "state": "not_a_board", "reason": "not a board link of Ashby, Greenhouse, Lever, Recruitee, Breezy, BambooHR, Pinpoint, Personio or Teamtailor"})
+            continue
+        platform, slug = board
+        if i:
+            sleep(0.4)
+        info: dict = {}
+        status, postings = board_harvest.probe(platform, slug, get, info)
+        probes.append((platform, slug, status, postings if status == "ok" else None))
+        if status != "ok":
+            results.append({"link": link, "state": "unreachable", "platform": platform, "slug": slug, "status": status, "reason": SAY.get(status, SAY["unknown"])})
+            continue
+        results.append({"link": link, "state": "found", "platform": platform, "slug": slug, "postings": postings, "name": _board_name(platform, slug, info.get("name", ""), get)})
+    board_health.record_many(probes)
+    return _store(results, lambda row: "link", {})
+
+
+def packs() -> dict:
+    """The starter-pack segments with how many of their companies are already watched. No network."""
+    catalog = json.loads(PACKS_FILE.read_text(encoding="utf-8"))
+    data = wl._safe_read()
+    boards = {(b.get("platform"), str(b.get("slug")).lower()) for e in data["companies"].values() for b in e.get("boards") or [] if isinstance(b, dict)}
+    segments = []
+    for segment in catalog["segments"]:
+        members = [c for c in catalog["companies"] if c["segment"] == segment["id"]]
+        segments.append({**segment, "total": len(members), "watched": sum(1 for c in members if (c["platform"], c["slug"].lower()) in boards), "names": [c["name"] for c in members]})
+    return {"ok": True, "segments": segments, "source": catalog["$comment"]}
+
+
+def import_pack(segment_ids, get=wl._http_get, sleep=time.sleep) -> dict:
+    """Watch the companies of the chosen starter-pack segments. Each pinned board is asked once and stored only when it answers with at least one posting (ADR 0017: a 200 with
+    no postings proves nothing, and Pinpoint's demo board is refused). Every company that is not added is listed with its reason. Nothing is guessed: no other slug is tried."""
+    catalog = json.loads(PACKS_FILE.read_text(encoding="utf-8"))
+    wanted = [str(x) for x in segment_ids] if isinstance(segment_ids, list) else []
+    known = {s["id"] for s in catalog["segments"]}
+    if not wanted or any(w not in known for w in wanted):
+        return {"ok": False, "errors": ["choose one or more of the starter-pack segments: " + ", ".join(sorted(known))]}
+    results, probes = [], []
+    for i, entry in enumerate(c for c in catalog["companies"] if c["segment"] in wanted):
+        if i:
+            sleep(0.4)
+        status, postings = board_harvest.probe(entry["platform"], entry["slug"], get)
+        probes.append((entry["platform"], entry["slug"], status, postings if status == "ok" else None))
+        base = {"name": entry["name"], "platform": entry["platform"], "slug": entry["slug"], "segment": entry["segment"]}
+        if status != "ok":
+            results.append({**base, "state": "unresolved", "status": status, "reason": SAY.get(status, SAY["unknown"])})
+        elif postings < 1:
+            results.append({**base, "state": "unresolved", "status": "empty", "reason": "the board answers but holds no posting now, so nothing proves it is this company's"})
+        else:
+            results.append({**base, "state": "found", "postings": postings})
+    board_health.record_many(probes)
+    return _store(results, lambda row: f"pack:{row['segment']}", {"pinned": True})

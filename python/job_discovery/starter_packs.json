@@ -1,0 +1,636 @@
+{
+ "$comment": "Starter packs of company boards. Source: ApplyPack src/starter-packs/catalog.json (hand-verified against the live vendor APIs on 2026-08-31, re-checked 2026-10-29, ADR 0017), only the entries on platforms Holojob reads (Greenhouse, Ashby, Lever, Recruitee, Breezy, BambooHR, Pinpoint, Personio, Teamtailor); Workable, Rippling and SmartRecruiters entries are left out. Not re-verified here: the import asks each board before adding it and lists every board that does not answer with at least one posting.",
+ "segments": [
+  {
+   "id": "php-laravel",
+   "label": "PHP, Laravel & CMS platforms",
+   "blurb": "Laravel and Symfony shops, WordPress/Drupal hosts and agencies, and commerce platforms built on PHP."
+  },
+  {
+   "id": "js-infra",
+   "label": "JavaScript infrastructure & dev tools",
+   "blurb": "Hosting, databases, observability and CI companies whose own product is written in TypeScript."
+  },
+  {
+   "id": "js-product",
+   "label": "JS/TS product & headless CMS",
+   "blurb": "Product companies with a Node/TypeScript back end and a large front-end surface."
+  },
+  {
+   "id": "remote-first",
+   "label": "Remote-first, worldwide",
+   "blurb": "All-remote or distributed-by-default employers that hire outside their head-office country."
+  },
+  {
+   "id": "ua-friendly",
+   "label": "UA-friendly remote",
+   "blurb": "Ukrainian-founded companies and employers with documented hiring in Ukraine."
+  },
+  {
+   "id": "us-product",
+   "label": "US product companies",
+   "blurb": "Fintech, marketplaces, developer platforms and media hiring mostly in the United States."
+  },
+  {
+   "id": "eu-product",
+   "label": "European product companies",
+   "blurb": "Product companies with public boards in Sweden, Denmark, the Netherlands and the UK."
+  }
+ ],
+ "companies": [
+  {
+   "name": "Kinsta",
+   "segment": "php-laravel",
+   "platform": "lever",
+   "slug": "kinsta"
+  },
+  {
+   "name": "Pressable",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "pressable"
+  },
+  {
+   "name": "SiteGround",
+   "segment": "php-laravel",
+   "platform": "lever",
+   "slug": "siteground"
+  },
+  {
+   "name": "Hostinger",
+   "segment": "php-laravel",
+   "platform": "ashby",
+   "slug": "hostinger"
+  },
+  {
+   "name": "GoDaddy",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "godaddy"
+  },
+  {
+   "name": "Duda",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "duda"
+  },
+  {
+   "name": "Platform.sh",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "platformsh"
+  },
+  {
+   "name": "Mollie",
+   "segment": "php-laravel",
+   "platform": "ashby",
+   "slug": "mollie"
+  },
+  {
+   "name": "Paddle",
+   "segment": "php-laravel",
+   "platform": "ashby",
+   "slug": "paddle"
+  },
+  {
+   "name": "SumUp",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "sumup"
+  },
+  {
+   "name": "VTEX",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "vtex"
+  },
+  {
+   "name": "Mirakl",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "mirakl"
+  },
+  {
+   "name": "Spryker",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "spryker"
+  },
+  {
+   "name": "Lightspeed",
+   "segment": "php-laravel",
+   "platform": "ashby",
+   "slug": "lightspeedhq"
+  },
+  {
+   "name": "Ibexa",
+   "segment": "php-laravel",
+   "platform": "recruitee",
+   "slug": "ibexa"
+  },
+  {
+   "name": "Moodle",
+   "segment": "php-laravel",
+   "platform": "bamboohr",
+   "slug": "moodle"
+  },
+  {
+   "name": "Rocket.Chat",
+   "segment": "php-laravel",
+   "platform": "greenhouse",
+   "slug": "rocketchat"
+  },
+  {
+   "name": "Kit",
+   "segment": "php-laravel",
+   "platform": "ashby",
+   "slug": "kit"
+  },
+  {
+   "name": "Perforce",
+   "segment": "php-laravel",
+   "platform": "lever",
+   "slug": "perforce"
+  },
+  {
+   "name": "Vercel",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "vercel"
+  },
+  {
+   "name": "Netlify",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "netlify"
+  },
+  {
+   "name": "Cloudflare",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "cloudflare"
+  },
+  {
+   "name": "Fastly",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "fastly"
+  },
+  {
+   "name": "Supabase",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "supabase"
+  },
+  {
+   "name": "Neon",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "neon"
+  },
+  {
+   "name": "PlanetScale",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "planetscale"
+  },
+  {
+   "name": "Cockroach Labs",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "cockroachlabs"
+  },
+  {
+   "name": "Railway",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "railway"
+  },
+  {
+   "name": "Render",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "render"
+  },
+  {
+   "name": "Fly.io",
+   "segment": "js-infra",
+   "platform": "bamboohr",
+   "slug": "flyio"
+  },
+  {
+   "name": "Temporal",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "temporal"
+  },
+  {
+   "name": "Sentry",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "sentry"
+  },
+  {
+   "name": "Grafana Labs",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "grafanalabs"
+  },
+  {
+   "name": "PostHog",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "posthog"
+  },
+  {
+   "name": "LaunchDarkly",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "launchdarkly"
+  },
+  {
+   "name": "CircleCI",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "circleci"
+  },
+  {
+   "name": "Buildkite",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "buildkite"
+  },
+  {
+   "name": "StackBlitz",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "stackblitz"
+  },
+  {
+   "name": "Coder",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "coder"
+  },
+  {
+   "name": "Checkly",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "checkly"
+  },
+  {
+   "name": "Algolia",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "algolia"
+  },
+  {
+   "name": "WorkOS",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "workos"
+  },
+  {
+   "name": "Resend",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "resend"
+  },
+  {
+   "name": "Descope",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "descope"
+  },
+  {
+   "name": "Replit",
+   "segment": "js-infra",
+   "platform": "ashby",
+   "slug": "replit"
+  },
+  {
+   "name": "JetBrains",
+   "segment": "js-infra",
+   "platform": "greenhouse",
+   "slug": "jetbrains"
+  },
+  {
+   "name": "Linear",
+   "segment": "js-product",
+   "platform": "ashby",
+   "slug": "linear"
+  },
+  {
+   "name": "Vanta",
+   "segment": "js-product",
+   "platform": "ashby",
+   "slug": "vanta"
+  },
+  {
+   "name": "Sanity",
+   "segment": "js-product",
+   "platform": "ashby",
+   "slug": "sanity"
+  },
+  {
+   "name": "Contentful",
+   "segment": "js-product",
+   "platform": "greenhouse",
+   "slug": "contentful"
+  },
+  {
+   "name": "Storyblok",
+   "segment": "js-product",
+   "platform": "greenhouse",
+   "slug": "storyblok"
+  },
+  {
+   "name": "Hygraph",
+   "segment": "js-product",
+   "platform": "recruitee",
+   "slug": "hygraph"
+  },
+  {
+   "name": "Webflow",
+   "segment": "js-product",
+   "platform": "ashby",
+   "slug": "webflow"
+  },
+  {
+   "name": "Amplitude",
+   "segment": "js-product",
+   "platform": "ashby",
+   "slug": "amplitude"
+  },
+  {
+   "name": "Mixpanel",
+   "segment": "js-product",
+   "platform": "greenhouse",
+   "slug": "mixpanel"
+  },
+  {
+   "name": "Twilio",
+   "segment": "js-product",
+   "platform": "greenhouse",
+   "slug": "twilio"
+  },
+  {
+   "name": "Typeform",
+   "segment": "js-product",
+   "platform": "greenhouse",
+   "slug": "typeform"
+  },
+  {
+   "name": "Miro",
+   "segment": "js-product",
+   "platform": "ashby",
+   "slug": "miro"
+  },
+  {
+   "name": "SurveyMonkey",
+   "segment": "js-product",
+   "platform": "ashby",
+   "slug": "surveymonkey"
+  },
+  {
+   "name": "Contentsquare",
+   "segment": "js-product",
+   "platform": "lever",
+   "slug": "contentsquare"
+  },
+  {
+   "name": "GitLab",
+   "segment": "remote-first",
+   "platform": "greenhouse",
+   "slug": "gitlab"
+  },
+  {
+   "name": "Canonical",
+   "segment": "remote-first",
+   "platform": "greenhouse",
+   "slug": "canonical"
+  },
+  {
+   "name": "Zapier",
+   "segment": "remote-first",
+   "platform": "ashby",
+   "slug": "zapier"
+  },
+  {
+   "name": "Toptal",
+   "segment": "remote-first",
+   "platform": "lever",
+   "slug": "toptal"
+  },
+  {
+   "name": "Turing",
+   "segment": "remote-first",
+   "platform": "greenhouse",
+   "slug": "turing"
+  },
+  {
+   "name": "Andela",
+   "segment": "remote-first",
+   "platform": "ashby",
+   "slug": "andela"
+  },
+  {
+   "name": "Percona",
+   "segment": "remote-first",
+   "platform": "ashby",
+   "slug": "percona"
+  },
+  {
+   "name": "Elastic",
+   "segment": "remote-first",
+   "platform": "greenhouse",
+   "slug": "elastic"
+  },
+  {
+   "name": "Preply",
+   "segment": "ua-friendly",
+   "platform": "ashby",
+   "slug": "preply"
+  },
+  {
+   "name": "Restream",
+   "segment": "ua-friendly",
+   "platform": "ashby",
+   "slug": "restream"
+  },
+  {
+   "name": "Solidgate",
+   "segment": "ua-friendly",
+   "platform": "ashby",
+   "slug": "solidgate"
+  },
+  {
+   "name": "Reface",
+   "segment": "ua-friendly",
+   "platform": "breezy",
+   "slug": "reface"
+  },
+  {
+   "name": "Lemon.io",
+   "segment": "ua-friendly",
+   "platform": "ashby",
+   "slug": "lemon-io"
+  },
+  {
+   "name": "Namecheap",
+   "segment": "ua-friendly",
+   "platform": "recruitee",
+   "slug": "namecheap"
+  },
+  {
+   "name": "Wirex",
+   "segment": "ua-friendly",
+   "platform": "bamboohr",
+   "slug": "wirex"
+  },
+  {
+   "name": "N-iX",
+   "segment": "ua-friendly",
+   "platform": "greenhouse",
+   "slug": "nix"
+  },
+  {
+   "name": "Ajax Systems",
+   "segment": "ua-friendly",
+   "platform": "lever",
+   "slug": "ajax"
+  },
+  {
+   "name": "Genesis",
+   "segment": "ua-friendly",
+   "platform": "breezy",
+   "slug": "gen-tech"
+  },
+  {
+   "name": "Pantheon",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "pantheon"
+  },
+  {
+   "name": "Acquia",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "acquia"
+  },
+  {
+   "name": "TaskRabbit",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "taskrabbit"
+  },
+  {
+   "name": "Wikimedia Foundation",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "wikimedia"
+  },
+  {
+   "name": "Doximity",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "doximity"
+  },
+  {
+   "name": "Lattice",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "lattice"
+  },
+  {
+   "name": "Gusto",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "gusto"
+  },
+  {
+   "name": "Square (Block)",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "block"
+  },
+  {
+   "name": "Affirm",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "affirm"
+  },
+  {
+   "name": "Betterment",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "betterment"
+  },
+  {
+   "name": "Reddit",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "reddit"
+  },
+  {
+   "name": "MongoDB",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "mongodb"
+  },
+  {
+   "name": "Attentive",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "attentive"
+  },
+  {
+   "name": "HigherLogic",
+   "segment": "us-product",
+   "platform": "greenhouse",
+   "slug": "higherlogic"
+  },
+  {
+   "name": "Plaid",
+   "segment": "us-product",
+   "platform": "ashby",
+   "slug": "plaid"
+  },
+  {
+   "name": "Scribd / Everand",
+   "segment": "us-product",
+   "platform": "ashby",
+   "slug": "scribdinc"
+  },
+  {
+   "name": "Spotify",
+   "segment": "eu-product",
+   "platform": "lever",
+   "slug": "spotify"
+  },
+  {
+   "name": "Pleo",
+   "segment": "eu-product",
+   "platform": "ashby",
+   "slug": "pleo"
+  },
+  {
+   "name": "Channable",
+   "segment": "eu-product",
+   "platform": "recruitee",
+   "slug": "channable"
+  },
+  {
+   "name": "Digital Science",
+   "segment": "eu-product",
+   "platform": "pinpoint",
+   "slug": "digitalscience"
+  },
+  {
+   "name": "Buffer",
+   "segment": "remote-first",
+   "platform": "ashby",
+   "slug": "buffer"
+  }
+ ]
+}

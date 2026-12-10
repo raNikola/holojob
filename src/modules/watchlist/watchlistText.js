@@ -58,9 +58,28 @@ const STATUS_WORDS = {
   server: 'vendor error (5xx)',
   network: 'unreachable',
   bad_payload: 'answer unreadable',
+  demo: "the vendor's shared demo board",
   unknown: 'unknown error',
 }
 export const statusWord = (status) => STATUS_WORDS[status] || '—'
+
+const STATE_WORDS = {
+  added: 'added',
+  board_added: 'board added to a company already watched',
+  exists: 'already watched',
+  unreachable: 'not added',
+  unresolved: 'not added',
+  not_a_board: 'not added',
+  limit: 'not added',
+}
+
+/** One line per outcome of a pasted link or a starter-pack company: what happened and why. Every row that was not added says why. */
+export function resultLine(row) {
+  const who = row.name ? `${row.name} (${row.platform}/${row.slug})` : row.platform ? `${row.platform}/${row.slug}` : row.link
+  const word = STATE_WORDS[row.state] || row.state
+  const plain = row.state === 'added' || row.state === 'board_added' ? ` — ${row.postings} postings` : ''
+  return `${who}: ${word}${plain}${row.reason ? ` — ${row.reason}` : ''}`
+}
 
 /** "2026-12-10" of an ISO moment, or a dash. */
 export const dayOf = (iso) => (typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : '—')

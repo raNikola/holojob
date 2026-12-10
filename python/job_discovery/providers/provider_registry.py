@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from providers.ashby_provider import AshbyProvider
+from providers.board_provider import BamboohrProvider, BreezyProvider, PersonioProvider, PinpointProvider, RecruiteeProvider, TeamtailorProvider
 from providers.greenhouse_provider import GreenhouseProvider
 from providers.jobspy_provider import JobSpyProvider
 from providers.lever_provider import LeverProvider
@@ -28,6 +29,13 @@ PROVIDER_CLASSES = {
     "infostud": InfostudProvider,
     "workable": WorkableProvider,
     "stapply": StapplyProvider,
+    # Boards of watched companies on six more ATS platforms (board_provider.py): skipped while no watched company is on one.
+    "recruitee": RecruiteeProvider,
+    "breezy": BreezyProvider,
+    "bamboohr": BamboohrProvider,
+    "pinpoint": PinpointProvider,
+    "personio": PersonioProvider,
+    "teamtailor": TeamtailorProvider,
     "joberty": JobertyProvider,  # opt-in (source_definitions.py): in no group
 }
 

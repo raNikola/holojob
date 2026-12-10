@@ -1,0 +1,133 @@
+"""Adding boards by pasted link and starter packs (owner brief 2026-12-10): a board is stored only after it answered, nothing is dropped silently, nothing is guessed. No network."""
+
+import json
+
+import board_health
+import watchlist as wl
+import watchlist_boards as wb
+
+
+class Reply:
+    def __init__(self, status=200, body=None, text=""):
+        self.status_code, self._body, self.text = status, body, text
+
+    def json(self):
+        if self._body is None:
+            raise ValueError("no json")
+        return self._body
+
+
+def web(routes):
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(url)
+        for part, reply in routes.items():
+            if part in url:
+                return reply
+        return Reply(404)
+
+    get.calls = calls
+    return get
+
+
+NO_SLEEP = {"sleep": lambda _s: None}
+
+
+def test_several_links_are_each_read_and_every_outcome_is_reported():
+    text = "\n".join([
+        "https://boards.greenhouse.io/acme", "https://nobody.recruitee.com/o/x", "https://acme.com/careers",
+        "https://bolt.pinpointhq.com/", "https://quiet.breezy.hr/p/1", "https://boards.greenhouse.io/acme",
+    ])
+    get = web({
+        "boards-api.greenhouse.io/v1/boards/acme/jobs": Reply(200, {"jobs": [{"id": 1}, {"id": 2}]}),
+        "boards-api.greenhouse.io/v1/boards/acme": Reply(200, {"name": "Acme Inc."}),
+        "nobody.recruitee.com": Reply(404),
+        "bolt.pinpointhq.com": Reply(200, {"data": [{"title": "Head of DEI - UK"}, {"title": "Marketing Manager"}, {"title": "Customer Service Rep"}]}),
+        "quiet.breezy.hr": Reply(200, []),
+    })
+    result = wb.add_links(text, get, **NO_SLEEP)
+    by = {r["link"]: r for r in result["results"]}
+    assert len(result["results"]) == 5  # the repeated link is read once
+    assert by["https://boards.greenhouse.io/acme"]["state"] == "added" and by["https://boards.greenhouse.io/acme"]["name"] == "Acme Inc."
+    assert by["https://nobody.recruitee.com/o/x"]["state"] == "unreachable" and by["https://nobody.recruitee.com/o/x"]["status"] == "slug_gone"
+    assert by["https://acme.com/careers"]["state"] == "not_a_board"
+    assert by["https://bolt.pinpointhq.com/"]["status"] == "demo"
+    assert by["https://quiet.breezy.hr/p/1"]["state"] == "added" and by["https://quiet.breezy.hr/p/1"]["postings"] == 0
+    names = sorted(c["name"] for c in result["companies"])
+    assert names == ["Acme Inc.", "Quiet"], "the demo board and the dead slug are not on the watchlist"
+    assert not any("linkedin" in url for url in get.calls)
+    assert set(board_health.read()["boards"]) == {"greenhouse:acme", "recruitee:nobody", "pinpoint:bolt", "breezy:quiet"}
+
+
+def test_a_board_of_an_already_watched_company_is_added_to_it_and_a_known_board_is_not_added_twice():
+    wl.add("Acme Inc.")
+    get = web({"acme.recruitee.com": Reply(200, {"offers": [{"company_name": "Acme Inc."}]})})
+    first = wb.add_links("https://acme.recruitee.com/o/pm", get, **NO_SLEEP)
+    assert first["results"][0]["state"] == "board_added" and len(first["companies"]) == 1
+    assert [b["platform"] for b in first["companies"][0]["boards"]] == ["recruitee"]
+    again = wb.add_links("https://acme.recruitee.com/", get, **NO_SLEEP)
+    assert again["results"][0]["state"] == "exists" and len(again["companies"][0]["boards"]) == 1
+
+
+def test_too_many_or_no_links_are_refused_before_any_request():
+    def get(url, **kw):
+        raise AssertionError("no request expected")
+
+    assert wb.add_links("   ", get)["ok"] is False
+    assert wb.add_links(" ".join(f"https://a{i}.recruitee.com" for i in range(wb.MAX_LINKS + 1)), get)["ok"] is False
+
+
+def test_the_catalog_only_names_platforms_that_are_read_and_pins_a_board_for_each_company():
+    catalog = json.loads(wb.PACKS_FILE.read_text(encoding="utf-8"))
+    known = {s["id"] for s in catalog["segments"]}
+    assert catalog["companies"] and all(c["platform"] in wb.board_harvest.KNOWN_PLATFORMS and c["segment"] in known and c["slug"] for c in catalog["companies"])
+    assert len({(c["platform"], c["slug"].lower()) for c in catalog["companies"]}) == len(catalog["companies"])
+
+
+def catalog_in(tmp_path, monkeypatch, companies):
+    path = tmp_path / "packs.json"
+    path.write_text(json.dumps({"$comment": "test", "segments": [{"id": "s1", "label": "S1", "blurb": ""}], "companies": [{"segment": "s1", **c} for c in companies]}), encoding="utf-8")
+    monkeypatch.setattr(wb, "PACKS_FILE", path)
+
+
+def test_import_adds_only_boards_that_answer_with_a_posting_and_lists_the_rest(tmp_path, monkeypatch):
+    catalog_in(tmp_path, monkeypatch, [
+        {"name": "Alpha", "platform": "greenhouse", "slug": "alpha"}, {"name": "Beta", "platform": "recruitee", "slug": "beta"},
+        {"name": "Gamma", "platform": "ashby", "slug": "gamma"}, {"name": "Delta", "platform": "greenhouse", "slug": "delta"},
+    ])
+    get = web({
+        "boards/alpha/jobs": Reply(200, {"jobs": [{"id": 1}]}),
+        "beta.recruitee.com": Reply(404),
+        "job-board/gamma": Reply(200, {"jobs": []}),  # answers, holds nothing: no proof it is Gamma's
+        "boards/delta/jobs": Reply(200, {"jobs": [{"id": 2}]}),
+    })
+    result = wb.import_pack(["s1"], get, **NO_SLEEP)
+    by = {r["name"]: r for r in result["results"]}
+    assert by["Alpha"]["state"] == "added" and by["Delta"]["state"] == "added"
+    assert by["Beta"]["state"] == "unresolved" and by["Beta"]["status"] == "slug_gone"
+    assert by["Gamma"]["state"] == "unresolved" and by["Gamma"]["status"] == "empty"
+    assert all(r["reason"] for r in result["results"] if r["state"] == "unresolved"), "every company that is not added says why"
+    assert sorted(c["name"] for c in result["companies"]) == ["Alpha", "Delta"]
+    assert all(b["pinned"] for c in result["companies"] for b in c["boards"]) and all(c["origin"] == "pack:s1" for c in result["companies"])
+    assert not any("linkedin" in url for url in get.calls)
+    again = wb.import_pack(["s1"], get, **NO_SLEEP)  # importing again adds nothing twice
+    assert [r["state"] for r in again["results"] if r["name"] == "Alpha"] == ["exists"]
+
+
+def test_import_refuses_an_unknown_segment():
+    def get(url, **kw):
+        raise AssertionError("no request expected")
+
+    assert wb.import_pack(["nope"], get)["ok"] is False
+    assert wb.import_pack([], get)["ok"] is False
+
+
+def test_packs_counts_what_is_already_watched_without_a_request():
+    catalog = json.loads(wb.PACKS_FILE.read_text(encoding="utf-8"))
+    entry = catalog["companies"][0]
+    data = wl.read()
+    data["companies"]["x"] = {"name": entry["name"], "names": [entry["name"]], "boards": [{"platform": entry["platform"], "slug": entry["slug"]}]}
+    wl._write(data)
+    segment = next(s for s in wb.packs()["segments"] if s["id"] == entry["segment"])
+    assert segment["watched"] == 1 and segment["total"] >= 1

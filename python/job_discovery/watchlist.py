@@ -55,7 +55,7 @@ _backup = _load("auto_backup")
 company_key = _load("company_key").company_key
 
 VERSION = 1
-MAX_COMPANIES = 200
+MAX_COMPANIES = 300  # was 200: a starter-pack import adds up to about a hundred
 MAX_NAME = 120
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
 TYPEAHEAD = "https://www.linkedin.com/jobs-guest/api/typeaheadHits?typeaheadType=COMPANY&query={query}"
@@ -134,7 +134,7 @@ def view(data: dict | None = None, error: str | None = None) -> dict:
         }
         rows.append({
             "key": key, "name": entry.get("name"), "names": entry.get("names") or [], "addedAt": entry.get("addedAt"), "resolvedAt": entry.get("resolvedAt"),
-            "linkedin": entry.get("linkedin"), "boards": boards, "health": health,
+            "linkedin": entry.get("linkedin"), "boards": boards, "health": health, "origin": entry.get("origin"),
         })
     return {"companies": rows, "updatedAt": data.get("updatedAt"), "limit": MAX_COMPANIES, **({"error": error} if error else {})}
 
@@ -226,9 +226,9 @@ def slug_guesses(name: str) -> list[str]:
     return seen[:MAX_SLUGS]
 
 
-def _http_get(url: str):
+def _http_get(url: str, **kwargs):
     import requests
-    return requests.get(url, timeout=25, headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/html"})
+    return requests.get(url, timeout=25, headers={"User-Agent": USER_AGENT, "Accept": "application/json, text/xml, text/html"}, **kwargs)
 
 
 def resolve_boards(name: str, get=_http_get, sleep=time.sleep) -> list[dict]:
@@ -354,7 +354,7 @@ def reprobe(key: str, get=_http_get, sleep=time.sleep) -> dict:
     entry = data["companies"].get(key)
     if not entry:
         return {"ok": False, "errors": ["that company is not on the watchlist"]}
-    boards = [b for b in entry.get("boards") or [] if isinstance(b, dict) and b.get("platform") in board_harvest.PLATFORMS and isinstance(b.get("slug"), str)]
+    boards = [b for b in entry.get("boards") or [] if isinstance(b, dict) and b.get("platform") in board_harvest.KNOWN_PLATFORMS and isinstance(b.get("slug"), str)]
     if not boards:
         return {"ok": False, "errors": ["this company has no stored board to re-check: use Look up first"]}
     results = []
@@ -378,9 +378,9 @@ def reprobe(key: str, get=_http_get, sleep=time.sleep) -> dict:
 
 
 def _cli(argv: list[str]) -> int:
-    """`get`, `add` ({name}), `remove` ({key}), `resolve` ({key}), `reprobe` ({key}): JSON on stdin, one JSON object on stdout."""
+    """`get`, `add` ({name}), `remove` ({key}), `resolve` ({key}), `reprobe` ({key}), `add-links` ({text}), `packs`, `import-pack` ({segments}): JSON on stdin, one JSON object on stdout."""
     command = argv[0] if argv else ""
-    raw = sys.stdin.read() if command != "get" else ""
+    raw = sys.stdin.read() if command not in ("get", "packs") else ""
     try:
         args = json.loads(raw) if raw.strip() else {}
     except ValueError:
@@ -398,8 +398,17 @@ def _cli(argv: list[str]) -> int:
         print(json.dumps(resolve(args.get("key"))))
     elif command == "reprobe":
         print(json.dumps(reprobe(args.get("key"))))
+    elif command in ("add-links", "packs", "import-pack"):
+        import watchlist_boards  # noqa: PLC0415 - it imports this module; loaded only for these commands
+
+        if command == "add-links":
+            print(json.dumps(watchlist_boards.add_links(args.get("text"))))
+        elif command == "packs":
+            print(json.dumps(watchlist_boards.packs()))
+        else:
+            print(json.dumps(watchlist_boards.import_pack(args.get("segments"))))
     else:
-        print("usage: watchlist.py get|add|remove|resolve|reprobe  (JSON on stdin)", file=sys.stderr)
+        print("usage: watchlist.py get|add|remove|resolve|reprobe|add-links|packs|import-pack  (JSON on stdin)", file=sys.stderr)
         return 2
     return 0
 

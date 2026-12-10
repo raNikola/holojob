@@ -35,20 +35,29 @@ SOURCE_DEFINITIONS = {
         SourceDefinition("infostud"),
         SourceDefinition("workable"),
         SourceDefinition("stapply"),  # CC0 dataset, queried in place; on by default, its own switch in Settings > Sources
+        # Boards of watched companies on six more ATS platforms (providers/board_provider.py); they read nothing until a watched company is on them.
+        SourceDefinition("recruitee"),
+        SourceDefinition("breezy"),
+        SourceDefinition("bamboohr"),
+        SourceDefinition("pinpoint"),
+        SourceDefinition("personio"),
+        SourceDefinition("teamtailor"),
         # Undocumented API, terms restrict use (sections 7 and 8): only with the owner's consent.
         SourceDefinition("joberty", opt_in=True),
     )
 }
 
+MORE_ATS = ["recruitee", "breezy", "bamboohr", "pinpoint", "personio", "teamtailor"]
+
 PROVIDER_GROUPS = {
     "all": [
         "jobspy", "infostud", "greenhouse", "lever", "ashby", "wellfound",
-        "remoteok", "yc", "wwr", "stapply",
+        "remoteok", "yc", "wwr", "stapply", *MORE_ATS,
     ],
-    "ats": ["greenhouse", "lever", "ashby"],
+    "ats": ["greenhouse", "lever", "ashby", *MORE_ATS],
     "remote": ["remoteok", "wwr", "workable", "jobspy", "stapply"],
     "startup": ["yc", "wellfound", "ashby"],
-    "serbia": ["jobspy", "infostud", "workable", "greenhouse", "lever", "ashby", "stapply"],
+    "serbia": ["jobspy", "infostud", "workable", "greenhouse", "lever", "ashby", "stapply", *MORE_ATS],
 }
 
 STANDARD_GROUP = "serbia"

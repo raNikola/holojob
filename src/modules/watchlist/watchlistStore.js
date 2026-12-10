@@ -69,6 +69,26 @@ export async function resolveCompany(key, fetchImpl) {
   return apply(await request('POST', '/api/watchlist/resolve', { key }, fetchImpl))
 }
 
+/** Several pasted board links at once. Resolves with `results`, one row per link: found / added / board_added / exists / unreachable / not_a_board / limit. */
+export async function addLinks(text, fetchImpl) {
+  const result = await request('POST', '/api/watchlist/add-links', { text }, fetchImpl)
+  const done = apply(result)
+  return done.ok ? { ok: true, results: result.data.results || [] } : done
+}
+
+/** The starter-pack segments (no network call on the server). */
+export async function fetchPacks(fetchImpl) {
+  const result = await request('GET', '/api/watchlist/packs', undefined, fetchImpl)
+  return result.ok ? { ok: true, segments: result.data.segments || [], source: result.data.source } : { ok: false, message: failure(result.data) }
+}
+
+/** Watches the pinned boards of the chosen segments that answer with a posting; every company that was not added comes back with its reason. */
+export async function importPack(segments, fetchImpl) {
+  const result = await request('POST', '/api/watchlist/import-pack', { segments }, fetchImpl)
+  const done = apply(result)
+  return done.ok ? { ok: true, results: result.data.results || [] } : done
+}
+
 /** Asks the stored boards again: one public request per board, no LinkedIn request and no AI call. Records their health. */
 export async function reprobeCompany(key, fetchImpl) {
   return apply(await request('POST', '/api/watchlist/reprobe', { key }, fetchImpl))

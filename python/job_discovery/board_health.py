@@ -8,7 +8,7 @@ exist is still decided by `companies/*.json`, `harvested_boards.json` and the wa
         "lastCheckedAt",     # the last attempt, a failed one too
         "lastReachableAt",   # the last time the board answered with a postings list (the "last successful check")
         "lastPostingsAt",    # the last time that list held at least one posting
-        "status",            # the last attempt: ok | slug_gone | auth | rate_limit | server | network | bad_payload | unknown
+        "status",            # the last attempt: ok | slug_gone | auth | rate_limit | server | network | bad_payload | demo | unknown
         "streak",            # consecutive failed attempts (an attempt that answered resets it)
         "postings" } } }
 
@@ -50,7 +50,7 @@ VERSION = 1
 QUIET_DAYS = 14  # ApplyPack SILENT_DAYS, kept: "reachable, no postings for 14 days" is the owner's definition
 FAILED_STREAK = 2
 HEALTHY = ("ok",)
-STATUS_WORDS = ("ok", "slug_gone", "auth", "rate_limit", "server", "network", "bad_payload", "unknown")
+STATUS_WORDS = ("ok", "slug_gone", "auth", "rate_limit", "server", "network", "bad_payload", "demo", "unknown")
 STATES = ("unchecked", "ok", "quiet", "failing", "failed")
 
 

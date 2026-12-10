@@ -5,6 +5,7 @@ import Button from '../ui/Button'
 import Badge from '../ui/Badge'
 import SortableTh, { useTableSort } from '../ui/SortableTh'
 import { sortRows } from '../../modules/tableSort'
+import WatchlistAdders from './WatchlistAdders'
 import { followCompany, getWatchlist, refreshWatchlist, reprobeCompany, resolveCompany, subscribe, unfollowCompany } from '../../modules/watchlist/watchlistStore'
 import { boardLine, dayOf, healthHelp, healthOf, linkedinLine } from '../../modules/watchlist/watchlistText'
 import { Notify } from '../../context/ToastContext'
@@ -129,6 +130,7 @@ export default function WatchlistPanel() {
           </span>
         )}
       </form>
+      <WatchlistAdders disabled={busyKey !== null || state.status !== 'ready'} />
       {state.status === 'idle' && <p className="text-sm text-stone-500"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Loading…</p>}
       {state.status !== 'idle' && (
         <WatchlistTable

@@ -7,6 +7,9 @@
  *   POST /api/watchlist/remove    { key }
  *   POST /api/watchlist/resolve   { key }   -> look up the LinkedIn company id and the ATS boards (public requests: the company's name, nothing else)
  *
+ *   POST /api/watchlist/add-links { text }  -> watch the companies behind several pasted board links (each board is asked once; every link's outcome is reported)
+ *   GET  /api/watchlist/packs               -> the starter-pack segments (no network)
+ *   POST /api/watchlist/import-pack { segments: [id] } -> watch the pinned boards of those segments that answer with a posting
  *   POST /api/watchlist/reprobe   { key }   -> ask the company's stored boards again (one public request per board; no LinkedIn request, no AI call) and record their health
  *
  * Answers: 200 done, 400 invalid, 500 the store could not be run. Resolving is a button, never a background loop: LinkedIn answers 429 quickly.
@@ -21,8 +24,8 @@ import { readJsonObject } from './read-body.js'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const VENV_PYTHON = process.platform === 'win32' ? path.join(ROOT, '.venv/Scripts/python.exe') : path.join(ROOT, '.venv/bin/python')
 const CLI = path.join(ROOT, 'python/job_discovery/watchlist.py')
-const MAX_BODY = 4 * 1024
-const RESOLVE_TIMEOUT_MS = 120_000
+const MAX_BODY = 16 * 1024 // a paste of up to 40 board links
+const RESOLVE_TIMEOUT_MS = 300_000 // a starter-pack import asks about a hundred boards, one request each
 
 function runWatchlistCli(command, input) {
   return new Promise((resolve, reject) => {
@@ -66,6 +69,16 @@ const ROUTES = {
   '/api/watchlist/remove': ['POST'],
   '/api/watchlist/resolve': ['POST'],
   '/api/watchlist/reprobe': ['POST'],
+  '/api/watchlist/add-links': ['POST'],
+  '/api/watchlist/packs': ['GET'],
+  '/api/watchlist/import-pack': ['POST'],
+}
+
+// The only field of the body each command takes; the store validates it.
+const INPUTS = {
+  add: (b) => ({ name: b.name }),
+  'add-links': (b) => ({ text: b.text }),
+  'import-pack': (b) => ({ segments: b.segments }),
 }
 
 /** Returns true when it answered the request. */
@@ -80,7 +93,7 @@ export async function handleWatchlistRequest(req, res) {
   }
   try {
     if (req.method === 'GET') {
-      send(res, 200, await runner('get', null))
+      send(res, 200, await runner(url.endsWith('/packs') ? 'packs' : 'get', null))
       return true
     }
     let body
@@ -92,7 +105,7 @@ export async function handleWatchlistRequest(req, res) {
     }
     // Only the field each command needs goes on; the store validates it.
     const command = url.split('/').pop()
-    const input = command === 'add' ? { name: body.name } : { key: body.key }
+    const input = (INPUTS[command] || ((b) => ({ key: b.key })))(body)
     const result = await runner(command, input)
     send(res, result?.ok ? 200 : 400, result)
   } catch (e) {
