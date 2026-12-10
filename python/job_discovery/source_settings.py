@@ -53,7 +53,7 @@ _backup_spec.loader.exec_module(_backup)
 VERSION = 1
 HISTORY_LIMIT = 50
 LEGACY_BROWSER_KEY = "job-dashboard-discovery-options"
-OFF_HINT = "enable it in Settings > Sources"
+OFF_HINT = "enable it in Sources"
 
 
 class SourcesError(RuntimeError):
@@ -161,7 +161,7 @@ def is_owner_off(name: str, data: dict | None) -> bool:
     return name not in opt_in_names() and isinstance(entry, dict) and entry.get("active") is False
 
 
-SKIP_SWITCH = "skipped by owner (switched off in Settings > Sources)"
+SKIP_SWITCH = "skipped by owner (switched off in Sources)"
 SKIP_THIS_RUN = "skipped by owner for this run"
 
 

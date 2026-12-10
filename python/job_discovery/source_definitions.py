@@ -6,7 +6,7 @@ list the sources and their switches in a fast child process.
 
 `opt_in` sources are in no provider group and never run because nothing turned
 them off: they run only while the owner has switched them on, with recorded
-consent, in Settings > Sources (source_settings.py). Every other source still
+consent, in Sources (source_settings.py). Every other source still
 follows the groups below until board switching (SOURCES_SPEC.md, Phase 3b).
 """
 
@@ -34,7 +34,7 @@ SOURCE_DEFINITIONS = {
         SourceDefinition("wwr", opt_in=True),
         SourceDefinition("infostud"),
         SourceDefinition("workable"),
-        SourceDefinition("stapply"),  # CC0 dataset, queried in place; on by default, its own switch in Settings > Sources
+        SourceDefinition("stapply"),  # CC0 dataset, queried in place; on by default, its own switch in Sources
         # Boards of watched companies on six more ATS platforms (providers/board_provider.py); they read nothing until a watched company is on them.
         SourceDefinition("recruitee"),
         SourceDefinition("breezy"),

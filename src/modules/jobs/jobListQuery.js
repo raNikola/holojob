@@ -15,7 +15,7 @@
 import { composeJobList, validWindowDays } from './allAds.js'
 import { applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, rowKind, selectableIds } from './jobListView.js'
 import { jobMatchKey } from './jobStorage.js'
-import { NO_USER_FILTERS, getCompanyOptions, userFiltersDiffer, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
+import { NO_USER_FILTERS, getCompanyOptions, narrowsNothing, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
@@ -121,7 +121,7 @@ export function queryJobList({
 
   // The "M" of "Showing N of M jobs" is the rows of the view before the owner's filters. With none set (and, in History, no class or "seen recently" control) that is the very
   // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).
-  const noOwnerFilters = !userFiltersDiffer(mode === 'all' ? { ...effective, showNotOnBoard: false } : effective) && (mode === 'active' || (new Set(classes).size === 0 && !recent))
+  const noOwnerFilters = narrowsNothing(mode === 'all' ? { ...effective, showNotOnBoard: false } : effective) && (mode === 'active' || (new Set(classes).size === 0 && !recent))
   const activeRows = !withCounts ? null : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow)
   const activeRecommended = !withCounts ? null : recommendedCountOf(activeRows, { ranking, reference, minFitScore: min, appliedIds: appliedJobIds(store) })
   return {

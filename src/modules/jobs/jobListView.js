@@ -106,7 +106,9 @@ export function listNotices({ mode, status, error, meta, rows, copies, hasServer
   if (status === 'error') {
     // One notice for one failure (owner brief 2026-12-10): it says what failed, that the list is incomplete when History has no rows, and that nothing was changed.
     const shown = rows ? 'Showing the last list loaded and what is saved in this browser' : mode === 'all' ? 'This list is incomplete: only the rows saved in this browser are shown' : 'Showing what is saved in this browser'
-    notices.push({ kind: 'error', text: `The full list could not be loaded: ${String(error ?? '').replace(/\.+\s*$/, '')}. ${shown}; nothing was changed.`, retry: true })
+    const reason = String(error ?? '').replace(/\.+\s*$/, '')
+    const head = /^the (full )?list could not be loaded/i.test(reason) ? reason : `The full list could not be loaded: ${reason}` // no "could not be loaded: The list could not be loaded"
+    notices.push({ kind: 'error', text: `${head}. ${shown}; nothing was changed.`, retry: true })
   }
   if (mode === 'all') {
     if (!rows && status === 'error') { /* said above */ } else if (!rows) notices.push({ kind: 'info', text: `Loading the full list. ${INCOMPLETE_ROUTE.split(':')[0]} until it arrives.` })

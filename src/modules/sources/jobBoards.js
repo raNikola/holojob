@@ -27,6 +27,12 @@ export const BOARD_LABELS = {
   devitjobs: 'DevITjobs',
   landingjobs: 'Landing.jobs',
   jobtech: 'JobTech (Sweden)',
+  recruitee: 'Recruitee',
+  breezy: 'Breezy',
+  bamboohr: 'BambooHR',
+  pinpoint: 'Pinpoint',
+  personio: 'Personio',
+  teamtailor: 'Teamtailor',
 }
 
 export const BOARD_SUBTEXT = {

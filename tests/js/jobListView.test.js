@@ -254,6 +254,12 @@ describe('notices', () => {
     expect(notices[0]).not.toContain('..')
   })
 
+  it('a proxy 502 (an empty body, so only the status is known) is one notice in Active too, with the reason once', () => {
+    const notices = texts({ mode: 'active', status: 'error', error: 'The list could not be loaded (502).', rows: null, meta: null })
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toBe('The list could not be loaded (502). Showing what is saved in this browser; nothing was changed.')
+  })
+
   it('copies not collapsed are noted, a failure as an error', () => {
     expect(texts({ copies: { state: 'waiting', hidden: 0 } })[0]).toContain('until your applications have loaded')
     const [failed] = listNotices({ ...base, copies: { state: 'failed', hidden: 0 } })

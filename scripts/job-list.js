@@ -54,6 +54,7 @@ import { FILTER_TYPES, filterValueOk } from '../src/modules/jobs/listFilters.js'
 import { importJobsFromFile, slimJob } from '../src/modules/jobs/jobStorage.js'
 import { isActionable } from '../src/modules/jobs/jobHistory.js'
 import { onListJobs } from '../src/modules/jobs/jobFilters.js'
+import { forgetClearRemoteText } from '../src/modules/jobs/workAuthorization.js'
 import { SORT_COLUMNS } from '../src/modules/jobs/jobTableModel.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -232,6 +233,7 @@ async function indexFor(options) {
   if (slot.index?.revision === revision) return slot.index
   if (slot.building?.revision === revision) return slot.building.promise
   const promise = buildIndex({ ...options, revision }).then((index) => {
+    forgetClearRemoteText() // the ad texts of the old index are not kept alive by the memo beside the new ones
     caches.set(root, { index })
     return index
   }, (error) => {

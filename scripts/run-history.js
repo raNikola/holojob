@@ -119,7 +119,7 @@ const WHOLE = [
   /^Wellfound is not built yet$/,
   // python source_settings.SKIP_SWITCH / SKIP_THIS_RUN: fixed texts of the owner's own choice
   /^skipped by owner for this run$/,
-  /^skipped by owner \(switched off in Settings > Sources\)$/,
+  /^skipped by owner \(switched off in (?:Settings > )?Sources\)$/,
 ]
 const PREFIXES = [
   'Staging failed, so this run is not fully saved: ', 'An old commit marker could not be removed: ',

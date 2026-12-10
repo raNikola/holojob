@@ -69,6 +69,11 @@ const ALLOWANCE_AFTER = /^\W{0,2}\s*(?:each|per|a|every)\s+(?:year|month|quarter
 const REMOTE_MEMO = new Map()
 const REMOTE_MEMO_MAX = 60000
 
+/** Forgets the held answers. The list route calls it when it builds a new index, so the ad texts of the old one are not kept alive beside the new ones. */
+export function forgetClearRemoteText() {
+  REMOTE_MEMO.clear()
+}
+
 /** The phrase of the ad text that says the job is fully remote, or null. Tags and case are ignored. */
 export function clearRemoteText(description) {
   const key = String(description || '')

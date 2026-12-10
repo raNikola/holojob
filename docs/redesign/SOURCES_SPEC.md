@@ -4,6 +4,8 @@
 [DECISIONS.md](DECISIONS.md) principle 16 (job sources are user configuration, not code) with principle 15
 (server-side master for new stores).
 
+**Update 2026-12-10:** the board switches moved from Settings > Sources > Job boards to **Sources > Performance** (a switch per source row, the same settings and consent); Settings > Sources keeps Search sites and ad text and Retries and reposts. Below, "Settings > Sources" for board switches reads as Sources > Performance.
+
 **Status:** first slice built (2026-10-30): `python/job_discovery/source_settings.py`, `scripts/sources-handler.js` and
 Settings > Sources > Job boards, with the opt-in switch for Joberty only. As built, `data/config/sources.json` holds
 `version`, `updatedAt`, `boards.<provider>` (`active`, `consentAcceptedAt`, `disabledAt`, `history`) and `migrations`.

@@ -61,7 +61,7 @@ Details: `docs/DECISIONS.md`, "Discovery reliability".
 `joberty` reads Joberty (joberty.com), a Serbian and regional IT board, through the JSON backend its own site
 calls (`https://backend.joberty.com/api/v1/jobs`, product-management domain only). It is an **opt-in source**
 (`source_definitions.py`): in **no** provider group, and **off** until the owner switches it on in
-Settings > Sources > Job boards, which asks for "I have read the terms" and stores the switch and the consent time
+Sources > Performance (the switch of each source; it was Settings > Sources > Job boards), which asks for "I have read the terms" and stores the switch and the consent time
 server-side in `data/config/sources.json` (`source_settings.py`; not in browser storage, not in backups).
 
 Discovery is the gate, not the request: `run_discovery.py` drops an opt-in source that is off even when

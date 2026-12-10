@@ -1,7 +1,7 @@
 """Joberty provider -- an opt-in source: Serbian and regional IT ads.
 
 An opt-in source (source_definitions.py): in no provider group, and it runs only
-while the owner has switched it on, with consent, in Settings > Sources
+while the owner has switched it on, with consent, in Sources
 (data/config/sources.json, enforced by run_discovery.py whatever the request
 says). The board's API is undocumented and its terms restrict commercial and
 unauthorized use (sections 7 and 8), see joberty_client.py.

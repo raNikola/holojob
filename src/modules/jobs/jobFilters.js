@@ -293,6 +293,24 @@ export function userFiltersDiffer(filters = {}) {
     || filters.salaryIncludeUnknown === false
 }
 
+/**
+ * Whether the filters, as the list applies them, leave out no row at all: no term, no pick, no box, no salary range (a profile's default range counts: it narrows
+ * the list though `userFiltersDiffer` does not call it the owner's own). When true, the result is the selected view as it stands, so "of M" is the result itself.
+ * Anything it is unsure of says false: a second pass is only slower, a wrong "M" is a wrong number.
+ */
+export function narrowsNothing(filters = {}) {
+  const range = salaryRangeOf(filters)
+  return !(normalizeTerms(filters.searchText).length > 0
+    || normalizeTerms(filters.location).length > 0
+    || normalizeMultiFilter(filters.site).length > 0
+    || normalizeMultiFilter(filters.provider).length > 0
+    || normalizeMultiFilter(filters.company).length > 0
+    || filters.status
+    || filters.remoteOnly || filters.hideNeedsVisa || filters.hideNoLongerListed || filters.showNotOnBoard
+    || range.from !== null || range.to !== null
+    || filters.salaryIncludeUnknown === false)
+}
+
 /** The user filters all cleared: the selected view as it stands before the user's filters, the "of M" of the result count. */
 export const NO_USER_FILTERS = CLEAR_ALL_FILTERS
 

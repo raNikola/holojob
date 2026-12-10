@@ -17,5 +17,5 @@ export function useServerList({ enabled, request, loader: given }) {
     if (enabled && request) loader.setRequest(request)
     // the request is read when its query or its browser rows changed, which is what the two keys say
   }, [enabled, loader, queryId, extraId]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { ...state, more: loader.more, reload: loader.reload, refresh: loader.refresh, ids: loader.ids, clearNotice: loader.clearNotice }
+  return { ...state, more: loader.more, reload: loader.reload, refresh: loader.refresh, ids: loader.ids, invalidate: loader.invalidate, clearNotice: loader.clearNotice }
 }

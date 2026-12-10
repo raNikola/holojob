@@ -97,6 +97,11 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     return () => window.removeEventListener(GATE_SETTINGS_SAVED_EVENT, refreshList)
   }, [serverOn, refreshList])
 
+  // An application or a status written elsewhere (Mark Applied, Job Details, another tab) changes what a held answer says: the held answers are dropped. The list on screen is
+  // read again by the existing triggers; this only keeps Active -> History -> Active from showing an old status first.
+  const invalidateHeld = serverList.invalidate
+  useEffect(() => { invalidateHeld() }, [applications.store, jobState.doc, invalidateHeld])
+
   // A new import means a new ledger: Re-scrape, Re-score, auto-refresh and the URL import all set `importedAt`.
   const lastImportedAt = useRef(state.importedAt)
   useEffect(() => {

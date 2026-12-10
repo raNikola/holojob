@@ -146,7 +146,7 @@ def effective_provider_names(spec: str | None) -> list[str]:
 
 
 def apply_owner_skips(names: list[str], exclude: list[str] | None) -> tuple[list[str], list[tuple[str, str]]]:
-    """Takes out the sources the owner switched off in Settings > Sources and the one-off `--exclude` names.
+    """Takes out the sources the owner switched off in Sources (Performance) and the one-off `--exclude` names.
     Unreadable settings switch nothing off here (effective_provider_names already keeps the opt-in sources off)."""
     try:
         settings = source_settings.read()
@@ -293,7 +293,7 @@ def discover(args: argparse.Namespace, record: dict, cancel: CancelState | None 
     if owner_skipped:
         run_log.save(record)
     if not provider_names:
-        return stop(record, "Every requested source is switched off, so nothing ran. Switch one on in Settings > Sources.")
+        return stop(record, "Every requested source is switched off, so nothing ran. Switch one on in Sources.")
 
     # A view left behind by a stopped commit is rebuilt first, so the discovered file the run keeps beside its staging (and
     # takes facts from) is the one the ledger says it is.

@@ -180,6 +180,11 @@ export function createServerListLoader({ fetchFn, debounceMs = 0 } = {}) {
       remember(next)
     },
 
+    /** Forgets the held answers (not the list on screen): something that may have changed the data happened, such as an application or a status written elsewhere. */
+    invalidate() {
+      cache.clear()
+    },
+
     /** The same list made again where it stands: the rows stay on screen and the same number is loaded again (after something that changed the server's data). */
     refresh() {
       if (!request) return Promise.resolve()

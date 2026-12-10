@@ -1,6 +1,6 @@
 """The aggregator sources of phase 5: one provider class per public feed (`aggregator_feeds.FEEDS`).
 
-All are **opt-in and off** (`source_definitions.py`): they are in no group and run only after the owner switches one on in Settings > Sources, which the owner does after reading the
+All are **opt-in and off** (`source_definitions.py`): they are in no group and run only after the owner switches one on in Sources, which the owner does after reading the
 Source analytics row. One HTTP read (a few pages for some) per run. They are unclassified in `job_history.SOURCE_CLASS`: a feed lists the newest ads only, so an ad that is no
 longer listed is never closed from it (the same rule as RemoteOK). Employer names a feed does not give are stored as "Unknown", which a mute never matches.
 """
