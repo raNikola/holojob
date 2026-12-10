@@ -217,27 +217,6 @@ def summarize(args, steps: list[dict], enrich_line: str | None, share: float | N
     return summary
 
 
-CLASSIFY_ARGS = ["--confirm"]  # the limits are read from Settings (runLimitUsd, runLimitAds) by classify_new itself; no number lives in code. With automation off the gate refuses this step anyway
-STOP_WORDS = {"run_usd": "the run spend limit was reached", "run_ads": "the ads-per-run limit was reached", "daily": "the daily AI budget was reached", "monthly": "the monthly AI budget was reached", "call_cap": "a paid call limit was reached", "gate": "the AI gate refused", "failures": "3 calls in a row failed", "unset": "run limit not set in Settings"}
-
-
-def classification_result(out: str) -> dict:
-    """What the classification step reported: its JSON summary line (counts, cost, a stop code), or the line that says it did not run."""
-    lines = out.splitlines()
-    for line in reversed(lines):
-        if line.startswith("{"):
-            try:
-                found = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(found, dict) and "candidates" in found:
-                keep = ("candidates", "classified", "failed", "privacyRefused", "left", "stopped", "anchoringFailed", "spentUsd", "capUsd", "maxAds")
-                return {k: found.get(k) for k in keep}
-    note = next((l for l in reversed(lines) if l.startswith("classification: ")), "")[len("classification: "):][:160]
-    if "nothing to classify" in note:
-        return {"candidates": 0, "classified": 0, "note": note}
-    return {"skipped": note or "no summary"}
-
 
 def print_summary(s: dict) -> None:
     print("\n=== Summary ===")
@@ -257,13 +236,6 @@ def print_summary(s: dict) -> None:
         print(f"Enrichment: {e.get('enrichedShare', 0):.0%} of jobs have facts"
               + (f" ({e['extracted']} read, {e['cached']} cached, {e['failed']} failed, {e.get('notRead', 0)} outside allowed places not read"
                  f", {e.get('refused', 0)} refused by the AI gate)" if "extracted" in e else ""))
-    c = s.get("classification")
-    if c and c.get("skipped"):
-        print(f"Classify  : not done ({c['skipped']}); new ads read 'not available' until the next run")
-    elif c and c.get("candidates"):
-        stop = f"; stopped: {STOP_WORDS.get(c.get('stopped'), c.get('stopped'))}" if c.get("stopped") else ""
-        print(f"Classify  : {c.get('classified', 0)} of {c['candidates']} new ads got a role class (${c.get('spentUsd') or 0:.4f} of ${c.get('capUsd')}); "
-              f"{c.get('left', 0)} stay 'not available', {c.get('failed', 0)} failed, {c.get('privacyRefused', 0)} not sent (privacy){stop}")
     q = s.get("quality")
     if q:
         print(f"Quality   : REDUCED - {q['reason']}")
@@ -299,16 +271,7 @@ def execute(args: argparse.Namespace, steps: list[dict]) -> dict:
 
     if args.skip_enrich and not reduced:
         reduced = "enrichment skipped (--skip-enrich)"
-    # New ads get a Fit 3 role class before scoring (scoring 1.7), in the same run: the ad text exists after discovery, and scoring reads the class.
-    # Owner decision 2026-11-23 (package 14): the paid step runs with --confirm inside fixed caps. It is an automatic AI task here, so the AI gate
-    # (automation switch, daily and monthly limits, feature allowlist) decides; a refusal, a cap or a failed call leaves the ads "not available", counted.
-    # It never stops the pipeline.
-    try:
-        out = run_step("classification", [str(PY / "job_scoring" / "classify_new.py"), *CLASSIFY_ARGS], steps)
-        classification = classification_result(out)
-    except StepFailed as exc:
-        print(f"classification skipped: {exc.reason}", flush=True)
-        classification = {"skipped": exc.reason[:160]}
+    # No classification step (owner decision 2026-12-10: classification retired; nothing reads a role class any more).
     scoring = [str(PY / "job_scoring" / "run_scoring.py")]
     if reduced:
         # Written into scored_jobs.json meta, where the scores are read.
@@ -321,7 +284,6 @@ def execute(args: argparse.Namespace, steps: list[dict]) -> dict:
         run_step("tailoring", [str(PY / "resume_generator" / "run_tailor.py"), "--apply-only",
                                "--limit", str(args.tailor_limit), *(["--confirm"] if args.tailor_confirm else [])], steps)
     summary = summarize(args, steps, enrich_line, share, reduced)
-    summary["classification"] = classification
     return summary
 
 

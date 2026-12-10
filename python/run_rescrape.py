@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One Re-scrape as one background process under one lock: the whole intake of new ads in one manual run.
 
-Order (owner decision 2026-11-23): discovery; classification of every ad with no role class; reading, one walk down the job-ops rank (owner spec
+Order (owner decision 2026-11-23; classification retired 2026-12-10, no classification step any more): discovery; reading, one walk down the job-ops rank (owner spec
 2026-12-08): read, and match against the profile when Settings allowQualification is on, the ads at or above Settings minFitScore until Settings
 matchTarget are in the main list; a free scoring pass into a scratch file; the job-ops fit score for the ads that have no answer at all (owner decision 2026-12-01; this run's new ads
 first, then the Active backlog; a stale answer is never re-paid; only when Settings allowJobopsFit is on); engine fill for the ads that pass the gates and have no
@@ -50,9 +50,8 @@ import run_log  # noqa: E402
 
 DISCOVERY = PY / "job_discovery" / "run_discovery.py"
 SCORING = PY / "job_scoring" / "run_scoring.py"
-# The three paid steps (classification, reading, engine fill) share ONE run budget that lives in Settings (runLimitUsd, runLimitAds); the orchestrator
+# The paid steps (job-ops, reading, engine fill; classification is retired, owner 2026-12-10) share ONE run budget that lives in Settings (runLimitUsd, runLimitAds); the orchestrator
 # measures the spend from the AI ledger and passes each step the REMAINDER. No limit is in code. The AI gate still decides every call.
-CLASSIFY = PY / "job_scoring" / "classify_new.py"
 ENRICH = PY / "job_scoring" / "enrich_jobs.py"
 ENGINE = PY / "job_scoring" / "engine_missing.py"
 JOBOPS = PY / "job_scoring" / "jobops_fit.py"
@@ -60,12 +59,11 @@ JOBOPS = PY / "job_scoring" / "jobops_fit.py"
 # Re-scrape step (owner decision 2026-12-01, job-ops is the single scoring path): after reading and before the real scoring, for this run's new ads first, then
 # the Active ads that have no answer at all. A stale answer (the ad text changed) keeps its score, shows "Stale" and is never re-paid here.
 PAID_STEPS = {  # step -> (script attribute, fixed flags, the AI ledger feature it spends under)
-    "classification": ("CLASSIFY", ["--confirm", "--rescrape"], "fit3-classify"),
     "reading": ("ENRICH", ["--rescrape", "--manual"], "enrichment"),
     "jobops": ("JOBOPS", ["--confirm", "--rescrape"], "jobops-fit"),
     "engine": ("ENGINE", ["--confirm", "--rescrape"], "evidence-matcher"),
 }
-STEP_WORDS = {"classification": "classification", "reading": "reading", "fit": "fit assessment", "jobops": "job-ops fit score", "engine": "engine fill"}
+STEP_WORDS = {"reading": "reading", "fit": "fit assessment", "jobops": "job-ops fit score", "engine": "engine fill"}
 LIMIT_WORDS = {  # a stop code as the words the Activity screen may show (run-history.js allows exactly these)
     "run_usd": "run spend limit", "run_ads": "ads-per-run limit", "daily": "daily AI budget", "monthly": "monthly AI budget",
     "call_cap": "paid call limit", "failures": "3 calls in a row failed", "gate": "AI gate refused the next call",
@@ -241,11 +239,11 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 
 # --- the paid steps and their one budget ------------------------------------------------------------------------------------------------------------
 # The priority across steps (owner decision 2026-11-23): the same shared budget is spent on three groups in this order, as ordered passes over the same steps.
-# The P3 fit assessment step is gone (owner decision 2026-12-01); the classification runs in every pass again, as before P3.
+# The P3 fit assessment step is gone (owner decision 2026-12-01); the classification step is gone too (owner decision 2026-12-10).
 # The job-ops step (owner decision 2026-12-01) takes this run's new ads first and the older Active ads with no answer at all last; the `existing` pass has none
 # (the old Fit Score's Strong / Possible is no selection for it: every Active ad without an answer is a candidate in the backlog pass).
 # Job-ops first, new ads first (owner decisions 2026-12-02): within each group the ad with ad text that the free steps did not exclude gets its job-ops fit score first
-# (the cheapest paid step; the list is ordered by it), then classification and reading (reading: every group, the existing pass included) go only to the ads at or above Settings minFitScore (the "fit line", the free
+# (the cheapest paid step; the list is ordered by it), then reading (every group, the existing pass included) goes only to the ads at or above Settings minFitScore (the "fit line", the free
 # `fit-line` step, once per group after its job-ops pass).
 # Reading is a walk down the job-ops rank of the whole Active list (`rank`, owner spec 2026-12-08, replaces the reading ceiling and reading's per-group
 # passes): it reads and, when Settings allow it, matches each ad against the profile, until Settings matchTarget ads are in the main list or none above the
@@ -254,24 +252,24 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
 # comes last in each group. The paid steps still share ONE budget.
 # Before all of it (owner decision 2026-12-05): the Applied, Saved and Keep ads without a job-ops score, as their own `protected` pass; no other pass takes them.
 STEP_PASSES = (
-    ("protected", "jobops"), ("protected", "classification"), ("protected", "reading"),
-    ("new", "jobops"), ("new", "classification"), ("rank", "reading"),
-    ("backlog", "jobops"), ("backlog", "classification"), ("rank", "reading"),
+    ("protected", "jobops"), ("protected", "reading"),
+    ("new", "jobops"), ("rank", "reading"),
+    ("backlog", "jobops"), ("rank", "reading"),
     ("protected", "engine"), ("new", "engine"), ("existing", "engine"), ("backlog", "engine"),
 )
-LINE_GROUPS = ("protected", "new", "backlog", "rank")  # the groups whose classification and reading are limited to the ads at or above the fit line
+LINE_GROUPS = ("protected", "new", "backlog", "rank")  # the groups whose reading is limited to the ads at or above the fit line
 GROUP_WORDS = {"protected": "Applied, Saved and Keep ads", "new": "new ads", "existing": "existing Strong/Possible ads", "backlog": "backlog", "rank": "down the rank"}
 SKIP_GROUP = "all"  # a step skipped for every group at once (no limit set, engine fill not allowed)
 
 
 class PaidBudget:
-    """The run's one budget for classification, reading and engine fill. Settings hold the limits; the AI ledger holds what was spent.
+    """The run's one budget for job-ops, reading, matching and engine fill. Settings hold the limits; the AI ledger holds what was spent.
 
     Nothing here is trusted from a step's own print: before each step the spend and the distinct ads so far are read from the ledger (rows since the
     run began, the three paid features), and the step gets the remainder as flags. The imports are lazy: `reconcile` stays stdlib-only.
     """
 
-    DONE_KEY = {"classification": "classified", "reading": "read", "fit": "assessed", "jobops": "scored", "engine": "filled"}
+    DONE_KEY = {"reading": "read", "fit": "assessed", "jobops": "scored", "engine": "filled"}
 
     def __init__(self, record: dict, scratch: Path):
         sys.path.append(str(PY / "llm"))
@@ -285,7 +283,7 @@ class PaidBudget:
         self.jobops_allowed = ai_gate.jobops_fit_allowed(settings)
         self.active_file = scratch / "active-rows.json"  # the Active list's rows (ids, group, history state), for the job-ops backlog pass
         self.active_ok = False
-        self.fit_allowed = False  # P3 is unplugged (owner 2026-12-01): no fit step, the classification is never replaced, the backlog uses BACKLOG_TIERS
+        self.fit_allowed = False  # P3 is unplugged (owner 2026-12-01): no fit step, the backlog uses BACKLOG_TIERS
         self.min_fit = ai_gate.min_fit_score(settings)  # the fit line: Settings minFitScore, never a number in code
         self.match_target = ai_gate.match_target(settings)  # the walk's end: Settings matchTarget
         self.qualify_allowed = ai_gate.qualification_allowed(settings)  # matching sends candidate data: the owner's switch
@@ -303,13 +301,13 @@ class PaidBudget:
         self.excluded_file = scratch / "muted-ads.json"  # the ads of muted companies: left out of every paid step (prepare_excluded)
         self.protected: set[str] = set()  # job-ops and engine fill: their `protected` pass
         self.first_file = scratch / "first-ads.json"
-        self.first: set[str] = set()  # classification and reading: their `protected` pass, scored or not
+        self.first: set[str] = set()  # reading: its `protected` pass, scored or not
         self.refused: dict[str, set[str]] = {}  # per step: ads its privacy check did not send
 
     def prepare_protected(self) -> None:
         """The Applied, Saved and Keep ads that go first, less those the last list shows closed or Blocked. Ids only.
 
-        Classification and reading take all of them first (owner decision 2026-12-08). Job-ops and engine fill take first those without a job-ops score
+        Reading takes all of them first (owner decision 2026-12-08). Job-ops and engine fill take first those without a job-ops score
         (current or stale) and every hand-entered one; a scraped ad that has a score stays in its usual pass there."""
         import jobops_fit  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
 
@@ -352,7 +350,7 @@ class PaidBudget:
 
     def first_pass(self, name: str) -> tuple[set[str], Path]:
         """(the ids of the step's `protected` pass, the file that names them)."""
-        return (self.first, self.first_file) if name in ("classification", "reading") else (self.protected, self.protected_file)
+        return (self.first, self.first_file) if name == "reading" else (self.protected, self.protected_file)
 
     def prepare_backlog(self, record: dict) -> None:
         """Owner decision 2026-11-28 (rule A): the backlog pass also offers the ledger-only ads of the Active list. The Active list is the screen's own function
@@ -464,12 +462,12 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
     """After a good discovery: the paid steps as ordered passes over three priority groups (new ads, existing Strong / Possible ads, the backlog), a free
     scoring pass for the engine to read, and the real scoring. Returns (the record, the final scoring succeeded, a paid step failed).
 
-    The one budget is spent in the order of the groups: a small limit goes to this run's new ads, then to Strong and Possible ads already classified, and only
-    then to classifying the old backlog. A limit stop is not a failure: the pass ends, the ads of that group left are counted (so the record says which group
+    The one budget is spent in the order of the groups: a small limit goes to this run's new ads, then to the Strong and Possible ads already listed, and only
+    then to the old backlog. A limit stop is not a failure: the pass ends, the ads of that group left are counted (so the record says which group
     waits), and the next pass still runs with what is left, which may be nothing. A paid step that fails adds an issue and the run goes on to scoring. The engine
     plans from a scored list (its score, requirements and gates), so it reads a scratch scoring written beside the real one, never `scored_jobs.json`: the
     pre-re-score backups are not used up and the list the owner sees changes only once, at the end. The scratch scoring is redone only when a step changed
-    what scoring reads (an ad classified or read) since the last one.
+    what scoring reads (an ad read) since the last one.
     """
     paid_failed = False
     with tempfile.TemporaryDirectory(prefix="holojob-rescrape-") as scratch:
@@ -505,7 +503,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                     run_log.event(record, "step_skipped", step=name, reason="budget_used_up")
                     continue
                 # One scratch scoring before the first job-ops pass (it holds the place, regional and closed blocks the selection needs) and no second one for job-ops:
-                # classification and reading change nothing the job-ops selection reads. Engine fill plans from what reading changed, so it re-prepares when stale.
+                # reading changes nothing the job-ops selection reads. Engine fill plans from what reading changed, so it re-prepares when stale.
                 if not view_ready or (name == "engine" and stale):
                     record, view_ready, _ = run_step(record, "scoring-prepare", [str(SCORING), "--output", str(scored_view)], lock)
                     stale = not view_ready
@@ -514,7 +512,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                     run_log.event(record, "step_skipped", step=name, reason="no_scored_view")
                     continue
             extra: list[str] = []
-            if name in ("classification", "reading") and group in LINE_GROUPS:
+            if name == "reading" and group in LINE_GROUPS:
                 fit_ids = Path(scratch) / f"fit-line-{group}.json"
                 rank_ids = Path(scratch) / f"reading-rank-{group}.json"
                 if group not in fit_state or group == "rank":  # the fit line, once per group (again for the second walk: more ads have a score): local, sends nothing
@@ -546,7 +544,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
             if summary is None and ok:
                 budget.no_report(name, group)
             elif budget.note(name, group, summary) and name not in ("engine", "jobops"):
-                stale = True  # an ad was classified or read: the engine and the real scoring read that (the engine's and job-ops' answers change nothing the scratch scoring reads)
+                stale = True  # an ad was read: the engine and the real scoring read that (the engine's and job-ops' answers change nothing the scratch scoring reads)
             paid_failed = paid_failed or (not ok and not run_log.cancel_requested(record))
         succeeded = True
         if not run_log.cancel_requested(record):

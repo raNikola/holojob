@@ -16,10 +16,10 @@ Depth: `docs/ARCHITECTURE.md`. Terms: `docs/GLOSSARY.md`. Phases: `docs/ROADMAP.
     enrich_jobs.py   -> llmFacts on each job
     run_scoring.py   -> data/jobs/scored_jobs.json   (--judge is opt-in, confirmed)
     run_tailor.py    -> data/resumes/<jobId>/
-    python/run_pipeline.py chains discovery -> enrich -> classify -> score (podman exec holojob npm run pipeline)
-    python/run_rescrape.py (manual, one lock): discovery -> classify_new.py -> enrich_jobs.py (reading) -> scoring-prepare ->
+    python/run_pipeline.py chains discovery -> enrich -> score (podman exec holojob npm run pipeline)
+    python/run_rescrape.py (manual, one lock): discovery -> jobops_fit.py -> enrich_jobs.py (reading) -> scoring-prepare ->
         engine_missing.py (only if Settings allow) -> run_scoring.py; one run budget from Settings, spend read from the AI ledger
-    stores: data/cache/fit3.json (role class per ad), data/ai/settings.json (limits, gate), data/backups/auto/ (previous versions)
+    stores: data/cache/fit3.json (retired role classes, history only), data/ai/settings.json (limits, gate), data/backups/auto/ (previous versions)
 
 ## Where things live
 

@@ -215,9 +215,9 @@ export function paidSummary(run) {
   }))
   const line = Object.entries(paid.fitLine ?? {}).map(([group, fit]) => {
     const where = GROUP_TITLES[group] ?? group
-    const next = group === 'rank' ? 'are open to reading' : 'go on to classification'
+    const next = 'are open to reading'
     return fit.applied ? ` ${where}: fit line ${fit.line}, ${adWord(fit.atOrAbove)} at or above it ${next}.`
-      : ` ${where}: no fit line applied (no stored job-ops scores: classification ran as before, reading read nothing).`
+      : ` ${where}: no fit line applied (no stored job-ops scores: reading read nothing).`
   }).join('')
   return { headline: `${limit}${spent}${line}`, lines }
 }
@@ -269,7 +269,7 @@ export function protectedSummary(run) {
   return { headline: `${total} of your Applied, Saved and Keep ads ${total === 1 ? 'is' : 'are'} not fully processed.${counted ? ` ${counted}` : ''}`, lines }
 }
 
-/** The Fit 3 classification run in words (Recalculate scores applies the classes). Null for any other run. */
+/** An old record of the retired Fit 3 classification (owner decision 2026-12-10): shown as history only, no new run writes one. Null for any other run. */
 export function classificationSentence(run) {
   const c = run.classification
   if (!c) return null

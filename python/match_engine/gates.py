@@ -456,12 +456,12 @@ def role_family_result(job: dict, role_family: str | None) -> str:
 
     Unknown when the profile sets no family, the ad's track was not read, or
     the track is "other" or has no evidence quote: nothing is assumed in any
-    of those cases. An ad whose Fit 3 role class is target passes (scorer.role_on_track, scoring 1.7).
+    of those cases. The role class is retired (2026-12-10): the track test (scorer.role_on_track) decides alone.
     """
     if not role_family:
         return UNKNOWN
     _, tracks = accepted_tracks({"roleFamily": role_family})
-    on_track = role_on_track(job, tracks)  # the scorer's one answer (1.7): a target role class passes
+    on_track = role_on_track(job, tracks)  # the scorer's one answer (the track test)
     return UNKNOWN if on_track is None else PASS if on_track else FAIL
 
 

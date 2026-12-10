@@ -157,12 +157,11 @@ class Context:
 
 
 def assess(row: dict, entry: dict, ctx: Context) -> tuple[dict, dict]:
-    """(ratings, category) of a stored reply for this row. The second opinion is the row's stored Fit 3 class (stamped by role_class.label before this)."""
+    """(ratings, category) of a stored reply for this row. No second opinion: the role class is retired (owner 2026-12-10), nothing reads it."""
     from calibration import fit_p3
     title, description, _ = fit_p3.ad_text(row)
     ratings = fit_p3.ratings(entry["reply"], description, title, ctx.block, ctx.level, ctx.industries)
-    second = row.get("roleClass") if row.get("roleClass") in ROLE_CLASSES else None
-    return ratings, fit_p3.categorize(ratings, second)
+    return ratings, fit_p3.categorize(ratings, None)
 
 
 def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:

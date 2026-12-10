@@ -39,8 +39,8 @@ from role_tier import ROLE_FAMILIES, UNRELATED, title_tier
 WEIGHTS_FILE = Path(__file__).resolve().parents[2] / "src" / "data" / "scoringWeights.json"
 DEFAULT_WEIGHTS = json.loads(WEIGHTS_FILE.read_text(encoding="utf-8"))
 
-# Stamped on every scored row. 1.6 (owner briefs 2026-11-18 and 2026-11-19; the fixes that passed the pre-registered guard): role class other caps
-# at Weak (ceilings.py, applied by role_class.ceiling); a security clearance or US-status requirement is a blocker; an onsite or hybrid job outside the
+# Stamped on every scored row. 1.6 (owner briefs 2026-11-18 and 2026-11-19; the fixes that passed the pre-registered guard): role class other capped
+# at Weak (retired 2026-12-10, no role class any more); a security clearance or US-status requirement is a blocker; an onsite or hybrid job outside the
 # relocation scope is capped at Weak; clear remote wording in the ad wins over a structured onsite field; an ad whose engine answers mark 30% or more of its
 # decided must requirements contradicted (not evidenced never counts, owner 2026-12-05) is capped at Good (ceilings.py, applied by run_scoring where engine answers exist). The Skill-dimension
 # change (role-title tokens out) failed the guard and is off. 1.5: the visa caps (25 / 40 / 45) and the language cap are gone from matchScore and
@@ -110,20 +110,12 @@ def track_has_evidence(facts: dict) -> bool:
     return facts.get("roleTrack") != "other" and bool((facts.get("roleTrackEvidence") or "").strip())
 
 
-def role_class_is_target(job: dict) -> bool:
-    """Whether the ad's Fit 3 role class (from its responsibilities, stamped before scoring: role_class.label) is "target"."""
-    return job.get("roleClass") == "target"
-
-
 def role_on_track(job: dict, family_tracks: set[str] | None) -> bool | None:
     """The one answer to "is this the right job", read by the engine gate, the off-track cap and the unrelated-title cap (scoring 1.7).
 
-    True: the ad's role class is target (what the ad's responsibilities describe), whatever its title or track says. Industry is never read.
-    Otherwise as before 1.7: True/False by the extracted role track against the family's accepted tracks, None (unknown) when there is no family
-    or no usable track. Adjacent, other and "not available" take that track test. Unknown never lowers.
+    True/False by the extracted role track against the family's accepted tracks, None (unknown) when there is no family or no usable track.
+    Unknown never lowers. Industry is never read. The Fit 3 role class no longer takes part (retired, owner decision 2026-12-10): nothing reads `roleClass`.
     """
-    if role_class_is_target(job):
-        return True
     facts = job.get("llmFacts") or {}
     track = facts.get("roleTrack")
     if not track or family_tracks is None or not track_has_evidence(facts):
@@ -159,9 +151,7 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
     # The title tier is read first: an ad whose title is outside the target roles gets no industry transfer (and is capped below).
     facts = job.get("llmFacts") or {}
     family, family_tracks = accepted_tracks(intelligence)
-    # 1.7: an ad whose responsibilities are a target role is never capped for its title (the title is not an exception: only the class is).
-    title_capped = (title_tier(job.get("title") or "", role_score, family, facts) == UNRELATED
-                    and not role_class_is_target(job))
+    title_capped = title_tier(job.get("title") or "", role_score, family, facts) == UNRELATED
     industry_score, industry_reasons, transferability = score_industry_match_detail(
         job, intelligence, transfer_allowed=not title_capped)
     exp_score, exp_reasons = score_experience_match(job, intelligence)

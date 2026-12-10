@@ -23,7 +23,7 @@ The rule of the codebase: **the model marks facts, the code scores.**
 1. **Enrichment** - an LLM reads each ad (never the candidate) and returns facts with the ad's
    own words: role track, seniority, years, must-haves, work mode, country, visa sponsorship.
 2. **Local scoring** - deterministic code scores six dimensions and applies hard caps and
-   ceilings: an off-track role, a red flag or a role class "other" cannot be argued up by weights.
+   ceilings: an off-track role, a red flag cannot be argued up by weights.
    Work authorization, language and place are states beside the score; a confirmed refusal makes
    the verdict Blocked, never the number.
 3. **Fit judgement** (opt-in, run on request only) - an LLM marks each requirement met / partly met / not met /
@@ -88,7 +88,7 @@ podman exec holojob npm run tailor:resumes     # tailored CVs and cover letters
 ```
 
 Re-scrape (the Jobs screen button, `scripts/run-rescrape.js`, `python/run_rescrape.py`) is a manual action, independent
-of the automation switch: discovery, role classification of ads without a class, reading of Target / Adjacent ads,
+of the automation switch: discovery, reading of the ads at or above the fit line,
 engine fill (only when Settings allow it), scoring. Every paid step is limited by one run budget (USD and ads), the
 daily and the monthly limit, all set in Settings > AI budget; no limit is in the code. A run stopped by a limit shows
 "Completed, N ads waiting" in Activity. Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (Re-scrape).
@@ -121,7 +121,7 @@ Browser AI features (copilot, interview coach) keep their own provider settings 
   - **LLM tailoring** - the parsed CV sections, redacted, behind the fact gate, a server-enforced confirm and a preview.
   - **Evidence matcher and engine fill** - a redacted evidence index built from the profile. Engine fill in Re-scrape
     has no per-run confirm: the confirm is on turning `allowEngineFill` on in Settings > AI budget (off by default).
-- Enrichment, role classification and reading of ads send the ad text only, never candidate data.
+- Enrichment and reading of ads send the ad text only, never candidate data.
 - Every provider call goes through the budget gate. The full list of what each step sends:
   [`.claude/rules/privacy-inventory.md`](.claude/rules/privacy-inventory.md). Known gap: the browser AI features
   (copilot, interview coach) have no confirm yet.

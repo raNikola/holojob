@@ -19,7 +19,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 for extra in (SCRIPT_DIR, ROOT / "python" / "job_import"):
     if str(extra) not in sys.path:
         sys.path.insert(0, str(extra))
-# match_engine (imported by role_class) lives under python/. The route starts this file by path, so nothing else puts it on sys.path.
+# match_engine lives under python/. The route starts this file by path, so nothing else puts it on sys.path.
 if str(ROOT / "python") not in sys.path:
     sys.path.append(str(ROOT / "python"))
 
@@ -33,7 +33,6 @@ import ceilings  # noqa: E402
 import fit_assess  # noqa: E402
 import jobops_fit  # noqa: E402
 import qualification  # noqa: E402
-import role_class  # noqa: E402
 from scorer import score_jobs  # noqa: E402
 
 
@@ -78,7 +77,6 @@ def run(job_id: str, *, intelligence: Path, jobs: Path, manual: Path, scored: Pa
         import run_scoring  # noqa: PLC0415
 
         # The one Re-score path: cached judgements re-applied, a model call raises (run_scoring.local_enhancer).
-        role_class.label(rows)  # before scoring (1.7)
         intel = json.loads(intelligence.read_text(encoding="utf-8"))
         fit_assess.stamp_quietly(rows, intel, run_scoring._load_profile())  # the stored fit answer, if any (no model call)
         jobops_fit.stamp_quietly(rows, intel, run_scoring._load_profile())  # the stored job-ops score, if any (no model call)
@@ -89,7 +87,6 @@ def run(job_id: str, *, intelligence: Path, jobs: Path, manual: Path, scored: Pa
             if paste_text is not None:  # nothing was scored with it: put the earlier text back
                 pasted_descriptions.restore(job_id, before, pasted)  # the exact earlier entry, history included
             return 4, {"ok": False, "error": "not_in_history"}
-        role_class.ceiling([row])
         ceilings.stamp_engine_coverage([row], False)
         import_job_url.merge_into_scored([row], scored, meta_key="lastKeptRescoreAt")
         if employer is not None:

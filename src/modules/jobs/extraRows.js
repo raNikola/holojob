@@ -20,7 +20,7 @@ export const EXTRA_ROW_FIELDS = [
   'datePosted', 'firstSeen', 'lastSeen', 'closedAt', 'absentSince', 'createdAt', 'updatedAt', 'applyDeadline', 'expiresAt',
   'isRemote', 'isClosed', 'isAbsent', 'isNew', 'manualEntry', 'offList', 'keptByUser', 'status', 'notFoundThisRun', 'ownerWork',
   'matchScore', 'matchLabel', 'priority', 'applyRecommendation', 'dataStatus', 'readStatus', 'blockedBy', 'eligibility', 'workAuthorization',
-  'roleClass', 'engineCoverage', 'aiEnrichment', 'salary', 'salaryMonthlyEur', 'employmentType', 'workMode', 'applicationTracking',
+  'engineCoverage', 'aiEnrichment', 'salary', 'salaryMonthlyEur', 'employmentType', 'workMode', 'applicationTracking',
 ]
 /** The three values of a legacy tracking object that the counts read (`countTracking`, `isFollowUpDue`); nothing else of it is sent. */
 export const EXTRA_TRACKING_FIELDS = ['applied', 'interviewStage', 'followUpDate']

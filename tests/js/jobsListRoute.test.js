@@ -199,7 +199,7 @@ describe('what the request may say', () => {
   it('takes every filter the Jobs screen has', async () => {
     const filters = {
       searchText: 'a', location: 'b', site: ['x'], provider: ['y'], company: ['z'], remoteOnly: true, hideNeedsVisa: true, hideNoLongerListed: true, showNotOnBoard: true,
-      showOffList: false, status: 'saved', matchLabel: 'Good', roleClass: 'target', priority: ['P1'], minScore: 55, salaryMode: 'set', salaryFrom: '1000', salaryTo: 2000, salaryIncludeUnknown: false,
+      showOffList: false, status: 'saved', matchLabel: 'Good', priority: ['P1'], minScore: 55, salaryMode: 'set', salaryFrom: '1000', salaryTo: 2000, salaryIncludeUnknown: false,
     }
     expect((await call(q({ mode: 'active', filters: JSON.stringify(filters) }))).status).toBe(200)
   })

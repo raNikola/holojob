@@ -92,45 +92,10 @@ def test_the_ads_requirements_do_not_move_the_skill_score():
     assert set(musts) <= set(skill_match.score_skill_match(with_reqs, intel(**BANK))[3])  # reported first in missingSkills
 
 
-# --- fix 2: role ceiling ------------------------------------------------------------------------------------------------
+# --- fix 2 (role ceiling) is gone: the role class is retired (owner 2026-12-10); test_scoring_17 holds the invariant -------------
 
 def scored_row(**kw):
     return score_job(job(**kw), intel(**BANK))
-
-
-def test_role_class_other_caps_at_weak_and_the_verdict_follows():
-    cls = "other"
-    row = scored_row()
-    row["matchScore"], row["scoreBeforeCaps"] = 83, 83
-    row["matchLabel"], row["applyRecommendation"], row["priority"] = "Strong", "Apply", "P1"
-    row["roleClass"] = cls
-    ceilings.apply_role_ceiling([row])
-    assert row["matchScore"] == ceilings.ROLE_CEILING == 54
-    assert row["matchLabel"] == "Weak" and row["applyRecommendation"] == "Maybe" and row["priority"] == "P3"
-    assert row["hardCapped"] is True and any(r.startswith("Capped: role class") for r in row["reasons"])
-    assert row["scoreBeforeCaps"] == 83  # the uncapped number is kept for the list tie-break
-
-
-@pytest.mark.parametrize("cls", ["target", "adjacent", "not available", None])
-def test_target_adjacent_and_unknown_are_not_capped(cls):
-    row = scored_row()
-    row["matchScore"] = 83
-    row["roleClass"] = cls
-    ceilings.apply_role_ceiling([row])
-    assert row["matchScore"] == 83
-
-
-def test_a_low_score_or_no_score_is_left_alone_and_a_blocked_ad_keeps_its_blocked_verdict():
-    low, none, blocked = scored_row(), scored_row(), scored_row()
-    low["matchScore"], none["matchScore"] = 30, None
-    blocked["matchScore"], blocked["blockedBy"] = 80, [{"kind": "language", "text": "x"}]
-    blocked["applyRecommendation"] = blocked["priority"] = labels.BLOCKED_LABEL
-    for r in (low, none, blocked):
-        r["roleClass"] = "other"
-    ceilings.apply_role_ceiling([low, none, blocked])
-    assert low["matchScore"] == 30 and none["matchScore"] is None
-    assert blocked["matchScore"] == 54 and blocked["applyRecommendation"] == labels.BLOCKED_LABEL
-    assert blocked["blockedFrom"] == {"applyRecommendation": "Maybe", "priority": "P3"}
 
 
 # --- fix 3: security clearance and citizenship ---------------------------------------------------------------------------
@@ -328,7 +293,7 @@ def test_the_scoring_version_is_1_7():
 
 
 def test_only_the_fixes_that_passed_the_guard_run_in_production():
-    assert scorer.active_fixes() == frozenset({"role_ceiling", "clearance", "location", "unmet"})
+    assert scorer.active_fixes() == frozenset({"clearance", "location", "unmet"})
     assert "skill" in scorer.ALL_FIXES and "skill" not in scorer.active_fixes()  # failed the guard alone: off by default
 
 

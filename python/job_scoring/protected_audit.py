@@ -1,4 +1,4 @@
-"""Which Applied, Saved or Keep ads a Re-scrape left without a score, a class, a reading or an engine answer, and why (owner standing rule 2026-12-08: such an
+"""Which Applied, Saved or Keep ads a Re-scrape left without a score, a reading or an engine answer, and why (owner standing rule 2026-12-08: such an
 ad is never left out silently; the owner does not read logs).
 
 It looks at what the ads hold at the END of the run, not at what a step said it did, so an ad a step passed over without a word is still listed (`not_reached`).
@@ -24,7 +24,7 @@ STOPPED = {  # a paid step's stop code -> the reason shown
     run_budget.STOP_SAFETY_CAP: "run_limit",
 }
 # Owner spec 2026-12-08: the list names an ad only for an unexpected reason. These are states the owner chose or facts about the ad: one count line.
-EXPECTED = ("closed", "blocked", "outside", "below_line", "engine_tier", "engine_off", "jobops_off", "qualify_off", "no_class")
+EXPECTED = ("closed", "blocked", "outside", "below_line", "engine_tier", "engine_off", "jobops_off", "qualify_off")
 
 
 def _step_reason(step: str, groups: dict, cancelled: bool) -> str:
@@ -37,31 +37,16 @@ def _step_reason(step: str, groups: dict, cancelled: bool) -> str:
     return "cancelled" if cancelled else "not_reached"
 
 
-def unusable_classes(root: Path, rows: list[dict], settings: dict) -> set[str]:
-    """The ids whose stored class answer gave no class and is not asked again: no later run will classify them."""
-    import classify_new  # noqa: PLC0415 - heavy, and only this needs it
-    import row_state  # noqa: PLC0415
-    from match_engine import fit3  # noqa: PLC0415
-
-    store = root / "data" / "cache" / "fit3.json"
-    marked = [{**r, row_state.BACKLOG_MARK: True} for r in rows]
-    with fit3.production_candidate():
-        plan = classify_new.plan(marked, classify_new.read_store(store)[1], fit3.load_roles(), fit3.closed_competencies("product"),
-                                 classify_new.read_retries(classify_new.retries_path(store)), ai_gate.classify_retries(settings))
-    return {str(i) for i in plan["anchoringFailed"]}
-
-
 def missing(row: dict | None, *, closed: bool, line: int, prefs: dict, refused: dict[str, set], job_id: str, groups: dict,
-            jobops_allowed: bool, engine_allowed: bool, limit_set: bool, cancelled: bool, unusable: set[str] = frozenset(),
+            jobops_allowed: bool, engine_allowed: bool, limit_set: bool, cancelled: bool,
             qualify_allowed: bool = False) -> list[dict]:
     """[{step, reason}] for one ad: the steps whose result it does not hold. Empty when it holds them all."""
     score = (row or {}).get("jobopsScore")
     scored = isinstance(score, int)
-    classed = (row or {}).get("roleClass") not in (None, "", "not available")
     read = bool(((row or {}).get("llmFacts") or {}).get("_fingerprint"))
     unevaluated = read and ((row or {}).get("engineCoverage") or {}).get("status") == "not_evaluated"
     unmatched = read and not (row or {}).get("qualification")  # read, but no match percentage and not Blocked
-    wanted = [step for step, lacks in (("jobops", not scored), ("classification", not classed), ("reading", not read), ("matching", unmatched),
+    wanted = [step for step, lacks in (("jobops", not scored), ("reading", not read), ("matching", unmatched),
                                        ("engine", unevaluated)) if lacks]
     if not wanted:
         return []
@@ -91,8 +76,6 @@ def missing(row: dict | None, *, closed: bool, line: int, prefs: dict, refused: 
             return "blocked"
         if outside:
             return "outside"
-        if step == "classification" and job_id in unusable:
-            return "no_class"
         if not scored:
             return "no_score"
         return "below_line" if score < line else _step_reason(step, groups, cancelled)
@@ -119,7 +102,6 @@ def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> 
                    "jobops_allowed": ai_gate.jobops_fit_allowed(settings), "engine_allowed": ai_gate.engine_fill_allowed(settings),
                    "qualify_allowed": ai_gate.qualification_allowed(settings),
                    "limit_set": ai_gate.run_limits(settings) is not None}
-        context["unusable"] = unusable_classes(root, [rows[i] for ad in ads if (i := str(ad.get("id"))) in rows], settings)
         left, expected = [], {}
         for ad in ads:
             job_id = str(ad.get("id"))

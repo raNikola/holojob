@@ -34,7 +34,7 @@ def env(tmp_path, monkeypatch):
     return tmp_path
 
 
-def fake_steps(monkeypatch, *, enriched=10, total=10, fail=None, deduped=10, calls=None, refused=None, classify_out="", commands=None):
+def fake_steps(monkeypatch, *, enriched=10, total=10, fail=None, deduped=10, calls=None, refused=None, commands=None):
     """Replace run_step: each step writes the file the real one would."""
     calls = calls if calls is not None else []
 
@@ -42,9 +42,6 @@ def fake_steps(monkeypatch, *, enriched=10, total=10, fail=None, deduped=10, cal
         calls.append(name)
         if commands is not None:
             commands[name] = cmd
-        if name == "classification" and classify_out and name != fail:
-            steps.append({"step": name, "seconds": 0.1, "exitCode": 0})
-            return classify_out
         steps.append({"step": name, "seconds": 0.1, "exitCode": 1 if name == fail else 0})
         if name == fail:
             raise rp.StepFailed(name, "exited with code 1: boom")
@@ -103,7 +100,7 @@ def test_the_last_run_record_keeps_its_bytes_and_is_private(env, monkeypatch):
 def test_a_clean_run_runs_every_step_and_summarises(env, monkeypatch, capsys):
     calls = fake_steps(monkeypatch)
     assert rp.main(["--json"]) == 0
-    assert calls == ["discovery", "enrichment", "classification", "scoring"]
+    assert calls == ["discovery", "enrichment", "scoring"]
 
     record = json.loads(rp.LAST_RUN.read_text())
     assert record["status"] == "ok"
@@ -117,7 +114,7 @@ def test_a_clean_run_runs_every_step_and_summarises(env, monkeypatch, capsys):
 @pytest.mark.parametrize("failing, ran", [
     ("discovery", ["discovery"]),
     ("enrichment", ["discovery", "enrichment"]),
-    ("scoring", ["discovery", "enrichment", "classification", "scoring"]),
+    ("scoring", ["discovery", "enrichment", "scoring"]),
 ])
 def test_a_failed_step_stops_the_run_and_names_it(env, monkeypatch, capsys, failing, ran):
     calls = fake_steps(monkeypatch, fail=failing)
@@ -138,7 +135,7 @@ def test_too_few_enriched_jobs_stops_before_scoring(env, monkeypatch, capsys):
 def test_enrichment_refused_by_the_ai_gate_scores_anyway_and_labels_the_result_reduced(env, monkeypatch, capsys):
     calls = fake_steps(monkeypatch, enriched=0, total=10, refused="paid call openai/m refused: AI budget is 0")
     assert rp.main(["--json"]) == 0
-    assert calls == ["discovery", "enrichment", "classification", "scoring"]
+    assert calls == ["discovery", "enrichment", "scoring"]
     record = json.loads(rp.LAST_RUN.read_text())
     assert record["status"] == "ok"
     assert record["quality"]["reduced"] is True and "AI budget is 0" in record["quality"]["reason"]
@@ -213,7 +210,7 @@ def test_the_pipeline_never_judges(env, monkeypatch):
     monkeypatch.setattr(rp, "run_step", lambda name, cmd, steps: commands.append(cmd) or real(name, cmd, steps))
     assert rp.main(["--tailor"]) == 0
     assert commands and not any("--judge" in part for cmd in commands for part in cmd)
-    assert inner == ["discovery", "enrichment", "classification", "scoring", "tailoring"]
+    assert inner == ["discovery", "enrichment", "scoring", "tailoring"]
 
 
 def test_unwritable_data_dir_is_a_setup_error_before_anything_runs(env, monkeypatch, capsys):
@@ -242,46 +239,12 @@ def test_ads_enrichment_skipped_on_purpose_do_not_count_against_the_share():
     assert rp.enriched_share(jobs, prefs) == 8 / 9
 
 
-# --- package 14: the classification step runs with confirm inside the caps ----------------------------------------------------------------------------
+# --- classification is retired (owner decision 2026-12-10): the pipeline never runs it ---------------------------------------------------------------
 
-SUMMARY_LINE = ('{"candidates": 12, "classified": 7, "failed": 1, "failedKinds": {}, "privacyRefused": 1, "left": 4, "stopped": "run_usd", '
-                '"anchoringFailed": 0, "spentUsd": 0.0498, "capUsd": 0.05, "maxAds": 100}')
-
-
-def test_the_pipeline_classifies_with_confirm_and_the_caps_between_enrichment_and_scoring(env, monkeypatch):
+def test_the_pipeline_never_runs_classification(env, monkeypatch):
     commands = {}
     calls = fake_steps(monkeypatch, commands=commands)
     assert rp.main(["--json"]) == 0
-    assert calls == ["discovery", "enrichment", "classification", "scoring"]
-    cmd = commands["classification"]
-    assert cmd[0].endswith("job_scoring/classify_new.py") and cmd[1:] == ["--confirm"], "no limit of its own: classify_new reads Settings"
-
-
-def test_the_pipeline_has_no_limit_in_code():
-    assert rp.CLASSIFY_ARGS == ["--confirm"], "the limits are Settings (runLimitUsd, runLimitAds), read by classify_new itself"
-
-
-def test_a_cap_stop_is_counted_in_the_run_record_and_the_summary(env, monkeypatch, capsys):
-    fake_steps(monkeypatch, classify_out=f"ads with text...\n{SUMMARY_LINE}\nclasses are in fit3.json\n")
-    assert rp.main(["--json"]) == 0
-    c = json.loads(rp.LAST_RUN.read_text())["classification"]
-    assert (c["candidates"], c["classified"], c["left"], c["stopped"], c["privacyRefused"]) == (12, 7, 4, "run_usd", 1)
-    assert "failedKinds" not in c
-    out = capsys.readouterr().out
-    assert "7 of 12 new ads" in out and "4 stay 'not available'" in out and "the run spend limit was reached" in out
-
-
-def test_a_gate_refusal_never_fails_the_run_and_is_named(env, monkeypatch, capsys):
-    gate = SUMMARY_LINE.replace('"classified": 7', '"classified": 0').replace('"stopped": "run_usd"', '"stopped": "gate"').replace('"left": 4', '"left": 12')
-    fake_steps(monkeypatch, classify_out=gate + "\n")
-    assert rp.main([]) == 0
-    assert json.loads(rp.LAST_RUN.read_text())["classification"]["stopped"] == "gate"
-    assert "the AI gate refused" in capsys.readouterr().out
-
-
-def test_a_classification_step_that_dies_is_reported_and_scoring_still_runs(env, monkeypatch, capsys):
-    calls = fake_steps(monkeypatch, fail="classification")
-    assert rp.main([]) == 0
-    assert calls[-1] == "scoring"
-    assert "skipped" in json.loads(rp.LAST_RUN.read_text())["classification"]
-    assert "Classify  : not done" in capsys.readouterr().out
+    assert calls == ["discovery", "enrichment", "scoring"]
+    assert not any("classify_new" in " ".join(map(str, cmd)) for cmd in commands.values())
+    assert "classification" not in json.loads(rp.LAST_RUN.read_text())

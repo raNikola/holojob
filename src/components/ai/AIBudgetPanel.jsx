@@ -385,15 +385,6 @@ export default function AIBudgetPanel() {
                   <td className="py-2 text-xs text-stone-600 dark:text-stone-400">The ad and your CV summary, including location, relocation and work mode. Never your name, e-mail, phone or links. Re-scrape runs it for new ads and for Active ads with no answer yet; a stale answer is never re-paid by a run.</td>
                 </tr>
                 <tr className="align-top">
-                  <td className="py-2 pr-3 font-medium">Role classification</td>
-                  <td className="py-2 pr-3 text-xs text-stone-500">No switch: runs in Re-scrape while a run limit is set</td>
-                  <td className="py-2 pr-3 space-y-1">
-                    <TierSelect label="Role classification service tier" value={form.classificationServiceTier} onChange={tierOf('classificationServiceTier')} />
-                    <Input label="Asks again for an ad whose class answer anchored no class (retries, 0 to 5)" type="number" min="0" max="5" step="1" value={form.classifyRetries} onChange={set('classifyRetries')} />
-                  </td>
-                  <td className="py-2 text-xs text-stone-600 dark:text-stone-400">The ad title and text (contacts masked) and the closed lists of roles and competencies. No candidate data.</td>
-                </tr>
-                <tr className="align-top">
                   <td className="py-2 pr-3 font-medium">Engine fill</td>
                   <td className="py-2 pr-3">
                     <label className="flex items-start gap-2 text-sm">

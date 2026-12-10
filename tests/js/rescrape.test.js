@@ -70,7 +70,6 @@ sys.path.insert(0, ${JSON.stringify(path.join(REPO, 'python'))})
 import run_rescrape
 run_rescrape.DISCOVERY = ${JSON.stringify(discovery)}
 run_rescrape.SCORING = ${JSON.stringify(scoring)}
-run_rescrape.CLASSIFY = ${JSON.stringify(classify)}
 run_rescrape.ENRICH = ${JSON.stringify(classify)}
 run_rescrape.ENGINE = ${JSON.stringify(classify)}
 sys.exit(run_rescrape.main(sys.argv[1:]))
@@ -263,12 +262,12 @@ describe.skipIf(!hasPython)('a real run over fake steps', () => {
     expect(after.run.status).toBe('ok')
     expect(after.events.map((e) => e.type)).toEqual([
       'run_start', 'step_start', 'source_start', 'source_end', 'step_end',
-      // job-ops comes first and is skipped (no run limit set), then the passes (new: fit line, classify; the walk down the rank: fit line, read; backlog: fit line, classify;
+      // job-ops comes first and is skipped (no run limit set), then the passes (the walk down the rank: fit line, read;
       // the walk again: fit line, read), the engine fill is skipped, then the scoring. The free fit line runs even with no limit set: reading is gated by the stored score (2026-12-06)
-      'step_skipped', ...Array(8).fill(['step_start', 'step_end']).flat(), 'step_skipped', 'step_start', 'step_end', 'run_end',
+      'step_skipped', ...Array(4).fill(['step_start', 'step_end']).flat(), 'step_skipped', 'step_start', 'step_end', 'run_end',
     ])
     expect(after.events.filter((e) => e.type === 'step_start').map((e) => e.step)).toEqual([
-      'discovery', 'fit-line', 'classification', 'fit-line', 'reading', 'fit-line', 'classification', 'fit-line', 'reading', 'scoring',
+      'discovery', 'fit-line', 'reading', 'fit-line', 'reading', 'scoring',
     ])
     expect((await startRescrape(body, opts)).status).toBe(202)
     await until(async () => !(await rescrapeStatus(0, opts)).body.active)

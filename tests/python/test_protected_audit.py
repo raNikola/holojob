@@ -1,4 +1,4 @@
-"""An Applied, Saved or Keep ad is never left out silently, and scraped ones go first in classification and reading (owner, 2026-12-08). Synthetic ads,
+"""An Applied, Saved or Keep ad is never left out silently, and scraped ones go first in reading (owner, 2026-12-08). Synthetic ads,
 temp files, no model call, no node."""
 
 import json
@@ -45,7 +45,7 @@ def test_the_check_names_every_protected_ad_left_out_and_says_when_it_could_not_
     assert protected_audit.check({}, tmp_path, runner=lambda cmd: SimpleNamespace(returncode=1, stdout="")) == {"unavailable": True}
 
 
-def test_scraped_scored_ads_go_first_in_classification_and_reading_only(tmp_path, monkeypatch):
+def test_scraped_scored_ads_go_first_in_reading_only(tmp_path, monkeypatch):
     monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
     monkeypatch.setattr(jobops_fit, "read_store", lambda path: {"k": {"jobId": "scored"}})
     budget = object.__new__(run_rescrape.PaidBudget)
@@ -53,7 +53,7 @@ def test_scraped_scored_ads_go_first_in_classification_and_reading_only(tmp_path
     budget.active_file, budget.protected_file, budget.first_file = tmp_path / "active.json", tmp_path / "p.json", tmp_path / "f.json"
     budget.active_file.write_text(json.dumps([{"id": "scored", "ownerProtected": True}, {"id": "unscored", "ownerProtected": True}]))
     budget.prepare_protected()
-    assert budget.first_pass("classification")[0] == budget.first_pass("reading")[0] == {"scored", "unscored"}
+    assert budget.first_pass("reading")[0] == {"scored", "unscored"}
     assert budget.first_pass("jobops")[0] == budget.first_pass("engine")[0] == {"unscored"}
 
 

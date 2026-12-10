@@ -18,9 +18,9 @@ from types import SimpleNamespace
 import pytest
 
 # A paid step of Re-scrape that does nothing and says so (one summary line); every paid step is stubbed so that no test reads or writes real data.
-# With no run limit the paid steps only count: new (classify, read), existing (read), backlog (classify, read); engine fill is not started.
+# With no run limit the paid steps only count: the reading walks; engine fill is not started.
 FREE = ("scoring-prepare", "fit-line")  # the free local steps before the paid passes (the fit line gates reading by the stored job-ops scores)
-PAID_PASSES = ["classification", "reading", "classification", "reading"]
+PAID_PASSES = ["reading", "reading"]
 FAKE_PAID_STEP = (
     "import json, sys\n"
     "step = 'reading' if '--manual' in sys.argv else 'engine' if '--jobs' in sys.argv else 'classification'\n"
@@ -103,7 +103,6 @@ sys.path.insert(0, {python!r})
 import run_rescrape
 run_rescrape.DISCOVERY = {discovery!r}
 run_rescrape.SCORING = {scoring!r}
-run_rescrape.CLASSIFY = {classify!r}
 run_rescrape.ENRICH = {classify!r}
 run_rescrape.ENGINE = {classify!r}
 sys.exit(run_rescrape.main(sys.argv[1:]))
@@ -307,7 +306,7 @@ def test_a_request_for_one_run_never_reaches_the_next(fake):
     proc = fake.start(run_id="second0000002")
     assert proc.wait(30) == 0
     saved = on_disk("second0000002")
-    assert saved["status"] == "ok" and "cancel" not in saved and [s["status"] for s in saved["steps"] if s["name"] not in FREE] == ["ok"] * 6
+    assert saved["status"] == "ok" and "cancel" not in saved and [s["status"] for s in saved["steps"] if s["name"] not in FREE] == ["ok"] * 4
 
 
 def test_the_run_after_a_cancelled_one_starts_at_once_and_finishes(fake):
@@ -591,7 +590,6 @@ import sys
 sys.path.insert(0, {python!r})
 import run_rescrape
 run_rescrape.SCORING = {scoring!r}
-run_rescrape.CLASSIFY = {classify!r}
 run_rescrape.ENRICH = {classify!r}
 run_rescrape.ENGINE = {classify!r}
 sys.exit(run_rescrape.main(sys.argv[1:]))
@@ -745,6 +743,6 @@ def test_the_real_run_cancelled_mid_scrape_commit_point_and_hard_kill(scratch):
     # E: the next run starts at once and runs to its end, scoring included, whatever was requested before.
     assert scratch.start("runE00000005").wait(60) == 0
     saved = on_disk("runE00000005")
-    assert saved["status"] == "ok" and "cancel" not in saved and [s["status"] for s in saved["steps"] if s["name"] not in FREE] == ["ok"] * 6
+    assert saved["status"] == "ok" and "cancel" not in saved and [s["status"] for s in saved["steps"] if s["name"] not in FREE] == ["ok"] * 4
     assert ledger()["generation"] == 4 and counted_runs()[-1] == "runE00000005" and applied_runs()[-1] == "runE00000005"
     assert view_lock_free(jobs) and lock_is_free()

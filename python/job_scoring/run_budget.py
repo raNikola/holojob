@@ -1,6 +1,6 @@
 """One run budget for Re-scrape's paid steps (owner decision 2026-11-23).
 
-Classification, reading and engine fill share ONE limit, set in Settings (`runLimitUsd`, `runLimitAds`, `ai_gate.run_limits`). No number
+Job-ops, reading, matching and engine fill share ONE limit (classification is retired, owner 2026-12-10), set in Settings (`runLimitUsd`, `runLimitAds`, `ai_gate.run_limits`). No number
 lives in code: a missing or 0 limit means the paid steps spend nothing and the run says "run limit not set in Settings". The orchestrator
 (`run_rescrape.py`) measures what the run has really spent from the AI ledger, so a step's own print is never trusted, and passes the
 REMAINDER to the next step as `--max-usd` / `--max-ads`. A distinct ad counts once, however many steps handle it.
@@ -90,9 +90,9 @@ def resolve_limits(max_usd: float | None, max_ads: int | None, settings: dict | 
 
 
 # The priority groups of Re-scrape (owner decision 2026-11-23), worked as ordered passes over the same steps so a small limit is spent on them in this order:
-#   new       the ads this run found: classify, read, engine fill
-#   existing  ads classified before this run, Strong or Possible, still unread or without an engine answer: read, then engine fill
-#   backlog   everything older: classify the unclassified, then read and engine-fill those that turn out Target / Adjacent, with what budget remains
+#   new       the ads this run found: read, engine fill
+#   existing  Strong or Possible ads (old Fit Score), still unread or without an engine answer: read, then engine fill
+#   backlog   everything older: read and engine-fill them, with what budget remains
 # Before all of them (owner decision 2026-12-05):
 #   protected Applied, Saved and Keep ads with no job-ops score. Keep is a protection, not a fit signal: the fit line limits them like any other ad.
 #   rank      reading's one walk down the job-ops rank, over every open ad whatever its group (owner spec 2026-12-08)
@@ -128,8 +128,7 @@ def excluded_ids() -> frozenset[str]:
 def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: str | None, protected: set[str] | None = None) -> bool:
     """Is this ad part of the pass `group`? No group means every ad (a standalone run). `prior` is the last scored view (jobId -> fields), which gives the tier.
 
-    A pass of `existing` runs before the backlog is classified, so every Strong or Possible ad it can see was classified before this run: the group
-    needs no snapshot. `backlog` is every ad of an older run, whatever its tier (Strong first, Weak last by the order)."""
+    `existing` is every Strong or Possible ad (old Fit Score) older than this run: the group needs no snapshot. `backlog` is every ad of an older run, whatever its tier (Strong first, Weak last by the order)."""
     if str(job.get("jobId")) in excluded_ids():  # a muted company: no paid step, whatever the group (it is never a protected ad)
         return False
     if group is None:
@@ -154,7 +153,7 @@ BACKLOG_TIERS = ("strong", "possible")
 # With the fit assessment on, the list's tiers come from its answers, so an Active ad without one is in the Not read group: the backlog then offers every
 # Active ad that is not Blocked or closed (owner decision 2026-11-30, "ads in Active without a current answer").
 # Reading is gated by the job-ops score alone (owner 2026-12-06), so its backlog offer is every open Active ad (Weak and unscored by the old Fit Score too);
-# the fit line then keeps the ones under Settings minFitScore out. Classification keeps BACKLOG_TIERS.
+# the fit line then keeps the ones under Settings minFitScore out. BACKLOG_TIERS is the old offer (no step uses it for classification any more).
 READING_BACKLOG_TIERS = ("strong", "possible", "weak", "unscored", "notRead")
 FIT_BACKLOG_TIERS = ("excellent", "strong", "possible", "weak", "notRead")
 
@@ -240,7 +239,7 @@ def prior_view(scored_path: Path) -> dict[str, dict]:
         rows = json.loads(scored_path.read_text(encoding="utf-8")).get("jobs") or []
     except (OSError, ValueError, AttributeError):
         return {}
-    keep = ("matchScore", "applyRecommendation", "blockedBy", "isClosed", "llmFacts", "roleClass", "fitTier")
+    keep = ("matchScore", "applyRecommendation", "blockedBy", "isClosed", "llmFacts", "fitTier")
     return {str(r.get("jobId")): {k: r.get(k) for k in keep} for r in rows if isinstance(r, dict) and r.get("jobId") is not None}
 
 

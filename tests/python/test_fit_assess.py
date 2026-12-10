@@ -227,13 +227,14 @@ def test_the_stamp_carries_the_code_computed_coverage_and_track_the_list_ranks_b
     assert "fitCoverage" not in target and "fitTrack" not in target
 
 
-def test_irrelevant_needs_the_stored_classifier_to_agree():
+def test_a_stored_role_class_is_no_second_opinion_for_p3():
+    """Owner decision 2026-12-10: the role class is retired and nothing reads it, so P3 reads the same answer the same way with or without one."""
     c = ctx()
-    agree, alone = row("ag", description=AD + " A.", roleClass="other"), row("al", description=AD + " B.")
-    entries = {fit_assess.ad_key(r): {"reply": reply(role=OTHER), "profileSha": c.block["sha256"], "promptVersion": c.version} for r in (agree, alone)}
-    fit_assess.stamp([agree, alone], c, entries)
-    assert agree["fitCategory"] == "Irrelevant" and agree["fitTier"] == "weak"
-    assert alone["fitCategory"] == "Possible" and alone["fitSecondOpinion"] == "pending"
+    classed, alone = row("cl", description=AD + " A.", roleClass="other"), row("al", description=AD + " B.")
+    entries = {fit_assess.ad_key(r): {"reply": reply(role=OTHER), "profileSha": c.block["sha256"], "promptVersion": c.version} for r in (classed, alone)}
+    fit_assess.stamp([classed, alone], c, entries)
+    assert classed["fitCategory"] == alone["fitCategory"] == "Possible"
+    assert classed["fitSecondOpinion"] == alone["fitSecondOpinion"] == "pending"
 
 
 def test_p3_gives_no_role_class_and_drops_one_it_gave_before():

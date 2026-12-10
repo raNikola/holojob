@@ -1,7 +1,7 @@
 """The ledger-only ads of the Active list that Re-scrape's backlog group offers to the paid steps (owner decision 2026-11-28, rule A).
 
 Until then the paid steps saw only the job list, the hand-entered jobs and the registered kept ads: an ad that only the ledger holds (a search source's ad
-the latest search did not return, scored as a `notFoundThisRun` row so that Active can show it) was never classified, read or engine-filled, so most of the
+the latest search did not return, scored as a `notFoundThisRun` row so that Active can show it) was never read or engine-filled, so most of the
 Strong tier was unverified. Which ads qualify is `run_budget.backlog_candidates`; this module reads the files it needs, writes the id list the steps take
 with `--backlog-ids`, and builds the rows. The rows are copies carrying `row_state.BACKLOG_MARK`; nothing is written to the job list, the ledger entry keeps
 its own mark, and no scoring input, corpus or other ad's score changes.
@@ -55,7 +55,7 @@ def protected_ads(root: Path = ROOT, runner=None) -> list[dict] | None:
 
 
 def protected_rows(group: str | None, jobs_path: Path, ids_path: Path | None, have: set[str]) -> list[dict]:
-    """The Applied, Saved and Keep ads that only the ledger holds, for the `protected` pass of classification and reading: no other pass offers them, and the
+    """The Applied, Saved and Keep ads that only the ledger holds, for the `protected` pass of reading: no other pass offers them, and the
     backlog leaves out every ad the owner worked on. `have`: the ids the step already holds."""
     return rows(jobs_path, load_ids(ids_path) - have) if group in ("protected", "rank") else []
 

@@ -18,9 +18,9 @@ const RULE_TEXT = {
 }
 
 const SECOND_OPINION_TEXT = {
-  agrees: 'The role classifier agrees: a different career track.',
-  pending: 'The assessment reads a different career track; the role classifier has not been asked yet, so the ad stays Possible.',
-  disagrees: 'The assessment reads a different career track, but the role classifier does not agree, so the ad stays Possible.',
+  agrees: 'The role classifier agreed (an older answer): a different career track.',
+  pending: 'The assessment reads a different career track; there is no second opinion (the role classifier is retired), so the ad stays Possible.',
+  disagrees: 'The assessment reads a different career track, but the role classifier (retired) did not agree, so the ad stays Possible.',
 }
 
 // Where the ad sits in the Jobs list's default order and why (listRanking.js, owner decision 2026-12-01); shown with or without a score.

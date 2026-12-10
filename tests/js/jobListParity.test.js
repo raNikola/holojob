@@ -165,7 +165,6 @@ function randomQuery(p) {
   if (p.chance(0.15)) filters.priority = p.some(['P1', 'P2', 'P3'], 0.5)
   if (p.chance(0.15)) filters.minScore = p.one([40, 55, 70])
   if (p.chance(0.1)) filters.matchLabel = 'Good'
-  if (p.chance(0.15)) filters.roleClass = p.one(['target', 'adjacent', 'other'])
   if (p.chance(0.2)) Object.assign(filters, { salaryMode: 'set', salaryFrom: String(p.int(1, 4) * 1000), salaryTo: String(p.int(5, 9) * 1000), salaryIncludeUnknown: p.chance(0.5) })
   if (p.chance(0.6)) filters.fitView = p.one(['recommended', 'all'])
   const mode = p.one(['active', 'all'])

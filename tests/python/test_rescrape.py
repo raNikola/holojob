@@ -570,7 +570,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 marks = Path({marks!r})
 argv = sys.argv[1:]
-step = "fit-line" if "--emit-fit-ids" in argv else "reading" if "--manual" in argv else "engine" if "--jobs" in argv else "jobops" if "--scored" in argv else "classification"
+step = "fit-line" if "--emit-fit-ids" in argv else "reading" if "--manual" in argv else "engine" if "--jobs" in argv else "jobops" if "--scored" in argv else "unknown"
 group = argv[argv.index("--group") + 1] if "--group" in argv else None
 counted = json.loads(Path(argv[argv.index("--counted-ids") + 1]).read_text()) if "--counted-ids" in argv else None
 with (marks / "paid-args.jsonl").open("a") as out:
@@ -592,13 +592,13 @@ if group == "rank" and sum('"group": "rank"' in l and '"step": "reading"' in l f
     spec = {{**spec, "ids": []}}
 ledger = Path(os.environ["HOLOJOB_AI_DIR"]) / "usage-ledger.jsonl"
 ledger.parent.mkdir(parents=True, exist_ok=True)
-feature = {{"classification": "fit3-classify", "reading": "enrichment", "engine": "evidence-matcher", "jobops": "jobops-fit"}}[step]
+feature = {{"reading": "enrichment", "engine": "evidence-matcher", "jobops": "jobops-fit"}}[step]
 with ledger.open("a") as out:
     for job_id in spec.get("ids", []):
         call = uuid.uuid4().hex
         out.write(json.dumps({{"type": "call", "id": call, "ts": datetime.now(timezone.utc).isoformat(), "feature": feature, "decision": "allowed", "jobId": job_id}}) + "\\n")
         out.write(json.dumps({{"type": "result", "id": call, "cost": spec.get("each", 0)}}) + "\\n")
-done_key = {{"classification": "classified", "reading": "read", "engine": "filled", "jobops": "scored"}}[step]
+done_key = {{"reading": "read", "engine": "filled", "jobops": "scored"}}[step]
 print(json.dumps({{"step": step, "candidates": len(spec.get("ids", [])) + spec.get("waiting", 0), done_key: len(spec.get("ids", [])), "failed": 0,
                    "waiting": spec.get("waiting", 0), "stopped": spec.get("stopped"), **({{"sent": len(spec.get("ids", []))}} if group == "rank" else {{}}),
                    **({{"belowLine": spec.get("below", 0)}} if "--only-ids" in argv else {{}}),
@@ -611,7 +611,6 @@ sys.path.insert(0, {python!r})
 import run_rescrape
 run_rescrape.DISCOVERY = {discovery!r}
 run_rescrape.SCORING = {scoring!r}
-run_rescrape.CLASSIFY = {classify!r}
 run_rescrape.ENRICH = {paid!r}
 run_rescrape.ENGINE = {paid!r}
 run_rescrape.JOBOPS = {paid!r}
@@ -635,7 +634,7 @@ def fake(tmp_path):
     (tmp_path / "fake_scoring.py").write_text(FAKE_SCORING.format(marks=str(marks)))
     (tmp_path / "driver.py").write_text(DRIVER.format(
         python=str(py), discovery=str(tmp_path / "fake_discovery.py"), scoring=str(tmp_path / "fake_scoring.py"),
-        classify=str(tmp_path / "fake_paid.py"), paid=str(tmp_path / "fake_paid.py")))
+        paid=str(tmp_path / "fake_paid.py")))
     (tmp_path / "fake_paid.py").write_text(FAKE_PAID.format(marks=str(marks)))
     started = []
 
@@ -668,22 +667,22 @@ def test_a_full_run_ends_ok_with_every_event_and_frees_the_lock(fake):
     assert not (fake.marks / "discovery-no-lock").exists(), "the step used the lock it was handed"
     saved = on_disk(RUN_ID)
     assert saved["status"] == "ok" and saved["finishedAt"] and saved["trigger"] == "manual"
-    assert [(s["name"], s["status"]) for s in saved["steps"] if s["name"] not in ("scoring-prepare", "fit-line")] == [("discovery", "ok"), ("classification", "ok"), ("reading", "ok"), ("classification", "ok"), ("reading", "ok"), ("scoring", "ok")]
+    assert [(s["name"], s["status"]) for s in saved["steps"] if s["name"] not in ("scoring-prepare", "fit-line")] == [("discovery", "ok"), ("reading", "ok"), ("reading", "ok"), ("scoring", "ok")]
     assert [s["name"] for s in saved["sources"]] == ["greenhouse"], "the record the step filled is the one finished"
     # two skips for the whole run: the job-ops step and the engine fill (no run limit set). There is no fit step (owner decision 2026-12-01: P3 retired)
-    assert [e["type"] for e in events_of(saved) if e.get("step") not in ("scoring-prepare", "fit-line")] == ["run_start", "step_start", "step_end"] + ["step_skipped"] + ["step_start", "step_end"] * 4 + ["step_skipped"] + ["step_start", "step_end"] + ["run_end"]
+    assert [e["type"] for e in events_of(saved) if e.get("step") not in ("scoring-prepare", "fit-line")] == ["run_start", "step_start", "step_end"] + ["step_skipped"] + ["step_start", "step_end"] * 2 + ["step_skipped"] + ["step_start", "step_end"] + ["run_end"]
     assert lock_is_free()
 
 
 def test_rescrape_has_the_job_ops_step_and_no_p3_step():
     """Owner decisions 2026-12-01 and 2026-12-02: no paid P3 call anywhere; job-ops is the single scoring path and a Re-scrape step, first among a group's paid
-    steps, for new ads and the Active backlog only (the `existing` pass has none), counted in the shared run budget. Classification and reading follow, limited
-    to the ads at or above the fit line."""
+    steps, for new ads and the Active backlog only (the `existing` pass has none), counted in the shared run budget. Reading follows, limited
+    to the ads at or above the fit line. Classification is retired (owner 2026-12-10): no pass names it."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
     import run_budget
     import run_rescrape
     passes = run_rescrape.STEP_PASSES
-    assert {name for _, name in passes} == {"classification", "reading", "jobops", "engine"}
+    assert {name for _, name in passes} == {"reading", "jobops", "engine"}
     features = {feature for _, _, feature in run_rescrape.PAID_STEPS.values()}
     assert "fit-assessment" not in features and "jobops-fit" in features
     assert features <= set(run_budget.FEATURES), "every paid step's spend counts in the run's shared limit"
@@ -691,7 +690,7 @@ def test_rescrape_has_the_job_ops_step_and_no_p3_step():
     walks = [i for i, one in enumerate(passes) if one == ("rank", "reading")]
     assert len(walks) == 2
     for walk, group in zip(walks, ("new", "backlog")):
-        assert passes.index((group, "jobops")) < passes.index((group, "classification")) < walk < passes.index((group, "engine")), "job-ops, then the line, then the paid steps"
+        assert passes.index((group, "jobops")) < walk < passes.index((group, "engine")), "job-ops, then the line, then the paid steps"
     assert [name for g, name in passes if g == "existing"] == ["engine"]
     assert set(run_rescrape.LINE_GROUPS) == {"protected", "new", "backlog", "rank"}, "reading is gated by the job-ops score in every group (owner 2026-12-06)"
 
@@ -704,7 +703,7 @@ def test_the_backlog_gets_no_paid_step_before_this_runs_new_ads_have_been_throug
     last_new = max(i for i, (g, _) in enumerate(passes) if g == "new")
     first_backlog = min(i for i, (g, _) in enumerate(passes) if g == "backlog")
     assert last_new < first_backlog
-    assert [n for g, n in passes if g == "new"] == ["jobops", "classification"]
+    assert [n for g, n in passes if g == "new"] == ["jobops"]
     assert passes[last_new + 1] == ("rank", "reading") and last_new + 1 < first_backlog, "the new ads are read before the backlog gets any paid step"
 
 
@@ -809,7 +808,7 @@ def test_process_pending_runs_the_same_passes_and_scoring_but_no_discovery_and_n
     assert saved["runType"] == "pending" and saved["orchestrator"] == "rescrape" and saved["trigger"] == "manual"
     assert saved["status"] == "ok" and saved["sources"] == [] and "import" not in saved
     names = [s["name"] for s in saved["steps"] if s["name"] not in ("scoring-prepare", "fit-line")]
-    assert names == ["classification", "reading", "classification", "reading", "scoring"], "the same paid passes in the same order, both walks, then scoring"
+    assert names == ["reading", "reading", "scoring"], "the same paid passes in the same order, both walks, then scoring"
     assert order(fake) == PASSES, "the passes of a full run, one for one"
     assert any(e["type"] == "step_skipped" and e.get("step") == "discovery" and e.get("reason") == "not_requested" for e in events_of(saved))
     assert lock_is_free()
@@ -823,17 +822,17 @@ def test_a_full_run_is_stamped_full_and_a_full_run_still_needs_providers(fake, t
 
 def test_process_pending_shares_the_one_budget_and_the_settings_limits(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10, allowEngineFill=False)
-    plan = {"classification:new": {"ids": ["a", "b", "c"], "each": 0.1}, "reading:rank": {"ids": ["b", "c", "d"], "each": 0.2}}
+    plan = {"reading:rank": {"ids": ["a", "b", "c"], "each": 0.1}}
     assert fake.start(args=PENDING, FAKE_PAID=json.dumps(plan)).wait(30) == 0
-    reading = call(fake, "reading", "rank")
+    reading = calls_of(fake, "reading", "rank")[1]
     assert [flag(reading, f) for f in ("--max-usd", "--max-ads")] == ["0.700000", "7"], "the same remainder arithmetic as a full run"
     saved = on_disk(RUN_ID)
-    assert saved["paid"]["limits"] == {"usd": 1.0, "ads": 10} and round(saved["paid"]["spentUsd"], 4) == 0.9
+    assert saved["paid"]["limits"] == {"usd": 1.0, "ads": 10} and round(saved["paid"]["spentUsd"], 4) == 0.3
 
 
 def test_a_limit_stop_in_process_pending_is_waiting_not_ok(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=2)
-    plan = {"classification:new": {"ids": ["a", "b"], "each": 0.05, "waiting": 5, "stopped": "run_ads"}}
+    plan = {"reading:rank": {"ids": ["a", "b"], "each": 0.05, "waiting": 5, "stopped": "run_ads"}}
     assert fake.start(args=PENDING, FAKE_PAID=json.dumps(plan)).wait(30) == 0
     assert on_disk(RUN_ID)["status"] == "waiting"
 
@@ -905,58 +904,55 @@ def flag(c, name):
     return c["argv"][c["argv"].index(name) + 1]
 
 
-PASSES = [("classification", "new"), ("reading", "rank"), ("classification", "backlog"), ("reading", "rank")]
+PASSES = [("reading", "rank"), ("reading", "rank")]
 
 
 def test_an_unset_run_limit_sends_nothing_but_the_steps_still_count_what_waits_per_group(fake, tmp_path):
-    plan = {"classification:new": {"waiting": 7, "stopped": "unset"}, "reading:rank": {"waiting": 4, "stopped": "unset"},
-            "classification:backlog": {"waiting": 200, "stopped": "unset"}}
+    plan = {"reading:rank": {"waiting": 4, "stopped": "unset"}}
     assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
     calls = paid_calls(fake)
     assert order(fake) == PASSES, "counting passes only; engine fill is not started"
     assert not any("--max-usd" in c["argv"] for c in calls), "no limit is passed: the step reads Settings and finds it unset"
     saved = on_disk(RUN_ID)
-    assert saved["paid"]["limits"] is None and saved["paid"]["groups"]["all"]["engine"]["stopped"] == "unset" and saved["paid"]["waiting"] == 211
+    assert saved["paid"]["limits"] is None and saved["paid"]["groups"]["all"]["engine"]["stopped"] == "unset" and saved["paid"]["waiting"] == 4
     messages = [i["message"] for i in saved["issues"]]
-    assert "Stopped: run limit not set in Settings, 7 ads waiting (classification, new ads)" in messages
     assert "Stopped: run limit not set in Settings, 4 ads waiting (reading, down the rank)" in messages
-    assert "Stopped: run limit not set in Settings, 200 ads waiting (classification, backlog)" in messages
     assert (fake.marks / "scoring-done").exists() and saved["status"] == "waiting", "scoring still ran; ads wait, so it is not shown as plainly finished"
 
 
 def test_a_step_that_ends_without_its_summary_is_never_a_silent_step(fake, tmp_path):
     assert fake.start(FAKE_PAID_SILENT="1").wait(30) == 0
     saved = on_disk(RUN_ID)
-    assert saved["paid"]["groups"]["new"]["classification"]["stopped"] == "no_report"
-    assert "Stopped: the step did not report (classification, new ads)" in [i["message"] for i in saved["issues"]]
+    assert saved["paid"]["groups"]["rank"]["reading"]["stopped"] == "no_report"
+    assert "Stopped: the step did not report (reading, down the rank)" in [i["message"] for i in saved["issues"]]
     assert saved["status"] == "waiting" and (fake.marks / "scoring-done").exists()
 
 
 def test_the_steps_share_one_budget_and_each_gets_the_remainder(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10, allowEngineFill=False)
-    plan = {"classification:new": {"ids": ["a", "b", "c"], "each": 0.1}, "reading:rank": {"ids": ["b", "c", "d"], "each": 0.2}}
+    plan = {"reading:rank": {"ids": ["a", "b", "c"], "each": 0.1}}
     assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
-    assert [flag(call(fake, "classification", "new"), f) for f in ("--max-usd", "--max-ads")] == ["1.000000", "10"]
-    # 0.3 USD and the distinct ads a, b, c are used: reading may spend 0.7 and take 7 NEW ads; b and c do not count twice
-    reading = call(fake, "reading", "rank")
-    assert [flag(reading, f) for f in ("--max-usd", "--max-ads")] == ["0.700000", "7"]
-    assert reading["counted"] == ["a", "b", "c"], "the ads already counted are handed on, so they do not use the ads limit again"
+    first, second = calls_of(fake, "reading", "rank")
+    assert [flag(first, f) for f in ("--max-usd", "--max-ads")] == ["1.000000", "10"]
+    # 0.3 USD and the distinct ads a, b, c are used: the second walk may spend 0.7 and take 7 NEW ads
+    assert [flag(second, f) for f in ("--max-usd", "--max-ads")] == ["0.700000", "7"]
+    assert second["counted"] == ["a", "b", "c"], "the ads already counted are handed on, so they do not use the ads limit again"
     assert all(c["trigger"] == "manual" for c in paid_calls(fake)), "Re-scrape is manual, whatever automation says"
     saved = on_disk(RUN_ID)
-    assert round(saved["paid"]["spentUsd"], 4) == 0.9 and saved["paid"]["ads"] == 4, "the total is measured from the ledger, and an ad counts once"
+    assert round(saved["paid"]["spentUsd"], 4) == 0.3 and saved["paid"]["ads"] == 3, "the total is measured from the ledger, and an ad counts once"
     assert saved["paid"]["spentUsd"] <= saved["paid"]["limits"]["usd"]
     assert saved["paid"]["groups"]["all"]["engine"]["stopped"] == "engine_not_allowed" and not any(s == "engine" for s, _ in order(fake)), "engine fill is off in Settings"
 
 
 def test_a_limit_stop_still_scores_and_the_run_is_not_shown_as_plainly_finished(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=2)
-    plan = {"classification:new": {"ids": ["a", "b"], "each": 0.05, "waiting": 5, "stopped": "run_ads"}}
+    plan = {"reading:rank": {"ids": ["a", "b"], "each": 0.05, "waiting": 5, "stopped": "run_ads"}}
     assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
     saved = on_disk(RUN_ID)
     assert (fake.marks / "scoring-done").exists()
-    assert saved["status"] == "waiting" and saved["paid"]["waiting"] == 5
-    assert "Stopped: ads-per-run limit, 5 ads waiting (classification, new ads)" in [i["message"] for i in saved["issues"]]
-    assert flag(call(fake, "reading", "rank"), "--max-ads") == "0", "the ads limit is used up: reading is told so and sends nothing"
+    assert saved["status"] == "waiting" and saved["paid"]["waiting"] >= 5
+    assert "Stopped: ads-per-run limit, 5 ads waiting (reading, down the rank)" in [i["message"] for i in saved["issues"]]
+    assert flag(calls_of(fake, "reading", "rank")[1], "--max-ads") == "0", "the ads limit is used up: the second walk is told so and sends nothing"
 
 
 def test_a_target_walk_says_how_short_of_the_target_it_is_not_that_ads_wait(fake, tmp_path):
@@ -969,32 +965,9 @@ def test_a_target_walk_says_how_short_of_the_target_it_is_not_that_ads_wait(fake
     assert not any("ads waiting (reading, down the rank)" in m for m in messages)
 
 
-def test_reading_down_the_rank_comes_before_any_backlog_classification_call(fake, tmp_path):
-    """The priority holds across the steps: with a limit just enough for a few reads, the first walk reads down the rank and
-    the backlog (246 unclassified ads) is classified only with what is left, which is nothing. The total never passes the limit."""
-    set_settings(tmp_path, runLimitUsd=0.5, runLimitAds=20)
-    plan = {
-        "classification:new": {"ids": ["n1", "n2"], "each": 0.025},
-        "reading:rank": {"ids": ["e1", "e2", "e3"], "each": 0.15, "waiting": 12, "stopped": "run_usd"},  # uses the last of the budget
-        "classification:backlog": {"waiting": 246, "stopped": "run_usd"},
-    }
-    assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
-    names = order(fake)
-    assert names.index(("reading", "rank")) < names.index(("classification", "backlog"))
-    backlog = call(fake, "classification", "backlog")
-    assert flag(backlog, "--max-usd") == "0.000000", "the backlog gets only what the earlier groups left"
-    saved = on_disk(RUN_ID)
-    assert saved["paid"]["spentUsd"] <= 0.5 + 1e-9, "the total never passes the run limit"
-    assert saved["paid"]["groups"]["rank"]["reading"]["waiting"] == 12 and saved["paid"]["groups"]["backlog"]["classification"]["waiting"] == 246
-    messages = [i["message"] for i in saved["issues"]]
-    assert "Stopped: run spend limit, 12 ads waiting (reading, down the rank)" in messages
-    assert "Stopped: run spend limit, 246 ads waiting (classification, backlog)" in messages, "the record says which group waits"
-    assert saved["status"] == "waiting" and saved["paid"]["waiting"] >= 258
-
-
 def test_engine_fill_follows_each_group_and_the_scratch_scoring_is_made_only_when_something_changed(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowEngineFill=True)
-    plan = {"classification:new": {"ids": ["n1"], "each": 0.01}, "reading:rank": {"ids": ["n1"], "each": 0.01}}
+    plan = {"reading:rank": {"ids": ["n1"], "each": 0.01}}
     assert fake.start(FAKE_PAID=json.dumps(plan)).wait(30) == 0
     assert order(fake) == [*PASSES,
                            ("engine", "new"), ("engine", "existing"), ("engine", "backlog")]
@@ -1070,7 +1043,7 @@ def test_a_failing_paid_step_makes_the_run_partial_and_scoring_still_runs(fake, 
     assert fake.start().wait(30) == 0
     saved = on_disk(RUN_ID)
     assert (fake.marks / "scoring-done").exists() and saved["status"] == "partial"
-    assert any("classification failed with exit code 3" in i["message"] for i in saved["issues"])
+    assert any("reading failed with exit code 3" in i["message"] for i in saved["issues"])
 
 
 # --- job-ops first: the fit line (owner decision 2026-12-02) ---------------------------------------------------------------------
@@ -1081,31 +1054,31 @@ def calls_of(fake, step, group=None):
     return [c for c in lines if c["step"] == step and (group is None or c["group"] == group)]
 
 
-def test_classification_and_reading_of_new_and_backlog_ads_get_only_the_ads_at_or_above_the_fit_line(fake, tmp_path):
+def test_reading_gets_only_the_ads_at_or_above_the_fit_line(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True, minFitScore=64)
-    plan = {"classification:new": {"ids": ["n1"], "each": 0.01, "below": 7}, "reading:rank": {"ids": ["n1"], "each": 0.01, "below": 3}}
+    plan = {"reading:rank": {"ids": ["n1"], "each": 0.01, "below": 3}}
     assert fake.start(FAKE_PAID=json.dumps(plan), FAKE_FIT_IDS=json.dumps(["n1", "b1"])).wait(30) == 0
     fit = calls_of(fake, "fit-line")
-    assert len(fit) == 4 and {flag(c, "--min-fit-score") for c in fit} == {"64"}, "the line is Settings minFitScore, read at run time"
-    for step, group in (("classification", "new"), ("classification", "backlog"), ("reading", "rank")):
-        assert calls_of(fake, step, group)[0]["only"] == ["n1", "b1"], f"{step} of {group} is limited to the ads at or above the line"
+    assert len(fit) == 2 and {flag(c, "--min-fit-score") for c in fit} == {"64"}, "the line is Settings minFitScore, read at run time"
+    assert calls_of(fake, "reading", "rank")[0]["only"] == ["n1", "b1"], "reading is limited to the ads at or above the line"
+    assert not calls_of(fake, "classification"), "classification is retired"
     saved = on_disk(RUN_ID)
-    assert saved["paid"]["fitLine"]["new"] == {"line": 64, "applied": True, "scored": 7, "atOrAbove": 2}
-    assert saved["paid"]["groups"]["new"]["classification"]["belowLine"] == 7 and saved["paid"]["groups"]["rank"]["reading"]["belowLine"] == 3
+    assert saved["paid"]["fitLine"]["rank"] == {"line": 64, "applied": True, "scored": 7, "atOrAbove": 2}
+    assert saved["paid"]["groups"]["rank"]["reading"]["belowLine"] == 3
     assert saved["paid"]["waiting"] == 0, "an ad under the line is not waiting"
 
 
-def test_the_fit_line_is_made_once_per_group_after_its_job_ops_pass_and_before_its_classification(fake, tmp_path):
+def test_the_fit_line_is_made_before_each_reading_walk_after_the_job_ops_pass(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True)
     assert fake.start(FAKE_FIT_IDS=json.dumps([])).wait(30) == 0
     saved = on_disk(RUN_ID)
     names = [s["name"] for s in saved["steps"]]
-    assert names.count("fit-line") == 4
-    first, _walk, second, _again = [i for i, n in enumerate(names) if n == "fit-line"]
-    classifications = [i for i, n in enumerate(names) if n == "classification"]
-    assert names.index("jobops") < first < classifications[0] and first < second < classifications[1], "new ads: job-ops, line, classification; then the backlog the same"
+    assert names.count("fit-line") == 2
+    first, second = [i for i, n in enumerate(names) if n == "fit-line"]
+    readings = [i for i, n in enumerate(names) if n == "reading"]
+    assert names.index("jobops") < first < readings[0] and first < second < readings[1], "new ads: job-ops, line, reading walk; then the backlog the same"
     assert names.count("scoring-prepare") == 1, "one scratch scoring before job-ops and none after reading when the engine is off"
-    assert saved["paid"]["fitLine"]["new"]["atOrAbove"] == 0
+    assert saved["paid"]["fitLine"]["rank"]["atOrAbove"] == 0
 
 
 def test_with_job_ops_off_the_stored_scores_still_gate_reading(fake, tmp_path):
@@ -1116,31 +1089,30 @@ def test_with_job_ops_off_the_stored_scores_still_gate_reading(fake, tmp_path):
     assert all(c["only"] == ["n1"] for c in calls_of(fake, "reading")), "reading is limited to the stored scores at or above the line"
 
 
-def test_with_no_stored_scores_classification_runs_as_before_and_reading_reads_nothing(fake, tmp_path):
+def test_with_no_stored_scores_reading_reads_nothing(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50)  # no FAKE_FIT_IDS: the fit-line step reports that it applied no line
     assert fake.start().wait(30) == 0
-    assert all(c["only"] is None for c in calls_of(fake, "classification")), "no line: classification as before, said in the record"
     assert all("--no-fit-line" in c["argv"] for c in calls_of(fake, "reading")), "reading has no score to gate on, so it reads nothing"
     saved = on_disk(RUN_ID)
-    assert saved["paid"]["fitLine"]["new"]["applied"] is False
+    assert saved["paid"]["fitLine"]["rank"]["applied"] is False
 
 
 def test_a_fit_line_step_that_wrote_no_ids_applies_no_line(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=5.0, runLimitAds=50, allowJobopsFit=True)
     assert fake.start().wait(30) == 0  # the fake prints applied=false: no profile, no model or no stored answers
-    assert all(c["only"] is None for c in calls_of(fake, "classification") + calls_of(fake, "reading"))
-    assert on_disk(RUN_ID)["paid"]["fitLine"]["new"]["applied"] is False
+    assert all(c["only"] is None for c in calls_of(fake, "reading"))
+    assert on_disk(RUN_ID)["paid"]["fitLine"]["rank"]["applied"] is False
 
 
-def test_a_big_backlog_cannot_use_up_the_budget_before_the_new_ads_are_classified_and_read(fake, tmp_path):
+def test_a_big_backlog_cannot_use_up_the_budget_before_the_new_ads_are_read(fake, tmp_path):
     set_settings(tmp_path, runLimitUsd=0.20, runLimitAds=50, allowJobopsFit=True)
     active = [{"id": f"b{i}", "group": "strong", "historyState": None, "protectedAd": False, "worked": False, "manualEntry": False, "filtered": False, "closed": False} for i in range(5)]
-    plan = {"jobops:new": {"ids": ["n1", "n2"], "each": 0.01}, "classification:new": {"ids": ["n1"], "each": 0.01}, "reading:rank": {"ids": ["n1"], "each": 0.02},
+    plan = {"jobops:new": {"ids": ["n1", "n2"], "each": 0.01}, "reading:rank": {"ids": ["n1"], "each": 0.02},
             "jobops:backlog": {"ids": [f"b{i}" for i in range(5)], "each": 0.05, "waiting": 900, "stopped": "run_usd"}}
     assert fake.start(FAKE_PAID=json.dumps(plan), FAKE_ACTIVE=json.dumps(active), FAKE_FIT_IDS=json.dumps(["n1"])).wait(30) == 0
     names = order(fake)
     assert names.index(("reading", "rank")) < names.index(("jobops", "backlog")), "every step of the new ads ran before the backlog was scored"
-    assert flag(call(fake, "jobops", "backlog"), "--max-usd") == "0.150000", "the backlog only gets what the new ads left of the one budget"
+    assert flag(call(fake, "jobops", "backlog"), "--max-usd") == "0.160000", "the backlog only gets what the new ads left of the one budget"
 
 
 def test_reading_walks_to_the_target_from_settings_and_the_two_walks_share_the_safety_cap(fake, tmp_path):
@@ -1151,5 +1123,4 @@ def test_reading_walks_to_the_target_from_settings_and_the_two_walks_share_the_s
     assert flag(first, "--target") == "7" and "--rank-ids" in first["argv"]
     assert int(flag(second, "--walk-cap")) == int(flag(first, "--walk-cap")) - 2
     assert "--qualify" not in first["argv"], "candidate data is not sent while matching is off in Settings"
-    assert not any("--rank-ids" in c["argv"] for c in calls_of(fake, "classification")), "classification keeps the whole line"
     assert on_disk(RUN_ID)["paid"]["groups"]["rank"]["reading"]["done"] == 2, "the second walk adds to the first, it does not replace it"

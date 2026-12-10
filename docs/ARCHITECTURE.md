@@ -232,8 +232,8 @@ Settings > AI & costs: `AIBudgetPanel` (Spend and limits; Paid steps and service
 ads in one manual run. It is a manual action: the gate trigger is `manual` on every step, so it does not depend on `automation.enabled`.
 
     discovery -> free scratch scoring (scoring-prepare: place, regional and closed blocks; once) -> THIS RUN'S NEW ADS through everything: job-ops fit
-    score (jobops_fit.py --rescrape, only when Settings allowJobopsFit is on) -> fit line (jobops_fit.py --emit-fit-ids, free) -> classification
-    (classify_new.py) and reading (enrich_jobs.py) of the ads at or above Settings minFitScore -> reading of the existing Strong / Possible ads, behind the
+    score (jobops_fit.py --rescrape, only when Settings allowJobopsFit is on) -> fit line (jobops_fit.py --emit-fit-ids, free) -> reading
+    (enrich_jobs.py) of the ads at or above Settings minFitScore (no classification step: retired 2026-12-10) -> reading of the existing Strong / Possible ads, behind the
     same line -> THE BACKLOG, the same three steps and its own fit line -> engine fill (engine_missing.py, only when Settings allow it; re-prepares
     first) -> the real scoring (run_scoring.py)
 
@@ -243,29 +243,28 @@ Settings `matchTarget` ads are at Settings `matchMainPercent` (default 65) or mo
 Applied, Saved and Keep ads go first in the `protected` pass, with no target and no cap. Every scoring path stamps the stored match after scoring (`qualification.stamp_quietly`, no call).
 It does not apply to the full pipeline or a hand-run `enrich_jobs.py`.
 
-**Paid answers survive a kill (owner decision 2026-12-08).** job-ops, classification and reading append each answer to a journal right after the call
+**Paid answers survive a kill (owner decision 2026-12-08).** job-ops and reading (and a standalone classification run) append each answer to a journal right after the call
 (`paid_journal.py`); readers of the stores lay it over them, and the next write of the store (or the start of the next reading) folds it in and removes it.
 A new reader of `jobops-fit.json` or `fit3.json` must go through `paid_journal.overlay`.
 
 **Hand-entered ads (owner decision 2026-12-08).** The Applied, Saved and Keep ones are all in the `protected` pass, scored or not; reading takes them there
 only, and stores their facts on their rows in `manual_jobs.json` (they are in neither the job list nor the ledger).
 
-**Protected ads (owner decisions 2026-12-08).** Classification and reading take every open Applied, Saved and Keep ad first (job-ops and engine fill only the
+**Protected ads (owner decisions 2026-12-08).** Reading takes every open Applied, Saved and Keep ad first (job-ops and engine fill only the
 unscored and hand-entered ones). After the run, `protected_audit.py` lists on Activity each protected ad that lacks a score, class, reading or engine answer.
 
 **Job-ops first (owner decision 2026-12-02; supersedes the order of 2026-11-23 for these steps).** `run_rescrape.STEP_PASSES` is the order: for the new ads
-job-ops, classification, reading; then the reading of the existing ads; then the same three for the backlog; then engine fill. **The backlog never starves the new ads** (owner
+job-ops, reading; then the reading of the existing ads; then the same two for the backlog; then engine fill. **The backlog never starves the new ads** (owner
 decision 2026-12-02, tested in `test_rescrape.py`): a backlog of thousands of unscored ads would otherwise take the whole run budget in job-ops alone. The job-ops score reads only title, company,
 location and ad text plus the CV summary (`bench_fit.inputs.ad_of`), never the class or the facts, so it can come first; its selection needs the place,
 regional and closed blocks of one scratch scoring (`scoring-prepare`), which therefore runs once before the first job-ops pass and is not repeated for
-job-ops (classification and reading change nothing its selection reads; engine fill re-prepares when something changed). The scorer builds term rarity
+job-ops (reading changes nothing its selection reads; engine fill re-prepares when something changed). The scorer builds term rarity
 over the whole corpus, so the scratch scoring is never run on a subset. The **fit line** is a free step (`jobops_fit.emit_fit_ids`, once per group, after that group's job-ops pass): it stamps the stored
 answers on the scratch view (the list's own current-or-stale rule) and writes the ids of the open, not Blocked ads whose score is at or above
-`ai_gate.min_fit_score` (Settings, never a number in code) to a mode-600 file; `--only-ids` limits classification and reading of the `new` and `backlog`
+`ai_gate.min_fit_score` (Settings, never a number in code) to a mode-600 file; `--only-ids` limits reading of the `new` and `backlog`
 passes to it (`run_budget.read_only_ids`: an empty or unreadable list limits to nothing, never to everything; an id that matches no ad is ignored; tested for both steps in `test_only_ids.py`). An ad under the line is counted as `belowLine` in the
 step's summary (shown "N ads below the fit line, not sent") and is never "waiting". With job-ops off or no limit set, or when the step wrote no list (no
-profile, model or stored answers), no line applies and the steps run as before; the record says so (`paid.fitLine.<group>.applied`). An ad no step classified shows
-"Not classified" (the stored value stays `not available`). Reading checks still pending (`aiEnrichment: 'missing'`) show the existing "Ad not read:
+profile, model or stored answers), no line applies and the steps run as before; the record says so (`paid.fitLine.<group>.applied`). The role class is retired: no label, filter or badge shows it. Reading checks still pending (`aiEnrichment: 'missing'`) show the existing "Ad not read:
 sponsorship and language not checked" mark; the ad is not held out of Recommended (open, DECISIONS).
 
 **The job-ops fit score is a Re-scrape step (owner decision 2026-12-01: job-ops is the single scoring path).** It runs in the `new` pass (this
@@ -283,7 +282,7 @@ starts no new one. The step writes no Activity record of its own.
 
 The scoring pass before engine fill exists because the engine plans from a scored list; it keeps the three `-pre-rescore` backups of
 `scored_jobs.json` unused until the real scoring. The paid steps run as passes over three priority groups: this run's new ads, then
-existing Strong / Possible ads classified before the run, then the older backlog (`run_rescrape.intake`, `run_budget.in_group`).
+existing Strong / Possible ads (old Fit Score), then the older backlog (`run_rescrape.intake`, `run_budget.in_group`).
 
 **Limits live in Settings > AI budget (`data/ai/settings.json`), none in code:** `runLimitUsd` and `runLimitAds` (distinct ads; one ad
 classified, read and engine-filled counts once), the daily and monthly limits, the call caps, and `allowEngineFill` (default off; turning it on
@@ -298,9 +297,9 @@ run and scoring always runs. The run status is `waiting`, shown as "Completed, N
 step. Activity shows "Stopped: <limit>, N ads waiting (<step>)" and the `paid` block of the record. Results are cached, so the next run continues
 without repeating a paid call.
 
-**Run Full Pipeline** (`python/run_pipeline.py`) runs classification after discovery and enrichment and before scoring, with the Settings limits. It
+**Run Full Pipeline** (`python/run_pipeline.py`) runs no classification (retired 2026-12-10): discovery, enrichment, scoring. It
 is an automatic AI task for the gate, so with `automation.enabled` false the gate refuses it (counted, ads stay "not available"). **Re-score**
-(`POST /api/scoring/run`) is free and calls no model. Privacy: classification and reading send ad text only; engine fill sends a redacted
+(`POST /api/scoring/run`) is free and calls no model. Privacy: reading sends ad text only; engine fill sends a redacted
 evidence index ([`.claude/rules/privacy-inventory.md`](../.claude/rules/privacy-inventory.md)). Decisions and measured numbers:
 [DECISIONS.md](DECISIONS.md), packages 12-15.
 
@@ -490,7 +489,7 @@ there is no override (save in smaller steps); scripts that write the files direc
 
 ## Role class before scoring (scoring 1.7, 2026-11-23)
 
-`role_class.label(rows)` stamps `roleClass` / `roleName` from `data/cache/fit3.json` before `score_jobs`; `role_class.ceiling(scored)` applies the 1.6 role ceiling after it. The scorer reads the class through `scorer.role_on_track` (engine gate `role_family`, off-track cap 50) and `scorer.role_class_is_target` (unrelated-title cap 40 is skipped for a target class). The class exists only for an ad that has a stored Fit 3 classification; an ad without one is "not available" and takes the old track test. `python/job_scoring/classify_new.py` gives new ads their class: ads with text and no `fit3.json` entry at all (an entry whose role did not anchor is counted, never called again), one gated call each, limits from Settings, never from code; unset means nothing is sent. A limit, the AI gate or 3 failed calls in a row stops it; the rest stay "not available" and the stop is counted in the run record shown in Activity. Who runs it and under which budget: [Re-scrape](#re-scrape-the-manual-intake-run). Plain Re-score never calls a model. `tests/python/test_entry_scripts_clean_interpreter.py` loads every script Node or an orchestrator starts by path in `python -I`.
+**Retired 2026-12-10 (owner decision, DECISIONS "Classification retired"):** nothing stamps, reads, filters or shows `roleClass` any more. `role_class.label` / `.ceiling` are no longer called, `scorer.role_on_track` is the track test alone (no target-class shortcut), the `role_class_is_target` exception of the unrelated-title cap and the 1.6 role ceiling (`other` at 54) are gone, the engine gate and `run_budget.prior_view` do not read the class, P3's second opinion is always none. The code (`classify_new.py`, `fit3.py`, `role_class.py`) stays unplugged and unreferenced by any pipeline step; `data/cache/fit3.json` and its answers stay as history. Before it: `role_class.label(rows)` stamps `roleClass` / `roleName` from `data/cache/fit3.json` before `score_jobs`; `role_class.ceiling(scored)` applies the 1.6 role ceiling after it. The scorer reads the class through `scorer.role_on_track` (engine gate `role_family`, off-track cap 50) and `scorer.role_class_is_target` (unrelated-title cap 40 is skipped for a target class). The class exists only for an ad that has a stored Fit 3 classification; an ad without one is "not available" and takes the old track test. `python/job_scoring/classify_new.py` gives new ads their class: ads with text and no `fit3.json` entry at all (an entry whose role did not anchor is counted, never called again), one gated call each, limits from Settings, never from code; unset means nothing is sent. A limit, the AI gate or 3 failed calls in a row stops it; the rest stay "not available" and the stop is counted in the run record shown in Activity. Who runs it and under which budget: [Re-scrape](#re-scrape-the-manual-intake-run). Plain Re-score never calls a model. `tests/python/test_entry_scripts_clean_interpreter.py` loads every script Node or an orchestrator starts by path in `python -I`.
 
 ## Container gotchas (detail)
 

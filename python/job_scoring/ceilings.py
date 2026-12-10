@@ -1,8 +1,6 @@
 """Score ceilings of scoringVersion 1.6 (owner brief 2026-11-18). Code decides; no prompt holds a number.
 
-  ROLE_CEILING   role class "other" caps the Fit Score at Weak (benchmarks: CareerPulse role_match cap, ApplyPack role-type ceiling).
-                 "not available" never lowers a score: unknown does not lower (owner decision 2026-11-19). The class is stamped after
-                 scoring (role_class.ceiling), so this runs there.
+  (The role-class ceiling, "other" capped at Weak, is gone: the role class is retired, owner decision 2026-12-10; nothing reads it.)
   LOCATION_CAP   an onsite or hybrid job outside the profile's relocation scope: Weak, not Blocked (scorer.py).
   UNMET_CAP      the share of the ad's must requirements the evidence engine marks CONTRADICTED reaches theta: Good. Applied after the engine
                  answers are read (run_scoring), only while a theta is set; an ad with no engine answers is never capped.
@@ -17,7 +15,7 @@ import labels
 # The fixes of 1.6. SHIPPED_FIXES passed the pre-registered guard (~/holojob-eval/w5-top-fixes-plan.md, 2026-11-19) and run in production.
 # "skill" (role-title tokens out of the Skill dimension) FAILED it alone (dev pair concordance 0.6956 against 0.7007, Spearman 0.4434 against
 # 0.4528): its code stays for the record and the measurement scripts, off by default. EXTRA_FIXES / DISABLED_FIXES are for those scripts only.
-SHIPPED_FIXES = frozenset({"role_ceiling", "clearance", "location", "unmet"})
+SHIPPED_FIXES = frozenset({"clearance", "location", "unmet"})
 ALL_FIXES = SHIPPED_FIXES | {"skill"}
 EXTRA_FIXES: set[str] = set()
 DISABLED_FIXES: set[str] = set()
@@ -37,10 +35,8 @@ def active_fixes() -> frozenset[str]:
     return (SHIPPED_FIXES | EXTRA_FIXES) - DISABLED_FIXES
 
 
-ROLE_CEILING = 54  # top of Weak (labels.match_label: Weak is 40-54)
 LOCATION_CAP = 54
 UNMET_CAP = 69  # top of Good (Good is 55-69)
-CEILING_ROLE_CLASSES = ("other",)
 
 
 def cap_row(row: dict, ceiling: int, reason: str) -> bool:
@@ -112,15 +108,3 @@ def stamp_engine_coverage(rows: list[dict], engine_on: bool) -> dict:
         if status == "not_evaluated":
             row["reasons"] = [*(row.get("reasons") or []), NOT_EVALUATED_OFF if reason == "engine_off" else NOT_EVALUATED_NOTE]
     return counts
-
-
-def apply_role_ceiling(rows: list[dict]) -> int:
-    """Cap every row whose role class is other / not available at ROLE_CEILING. Returns how many rows were lowered."""
-    lowered = 0
-    if "role_ceiling" not in active_fixes():
-        return lowered
-    for row in rows:
-        cls = row.get("roleClass")
-        if cls in CEILING_ROLE_CLASSES and cap_row(row, ROLE_CEILING, f"Capped: role class is {cls}, so no score above {ROLE_CEILING}"):
-            lowered += 1
-    return lowered

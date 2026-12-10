@@ -175,7 +175,7 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
       {showScores && (
         <>
           {/* One score (owner decision 2026-12-01): the job-ops fit score, its reason and the list position come first. The old Fit Score, its priority and
-              apply chips, the role class and the P3 value are not in the header: the old number and breakdown are collapsed below, the P3 value is collapsed in
+              apply chips and the P3 value are not in the header: the old number and breakdown are collapsed below, the P3 value is collapsed in
               FitAssessmentSection. */}
           <FitAssessmentSection job={job} rankingNote={adjustmentNote} />
           <MatchSection job={job} />

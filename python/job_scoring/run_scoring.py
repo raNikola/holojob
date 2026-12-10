@@ -38,7 +38,6 @@ import ceilings  # noqa: E402
 import fit_assess  # noqa: E402
 import jobops_fit  # noqa: E402
 import qualification  # noqa: E402
-import role_class  # noqa: E402
 import view_guard  # noqa: E402
 import job_history  # noqa: E402
 from scorer import SCORING_VERSION, resolve_weights, score_jobs  # noqa: E402
@@ -284,10 +283,8 @@ def _score(args: argparse.Namespace) -> int:
         # replaced with one that raises.
         enhancer = local_enhancer(identity, provider, model, args.judge_threshold)
 
-    # 1.7: the role class is stamped before scoring (the gate and two caps read it); the role ceiling stays after.
-    role_counts = role_class.label(jobs)
-    # The fit assessment (P3, owner 2026-11-30): its stored answers give the category the list's tiers read (fitCategory / fitTier) and, where Fit 3 has no
-    # class, the role class. After role_class.label (the stored Fit 3 class is the second opinion of Irrelevant). Only when the answer store exists.
+    # The role class is retired (owner 2026-12-10): nothing stamps it and nothing reads it; stored classification results stay in data/cache/fit3.json as history.
+    # The fit assessment (P3, retired): its stored answers give the old value shown collapsed on Job Details. Only when the answer store exists.
     # Local and sends nothing, so it never stops a scoring run (fit_assess.stamp_quietly).
     if profile:
         fit_assess.stamp_quietly(jobs, intelligence, profile)
@@ -295,8 +292,6 @@ def _score(args: argparse.Namespace) -> int:
         jobops_fit.stamp_quietly(jobs, intelligence, profile)
     scored = score_jobs(jobs, intelligence, enhancer, workers=args.workers)
     qualification.stamp_quietly(scored, intelligence, profile)  # the stored match, after scoring (it reads Blocked); local, never stops scoring
-    role_counts["ceilingLowered"] = role_class.ceiling(scored)
-    print(f"role class: {role_counts}", file=sys.stderr)
     c = enhancer.counts
 
     # Shadow mode (ENGINE_CONTRACT.md section 7): adds engineShadow to each job
