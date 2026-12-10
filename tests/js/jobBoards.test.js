@@ -3,16 +3,19 @@ import fs from 'node:fs'
 import React, { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
-  BOARD_HELP, BOARD_SUBTEXT, CONSENT_LABEL, canSave, changesFrom, consentSummary, draftFrom, turningOn,
+  BOARD_HELP, BOARD_SUBTEXT, CONSENT_LABEL, canSave, changesFrom, consentSummary, draftFrom, performanceRows, turningOn,
 } from '../../src/modules/sources/jobBoards.js'
 import { migrateLegacyDiscoveryOptions, readLegacyDiscoveryOptions } from '../../src/modules/sources/sourcesClient.js'
 
 // The test runner compiles JSX with the classic runtime, which needs React in scope.
-let JobBoardChips
+let SourcePerformanceTable
 beforeAll(async () => {
   globalThis.React = React
-  ;({ JobBoardChips } = await import('../../src/components/settings/JobBoardsPanel.jsx'))
+  ;({ SourcePerformanceTable } = await import('../../src/components/sources/SourcePerformanceScreen.jsx'))
 })
+
+// The switches are the rows of Sources > Performance: a source that has given nothing yet still has its row.
+const table = (boards, draft, consent = {}) => renderToStaticMarkup(createElement(SourcePerformanceTable, { rows: performanceRows(null, boards), boards, draft, consent, onToggle() {}, onConsent() {} }))
 
 const OFF = [
   { name: 'jobspy', optIn: false, inStandardRun: true, active: true },
@@ -69,21 +72,21 @@ describe('Switching a source that follows the groups', () => {
 
   it('a switched-off source shows as off and says it is skipped', () => {
     const off = OFF.map((b) => (b.name === 'jobspy' ? { ...b, active: false } : b))
-    const html = renderToStaticMarkup(createElement(JobBoardChips, { boards: off, draft: draftFrom(off), consent: {}, onToggle() {}, onConsent() {} }))
-    expect(html).toMatch(/aria-checked="false"[^>]*>(?:(?!<\/button>).)*LinkedIn/)
+    const html = table(off, draftFrom(off))
+    expect(html).toMatch(/aria-checked="false"[^>]*aria-label="Search LinkedIn"/)
     expect(html).toContain('Skipped by you')
   })
 })
 
-describe('Job boards chips', () => {
-  const render = (boards, draft, consent = {}) => renderToStaticMarkup(createElement(JobBoardChips, { boards, draft, consent, onToggle() {}, onConsent() {} }))
+describe('Source switches', () => {
+  const render = table
 
   it('shows Joberty off with its subtext and tooltip; every switch is enabled', () => {
     const html = render(OFF, draftFrom(OFF))
     expect(html).toContain('Joberty')
     expect(html).toContain(BOARD_SUBTEXT.joberty)
     expect(html).toContain(BOARD_HELP.joberty.replaceAll("'", '&#x27;'))
-    expect(html).toMatch(/aria-checked="false"[^>]*>(?:(?!<\/button>).)*Joberty/)
+    expect(html).toMatch(/aria-checked="false"[^>]*aria-label="Search Joberty"/)
     expect(html).toContain('In the standard run')
     expect(html).toContain('Not in the standard run')
     expect(html).not.toContain('disabled=""')

@@ -1,5 +1,5 @@
 /**
- * The Job boards section of Settings > Sources: labels and the draft logic. Pure; the panel renders it.
+ * The source switches of Sources > Performance (they were the Job boards section of Settings > Sources): labels, the draft logic and the rows. Pure; the screen renders it.
  * The list of sources and which are opt-in come from the server (source_definitions.py), never from here.
  */
 
@@ -113,4 +113,37 @@ export function consentSummary(board) {
   if (board.migratedFrom) parts.push('moved from the old Jobs-screen checkbox')
   if (!board.active && board.disabledAt) parts.push(`switched off ${day(board.disabledAt)}`)
   return parts.join(' · ')
+}
+
+export const PERFORMANCE_COLUMNS = ['collected', 'unique', 'duplicates', 'passedFilters', 'recommended', 'saved', 'rejected', 'applied']
+
+/** The board a performance row's source name stands for: the board's own name ("jobspy") or its label ("LinkedIn"), case ignored. Null when it is neither. */
+export function boardOfSource(source, boards) {
+  const name = String(source ?? '').trim().toLowerCase()
+  return (boards || []).find((board) => board.name.toLowerCase() === name || boardLabel(board.name).toLowerCase() === name) ?? null
+}
+
+/**
+ * The rows of Sources > Performance: one per source the run records and the ledger name (their figures, and the board's switch when the name is a board), then one for
+ * every board that has not given anything yet (figures null, shown as a dash), so every switch is on the screen. `analytics` is `{ sources: [...] }` or null.
+ */
+export function performanceRows(analytics, boards) {
+  const rows = []
+  const used = new Set()
+  for (const row of analytics?.sources ?? []) {
+    const board = boardOfSource(row.source, boards)
+    if (board) used.add(board.name)
+    rows.push({ key: row.source, label: board ? boardLabel(board.name) : row.source, board, figures: row })
+  }
+  for (const board of [...(boards || [])].filter((b) => !used.has(b.name)).sort((a, b) => boardLabel(a.name).localeCompare(boardLabel(b.name)))) {
+    rows.push({ key: `board:${board.name}`, label: boardLabel(board.name), board, figures: null })
+  }
+  return rows
+}
+
+/** The line under a source's name: the opt-in notice, or where the source stands in the standard run. */
+export function boardSubtext(board, on) {
+  if (!board) return ''
+  if (board.optIn) return BOARD_SUBTEXT[board.name] || 'Opt-in'
+  return !on ? 'Skipped by you' : board.inStandardRun ? 'In the standard run' : 'Not in the standard run'
 }

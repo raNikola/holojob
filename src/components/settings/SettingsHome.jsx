@@ -3,7 +3,6 @@ import { Download, Loader2, Search, Trash2, Upload } from 'lucide-react'
 import Card from '../ui/Card'
 import AISettingsPanel from '../ai/AISettingsPanel'
 import SecretsPanel from './SecretsPanel'
-import JobBoardsPanel from './JobBoardsPanel'
 import SourceNumbersPanel from './SourceNumbersPanel'
 import DiscoveryOptionsPanel from './DiscoveryOptionsPanel'
 import CompleteProfilePanel from './CompleteProfilePanel'
@@ -227,7 +226,6 @@ const RENDERERS = {
   'scoring-weights': () => <ScoringWeightsPanel />,
   'title-filter': () => <TitleFilterPanel />,
   'list-order': () => <ListOrderPanel />,
-  'job-boards': () => <JobBoardsPanel />,
   'source-numbers': () => <SourceNumbersPanel />,
   'discovery-options': () => <DiscoveryOptionsPanel />,
   'application-tracking': () => <ApplicationSettingsPanel />,

@@ -25,7 +25,7 @@ Startuj is entry-level only.
 
 `joberty` (Serbian and regional IT board, `python/job_discovery/providers/joberty_*.py`) is an **opt-in** source
 (`source_definitions.py`, `opt_in=True`): in no group, off by default, and run only while the owner has switched it on
-with consent in Settings > Sources > Job boards. The switch, `consentAcceptedAt` (server time) and a history live in
+with consent in Sources > Performance (the switch of each source; it was Settings > Sources > Job boards). The switch, `consentAcceptedAt` (server time) and a history live in
 `data/config/sources.json` (`source_settings.py`, the first slice of SOURCES_SPEC.md; the other boards still follow
 the groups), and `run_discovery.py` applies them whatever the request names. It reads Joberty's undocumented public
 JSON API (product-management domain) with capped, spaced anonymous GETs (3 listing pages, 25 details, 1.5 to 2 s

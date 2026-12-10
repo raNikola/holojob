@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, Brain, Building2, ChartColumn, MessageSquare, Settings, ShieldCheck, Target, Users, X } from 'lucide-react'
+import { Brain, ChartColumn, MessageSquare, Settings, ShieldCheck, Target, Users, X } from 'lucide-react'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import StorageNotice from './StorageNotice'
@@ -66,11 +66,11 @@ export default function AppShell({ activeView, onNavigate, children }) {
             </div>
             <button
               type="button"
-              onClick={() => { onNavigate(VIEWS.COMPANIES); setMoreOpen(false) }}
+              onClick={() => { onNavigate(VIEWS.SOURCES); setMoreOpen(false) }}
               className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
             >
-              <Building2 className="h-4 w-4" />
-              Companies
+              <ChartColumn className="h-4 w-4" />
+              Sources
             </button>
             <button
               type="button"
@@ -103,22 +103,6 @@ export default function AppShell({ activeView, onNavigate, children }) {
             >
               <Users className="h-4 w-4" />
               Outreach
-            </button>
-            <button
-              type="button"
-              onClick={() => { onNavigate(VIEWS.ACTIVITY); setMoreOpen(false) }}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
-            >
-              <Activity className="h-4 w-4" />
-              Activity
-            </button>
-            <button
-              type="button"
-              onClick={() => { onNavigate(VIEWS.SOURCE_PERFORMANCE); setMoreOpen(false) }}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
-            >
-              <ChartColumn className="h-4 w-4" />
-              Source performance
             </button>
             <button
               type="button"

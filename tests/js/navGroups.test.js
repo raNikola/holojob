@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { NAV_ITEMS, VIEWS } from '../../src/modules/appNavigation'
 import { NAV_GROUPS, resolveNavGroups } from '../../src/modules/navGroups'
@@ -15,13 +16,31 @@ describe('NAV_GROUPS', () => {
     expect(new Set(NAV_GROUPS.map((group) => group.id)).size).toBe(NAV_GROUPS.length)
   })
 
-  it('puts Activity first in System, as the view "activity" with a title', async () => {
-    const { VIEW_TITLES, isShellView } = await import('../../src/modules/appNavigation')
-    expect(VIEWS.ACTIVITY).toBe('activity')
-    expect(NAV_GROUPS.find((group) => group.title === 'System').items[0]).toBe(VIEWS.ACTIVITY)
-    expect(NAV_ITEMS.find((item) => item.id === VIEWS.ACTIVITY)).toMatchObject({ label: 'Activity', icon: 'Activity' })
-    expect(VIEW_TITLES[VIEWS.ACTIVITY]).toBe('Activity')
-    expect(isShellView('activity')).toBe(true)
+  it('has no System group: Quality Audit is in Tools, Sources is in Work, and Activity is in no navigation', () => {
+    expect(NAV_GROUPS.some((group) => group.title === 'System')).toBe(false)
+    expect(NAV_GROUPS.find((group) => group.title === 'Tools').items).toContain(VIEWS.QUALITY)
+    expect(NAV_GROUPS.find((group) => group.title === 'Work').items).toContain(VIEWS.SOURCES)
+    expect(NAV_ITEMS.some((item) => ['activity', 'companies', 'source-performance'].includes(item.id))).toBe(false)
+    expect(NAV_ITEMS.find((item) => item.id === VIEWS.SOURCES)).toMatchObject({ label: 'Sources' })
+    expect(NAV_GROUPS.at(-1)).toMatchObject({ id: 'settings', pinned: true })
+  })
+
+  it('a retired view id lands on its new place and sets the tab it opens on, so no refresh shows a blank screen', async () => {
+    const { resolveView, loadInitialView, loadJobsTab, loadSourcesTab, isShellView } = await import('../../src/modules/appNavigation')
+    const profile = { meta: { onboardingComplete: true } }
+    sessionStorage.clear()
+    for (const [old, view, check] of [['activity', 'jobs', () => loadJobsTab() === 'activity'], ['companies', 'sources', () => loadSourcesTab() === 'companies'], ['source-performance', 'sources', () => loadSourcesTab() === 'performance']]) {
+      sessionStorage.clear()
+      expect(resolveView(old)).toBe(view)
+      expect(check()).toBe(true)
+      sessionStorage.clear()
+      sessionStorage.setItem('job-dashboard-active-view', old) // what an older version saved
+      const landed = loadInitialView(profile)
+      expect(landed).toBe(view)
+      expect(isShellView(landed)).toBe(true)
+    }
+    expect(resolveView('jobs')).toBe('jobs')
+    expect(resolveView(null)).toBe(null)
   })
 
   it('resolves to the NAV_ITEMS entries', () => {

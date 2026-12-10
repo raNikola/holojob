@@ -15,13 +15,21 @@ export const VIEWS = {
   AI_COMMAND: 'ai-command',
   OUTREACH: 'outreach',
   QUALITY: 'quality',
-  ACTIVITY: 'activity',
-  COMPANIES: 'companies',
-  SOURCE_PERFORMANCE: 'source-performance',
+  SOURCES: 'sources',
+}
+
+// Views that no longer exist, and where each one lands (owner brief 2026-12-10): Activity is the Jobs tab, and Companies and Source performance are the two tabs of
+// Sources. A saved view, an old event or an old link names the old id and is sent to the new place; nothing is ever left blank.
+export const LEGACY_VIEW_TARGETS = {
+  activity: { view: 'jobs', jobsTab: 'activity' },
+  companies: { view: 'sources', sourcesTab: 'companies' },
+  'source-performance': { view: 'sources', sourcesTab: 'performance' },
 }
 
 export const VIEW_STORAGE_KEY = 'job-dashboard-active-view'
 export const JOBS_TAB_STORAGE_KEY = 'job-dashboard-jobs-tab'
+export const HISTORY_SEARCH_NOTE_KEY = 'job-dashboard-history-search-note'
+export const SOURCES_TAB_STORAGE_KEY = 'job-dashboard-sources-tab'
 export const SETTINGS_CATEGORY_STORAGE_KEY = 'job-dashboard-settings-category'
 export const OPEN_SETTINGS_EVENT = 'holojob:open-settings'
 export const OPEN_QUESTIONNAIRE_EVENT = 'holojob:open-questionnaire'
@@ -30,6 +38,7 @@ export const OPEN_ACTIVITY_EVENT = 'holojob:open-activity'
 export const OPEN_COMPANIES_EVENT = 'holojob:open-companies'
 export const OPEN_SOURCE_PERFORMANCE_EVENT = 'holojob:open-source-performance'
 export const OPEN_JOBS_TAB_EVENT = 'holojob:open-jobs-tab'
+export const OPEN_SOURCES_TAB_EVENT = 'holojob:open-sources-tab'
 export const OPEN_TRACKER_EVENT = 'holojob:open-tracker'
 
 const SHELL_VIEWS = new Set([
@@ -46,9 +55,7 @@ const SHELL_VIEWS = new Set([
   VIEWS.AI_COMMAND,
   VIEWS.OUTREACH,
   VIEWS.QUALITY,
-  VIEWS.ACTIVITY,
-  VIEWS.COMPANIES,
-  VIEWS.SOURCE_PERFORMANCE,
+  VIEWS.SOURCES,
 ])
 
 const LEGACY_VIEWS = new Set(['intelligence', 'jobs'])
@@ -65,13 +72,22 @@ export function isShellView(view) {
   return SHELL_VIEWS.has(view)
 }
 
+/** The view an id stands for now: a current id as it is, a retired one (`LEGACY_VIEW_TARGETS`) as its new place, which also sets the tab it opens on. */
+export function resolveView(view) {
+  const target = Object.hasOwn(LEGACY_VIEW_TARGETS, view) ? LEGACY_VIEW_TARGETS[view] : null
+  if (!target) return view
+  if (target.jobsTab) persistJobsTab(target.jobsTab)
+  if (target.sourcesTab) persistSourcesTab(target.sourcesTab)
+  return target.view
+}
+
 export function loadInitialView(profile) {
   if (!isOnboardingComplete(profile)) {
     return VIEWS.ONBOARDING
   }
 
   try {
-    const saved = sessionStorage.getItem(VIEW_STORAGE_KEY)
+    const saved = resolveView(sessionStorage.getItem(VIEW_STORAGE_KEY))
     if (saved === VIEWS.ONBOARDING) {
       return VIEWS.DASHBOARD
     }
@@ -111,6 +127,36 @@ export function persistJobsTab(tab) {
   } catch {
     /* ignore */
   }
+}
+
+export function persistSourcesTab(tab) {
+  try {
+    sessionStorage.setItem(SOURCES_TAB_STORAGE_KEY, tab)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadSourcesTab() {
+  try {
+    const saved = sessionStorage.getItem(SOURCES_TAB_STORAGE_KEY)
+    if (saved === 'performance' || saved === 'companies') return saved
+  } catch {
+    /* ignore */
+  }
+  return 'performance'
+}
+
+let historySearchNoteInMemory = false
+
+/** Whether the History search note was already shown this session (it is a toast, said once). */
+export function historySearchNoteSeen() {
+  try { return historySearchNoteInMemory || sessionStorage.getItem(HISTORY_SEARCH_NOTE_KEY) === '1' } catch { return historySearchNoteInMemory }
+}
+
+export function markHistorySearchNoteSeen() {
+  historySearchNoteInMemory = true
+  try { sessionStorage.setItem(HISTORY_SEARCH_NOTE_KEY, '1') } catch { /* the in-memory flag is enough */ }
 }
 
 export function loadJobsTab() {
@@ -162,19 +208,25 @@ export function openSettings(sectionId) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT, { detail: { sectionId } }))
 }
 
-/** Opens the Activity screen (the Jobs screen's "Details" link); App listens. */
+/** Opens the Activity tab of the Jobs screen; App listens (the old event, kept so an old caller still lands on the new place). */
 export function openActivity() {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_ACTIVITY_EVENT))
 }
 
-/** Opens the Companies screen (watched and muted companies); App listens. */
+/** Opens Sources on its Companies tab (watched and muted companies); App listens. */
 export function openCompanies() {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_COMPANIES_EVENT))
 }
 
-/** Opens the Source performance screen; App listens. */
+/** Opens Sources on its Performance tab; App listens. */
 export function openSourcePerformance() {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_SOURCE_PERFORMANCE_EVENT))
+}
+
+/** Opens the Sources screen on one of its tabs. The tab is stored first, so a screen that mounts later reads it. */
+export function openSourcesTab(tab) {
+  persistSourcesTab(tab)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_SOURCES_TAB_EVENT, { detail: { tab } }))
 }
 
 /** Opens the profile editor on the questionnaire step; App listens. */
@@ -193,14 +245,12 @@ export const NAV_ITEMS = [
   { id: VIEWS.INTELLIGENCE, label: 'Intelligence', icon: 'Brain' },
   { id: VIEWS.JOBS, label: 'Jobs', icon: 'Briefcase' },
   { id: VIEWS.APPLICATIONS, label: 'Applications', icon: 'ClipboardList' },
-  { id: VIEWS.COMPANIES, label: 'Companies', icon: 'Building2' },
+  { id: VIEWS.SOURCES, label: 'Sources', icon: 'ChartColumn' },
   { id: VIEWS.RESUMES, label: 'Resumes', icon: 'FileText' },
   { id: VIEWS.CVS, label: 'My CVs', icon: 'FileUser' },
   { id: VIEWS.CAREER_STRATEGY, label: 'Career Strategy', icon: 'Target' },
   { id: VIEWS.AI_COMMAND, label: 'AI Copilot', icon: 'MessageSquare' },
   { id: VIEWS.OUTREACH, label: 'Outreach', icon: 'Users' },
-  { id: VIEWS.ACTIVITY, label: 'Activity', icon: 'Activity' },
-  { id: VIEWS.SOURCE_PERFORMANCE, label: 'Source performance', icon: 'ChartColumn' },
   { id: VIEWS.QUALITY, label: 'Quality Audit', icon: 'ShieldCheck' },
   { id: VIEWS.SETTINGS, label: 'Settings', icon: 'Settings' },
 ]
@@ -227,9 +277,7 @@ export const VIEW_TITLES = {
   [VIEWS.AI_COMMAND]: 'AI Copilot',
   [VIEWS.OUTREACH]: 'Outreach',
   [VIEWS.QUALITY]: 'Quality Audit',
-  [VIEWS.ACTIVITY]: 'Activity',
-  [VIEWS.COMPANIES]: 'Companies',
-  [VIEWS.SOURCE_PERFORMANCE]: 'Source performance',
+  [VIEWS.SOURCES]: 'Sources',
 }
 
 /** Opens the Jobs screen on one of its tabs (the run toast links to Pipeline). The tab is stored first, so a screen that mounts later reads it. */

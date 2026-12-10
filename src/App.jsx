@@ -17,9 +17,7 @@ import CareerStrategyScreen from './components/ai/CareerStrategyScreen'
 import AICommandCenter from './components/ai/AICommandCenter'
 import OutreachDashboard from './components/outreach/OutreachDashboard'
 import QualityDashboard from './components/quality/QualityDashboard'
-import ActivityScreen from './components/activity/ActivityScreen'
-import CompaniesScreen from './components/companies/CompaniesScreen'
-import SourcePerformanceScreen from './components/sources/SourcePerformanceScreen'
+import SourcesScreen from './components/sources/SourcesScreen'
 import JobTextGate from './components/jobs/JobTextGate'
 import JobDetailsPage from './components/jobs/JobDetailsPage'
 import CalibrationReview from './components/calibration/CalibrationReview'
@@ -38,10 +36,14 @@ import {
   OPEN_COMPANIES_EVENT,
   OPEN_SOURCE_PERFORMANCE_EVENT,
   OPEN_JOBS_TAB_EVENT,
+  OPEN_SOURCES_TAB_EVENT,
   OPEN_TRACKER_EVENT,
   OPEN_QUESTIONNAIRE_EVENT,
   loadDemoInitialView,
+  openJobsTab,
+  openSourcesTab,
   persistView,
+  resolveView,
 } from './modules/appNavigation'
 
 function AppContent() {
@@ -52,7 +54,8 @@ function AppContent() {
   const routedJobId = useJobRoute()
   useBackgroundRefresh()
 
-  const setView = useCallback((next) => {
+  const setView = useCallback((asked) => {
+    const next = resolveView(asked) // a retired view id (activity, companies, source-performance) lands on its new place
     setViewState(next)
     persistView(next)
   }, [])
@@ -75,23 +78,31 @@ function AppContent() {
     return () => window.removeEventListener(OPEN_JOBS_TAB_EVENT, open)
   }, [navigate])
 
+  // The Sources tabs: asked for by `openSourcesTab`, or by the old Companies and Source performance events.
   useEffect(() => {
-    const open = () => navigate(VIEWS.ACTIVITY)
+    const open = () => navigate(VIEWS.SOURCES)
+    window.addEventListener(OPEN_SOURCES_TAB_EVENT, open)
+    return () => window.removeEventListener(OPEN_SOURCES_TAB_EVENT, open)
+  }, [navigate])
+
+  // The retired events still land on the new places: Activity is a Jobs tab, Companies and Source performance are Sources tabs.
+  useEffect(() => {
+    const open = () => openJobsTab('activity')
     window.addEventListener(OPEN_ACTIVITY_EVENT, open)
     return () => window.removeEventListener(OPEN_ACTIVITY_EVENT, open)
-  }, [navigate])
+  }, [])
 
   useEffect(() => {
-    const open = () => navigate(VIEWS.COMPANIES)
+    const open = () => openSourcesTab('companies')
     window.addEventListener(OPEN_COMPANIES_EVENT, open)
     return () => window.removeEventListener(OPEN_COMPANIES_EVENT, open)
-  }, [navigate])
+  }, [])
 
   useEffect(() => {
-    const open = () => navigate(VIEWS.SOURCE_PERFORMANCE)
+    const open = () => openSourcesTab('performance')
     window.addEventListener(OPEN_SOURCE_PERFORMANCE_EVENT, open)
     return () => window.removeEventListener(OPEN_SOURCE_PERFORMANCE_EVENT, open)
-  }, [navigate])
+  }, [])
 
   useEffect(() => {
     const open = () => navigate(VIEWS.APPLICATIONS)
@@ -159,9 +170,7 @@ function AppContent() {
       {!routedJobId && activeView === VIEWS.CAREER_STRATEGY && <CareerStrategyScreen />}
       {!routedJobId && activeView === VIEWS.AI_COMMAND && <AICommandCenter />}
       {!routedJobId && activeView === VIEWS.OUTREACH && <OutreachDashboard />}
-      {!routedJobId && activeView === VIEWS.ACTIVITY && <ActivityScreen />}
-      {!routedJobId && activeView === VIEWS.COMPANIES && <CompaniesScreen />}
-      {!routedJobId && activeView === VIEWS.SOURCE_PERFORMANCE && <SourcePerformanceScreen />}
+      {!routedJobId && activeView === VIEWS.SOURCES && <SourcesScreen />}
       {!routedJobId && activeView === VIEWS.QUALITY && <QualityDashboard />}
       {!routedJobId && activeView === VIEWS.SETTINGS && <SettingsHome />}
     </AppShell>

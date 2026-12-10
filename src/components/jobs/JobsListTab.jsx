@@ -13,17 +13,7 @@ import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
 import { Notify, useToast } from '../../context/ToastContext'
 import { useFullWidth } from '../layout/ShellWidth'
-
-// Said once per session, the first time a Search term is entered in History (owner brief 2026-12-10); the same sentence is in the Search info tooltip.
-let historySearchToldInMemory = false
-const SEARCH_TOLD_KEY = 'holojob:history-search-note'
-function historySearchTold() {
-  try { return historySearchToldInMemory || sessionStorage.getItem(SEARCH_TOLD_KEY) === '1' } catch { return historySearchToldInMemory }
-}
-function markHistorySearchTold() {
-  historySearchToldInMemory = true
-  try { sessionStorage.setItem(SEARCH_TOLD_KEY, '1') } catch { /* the in-memory flag is enough */ }
-}
+import { historySearchNoteSeen, markHistorySearchNoteSeen } from '../../modules/appNavigation'
 
 /**
  * The Jobs tab's list: the one toolbar (Active / History, the fit tabs, the filters, the count), the bulk bar and the table. The Jobs tab is the list and nothing else
@@ -45,8 +35,9 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
   const loading = Boolean(wait?.first) || (serverOn ? serverList.status === 'loading' : routeEnabled && allAds?.status === 'loading')
   const searchingHistory = listMode === 'all' && normalizeTerms(state.filters.searchText).length > 0
   useEffect(() => {
-    if (!searchingHistory || historySearchTold()) return
-    markHistorySearchTold()
+    // Said once per session, the first time a Search term is entered in History (owner brief 2026-12-10); the same sentence is in the Search info tooltip.
+    if (!searchingHistory || historySearchNoteSeen()) return
+    markHistorySearchNoteSeen()
     toast({ key: 'history-search-note', kind: 'edited', title: 'Search in History', detail: ALL_SEARCH_NOTE })
   }, [searchingHistory, toast])
   // Clear all (owner brief 2026-12-10) resets the user filters, and in History its "seen recently" box; never the view, the list options or the sort.

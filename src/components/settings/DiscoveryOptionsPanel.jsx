@@ -5,6 +5,7 @@ import Button from '../ui/Button'
 import { fetchSources, saveSourceNumbers } from '../../modules/sources/sourcesClient'
 import { discoveryDraftFrom, discoveryChanges } from '../../modules/sources/discoveryOptions'
 import { Notify } from '../../context/ToastContext'
+import { openSourcesTab } from '../../modules/appNavigation'
 
 const MODE_HELP = {
   title_only: 'No ad page is read. An ad that passes the title filter is saved without its text, so it has no fit score until the text is read.',
@@ -106,6 +107,10 @@ export default function DiscoveryOptionsPanel() {
         </Button>
         <Notify when={message} token={message} kind="activated" title="Saved discovery options">{message}</Notify>
       </div>
+      <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
+        Which job boards Run full pipeline searches (and the terms of the opt-in ones) is set on{' '}
+        <button type="button" onClick={() => openSourcesTab('performance')} className="text-teal-700 underline dark:text-teal-300">Sources</button>, in the Performance tab.
+      </p>
       <Notify when={error} kind="failed" title="Failed to save discovery options">{error}</Notify>
     </Card>
   )
