@@ -300,6 +300,7 @@ class PaidBudget:
         self.backlog_count: int | None = None  # ledger-only ads of the Active list offered to the backlog pass; None = not asked
         self.groups: dict[str, dict[str, dict]] = {}
         self.protected_file = scratch / "protected-ads.json"
+        self.excluded_file = scratch / "muted-ads.json"  # the ads of muted companies: left out of every paid step (prepare_excluded)
         self.protected: set[str] = set()  # job-ops and engine fill: their `protected` pass
         self.first_file = scratch / "first-ads.json"
         self.first: set[str] = set()  # classification and reading: their `protected` pass, scored or not
@@ -324,6 +325,30 @@ class PaidBudget:
         for path, ids in ((self.protected_file, self.protected), (self.first_file, self.first)):
             path.write_text(json.dumps(sorted(ids)), encoding="utf-8")
             os.chmod(path, 0o600)
+
+    def prepare_excluded(self, record: dict) -> None:
+        """Owner brief 2026-12-10 (mute): the ads of a muted company are left out of every paid step, so a new ad of one is turned away before any paid step. The ids go to a file
+        the steps read through `HOLOJOB_EXCLUDED_IDS` (`run_budget.excluded_ids`). **Applied, Saved and Keep ads and hand-entered ones are taken out of that list first**: the Active
+        list still carries them (the screen's own function keeps a protected ad of a muted company), so `ownerProtected` names them. If the Active list could not be built the
+        protected ads are not known, so nothing is excluded and the record says so (an ad is never left out on a guess). Counts only in the record; no title, no company."""
+        import company_mutes  # noqa: PLC0415 - lazy, like the other job_discovery modules here
+
+        keys = company_mutes.muted_keys()
+        if not keys:
+            return
+        if not self.active_ok:
+            run_log.add_issue(record, "warning", "Muted companies: the Active list could not be built, so the protected ads are not known and no muted company's ads were left out of the paid steps this run")
+            return
+        try:
+            ledger = json.loads((ROOT / "data" / "jobs" / "job_history.json").read_text(encoding="utf-8")).get("jobs") or {}
+        except (OSError, ValueError):
+            ledger = {}
+        active = json.loads(self.active_file.read_text(encoding="utf-8"))
+        ids = company_mutes.excluded_ids(ledger, self.rb.protected_ids(active), keys)
+        self.excluded_file.write_text(json.dumps(sorted(ids)), encoding="utf-8")
+        os.chmod(self.excluded_file, 0o600)
+        os.environ[self.rb.EXCLUDED_ENV] = str(self.excluded_file)  # the steps inherit it (`pipeline_lock.child_env` starts from os.environ)
+        record["mutedCompanies"] = {"companies": len(keys), "adsLeftOut": len(ids)}
 
     def first_pass(self, name: str) -> tuple[set[str], Path]:
         """(the ids of the step's `protected` pass, the file that names them)."""
@@ -451,6 +476,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
         budget = PaidBudget(record, Path(scratch))
         budget.prepare_backlog(record)
         budget.prepare_protected()
+        budget.prepare_excluded(record)
         scored_view = Path(scratch) / "scored-for-engine.json"
         view_ready = False
         stale = True  # the view must be (re)made before the next engine pass

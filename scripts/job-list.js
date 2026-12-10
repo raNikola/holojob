@@ -40,6 +40,7 @@ import { readAiUsage } from './ai-gate.js'
 import { loadSettings as loadApplicationSettings, loadStore, storePaths } from './application-store.js'
 import { readAll } from './job-all-read.js'
 import { loadState, statePaths } from './job-state-store.js'
+import { mutesFile, readMutedKeys } from './company-mutes.js'
 import { BodyTooLargeError, MAX_JSON_BODY_BYTES, readJsonBody } from './read-body.js'
 import { ViewUnrecoverable, ensureViewCurrent, viewUnrecoverableAnswer } from './view-guard.js'
 import { overlayTracking } from '../src/modules/applications/trackingView.js'
@@ -178,7 +179,7 @@ function sourceFiles(root) {
   const jobs = (name) => path.join(root, 'data/jobs', name)
   const apps = storePaths(root)
   // `data/ai/settings.json` is here because the page size and the Active period are Settings: a change to either makes a different list, so it is a new revision
-  return [jobs('scored_jobs.json'), jobs('job_history.json'), jobs('discovered_jobs.json'), jobs('filtered_ads.json'), statePaths(root).file, apps.store, apps.settings, path.join(root, 'data/ai/settings.json')]
+  return [jobs('scored_jobs.json'), jobs('job_history.json'), jobs('discovered_jobs.json'), jobs('filtered_ads.json'), statePaths(root).file, apps.store, apps.settings, path.join(root, 'data/ai/settings.json'), mutesFile(root)]
 }
 
 /** A name for the data as it stands now. Reads no file: only the size and the modification time of each. */
@@ -216,6 +217,7 @@ async function buildIndex({ root, python, spawnFn, revision }) {
     meta: answer.meta ?? null,
     scoredMeta: scored.meta ?? null,
     jobStateDoc: loadState(root).doc,
+    mutedKeys: readMutedKeys(root), // the muted companies: hidden from Active unless protected (company-mutes.js)
     applications: { status: 'ready', store: loadStore(root), settings: loadApplicationSettings(root) },
   }
 }
@@ -288,7 +290,7 @@ async function readBody(req, res) {
 export async function listAnswer(index, request, limit, now, activeWindowDays, minFitScore = null, ranking = null) {
   const held = new Set(index.stored.map((row) => row.jobId))
   const result = queryJobList({
-    stored: applyExtraRows(index.stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc,
+    stored: applyExtraRows(index.stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
     reference: now, mode: request.mode, filters: request.filters, classes: request.classes, recent: request.recent, sort: request.sort,
     offset: request.ids || request.countsOnly ? 0 : request.offset, limit: request.ids || request.countsOnly ? 1 : limit, today: request.today ?? undefined, withIds: request.ids,
     withCounts: request.ids || request.countsOnly || request.offset === 0, // a "Show more" page (offset above 0) is rows only: the first page's counts stand

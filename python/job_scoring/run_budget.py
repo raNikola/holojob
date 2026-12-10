@@ -13,6 +13,7 @@ inside each), and the one-line JSON summary each step prints. It decides nothing
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -103,11 +104,34 @@ def protected_ids(active: list[dict]) -> set[str]:
     return {str(row.get("id")) for row in active if row.get("ownerProtected")}
 
 
+EXCLUDED_ENV = "HOLOJOB_EXCLUDED_IDS"
+_excluded_cache: dict = {"key": None, "ids": frozenset()}
+
+
+def excluded_ids() -> frozenset[str]:
+    """The ads every paid step of this Re-scrape leaves out: those of a company the owner muted (`company_mutes.excluded_ids`, written by `run_rescrape.PaidBudget`
+    to the file the environment names). Never an Applied, Saved or Kept ad, never a hand-entered one: the writer takes those out. No file, or one that cannot be read, excludes
+    nothing: a mute is the owner's saving, never a reason to skip an ad silently."""
+    path = os.environ.get(EXCLUDED_ENV)
+    if not path:
+        return frozenset()
+    try:
+        stamp = (path, os.stat(path).st_mtime_ns)
+        if _excluded_cache["key"] != stamp:
+            found = json.loads(Path(path).read_text(encoding="utf-8"))
+            _excluded_cache.update(key=stamp, ids=frozenset(str(i) for i in found) if isinstance(found, list) else frozenset())
+        return _excluded_cache["ids"]
+    except (OSError, ValueError):
+        return frozenset()
+
+
 def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: str | None, protected: set[str] | None = None) -> bool:
     """Is this ad part of the pass `group`? No group means every ad (a standalone run). `prior` is the last scored view (jobId -> fields), which gives the tier.
 
     A pass of `existing` runs before the backlog is classified, so every Strong or Possible ad it can see was classified before this run: the group
     needs no snapshot. `backlog` is every ad of an older run, whatever its tier (Strong first, Weak last by the order)."""
+    if str(job.get("jobId")) in excluded_ids():  # a muted company: no paid step, whatever the group (it is never a protected ad)
+        return False
     if group is None:
         return True
     if str(job.get("jobId")) in (protected or set()):

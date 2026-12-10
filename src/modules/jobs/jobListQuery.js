@@ -74,6 +74,7 @@ export function recommendedCountOf(active, { ranking = null, reference, minFitSc
  *                                         in another time zone would otherwise sort the deadline column differently near midnight. Default: `dayOf(reference)`.
  * @param {number} input.activeWindowDays the Settings period: how many days an ad the latest search did not return stays in Active after it was last seen (whole days, 1 to 365).
  *                                         Never a default here: the caller reads it from Settings, and without a valid one there is no list.
+ * @param {Set<string>|null} [input.mutedKeys] the muted company keys (`company-mutes.js`): their unprotected ads are not in Active (see `composeJobList`)
  * @param {number|null} [input.minFitScore] Settings minFitScore (whole number 0..100): the recommended line. Null (Settings not read) shows every row and says so
  *                                         (`fitView.applied` false); never a number here.
  * @param {object|null} [input.ranking]   the ranking layer's settings (`rankingLayer.rankingConfigOf`): weights, closed exclusion, percentile cut. Null or all-off changes nothing
@@ -83,7 +84,7 @@ export function recommendedCountOf(active, { ranking = null, reference, minFitSc
  */
 export function queryJobList({
   stored = [], server = null, applications = null, jobStateDoc = null, reference, mode, filters = {}, classes = [], recent = false, sort = null, offset, limit, today, withIds = false, withCounts = true, activeWindowDays,
-  minFitScore = null, ranking = null, withApplied = false,
+  minFitScore = null, ranking = null, withApplied = false, mutedKeys = null,
 }) {
   if (!LIST_MODES.includes(mode)) throw new TypeError(`queryJobList: mode must be one of ${LIST_MODES.join(', ')}`)
   if (!Number.isInteger(offset) || offset < 0) throw new TypeError('queryJobList: offset must be a whole number, 0 or more')
@@ -93,7 +94,7 @@ export function queryJobList({
   const store = applications?.status === 'ready' ? applications.store : null
   const settings = applications?.settings
 
-  const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc, withApplied })
+  const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc, withApplied, mutedKeys })
   const base = overlayTracking(withServerState(mode === 'all' ? composed.all : composed.active, jobStateDoc), store, settings).map(shownRow)
   const shown = mode === 'all' ? applyAllControls(base, { classes: new Set(classes), recent, reference, windowDays: activeWindowDays }) : base
   // The fit view applies to Active only; All shows every ad. The counts by fit come from the rows before the cut, so the toggle shows both numbers.

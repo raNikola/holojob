@@ -6,6 +6,7 @@ import Badge from '../ui/Badge'
 import SortableTh, { useTableSort } from '../ui/SortableTh'
 import { sortRows } from '../../modules/tableSort'
 import WatchlistAdders from './WatchlistAdders'
+import MutedCompanies from './MutedCompanies'
 import { followCompany, getWatchlist, refreshWatchlist, reprobeCompany, resolveCompany, subscribe, unfollowCompany } from '../../modules/watchlist/watchlistStore'
 import { boardLine, dayOf, healthHelp, healthOf, linkedinLine } from '../../modules/watchlist/watchlistText'
 import { Notify } from '../../context/ToastContext'
@@ -143,6 +144,7 @@ export default function WatchlistPanel() {
           onRemove={(key) => run(key, () => unfollowCompany(key), 'Removed.')}
         />
       )}
+      <MutedCompanies />
       <Notify when={message} token={message} kind="activated" title="Watchlist">{message}</Notify>
       <Notify when={error || state.error} kind="failed" title="Watchlist failed">{error || state.error}</Notify>
     </Card>

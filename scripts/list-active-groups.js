@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
+import { readMutedKeys } from './company-mutes.js'
 import { hasUserData, importJobsFromFile, jobMatchKey } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { listGroupOf } from '../src/modules/jobs/fitTier.js'
@@ -39,6 +40,7 @@ const result = queryJobList({
   stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,
   server: answer.rows,
   jobStateDoc: stateDoc,
+  mutedKeys: readMutedKeys(DATA_ROOT), // a muted company's unprotected ads are not in Active, so the backlog and the reading walk never offer them
   applications: { status: 'ready', store, settings: loadApplicationSettings(DATA_ROOT) },
   reference: Date.now(), mode: PROTECTED_ONLY ? 'all' : 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false, withApplied: !PROTECTED_ONLY, // the paid steps still read Applied ads in the list they are given (they go first); the screen's Active no longer shows them
   activeWindowDays: (fs.existsSync(`${DATA_ROOT}/data/ai/settings.json`) ? read('data/ai/settings.json').activeWindowDays : null) ?? 14, // the default of ai_gate.DEFAULT_SETTINGS when Settings holds none

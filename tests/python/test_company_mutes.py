@@ -1,0 +1,74 @@
+"""Muted companies (owner brief 2026-12-10): paid steps turn away a muted company's ads, protected and hand-entered ads are never turned away, Unmute restores, an aggregator
+placeholder cannot be muted. No network, no model."""
+
+import json
+import os
+import stat
+
+import company_mutes as cm
+import run_budget
+
+
+def entry(company, **job):
+    return {"job": {"company": company, **job}, "companyKey": cm.company_key(company)}
+
+
+LEDGER = {
+    "a1": entry("Acme Inc."), "a2": entry("ACME"), "a3": entry("Acme"), "b1": entry("Beta Ltd"),
+    "u1": entry("Unknown"), "m1": entry("Acme", manualEntry=True),
+}
+
+
+def test_mute_and_unmute_round_trip_with_a_private_file():
+    assert cm.mute("Acme Inc.")["ok"]
+    assert cm.company_key("ACME") in cm.muted_keys() and cm.is_muted("Acme")
+    assert stat.S_IMODE(os.stat(cm.path()).st_mode) == 0o600
+    again = cm.mute("acme")  # the same company under another spelling: still one entry
+    assert again["ok"] and len(again["muted"]) == 1
+    assert cm.unmute(cm.company_key("Acme"))["ok"] and not cm.muted_keys()
+    assert cm.unmute("acme")["ok"] is False
+
+
+def test_an_aggregator_placeholder_cannot_be_muted_and_never_matches():
+    for name in ("Unknown", "YC Startup", "  ", "n/a"):
+        assert cm.mute(name)["ok"] is False
+    assert cm.muted_keys() == set()
+    assert cm.is_muted("Unknown", {"unknown"}) is False  # even a hand-edited file cannot mute a feed
+
+
+def test_the_paid_steps_leave_out_a_muted_companys_ads_but_never_a_protected_or_hand_entered_one():
+    keys = {cm.company_key("Acme")}
+    assert cm.excluded_ids(LEDGER, set(), keys) == {"a1", "a2", "a3"}  # not b1, not the placeholder, not the hand-entered m1
+    assert cm.excluded_ids(LEDGER, {"a2"}, keys) == {"a1", "a3"}  # Saved, Applied or Keep: a2 stays in
+    assert cm.excluded_ids(LEDGER, {"a1", "a2", "a3"}, keys) == set()
+    assert cm.excluded_ids(LEDGER, set(), set()) == set()  # nothing muted, nothing excluded
+
+
+def test_an_unreadable_mutes_file_mutes_nothing_and_is_left_as_it_is():
+    cm.path().parent.mkdir(parents=True, exist_ok=True)
+    cm.path().write_text("{not json", encoding="utf-8")
+    assert cm.muted_keys() == set()
+    assert cm.mute("Acme")["ok"] is False and cm.path().read_text(encoding="utf-8") == "{not json"
+
+
+def test_run_budget_turns_an_excluded_ad_away_from_every_group_and_only_that_ad(tmp_path, monkeypatch):
+    path = tmp_path / "muted-ads.json"
+    path.write_text(json.dumps(["a1"]), encoding="utf-8")
+    monkeypatch.setenv(run_budget.EXCLUDED_ENV, str(path))
+    new = {"jobId": "a1", "firstSeen": "2026-12-10T10:00:00+00:00"}
+    other = {"jobId": "b1", "firstSeen": "2026-12-10T10:00:00+00:00"}
+    for group in (None, "new", "existing", "backlog", "rank", "protected"):
+        assert run_budget.in_group(new, group, {}, "2026-12-10T09:00:00+00:00", set()) is False
+    assert run_budget.in_group(other, "new", {}, "2026-12-10T09:00:00+00:00", set()) is True
+    assert run_budget.in_group(other, None, {}, None) is True
+    monkeypatch.delenv(run_budget.EXCLUDED_ENV)
+    assert run_budget.in_group(new, "new", {}, "2026-12-10T09:00:00+00:00", set()) is True  # no list, nothing excluded
+
+
+def test_a_missing_or_unreadable_exclusion_file_excludes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv(run_budget.EXCLUDED_ENV, str(tmp_path / "nope.json"))
+    assert run_budget.excluded_ids() == frozenset()
+    bad = tmp_path / "bad.json"
+    bad.write_text("oops", encoding="utf-8")
+    monkeypatch.setenv(run_budget.EXCLUDED_ENV, str(bad))
+    assert run_budget.excluded_ids() == frozenset()

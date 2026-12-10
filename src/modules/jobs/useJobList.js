@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { composeJobList } from './allAds'
+import { getMutes, mutedKeySet, refreshMutes, subscribe as subscribeMutes } from '../mutes/mutesStore'
 import { recommendedCountOf } from './jobListQuery'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification'
 import { isClosedAd } from './jobHistory'
@@ -112,10 +113,24 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     refreshRows: isServerListActive() && !demoMode ? async () => { await importLatestRun({ serverList: true, setState }); refreshList() } : null,
   })
 
+  // The muted companies (owner brief 2026-12-10): their unprotected ads are not in Active. A change reads the list again (the server's revision follows the mutes file).
+  const mutes = useSyncExternalStore(subscribeMutes, getMutes, getMutes)
+  useEffect(() => {
+    if (getMutes().status === 'idle') refreshMutes()
+  }, [])
+  const mutedSignature = mutes.muted.map((m) => m.key).join('|')
+  const lastMuted = useRef(mutedSignature)
+  useEffect(() => {
+    if (lastMuted.current === mutedSignature) return
+    lastMuted.current = mutedSignature
+    if (routeEnabled) refreshList()
+  }, [mutedSignature, routeEnabled, refreshList])
+
   // Display only, recomputed from its inputs and never saved. Until the route has answered, Active is today's list.
   const composed = useMemo(
-    () => (routeEnabled && !serverOn ? composeJobList({ stored: state.jobs, server: allAds.rows, applications, reference, activeWindowDays, jobStateDoc: jobState.doc }) : null),
-    [routeEnabled, serverOn, state.jobs, allAds.rows, applications, reference, activeWindowDays, jobState.doc],
+    () => (routeEnabled && !serverOn ? composeJobList({ stored: state.jobs, server: allAds.rows, applications, reference, activeWindowDays, jobStateDoc: jobState.doc, mutedKeys: mutedKeySet() }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [routeEnabled, serverOn, state.jobs, allAds.rows, applications, reference, activeWindowDays, jobState.doc, mutedSignature],
   )
   const useComposed = serverShown || (!serverOn && routeEnabled && (allAds.rows !== null || listMode === 'all'))
   const composedRows = useMemo(() => {

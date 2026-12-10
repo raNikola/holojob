@@ -1,7 +1,7 @@
 // The key of one company name: a port of python/job_scoring/company_key.py, so the star in the Jobs list finds the same company the server keeps
 // on the watchlist ("Nordeus d.o.o." and "NORDEUS DOO" are one). The two are kept equal by tests/fixtures/company-keys.json, which both test suites read.
 // The rule is explained in the Python file; change both together.
-import geography from '../../data/geography.json'
+import geography from '../../data/geography.json' with { type: 'json' }
 
 const LEGAL_SUFFIXES = [
   'incorporated', 'inc', 'corporation', 'corp', 'company', 'co',

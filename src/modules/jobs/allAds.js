@@ -8,6 +8,7 @@ import { hasUserData, jobMatchKey } from './jobStorage.js'
 import { isClosedAd } from './jobHistory.js'
 import { identityJobUrl } from './manualJob.js'
 import { appliedJobIds } from '../applications/appliedFilter.js'
+import { companyKey } from '../watchlist/companyKey.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -201,7 +202,7 @@ function copiesToShow(copies) {
  * Applied ads (a non-voided application, or status `applied_manually`) are in `all` (History) and not in `active` (owner decision 2026-12-09), unless `withApplied`.
  * @returns {{ active: object[], all: object[], copies: { state: 'collapsed'|'waiting'|'failed', hidden: number } }}
  */
-export function composeJobList({ stored = [], server = null, applications = null, reference, activeWindowDays = null, jobStateDoc = null, withApplied = false }) {
+export function composeJobList({ stored = [], server = null, applications = null, reference, activeWindowDays = null, jobStateDoc = null, withApplied = false, mutedKeys = null }) {
   const now = toTime(reference)
   if (now === null) throw new TypeError('composeJobList needs the current time as `reference`')
   const state = storeState(applications)
@@ -220,18 +221,21 @@ export function composeJobList({ stored = [], server = null, applications = null
     // Saved, an application or Keep (owner decision 2026-11-26). The server stores a hand-applied ad as `new` (applied is derived), so the
     // stored row's own mark counts as well.
     entry.protectedAd = entry.applied || PROTECTED_STATUSES.has(status) || local?.status === 'applied_manually' || local?.keptByUser === true || serverState?.keep === true
+    // A muted company (owner brief 2026-12-10): hidden from Active, nothing else changes. Saved, Applied and Keep ads (`protectedAd`) and hand-entered ones are never hidden.
+    entry.muted = mutedKeys?.size > 0 && !entry.row.manualEntry && mutedKeys.has(companyKey(entry.row.company))
     entry.history = historyStateOf(entry.row, { protectedAd: entry.protectedAd, now, windowDays: activeWindowDays })
     // `protectedAd` goes on the rows that carry a history state, so the default "not on the board" filter does not hide a protected ad (Saved, application, Keep) it is not told about.
     entry.shownRow = entry.history.state
       ? { ...entry.row, historyState: entry.history.state, historyReason: entry.history.reason, ...(entry.protectedAd ? { protectedAd: true } : {}) }
       : entry.row
+    if (entry.muted) entry.shownRow = { ...entry.shownRow, mutedCompany: true } // for History / All; no status is written
     return entry
   })
 
   // Out of Active: an archived row, and an expired one unless protected (a protected ad that is closed or past its deadline stays, with its Expired badge).
   // Worked-on rows are candidates unless closed; a protected closed ad is a candidate too (owner decision 2026-11-27), any other closed ad is History only.
   const leavesActive = (entry) => entry.history.state === 'archived' || (entry.history.state === 'expired' && !entry.protectedAd)
-  const candidates = entries.filter((entry) => !leavesActive(entry) && (entry.eligible || (entry.worked && (entry.protectedAd || !isClosedAd(entry.row)))))
+  const candidates = entries.filter((entry) => !leavesActive(entry) && !(entry.muted && !entry.protectedAd) && (entry.eligible || (entry.worked && (entry.protectedAd || !isClosedAd(entry.row)))))
   const appliedGroups = new Set(entries.filter((entry) => entry.applied && entry.row.copyGroup).map((entry) => entry.row.copyGroup))
   const marked = (entry) => (!entry.applied && appliedGroups.has(entry.row.copyGroup) ? { ...entry.shownRow, appliedOtherCopy: true } : entry.shownRow)
   let shown = candidates

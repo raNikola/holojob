@@ -677,7 +677,7 @@ describe('server-only rows cannot reach the stored list', () => {
 
   it.each(sources)('%s imports only what it may', (file, source) => {
     const imports = [...source.matchAll(/^import\s+(.*?)\s+from\s+'([^']+)'/gm)].map((m) => `${m[1]} from ${m[2]}`)
-    const allowed = ["{ hasUserData, jobMatchKey } from ./jobStorage.js", '{ isClosedAd } from ./jobHistory.js', '{ identityJobUrl } from ./manualJob.js', '{ appliedJobIds } from ../applications/appliedFilter.js', '{ useEffect, useSyncExternalStore } from react']
+    const allowed = ["{ hasUserData, jobMatchKey } from ./jobStorage.js", '{ isClosedAd } from ./jobHistory.js', '{ identityJobUrl } from ./manualJob.js', '{ appliedJobIds } from ../applications/appliedFilter.js', '{ companyKey } from ../watchlist/companyKey.js', '{ useEffect, useSyncExternalStore } from react']
     for (const line of imports) expect(allowed).toContain(line)
     expect(source).not.toMatch(/import\s*\(/)
     expect(source).not.toMatch(/require\s*\(/)
