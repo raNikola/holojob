@@ -233,7 +233,7 @@ def test_the_classes():
     assert jh.source_class("greenhouse") == jh.source_class("lever") == jh.source_class("ashby") == "snapshot"
     assert jh.source_class("infostud") == "unclassified"
     assert jh.source_class("jobspy") == jh.source_class("workable") == jh.source_class("joberty") == jh.source_class("newthing") == "search"
-    assert jh.CLOSURE_PROVIDERS == {"greenhouse", "lever", "ashby"}
+    assert jh.CLOSURE_PROVIDERS == {"greenhouse", "lever", "ashby", "recruitee", "breezy", "bamboohr", "pinpoint", "personio", "teamtailor"}
 
 
 @pytest.mark.parametrize("provider", ["jobspy", "workable", "joberty", "infostud", "newthing"])

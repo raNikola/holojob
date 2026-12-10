@@ -30,6 +30,8 @@ export const BOARD_LABELS = {
 }
 
 export const BOARD_SUBTEXT = {
+  remoteok: 'Remote jobs aggregator · off until you switch it on',
+  wwr: 'Remote jobs aggregator · off until you switch it on',
   jobspy: 'LinkedIn search; the engine (JobDrop or JobSpy) is `linkedinEngine` in data/config/discovery.json',
   stapply: 'Open dataset of ATS and board ads (CC0), read in place, only ads the list does not hold',
   joberty: 'Serbian IT board · Product Management',
@@ -49,6 +51,8 @@ export const BOARD_SUBTEXT = {
 export const AGGREGATOR_HELP = 'A public feed, no key and no account; its terms allow personal use with a link back to the ad, which every ad keeps. It runs only once you switch it on; read Source analytics (Settings > Sources) first to see what each source gave you.'
 
 export const BOARD_HELP = {
+  remoteok: AGGREGATOR_HELP,
+  wwr: AGGREGATOR_HELP,
   himalayas: AGGREGATOR_HELP,
   workingnomads: AGGREGATOR_HELP,
   remotive: AGGREGATOR_HELP,

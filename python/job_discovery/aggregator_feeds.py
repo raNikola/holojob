@@ -1,4 +1,4 @@
-"""Public aggregator feeds of phase 5 (owner brief 2026-12-10): Himalayas, Working Nomads, Remotive, Jobicy, 4 Day Week, solid.jobs, DOU, Djinni, DevITjobs,
+"""Public aggregator feeds of phase 5 (owner brief 2026-12-10): Himalayas, Working Nomads, Remotive, Jobicy, 4 Day Week, solid.jobs, DOU, Djinni (its feed names no employer and no place: company "Unknown"), DevITjobs,
 Landing.jobs, JobTech. Each is a free public JSON or RSS feed with **no key and no account** (ApplyPack `src/fetchers/<name>.ts` is the benchmark for the URL and the
 fields; ADR 0040 for shipping them as optional sources). Pure parsers (`parse_<name>(raw) -> [fields]`) are split from the network read (`FEEDS[name].read()`), so the
 tests feed them fixtures. A parser returns dicts of {id, title, company, location, url, description, date, salary, remote}; a row with no title or no id is left out.
@@ -7,7 +7,8 @@ Terms read from the ApplyPack headers (plan 0.5): solid.jobs needs a `campaign` 
 self-hosted personal tool with the link-back kept; 4 Day Week only through `/api/v2` (robots disallows the rest, 60 requests/min); Jobicy asks for credit and link-back and a pause
 between feeds. Holojob keeps every ad's own URL (the link-back) and reads each feed once per run, so those hold.
 
-Left out of this phase (reason): RemoteOK and We Work Remotely already exist as providers; Adzuna and France Travail need a key (ApplyPack ADR 0034) and HN auto-discovery,
+RemoteOK and We Work Remotely keep their own providers (`remoteok_provider.py`, `wwr_provider.py`) and since 2026-12-10 sit under the same opt-in switches and the same analytics rows.
+Left out of this phase (reason): Adzuna and France Travail need a key (ApplyPack ADR 0034) and HN auto-discovery,
 account-requiring sources and a local folder are out of scope by the brief.
 """
 
@@ -146,9 +147,21 @@ def parse_jobtech(raw) -> list[dict]:
 
 # --- RSS feeds -------------------------------------------------------------------------------------------------------------------------------------
 
+def _declare_prefixes(xml_text: str) -> str:
+    """Landing.jobs writes `<lj:...>` without declaring `lj` (live 2026-12-10), which a strict parser refuses: declare every prefix a tag uses and the document does not."""
+    used = set(re.findall(r"</?([A-Za-z_][\w.-]*):[A-Za-z_]", xml_text)) - {"xml", "xmlns"}
+    missing = sorted(p for p in used if f"xmlns:{p}=" not in xml_text)
+    if not missing:
+        return xml_text
+    root = re.search(r"<(?![?!])[A-Za-z_][^>\s/]*", xml_text)
+    if not root:
+        return xml_text
+    return xml_text[: root.end()] + "".join(f' xmlns:{p}="urn:holojob:{p}"' for p in missing) + xml_text[root.end():]
+
+
 def _items(xml_text: str) -> list[ET.Element]:
     try:
-        root = ET.fromstring(xml_text)
+        root = ET.fromstring(_declare_prefixes(xml_text))
     except ET.ParseError as exc:
         raise ValueError(f"the answer is not a feed ({exc.__class__.__name__})") from exc
     return [e for e in root.iter() if e.tag.rsplit("}", 1)[-1] in ("item", "entry")]
@@ -187,13 +200,15 @@ def parse_jobicy(xml_text: str) -> list[dict]:
 def parse_landingjobs(xml_text: str) -> list[dict]:
     out = []
     for item in _items(xml_text):
-        url = _child(item, "link")
-        policy = _child(item, "remote_policy")
-        place = ", ".join(p for p in (_nested(item, "location", "city"), _nested(item, "location", "country")) if p)
+        url = _child(item, "link") or next((e.attrib.get("href", "") for e in item if e.tag.rsplit("}", 1)[-1] == "link"), "")
+        body = _child(item, "content", "encoded", "description", "summary")
+        info = re.search(r"At (.+?) \(([^)]*)\), in ([^<\n]+?)\s*(?:<br|\n|$)", body)
+        policy = _child(item, "remote_policy") or (re.search(r"Remote policy: ([^<\n]+)", body) or [None, ""])[1]
+        place = ", ".join(p for p in (_nested(item, "location", "city"), _nested(item, "location", "country")) if p) or (info.group(3).strip() if info else "")
+        company = _child(item, "author", "creator") or _nested(item, "author", "name") or (info.group(1).strip() if info else "")
         match = re.search(r"/at/([^?#]+)", url)
-        row = _row(match.group(1).rstrip("/") if match else url, _child(item, "title"), _child(item, "author", "creator"), f"{place} · {policy}".strip(" ·"), url,
-                   text_of(_child(item, "content", "encoded", "description", "summary")), _child(item, "pubDate", "published", "updated"), _child(item, "salary"),
-                   "remote" in policy.lower())
+        row = _row(match.group(1).rstrip("/") if match else url, _child(item, "title"), company, f"{place} · {policy}".strip(" ·"), url.split("?")[0],
+                   text_of(body), _child(item, "pubDate", "published", "updated"), _child(item, "salary"), "remote" in policy.lower())
         if row:
             out.append(row)
     return out
@@ -203,8 +218,11 @@ def parse_devitjobs(xml_text: str, host: str = "") -> list[dict]:
     out = []
     for item in _items(xml_text):
         url = _child(item, "link")
-        row = _row(_child(item, "guid") or url, _child(item, "title"), _child(item, "creator", "author"), host, url,
-                   text_of(_child(item, "encoded", "description")), _child(item, "pubDate"))
+        # "Test Engineer @ Ministerie van Defensie [€46.956 - 74.928]": the role, the employer and the pay ride in the title (live 2026-12-10)
+        match = re.match(r"^(.*?)\s+@\s+(.*?)(?:\s+\[([^\]]*)\])?\s*$", _child(item, "title"))
+        title, company, pay = (match.group(1), match.group(2), match.group(3) or "") if match else (_child(item, "title"), _child(item, "creator", "author"), "")
+        row = _row(_child(item, "guid") or url, title, company, {"germantechjobs.de": "Germany", "devitjobs.nl": "Netherlands"}.get(host, host), url,
+                   text_of(_child(item, "encoded", "description")), _child(item, "pubDate"), pay)
         if row:
             out.append(row)
     return out
@@ -279,6 +297,11 @@ def _get(url: str, **kwargs):
     return response
 
 
+def _xml(url: str) -> str:
+    """A feed read as UTF-8 from its bytes (`requests` would read a `text/xml` answer with no charset as ISO-8859-1)."""
+    return _get(url).content.decode("utf-8", "replace")
+
+
 def _json_pages(url_for, parse, pages: int, more=None, pause: float = 1.0) -> list[dict]:
     rows: list[dict] = []
     for page in range(pages):
@@ -297,11 +320,12 @@ FEEDS = {
     "fourdayweek": lambda: _json_pages(lambda p: f"https://4dayweek.io/api/v2/jobs?page={p + 1}", parse_fourdayweek, 3, lambda raw, p: bool((raw or {}).get("has_more"))),
     "solidjobs": lambda: _solid(),
     "jobtech": lambda: parse_jobtech(_get("https://jobsearch.api.jobtechdev.se/search?limit=100&sort=pubdate-desc").json()),
-    "jobicy": lambda: parse_jobicy(_get("https://jobicy.com/?feed=job_feed").text),
-    "landingjobs": lambda: parse_landingjobs(_get("https://landing.jobs/feed").text),
-    "devitjobs": lambda: [r for host in ("germantechjobs.de", "devitjobs.uk", "devitjobs.nl") for r in parse_devitjobs(_get(f"https://{host}/rss").text, host)],
-    "dou": lambda: parse_dou(_get("https://jobs.dou.ua/vacancies/feeds/").text),
-    "djinni": lambda: parse_djinni(_get("https://djinni.co/jobs/rss/").text),
+    "jobicy": lambda: parse_jobicy(_xml("https://jobicy.com/?feed=job_feed")),
+    "landingjobs": lambda: parse_landingjobs(_xml("https://landing.jobs/feed")),
+    # devitjobs.uk is left out: its /rss now answers a sign-up page, not a feed (live 2026-12-10). germantechjobs.de's feed is large (about 16 MB), read once per run.
+    "devitjobs": lambda: [r for host in ("germantechjobs.de", "devitjobs.nl") for r in parse_devitjobs(_xml(f"https://{host}/rss"), host)],
+    "dou": lambda: parse_dou(_xml("https://jobs.dou.ua/vacancies/feeds/")),
+    "djinni": lambda: parse_djinni(_xml("https://djinni.co/jobs/rss/")),
 }
 
 

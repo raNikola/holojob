@@ -1,0 +1,29 @@
+{
+  "_about": "Strict employer keys (ApplyPack employerKey). Read by tests/python/test_company_mutes.py and tests/js/mutedCompanies.test.js: the two ports must agree.",
+  "cases": [
+    ["Acme", "acme"],
+    ["Acme, Inc.", "acme"],
+    ["ACME Inc", "acme"],
+    ["Acme LLC", "acme"],
+    ["Acme Ltd. Co.", "acme"],
+    ["The Acme Company", "acme company"],
+    ["The Acme", "acme"],
+    ["Acme GmbH", "acme"],
+    ["Acme & Co", "acme"],
+    ["Acme and Co.", "acme"],
+    ["Acme S.A.", "acme"],
+    ["Nordeus d.o.o.", "nordeus"],
+    ["NORDEUS DOO", "nordeus"],
+    ["Société Générale", "societe generale"],
+    ["Zürich Müller AG", "zurich muller"],
+    ["Acme Group", "acme group"],
+    ["Acme Labs", "acme labs"],
+    ["Acme Technologies", "acme technologies"],
+    ["Fivetran Serbia", "fivetran serbia"],
+    ["Procter & Gamble", "procter and gamble"],
+    ["Inc", "inc"],
+    ["The", "the"],
+    ["!!!", null],
+    ["", null]
+  ]
+}

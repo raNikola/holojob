@@ -31,6 +31,17 @@ SAY = {
 }
 
 
+def verdict(platform: str, status: str, postings) -> str:
+    """The three states of a board, kept distinct: `postings` (it holds ads), `valid_empty` (it answers with an empty list on a vendor that 404s a dead slug), `unverified` (an empty
+    answer on a vendor that cannot tell a dead slug from an empty board), `not_found` (the vendor says no such board), `cannot_verify` (gated, rate-limited, server error, no
+    answer or an unreadable answer: nothing is known about the board)."""
+    if status == "ok":
+        if (postings or 0) > 0:
+            return "postings"
+        return "valid_empty" if platform in ats_boards.DEAD_SLUG_ANSWER else "unverified"
+    return "not_found" if status == "slug_gone" else "cannot_verify"
+
+
 def board_of_link(link: str) -> tuple[str, str] | None:
     """(platform, slug) of a board or posting link on any of the nine platforms; None for any other link."""
     return board_harvest.slug_from_url(link) or ats_boards.board_from_url(link)
@@ -91,7 +102,8 @@ def _store(results: list[dict], origin_of, extra: dict) -> dict:
             if wl.company_key(row["name"]) not in data["companies"] and len(data["companies"]) >= wl.MAX_COMPANIES:
                 row.update(state="limit", reason=f"the watchlist holds {wl.MAX_COMPANIES} companies at most")
                 continue
-            board = {"platform": row["platform"], "slug": row["slug"], "postings": row["postings"], "verifiedAt": at, "nameMatch": None, **extra}
+            empty = {"emptyBoard": row["verdict"]} if row.get("verdict") in ("valid_empty", "unverified") else {}  # shown beside the board; absent once it holds ads
+            board = {"platform": row["platform"], "slug": row["slug"], "postings": row["postings"], "verifiedAt": at, "nameMatch": None, **empty, **extra}
             row["state"] = _put_board(data, row["name"], board, origin_of(row), at)
         wl._write(data)
     return {"ok": True, "results": results, **wl.view(data)}
@@ -99,7 +111,7 @@ def _store(results: list[dict], origin_of, extra: dict) -> dict:
 
 def add_links(text, get=wl._http_get, sleep=time.sleep) -> dict:
     """Watch the companies behind several pasted board links at once. Each link is read as a board of one of nine platforms and asked once (`board_harvest.probe`); it is stored
-    only when it answered with a postings list. A link that is not a board, a board that does not answer and a vendor demo board are reported with the reason, never dropped
+    only when the vendor says the board exists (a postings list, even an empty one: `verdict`). A link that is not a board, a board that does not answer and a vendor demo board are reported with the reason, never dropped
     silently. A board with no posting is stored (the owner pasted it on purpose): its health will say Quiet."""
     links = split_links(text)
     if not links:
@@ -118,10 +130,12 @@ def add_links(text, get=wl._http_get, sleep=time.sleep) -> dict:
         info: dict = {}
         status, postings = board_harvest.probe(platform, slug, get, info)
         probes.append((platform, slug, status, postings if status == "ok" else None))
+        said = verdict(platform, status, postings)
         if status != "ok":
-            results.append({"link": link, "state": "unreachable", "platform": platform, "slug": slug, "status": status, "reason": SAY.get(status, SAY["unknown"])})
+            results.append({"link": link, "state": "unreachable", "platform": platform, "slug": slug, "status": status, "verdict": said, "reason": SAY.get(status, SAY["unknown"])})
             continue
-        results.append({"link": link, "state": "found", "platform": platform, "slug": slug, "postings": postings, "name": _board_name(platform, slug, info.get("name", ""), get)})
+        results.append({"link": link, "state": "found", "platform": platform, "slug": slug, "postings": postings, "verdict": said,
+                        "name": _board_name(platform, slug, info.get("name", ""), get)})
     board_health.record_many(probes)
     return _store(results, lambda row: "link", {})
 
@@ -139,8 +153,8 @@ def packs() -> dict:
 
 
 def import_pack(segment_ids, get=wl._http_get, sleep=time.sleep) -> dict:
-    """Watch the companies of the chosen starter-pack segments. Each pinned board is asked once and stored only when it answers with at least one posting (ADR 0017: a 200 with
-    no postings proves nothing, and Pinpoint's demo board is refused). Every company that is not added is listed with its reason. Nothing is guessed: no other slug is tried."""
+    """Watch the companies of the chosen starter-pack segments. Each pinned board is asked once and stored when the vendor says it exists (ADR 0017 asked for a posting; that was replaced 2026-12-10: every vendor
+    here answers a dead slug with a 404 or redirect, so an empty list is a valid empty board; the pins themselves are checked by `scripts/verify_starter_packs.py`). Pinpoint's demo board is refused. Every company that is not added is listed with its reason. Nothing is guessed: no other slug is tried."""
     catalog = json.loads(PACKS_FILE.read_text(encoding="utf-8"))
     wanted = [str(x) for x in segment_ids] if isinstance(segment_ids, list) else []
     known = {s["id"] for s in catalog["segments"]}
@@ -153,11 +167,10 @@ def import_pack(segment_ids, get=wl._http_get, sleep=time.sleep) -> dict:
         status, postings = board_harvest.probe(entry["platform"], entry["slug"], get)
         probes.append((entry["platform"], entry["slug"], status, postings if status == "ok" else None))
         base = {"name": entry["name"], "platform": entry["platform"], "slug": entry["slug"], "segment": entry["segment"]}
+        said = verdict(entry["platform"], status, postings)
         if status != "ok":
-            results.append({**base, "state": "unresolved", "status": status, "reason": SAY.get(status, SAY["unknown"])})
-        elif postings < 1:
-            results.append({**base, "state": "unresolved", "status": "empty", "reason": "the board answers but holds no posting now, so nothing proves it is this company's"})
+            results.append({**base, "state": "unresolved", "status": status, "verdict": said, "reason": SAY.get(status, SAY["unknown"])})
         else:
-            results.append({**base, "state": "found", "postings": postings})
+            results.append({**base, "state": "found", "postings": postings, "verdict": said})
     board_health.record_many(probes)
     return _store(results, lambda row: f"pack:{row['segment']}", {"pinned": True})

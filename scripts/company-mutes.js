@@ -5,13 +5,16 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { employerKey } from '../src/modules/mutes/employerKey.js'
 
 export const mutesFile = (root) => path.join(root, 'data/config/company-mutes.json')
 
 export function readMutedKeys(root) {
   try {
     const doc = JSON.parse(fs.readFileSync(mutesFile(root), 'utf-8'))
-    return doc?.version === 1 && doc.muted && typeof doc.muted === 'object' ? new Set(Object.keys(doc.muted)) : new Set()
+    if (!(doc?.version === 1 && doc.muted && typeof doc.muted === 'object')) return new Set()
+    // The key is computed from each stored name (the strict employer key), so a file still holding the old keys mutes the same companies before it is migrated.
+    return new Set(Object.entries(doc.muted).map(([key, item]) => employerKey(item?.name) ?? key))
   } catch {
     return new Set()
   }

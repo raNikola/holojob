@@ -8,7 +8,7 @@ A mute is a standing instruction about a company, not a status of any ad: **no a
   * Screens: the Active list (and so Recommended, the counts and the reading walk, which all read it) hides them (`composeJobList` `mutedKeys`); History / All still lists them,
     marked `mutedCompany`.
   * **Protected ads are never muted away:** an ad that is Applied, Saved or Kept, and a hand-entered ad, stays visible and stays in the paid steps' first pass.
-The key is `company_key` (the one the ledger and the watchlist use). A name that says no company (an aggregator's placeholder such as "Unknown") cannot be muted: it would mute a
+The key is the STRICT `employer_key` (ApplyPack `employerKey`, ADR 0056): accents, case, "&", punctuation, a leading "the" and a closed list of trailing legal forms are folded, nothing else, so "Acme Group", "Acme Labs" and "Acme Technologies" stay other companies than "Acme". It is not `company_key` (the lenient key the ledger and the watchlist use). A mute never changes the watchlist. A name that says no company (an aggregator's placeholder such as "Unknown") cannot be muted: it would mute a
 whole feed (ApplyPack `hiringKey` leaves it unkeyed for the same reason). Written atomically, under a lock, mode 600; the API reaches it through the CLI (scripts/mutes-handler.js).
 """
 
@@ -34,7 +34,7 @@ def _load(name: str):
 
 
 _atomic = _load("atomic_write")
-company_key = _load("company_key").company_key
+employer_key = _load("employer_key").employer_key
 
 VERSION = 1
 MAX_MUTED = 500
@@ -70,7 +70,20 @@ def read() -> dict:
         raise MutesError(f"{target.name} is unreadable ({exc.__class__.__name__})") from exc
     if not (isinstance(data, dict) and isinstance(data.get("muted"), dict) and data.get("version") == VERSION):
         raise MutesError(f"{target.name} has an unexpected shape")
-    return {**empty(), **data, "muted": {k: v for k, v in data["muted"].items() if isinstance(v, dict)}}
+    return {**empty(), **data, "muted": _rekeyed(data["muted"])}
+
+
+def _rekeyed(muted: dict) -> dict:
+    """The entries under the strict key, computed from each stored name: a mute stored under the old lenient `company_key` ("acme" for "Acme Group") is moved to the key
+    of its own name, so it keeps muting exactly the company it was set on. Two entries that now share a key keep the earlier `mutedAt`. An entry with no name keeps its key."""
+    out: dict = {}
+    for old_key, item in muted.items():
+        if not isinstance(item, dict):
+            continue
+        key = employer_key(item.get("name")) or old_key
+        if key not in out or str(item.get("mutedAt") or "") < str(out[key].get("mutedAt") or ""):
+            out[key] = item
+    return out
 
 
 @contextmanager
@@ -92,7 +105,8 @@ def _write(data: dict) -> None:
 
 
 def is_placeholder(name) -> bool:
-    return company_key(name) in PLACEHOLDERS or not company_key(name)
+    key = employer_key(name)
+    return key is None or key in PLACEHOLDERS
 
 
 def view(data: dict | None = None, error: str | None = None) -> dict:
@@ -101,8 +115,23 @@ def view(data: dict | None = None, error: str | None = None) -> dict:
     return {"muted": rows, "updatedAt": data.get("updatedAt"), "limit": MAX_MUTED, **({"error": error} if error else {})}
 
 
+def migrate() -> bool:
+    """Write the file once under the strict keys when it still holds the old ones. True when it was rewritten. An unreadable file is left as it is."""
+    with _locked():
+        try:
+            data = read()
+            stored = json.loads(path().read_text(encoding="utf-8")) if path().exists() else None
+        except (MutesError, OSError, ValueError):
+            return False
+        if stored is None or set(stored.get("muted") or {}) == set(data["muted"]):
+            return False
+        _write(data)
+        return True
+
+
 def get() -> dict:
     try:
+        migrate()
         return {"ok": True, **view(read())}
     except MutesError as exc:
         return {"ok": False, **view(None, f"{exc}; nothing is muted until it is fixed or removed")}
@@ -114,7 +143,7 @@ def mute(name) -> dict:
         return {"ok": False, "errors": ["a company name is needed"]}
     if is_placeholder(text):
         return {"ok": False, "errors": ["that is not a company name (an aggregator's placeholder): muting it would hide a whole feed"]}
-    key = company_key(text)
+    key = employer_key(text)
     with _locked():
         try:
             data = read()
@@ -151,12 +180,12 @@ def muted_keys(data: dict | None = None) -> set[str]:
 
 def is_muted(company, keys: set[str] | None = None) -> bool:
     keys = muted_keys() if keys is None else keys
-    return bool(keys) and not is_placeholder(company) and company_key(company) in keys
+    return bool(keys) and not is_placeholder(company) and employer_key(company) in keys
 
 
 def excluded_ids(ledger_jobs: dict, protected_ids: set[str], keys: set[str] | None = None) -> set[str]:
     """The ids of the ledger's ads that the paid steps leave out: those of a muted company, **less** every protected ad (Applied, Saved, Keep) and every hand-entered
-    one, which are never left out. `ledger_jobs` is the ledger's `jobs` ({jobId: entry}); an entry's `companyKey` is used, else the key of its company name."""
+    one, which are never left out. `ledger_jobs` is the ledger's `jobs` ({jobId: entry}); the key is the strict one of the ad's company name."""
     keys = muted_keys() if keys is None else keys
     if not keys:
         return set()
@@ -165,8 +194,7 @@ def excluded_ids(ledger_jobs: dict, protected_ids: set[str], keys: set[str] | No
         job = entry.get("job") if isinstance(entry, dict) else None
         if not isinstance(job, dict) or job.get("manualEntry") or str(job_id) in protected_ids:
             continue
-        key = entry.get("companyKey") or company_key(job.get("company"))
-        if key in keys and not is_placeholder(job.get("company")):
+        if not is_placeholder(job.get("company")) and employer_key(job.get("company")) in keys:  # the strict key, never the ledger's lenient `companyKey`
             out.add(str(job_id))
     return out
 

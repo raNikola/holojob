@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 STALE_DAYS = 30
 STALE_RUNS = 3
 MAX_RUNS_KEPT = 100  # enough to say how many runs passed, in a reason line; the rule itself needs only STALE_RUNS
-SNAPSHOT_PROVIDERS = {"greenhouse", "lever", "ashby"}
+SNAPSHOT_PROVIDERS = {"greenhouse", "lever", "ashby", "recruitee", "breezy", "bamboohr", "pinpoint", "personio", "teamtailor"}  # = job_history.CLOSURE_PROVIDERS (a test keeps them equal)
 # A source that returns only ads the ledger does not hold (Stapply): no later run says anything about an old ad, so it is never Stale
 # (owner decision 2026-12-03). It leaves Active by age instead (`allAds.historyStateOf`).
 NO_STALE_PROVIDERS = {"stapply"}

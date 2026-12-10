@@ -91,7 +91,7 @@ def catalog_in(tmp_path, monkeypatch, companies):
     monkeypatch.setattr(wb, "PACKS_FILE", path)
 
 
-def test_import_adds_only_boards_that_answer_with_a_posting_and_lists_the_rest(tmp_path, monkeypatch):
+def test_import_adds_boards_the_vendor_says_exist_and_lists_the_rest(tmp_path, monkeypatch):
     catalog_in(tmp_path, monkeypatch, [
         {"name": "Alpha", "platform": "greenhouse", "slug": "alpha"}, {"name": "Beta", "platform": "recruitee", "slug": "beta"},
         {"name": "Gamma", "platform": "ashby", "slug": "gamma"}, {"name": "Delta", "platform": "greenhouse", "slug": "delta"},
@@ -99,20 +99,38 @@ def test_import_adds_only_boards_that_answer_with_a_posting_and_lists_the_rest(t
     get = web({
         "boards/alpha/jobs": Reply(200, {"jobs": [{"id": 1}]}),
         "beta.recruitee.com": Reply(404),
-        "job-board/gamma": Reply(200, {"jobs": []}),  # answers, holds nothing: no proof it is Gamma's
+        "job-board/gamma": Reply(200, {"jobs": []}),  # answers with an empty list: the vendor 404s a dead slug, so it is a valid empty board
         "boards/delta/jobs": Reply(200, {"jobs": [{"id": 2}]}),
     })
     result = wb.import_pack(["s1"], get, **NO_SLEEP)
     by = {r["name"]: r for r in result["results"]}
-    assert by["Alpha"]["state"] == "added" and by["Delta"]["state"] == "added"
-    assert by["Beta"]["state"] == "unresolved" and by["Beta"]["status"] == "slug_gone"
-    assert by["Gamma"]["state"] == "unresolved" and by["Gamma"]["status"] == "empty"
+    assert by["Alpha"]["state"] == "added" and by["Delta"]["state"] == "added" and by["Gamma"]["state"] == "added"
+    assert by["Beta"]["state"] == "unresolved" and by["Beta"]["status"] == "slug_gone" and by["Beta"]["verdict"] == "not_found"
+    assert by["Gamma"]["verdict"] == "valid_empty" and by["Alpha"]["verdict"] == "postings"
     assert all(r["reason"] for r in result["results"] if r["state"] == "unresolved"), "every company that is not added says why"
-    assert sorted(c["name"] for c in result["companies"]) == ["Alpha", "Delta"]
+    assert sorted(c["name"] for c in result["companies"]) == ["Alpha", "Delta", "Gamma"]
+    gamma = next(c for c in result["companies"] if c["name"] == "Gamma")["boards"][0]
+    assert gamma["emptyBoard"] == "valid_empty" and gamma["postings"] == 0
     assert all(b["pinned"] for c in result["companies"] for b in c["boards"]) and all(c["origin"] == "pack:s1" for c in result["companies"])
     assert not any("linkedin" in url for url in get.calls)
     again = wb.import_pack(["s1"], get, **NO_SLEEP)  # importing again adds nothing twice
     assert [r["state"] for r in again["results"] if r["name"] == "Alpha"] == ["exists"]
+
+
+def test_three_states_stay_distinct_and_a_vendor_that_cannot_tell_is_unverified(monkeypatch):
+    assert wb.verdict("greenhouse", "ok", 0) == "valid_empty" and wb.verdict("greenhouse", "ok", 3) == "postings"
+    assert wb.verdict("greenhouse", "slug_gone", 0) == "not_found"
+    for status in ("auth", "rate_limit", "server", "network", "bad_payload", "unknown", "demo"):
+        assert wb.verdict("greenhouse", status, 0) == "cannot_verify", status
+    monkeypatch.setattr(wb.ats_boards, "DEAD_SLUG_ANSWER", {})  # a vendor that answers 200 for any slug
+    assert wb.verdict("greenhouse", "ok", 0) == "unverified"
+    assert set(wb.ats_boards.DEAD_SLUG_ANSWER) == set() and True
+
+
+def test_every_platform_has_a_recorded_dead_slug_answer():
+    import board_harvest
+
+    assert set(board_harvest.PLATFORMS) | set(wb.ats_boards.NEW_PLATFORMS) <= set(wb.ats_boards.DEAD_SLUG_ANSWER)
 
 
 def test_import_refuses_an_unknown_segment():

@@ -115,7 +115,7 @@ def test_a_watched_board_is_read_and_its_company_is_the_watched_name(monkeypatch
     jobs = provider.fetch_jobs(["product"], ["Remote"], ["remote"], "Serbia")
     assert [j["company"] for j in jobs] == ["Acme Labs"] and jobs[0]["provider"] == "recruitee" and jobs[0]["source"] == "acme"
     out = provider.last_outcome
-    assert (out.status, out.read, out.kept) == ("ok", 1, 1) and out.boards_read[0]["complete"] is False  # no completeness proof: nothing closes from it
+    assert (out.status, out.read, out.kept) == ("ok", 1, 1) and out.boards_read[0]["complete"] is True  # the whole listing was read: two such misses close an ad
     assert out.watched == {"boards": 1, "failed": 0, "read": 1, "kept": 1}
 
 
@@ -147,8 +147,9 @@ def test_bamboohr_reads_a_posting_text_with_one_request_and_leaves_the_rest_wait
     assert any("wait for their text" in w for w in provider.last_outcome.warnings)
 
 
-def test_new_platforms_are_not_closure_sources():
+def test_new_platforms_close_ads_like_ashby_greenhouse_and_lever():
     import job_history
 
-    assert not set(ats_boards.NEW_PLATFORMS) & job_history.CLOSURE_PROVIDERS
+    assert set(ats_boards.NEW_PLATFORMS) <= job_history.CLOSURE_PROVIDERS
+    assert {"greenhouse", "lever", "ashby"} <= job_history.CLOSURE_PROVIDERS
     assert issubclass(RecruiteeProvider, BoardProvider)

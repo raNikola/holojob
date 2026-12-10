@@ -5,11 +5,11 @@ import source_settings
 from providers.feed_provider import FEED_PROVIDERS
 from source_definitions import PROVIDER_GROUPS, SOURCE_DEFINITIONS
 
-NAMES = set(af.FEEDS)
+NAMES = set(af.FEEDS) | {"remoteok", "wwr"}  # the two older aggregators sit under the same switches
 
 
 def test_every_feed_is_a_registered_opt_in_source_in_no_group():
-    assert NAMES == set(FEED_PROVIDERS)
+    assert set(af.FEEDS) == set(FEED_PROVIDERS)
     for name in NAMES:
         assert SOURCE_DEFINITIONS[name].opt_in is True
         assert not any(name in members for members in PROVIDER_GROUPS.values())  # a standard run never reads one
@@ -37,8 +37,8 @@ def test_json_feeds_map_to_rows_and_drop_rows_with_no_title():
 JOBICY = """<?xml version="1.0"?><rss xmlns:job_listing="https://jobicy.com"><channel><item><title>Product Lead</title><link>https://jobicy.com/j/1</link><guid>g1</guid>
 <job_listing:company>ManTech</job_listing:company><job_listing:location>USA</job_listing:location><description>&lt;p&gt;Text&lt;/p&gt;</description><pubDate>Mon, 01 Dec 2026 10:00:00 +0000</pubDate></item></channel></rss>"""
 DOU = """<?xml version="1.0"?><rss><channel><item><title>PHP Team Lead в Stape, Inc, $5000, Київ, віддалено</title><link>https://jobs.dou.ua/companies/stape/vacancies/123456/</link></item></channel></rss>"""
-LANDING = """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:lj="https://landing.jobs"><entry><title>PM</title><link href="https://landing.jobs/at/acme/pm-1"/><author>Acme</author>
-<lj:remote_policy>Full remote</lj:remote_policy><lj:location><lj:city>Lisbon</lj:city><lj:country>Portugal</lj:country></lj:location></entry></feed>"""
+LANDING = """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>https://landing.jobs/at/acme/pm-1</id><title>PM</title>
+<link rel="alternate" href="https://landing.jobs/at/acme/pm-1?utm_source=rss"/><content type="html"><![CDATA[<div class="offer-info">At Acme (Permanent), in Lisbon, Portugal<br />Remote policy: Full remote</div><p>Text</p>]]></content></entry></feed>"""
 
 
 def test_rss_feeds_map_namespaced_fields():
@@ -47,8 +47,12 @@ def test_rss_feeds_map_namespaced_fields():
     dou = af.parse_dou(DOU)[0]
     assert dou["title"] == "PHP Team Lead" and dou["company"] == "Stape, Inc" and dou["salary"] == "$5000" and dou["remote"] and dou["id"] == "123456"
     landing = af.parse_landingjobs(LANDING)[0]
-    assert landing["company"] == "Acme" and landing["remote"] and "Lisbon" in landing["location"] and landing["id"] == "acme/pm-1"
-    assert af.parse_devitjobs("<rss><channel><item><title>Dev</title><link>https://d/1</link></item></channel></rss>", "devitjobs.uk")[0]["location"] == "devitjobs.uk"
+    # live 2026-12-10: the feed uses an undeclared `lj:` prefix and names the employer only in the offer-info block of the content
+    assert landing["company"] == "Acme" and landing["remote"] and "Lisbon" in landing["location"] and landing["id"] == "acme/pm-1" and "utm_source" not in landing["url"]
+    undeclared = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>PM</title><link href=\"https://l/at/a/b\"/><lj:remote_policy>Full remote</lj:remote_policy></entry></feed>"
+    assert af.parse_landingjobs(undeclared)[0]["remote"]  # a prefix the feed never declares does not make it unreadable
+    dev = af.parse_devitjobs("<rss><channel><item><title><![CDATA[Test Engineer @ Ministerie van Defensie [€46.956 - 74.928]]]></title><link>https://d/1</link></item></channel></rss>", "devitjobs.nl")[0]
+    assert (dev["title"], dev["company"], dev["salary"], dev["location"]) == ("Test Engineer", "Ministerie van Defensie", "€46.956 - 74.928", "Netherlands")  # live format 2026-12-10
     assert af.parse_djinni("<rss><channel><item><title>Product Manager at Acme</title><link>https://dj/1</link></item></channel></rss>")[0]["company"] == "Acme"
     try:
         af.parse_jobicy("<html>no feed")

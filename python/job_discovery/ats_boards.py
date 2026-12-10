@@ -20,6 +20,13 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 NEW_PLATFORMS = ("recruitee", "breezy", "bamboohr", "pinpoint", "personio", "teamtailor")
+# How each vendor answers a slug that has no board (checked live, one GET each with a made-up slug, 2026-12-10). Every one of the nine tells a dead slug apart from an empty
+# board: a missing board is a 404 (BambooHR: a 302 to the vendor's site), an empty one is a 200 with an empty list. So a 200 with no postings is a VALID EMPTY board there. A
+# platform missing from this table cannot tell the two apart: its empty board is stored as UNVERIFIED and shown as such, never accepted silently.
+DEAD_SLUG_ANSWER = {
+    "greenhouse": "404", "lever": "404", "ashby": "404", "recruitee": "404", "breezy": "404", "pinpoint": "404", "personio": "404", "teamtailor": "404", "bamboohr": "redirect",
+}
+
 # Platforms whose dead slug is a redirect: the request must not follow it, and any 3xx answer means "no such board".
 NO_REDIRECT = {"bamboohr", "personio"}
 
@@ -78,10 +85,19 @@ def _norm_title(title) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]+", " ", str(title or "").lower()).split())
 
 
+def body_text(response) -> str:
+    """The answer's text read as UTF-8 from its bytes. `requests` decodes a `text/xml` answer with no charset as ISO-8859-1 (live 2026-12-10: Personio's "–" came out as "â"),
+    and every XML answer here is UTF-8. A test double with no `content` falls back to its `text`."""
+    raw = getattr(response, "content", None)
+    if isinstance(raw, (bytes, bytearray)):
+        return bytes(raw).decode("utf-8", "replace")
+    return getattr(response, "text", "") or ""
+
+
 def postings_of(platform: str, response) -> list | None:
     """The postings list of one platform's answer, or None when the answer is not that platform's list (a login page, a marketing page, another shape).
     Raises `DemoBoard` for a Pinpoint board that is only the vendor's demo."""
-    text = getattr(response, "text", "") or ""
+    text = body_text(response) if platform in ("personio", "teamtailor") else ""
     if platform in ("personio", "teamtailor"):
         if platform == "personio":
             return _blocks(text, "position") if re.search(r"<workzag-jobs[\s>]", text) else None
@@ -109,7 +125,7 @@ def company_hint(platform: str, postings: list, response) -> str:
     if platform == "personio" and isinstance(first, str):
         return _tag(first, "subcompany")
     if platform == "teamtailor":
-        head = re.search(r"<channel>\s*<title>([\s\S]*?)</title>", getattr(response, "text", "") or "")
+        head = re.search(r"<channel>\s*<title>([\s\S]*?)</title>", body_text(response))
         return _html.unescape(_cdata(head.group(1))).strip() if head else ""
     return ""
 

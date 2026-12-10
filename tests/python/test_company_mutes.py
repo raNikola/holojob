@@ -4,6 +4,7 @@ placeholder cannot be muted. No network, no model."""
 import json
 import os
 import stat
+from pathlib import Path
 from types import SimpleNamespace
 
 import company_mutes as cm
@@ -12,7 +13,7 @@ import run_rescrape
 
 
 def entry(company, **job):
-    return {"job": {"company": company, **job}, "companyKey": cm.company_key(company)}
+    return {"job": {"company": company, **job}, "companyKey": "acme"}  # the ledger's lenient key, which a mute must not use
 
 
 LEDGER = {
@@ -23,12 +24,28 @@ LEDGER = {
 
 def test_mute_and_unmute_round_trip_with_a_private_file():
     assert cm.mute("Acme Inc.")["ok"]
-    assert cm.company_key("ACME") in cm.muted_keys() and cm.is_muted("Acme")
+    assert cm.employer_key("ACME") in cm.muted_keys() and cm.is_muted("Acme") and cm.is_muted("The ACME, Inc.")
+    assert not cm.is_muted("Acme Group") and not cm.is_muted("Acme Labs") and not cm.is_muted("Acme Technologies")
     assert stat.S_IMODE(os.stat(cm.path()).st_mode) == 0o600
     again = cm.mute("acme")  # the same company under another spelling: still one entry
     assert again["ok"] and len(again["muted"]) == 1
-    assert cm.unmute(cm.company_key("Acme"))["ok"] and not cm.muted_keys()
+    assert cm.unmute(cm.employer_key("Acme"))["ok"] and not cm.muted_keys()
     assert cm.unmute("acme")["ok"] is False
+
+
+def test_the_strict_key_matches_the_shared_cases():
+    cases = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "employer-keys.json").read_text(encoding="utf-8"))["cases"]
+    for name, key in cases:
+        assert cm.employer_key(name) == key, name
+
+
+def test_a_mute_stored_under_the_old_lenient_key_is_moved_to_the_key_of_its_name_and_the_watchlist_is_untouched():
+    cm.path().parent.mkdir(parents=True, exist_ok=True)
+    cm.path().write_text(json.dumps({"version": 1, "updatedAt": None, "muted": {"acme": {"name": "Acme Group", "mutedAt": "2026-12-01T00:00:00+00:00"}}}), encoding="utf-8")
+    assert cm.muted_keys() == {"acme group"}  # already right in memory, before any rewrite
+    assert cm.get()["muted"][0]["key"] == "acme group"
+    assert list(json.loads(cm.path().read_text(encoding="utf-8"))["muted"]) == ["acme group"]  # and rewritten once
+    assert cm.is_muted("Acme Group") and not cm.is_muted("Acme")
 
 
 def test_an_aggregator_placeholder_cannot_be_muted_and_never_matches():
@@ -39,7 +56,7 @@ def test_an_aggregator_placeholder_cannot_be_muted_and_never_matches():
 
 
 def test_the_paid_steps_leave_out_a_muted_companys_ads_but_never_a_protected_or_hand_entered_one():
-    keys = {cm.company_key("Acme")}
+    keys = {cm.employer_key("Acme")}
     assert cm.excluded_ids(LEDGER, set(), keys) == {"a1", "a2", "a3"}  # not b1, not the placeholder, not the hand-entered m1
     assert cm.excluded_ids(LEDGER, {"a2"}, keys) == {"a1", "a3"}  # Saved, Applied or Keep: a2 stays in
     assert cm.excluded_ids(LEDGER, {"a1", "a2", "a3"}, keys) == set()

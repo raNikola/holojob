@@ -40,7 +40,7 @@ def enable(at=T1):
 
 def test_every_registered_provider_has_a_definition_and_joberty_is_the_opt_in_one():
     assert set(SOURCE_DEFINITIONS) == set(PROVIDER_CLASSES)
-    feeds = {"himalayas", "workingnomads", "remotive", "jobicy", "fourdayweek", "solidjobs", "dou", "djinni", "devitjobs", "landingjobs", "jobtech"}  # phase 5: shipped off
+    feeds = {"remoteok", "wwr", "himalayas", "workingnomads", "remotive", "jobicy", "fourdayweek", "solidjobs", "dou", "djinni", "devitjobs", "landingjobs", "jobtech"}  # phase 5: shipped off
     assert set(opt_in_names()) == {"joberty"} | feeds
     assert all(d.opt_in is False for n, d in SOURCE_DEFINITIONS.items() if n != "joberty" and n not in feeds)
 

@@ -62,6 +62,8 @@ LEDGER_FILE = "job_history.json"
 SNAPSHOT_AFTER_PROOF = False
 SOURCE_CLASS = {
     "greenhouse": "snapshot", "lever": "snapshot", "ashby": "snapshot",
+    # The six more ATS (board_provider.py, 2026-12-10): each vendor's public list holds every open posting of a board, so an ad two complete reads in a row do not list is taken down.
+    "recruitee": "snapshot", "breezy": "snapshot", "bamboohr": "snapshot", "pinpoint": "snapshot", "personio": "snapshot", "teamtailor": "snapshot",
     "infostud": "snapshot" if SNAPSHOT_AFTER_PROOF else "unclassified",
 }
 CLOSURE_PROVIDERS = {name for name, kind in SOURCE_CLASS.items() if kind == "snapshot"}

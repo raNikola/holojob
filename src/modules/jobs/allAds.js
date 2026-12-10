@@ -8,7 +8,7 @@ import { hasUserData, jobMatchKey } from './jobStorage.js'
 import { isClosedAd } from './jobHistory.js'
 import { identityJobUrl } from './manualJob.js'
 import { appliedJobIds } from '../applications/appliedFilter.js'
-import { companyKey } from '../watchlist/companyKey.js'
+import { employerKey } from '../mutes/employerKey.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -222,7 +222,7 @@ export function composeJobList({ stored = [], server = null, applications = null
     // stored row's own mark counts as well.
     entry.protectedAd = entry.applied || PROTECTED_STATUSES.has(status) || local?.status === 'applied_manually' || local?.keptByUser === true || serverState?.keep === true
     // A muted company (owner brief 2026-12-10): hidden from Active, nothing else changes. Saved, Applied and Keep ads (`protectedAd`) and hand-entered ones are never hidden.
-    entry.muted = mutedKeys?.size > 0 && !entry.row.manualEntry && mutedKeys.has(companyKey(entry.row.company))
+    entry.muted = mutedKeys?.size > 0 && !entry.row.manualEntry && mutedKeys.has(employerKey(entry.row.company))
     entry.history = historyStateOf(entry.row, { protectedAd: entry.protectedAd, now, windowDays: activeWindowDays })
     // `protectedAd` goes on the rows that carry a history state, so the default "not on the board" filter does not hide a protected ad (Saved, application, Keep) it is not told about.
     entry.shownRow = entry.history.state

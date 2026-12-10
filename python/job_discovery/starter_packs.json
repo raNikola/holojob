@@ -45,12 +45,6 @@
    "slug": "kinsta"
   },
   {
-   "name": "Pressable",
-   "segment": "php-laravel",
-   "platform": "greenhouse",
-   "slug": "pressable"
-  },
-  {
    "name": "SiteGround",
    "segment": "php-laravel",
    "platform": "lever",

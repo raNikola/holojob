@@ -29,9 +29,9 @@ SOURCE_DEFINITIONS = {
         SourceDefinition("lever"),
         SourceDefinition("ashby"),
         SourceDefinition("wellfound"),
-        SourceDefinition("remoteok"),
+        SourceDefinition("remoteok", opt_in=True),  # owner brief 2026-12-10: an optional aggregator like the feeds below, off until switched on (no consent text is about a licence, only a confirm)
         SourceDefinition("yc"),
-        SourceDefinition("wwr"),
+        SourceDefinition("wwr", opt_in=True),
         SourceDefinition("infostud"),
         SourceDefinition("workable"),
         SourceDefinition("stapply"),  # CC0 dataset, queried in place; on by default, its own switch in Settings > Sources
@@ -64,10 +64,10 @@ MORE_ATS = ["recruitee", "breezy", "bamboohr", "pinpoint", "personio", "teamtail
 PROVIDER_GROUPS = {
     "all": [
         "jobspy", "infostud", "greenhouse", "lever", "ashby", "wellfound",
-        "remoteok", "yc", "wwr", "stapply", *MORE_ATS,
+        "yc", "stapply", *MORE_ATS,
     ],
     "ats": ["greenhouse", "lever", "ashby", *MORE_ATS],
-    "remote": ["remoteok", "wwr", "workable", "jobspy", "stapply"],
+    "remote": ["workable", "jobspy", "stapply"],
     "startup": ["yc", "wellfound", "ashby"],
     "serbia": ["jobspy", "infostud", "workable", "greenhouse", "lever", "ashby", "stapply", *MORE_ATS],
 }

@@ -38,6 +38,7 @@ PROVIDER_CLASSES = {
     "personio": PersonioProvider,
     "teamtailor": TeamtailorProvider,
     "joberty": JobertyProvider,  # opt-in (source_definitions.py): in no group
+    # remoteok and wwr are opt-in too since 2026-12-10 (source_definitions.py): off until the owner switches them on
     **FEED_PROVIDERS,  # the public aggregator feeds: opt-in, off until the owner switches one on
 }
 

@@ -1,6 +1,6 @@
 // The muted companies as the browser sees them (scripts/mutes-handler.js and python/job_discovery/company_mutes.py are the master; no copy is kept beyond this
 // session's read). Muting hides a company's unprotected ads from the Active list and leaves them out of the paid steps; no ad's status changes, Unmute restores everything.
-import { companyKey } from '../watchlist/companyKey.js'
+import { canMute, employerKey } from './employerKey.js'
 
 let state = { status: 'idle', muted: [], error: null }
 let keys = new Set()
@@ -64,9 +64,7 @@ export async function unmuteCompany(key, fetchImpl) {
 /** The Set of muted company keys, for `composeJobList` (`mutedKeys`). */
 export const mutedKeySet = () => keys
 /** Whether a company name is muted (by key, so spellings agree). */
-export const isMuted = (name) => keys.has(companyKey(name))
-export const keyOf = (name) => companyKey(name)
+export const isMuted = (name) => keys.has(employerKey(name))
+export const keyOf = (name) => employerKey(name)
+export { canMute }
 
-// What a feed writes when it names no employer (python/job_discovery/company_mutes.py PLACEHOLDERS, the authority): such a name is no company, so no mute is offered for it.
-const PLACEHOLDERS = new Set(['unknown', 'yc startup', 'unspecified', 'not named', 'n a', 'none', 'confidential', 'anonymous'])
-export const canMute = (name) => { const key = companyKey(name); return key !== '' && !PLACEHOLDERS.has(key) }

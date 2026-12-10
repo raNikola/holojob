@@ -2,8 +2,10 @@
 
 Unlike Ashby, Greenhouse and Lever there is no curated `companies/*.json` for them: a board is read only because the owner watches its company (a pasted link, a
 starter pack; `watchlist.board_slugs`). With no watched board on a platform the source is **skipped** ("no watched company is on <platform>"), never a failed or empty
-read. They are not in `job_history.SOURCE_CLASS`: no completeness proof exists for these answers, so an ad that stops being listed is never closed from them (the same
-rule as an unclassified source), and every board is reported `complete: False`. Request shapes and quirks: `ats_boards.py` (ApplyPack fetchers).
+read. They are `snapshot` sources in `job_history.SOURCE_CLASS`, like Ashby, Greenhouse and Lever (owner brief 2026-12-10, correction 4): each vendor's public list holds every open
+posting of a board (no pagination: ApplyPack `delisted.ts` takes any answered listing as the whole board), so a board that answered with its list is `complete` and an ad it no
+longer lists is a miss; two complete misses in a row close it (`job_history.MISSES_TO_CLOSE`). A board is NOT complete while some of its postings wait for their text (BambooHR's per-run
+cap) or when the answer could not be split into postings: nothing closes from it then. A board that failed or answered with no ads is held, never a miss. Request shapes and quirks: `ats_boards.py`.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from providers.base_provider import (
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
-NO_PROOF = "no completeness proof available"
+WAITING = "some postings wait for their text until a later run"
 DETAIL_PAUSE_SEC = 0.25
 MAX_DETAILS_PER_BOARD = 60  # BambooHR: one request per posting; a longer board is read over the next runs (ApplyPack `MAX_DETAILS_PER_FETCH`)
 
@@ -111,7 +113,8 @@ class BoardProvider(JobProvider):
             board_kept, board_dropped = split_by_filter(board_jobs, search_terms, locations, remote_filters, country)
             self.stage(board_kept, part=slug, read=len(board_jobs), external_ids=external,
                        dropped=dropped + [dropped_ad(job, reason, external.get(job["jobId"])) for job, reason in board_dropped])
-            boards_read.append(board_read(slug, read=len(board_jobs), postings=len(postings), complete=False, reason=NO_PROOF))
+            complete = waiting <= 0 and len(board_jobs) + len(dropped) == len(postings)  # every listed posting was read or counted as dropped
+            boards_read.append(board_read(slug, read=len(board_jobs), postings=len(postings), complete=complete, reason=None if complete else (WAITING if waiting > 0 else "the listing could not be split into postings")))
         kept = filter_jobs(all_jobs, search_terms, locations, remote_filters, country)
         self.last_outcome = parts_outcome(read=len(all_jobs), kept=len(kept), total=len(read_by_board) + len(failures), failures=failures, empty=empty, boards_read=boards_read)
         self.last_outcome.warnings.extend(warnings)
