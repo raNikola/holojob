@@ -73,10 +73,10 @@ const many = (count) => Array.from({ length: count }, (_, i) => storedJob(`j${St
     await screen.click(screen.rows()[0].querySelector('input[type=checkbox]'))
     await screen.click(screen.button(/Show 50 more/))
     expect(screen.rows()).toHaveLength(150)
-    await screen.type(screen.container.querySelector('#filter-search'), 'Job')
+    await screen.addTerm(screen.container.querySelector('#filter-search'), 'Job')
     expect(screen.rows()).toHaveLength(100)
     expect(screen.text()).not.toContain('1 selected')
-    expect(JSON.parse(screen.raw()).filters.searchText).toBe('Job')
+    expect(JSON.parse(screen.raw()).filters.searchText).toEqual(['Job'])
     expect(JSON.stringify(screen.storedJobs())).toBe(before)
   })
 
@@ -206,19 +206,12 @@ describe('Active and All', () => {
     expect(screen.text()).not.toContain('1 selected')
   })
 
-  it('the old filter is off and disabled in a composed list, and works on today\'s list', async () => {
-    stubList({ route: good })
-    screen = await mountList({ stored: STORED })
-    await screen.click(screen.button(/More filters/) ?? screen.container)
-    expect(screen.box(/Show jobs absent/)?.disabled).toBe(true)
-    await screen.unmount()
+  it('the filter for jobs absent from current results is gone, and an off-list row stays out of the list', async () => {
     stubList({ health: false })
     screen = await mountList({ stored: [...STORED, storedJob('off', { offList: true, status: 'saved' })] })
     expect(screen.rows()).toHaveLength(2)
     await screen.click(screen.button(/More filters/) ?? screen.container)
-    expect(screen.box(/Show jobs absent/)?.disabled).toBe(false)
-    await screen.click(screen.box(/Show jobs absent/))
-    expect(screen.rows()).toHaveLength(3)
+    expect(screen.box(/Show jobs absent/)).toBeUndefined()
   })
 
   it('the Analytics numbers are the Active list\'s: the route\'s Active rows with the route on, the stored rows when it is off', async () => {
@@ -458,7 +451,7 @@ describe('the server\'s list on the screen', () => {
     const heavy = Array.from({ length: 120 }, (_, i) => offList(i, { description: 'x'.repeat(9500) }))
     screen = await mountList({ stored: [storedJob('s1'), ...heavy] })
     expect(screen.rows().length).toBeGreaterThan(0) // 120 rows without their texts are an ordinary request
-    await screen.type(screen.container.querySelector('input[type=search], input[placeholder*="earch"]'), 'ad') // a text search sends the texts too
+    await screen.addTerm(screen.container.querySelector('#filter-search'), 'ad') // a text search sends the texts too
     await settle()
     expect(screen.text()).toContain('120 ads')
     expect(screen.text()).toContain('Nothing was cut and no list was made')

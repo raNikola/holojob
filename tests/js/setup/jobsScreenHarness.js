@@ -181,6 +181,15 @@ export async function mountScreen({ stored = [], file = '../../../src/components
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
       input.dispatchEvent(new window.Event('input', { bubbles: true }))
     }),
+    // A Search or Location term: typed, then added with Enter (the tags of the filter bar).
+    addTerm: async (input, value) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+        input.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+      await act(async () => { input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+      await settle()
+    },
     unmount: async () => { await act(async () => root.unmount()); container.remove() },
   }
 }

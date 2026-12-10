@@ -221,7 +221,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     mode: listMode, status: allAds.status, error: allAds.error, meta: allAds.meta, rows: allAds.rows, copies: composed?.copies,
     hasServerOnly: Boolean(composedRows?.some((row) => row.serverOnly)), unlisted: notOnBoardHidden,
   }) : []
-  const filtersShown = useComposed ? { ...effectiveFilters, showOffList: false } : effectiveFilters
+  const filtersShown = effectiveFilters
   const selectedJobIds = selectionFor(selection, filterKey)
 
   const hasJobs = serverOn

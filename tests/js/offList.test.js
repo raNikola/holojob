@@ -138,14 +138,11 @@ describe('default views leave offList rows out', () => {
     expect(filterJobs(list, { status: 'applied' }, { appliedJobIds: new Set(['off']) })).toEqual([])
   })
 
-  it('the explicit filter shows them, as a chip that resets, in the More filters count, and cleared by Clear all', () => {
-    expect(filterJobs(list, { showOffList: true }).map((j) => j.jobId)).toEqual(['on', 'off'])
-    const chips = activeFilterChips({ showOffList: true })
-    expect(chips).toEqual([{ key: 'showOffList', label: 'Showing jobs absent from current results', patch: { showOffList: false } }])
-    expect(moreFiltersCount(chips)).toBe(1)
-    expect(CLEAR_ALL_FILTERS.showOffList).toBe(false)
-    expect(FILTER_HELP.showOffList).toBeTruthy()
-    expect(loadJobs().filters.showOffList).toBe(false)
+  it('the filter is gone: nothing on the panel, in the chips, in the help or in a saved state brings them back', () => {
+    expect(activeFilterChips({ showOffList: true })).toEqual([])
+    expect(Object.hasOwn(CLEAR_ALL_FILTERS, 'showOffList')).toBe(false)
+    expect(FILTER_HELP.showOffList).toBeUndefined()
+    expect(Object.hasOwn(loadJobs().filters, 'showOffList')).toBe(false)
   })
 
   it('isOffList reads only the mark', () => {

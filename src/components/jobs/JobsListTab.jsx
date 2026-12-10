@@ -4,7 +4,7 @@ import JobListControls from './JobListControls'
 import JobFilters from './JobFilters'
 import BulkActionsBar from './BulkActionsBar'
 import JobTable from './JobTable'
-import { ALL_SEARCH_NOTE, OFF_LIST_NOTE, classOptions } from '../../modules/jobs/jobListView'
+import { ALL_SEARCH_NOTE, classOptions } from '../../modules/jobs/jobListView'
 import { PENDING_NOTICE } from '../../modules/jobs/jobStateClient'
 import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
@@ -12,7 +12,7 @@ import { Notify } from '../../context/ToastContext'
 import { useFullWidth } from '../layout/ShellWidth'
 
 /**
- * The Jobs tab's list: the counts line, the Active / History switch, the filters, the bulk bar and the table. The Jobs tab is the list and nothing else
+ * The Jobs tab's list: the one toolbar (Active / History, the fit tabs, the filters, the count), the bulk bar and the table. The Jobs tab is the list and nothing else
  * (owner brief 2026-12-09): running, re-scoring and importing are on the Pipeline tab. Split out of JobDiscoveryScreen.jsx; `list` is `useJobList`'s answer and
  * `actions` is `useJobListActions`'s. `wait` is the holder's `{ first, busy }` (owner brief 2026-12-09): the first load (and an explicit Refresh) shows the loader instead
  * of the list; a new answer being made with rows held dims them under a bar, after about 150 ms, so a quick change does not flicker.
@@ -33,27 +33,28 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
       <JobEmptyState />
     ) : (
       <div className="space-y-6 animate-fade-in">
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600 dark:text-stone-400">
-          <span>{serverShown ? `${serverList.total} of ${serverList.counts?.baseTotal ?? serverList.total}` : `${filteredJobs.length} of ${baseRows.length}`} jobs shown</span>
-          {autoLoadNote && <span className="text-xs text-teal-700 dark:text-teal-300">{autoLoadNote}</span>}
-        </p>
-
-        {routeEnabled && (
-          <JobListControls
-            mode={listMode}
-            onMode={setListMode}
-            options={serverShown ? serverList.counts?.classOptions ?? [] : (listMode === 'all' && composedRows ? classOptions(composedRows) : [])}
-            classes={listClasses}
-            onClasses={setListClasses}
-            recent={seenRecentlyOnly}
-            onRecent={setSeenRecentlyOnly}
-            windowDays={serverShown ? serverList.activeWindowDays : activeWindowDays}
-            fit={fitState}
-            onFitView={(view) => onFilterChange({ fitView: view })}
-          />
-        )}
-
-        <JobFilters filters={filtersShown} searchNote={useComposed && listMode === 'all' ? ALL_SEARCH_NOTE : null} offListDisabledNote={useComposed ? OFF_LIST_NOTE : null} sites={sites} providers={providers} jobs={baseRows} facets={facets} applicationStore={applicationStore} activeList={listMode === 'active'} basicProfile={profile?.basicProfile} onChange={onFilterChange} />
+        <JobFilters
+          filters={filtersShown}
+          searchNote={useComposed && listMode === 'all' ? ALL_SEARCH_NOTE : null}
+          top={(
+            <JobListControls
+              tabs={routeEnabled}
+              mode={listMode}
+              onMode={setListMode}
+              options={serverShown ? serverList.counts?.classOptions ?? [] : (listMode === 'all' && composedRows ? classOptions(composedRows) : [])}
+              classes={listClasses}
+              onClasses={setListClasses}
+              recent={seenRecentlyOnly}
+              onRecent={setSeenRecentlyOnly}
+              windowDays={serverShown ? serverList.activeWindowDays : activeWindowDays}
+              fit={fitState}
+              onFitView={(view) => onFilterChange({ fitView: view })}
+              shownText={`${serverShown ? `${serverList.total} of ${serverList.counts?.baseTotal ?? serverList.total}` : `${filteredJobs.length} of ${baseRows.length}`} jobs shown`}
+              note={autoLoadNote}
+            />
+          )}
+          sites={sites} providers={providers} jobs={baseRows} facets={facets} applicationStore={applicationStore} activeList={listMode === 'active'} basicProfile={profile?.basicProfile} onChange={onFilterChange}
+        />
         <BulkActionsBar
           selectedCount={selectedJobIds.size}
           running={bulkRunning}

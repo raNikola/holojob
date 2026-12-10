@@ -78,15 +78,20 @@ describe('the table on the server\'s list', () => {
 
 describe('the filter panel on the server\'s facets', () => {
   const panel = (props) => renderToStaticMarkup(createElement(JobFilters, { filters: getDefaultJobsState().filters, sites: [], providers: [], jobs: [], onChange() {}, ...props }))
-  const facets = (extra = {}) => ({ hasScores: true, sites: [], providers: [], companyOptions: [], priorityCounts: [{ value: 'P1', count: 3 }], statusOptions: ['new', 'saved'], ...extra })
+  const facets = (extra = {}) => ({ hasScores: true, sites: [], providers: [], companyOptions: [], statusOptions: ['new', 'saved'], ...extra })
 
-  it('offers the score filters when the server says there are scores, with no rows to read them from', () => {
-    expect(panel({ facets: facets({ hasScores: true }) })).toContain('All priorities')
-    expect(panel({ facets: facets({ hasScores: false }) })).not.toContain('All priorities')
+  it('offers the salary filter when the server says there are scores, with no rows to read them from', () => {
+    expect(panel({ facets: facets({ hasScores: true }) })).toContain('Hide jobs that need a visa')
+    expect(panel({ facets: facets({ hasScores: false }) })).not.toContain('Hide jobs that need a visa')
   })
 
   it('without facets it reads the rows, as it always did', () => {
-    expect(panel({ jobs: [{ jobId: 'a', matchScore: 70, priority: 'P1' }] })).toContain('All priorities')
-    expect(panel({ jobs: [] })).not.toContain('All priorities')
+    expect(panel({ jobs: [{ jobId: 'a', matchScore: 70 }] })).toContain('Hide jobs that need a visa')
+    expect(panel({ jobs: [] })).not.toContain('Hide jobs that need a visa')
+  })
+
+  it('carries none of the removed filters', () => {
+    const html = panel({ facets: facets() })
+    for (const gone of ['All priorities', 'Min score', 'Match label', 'absent from current results']) expect(html).not.toContain(gone)
   })
 })

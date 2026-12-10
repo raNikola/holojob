@@ -21,6 +21,7 @@ export const SETTINGS_CATEGORIES = [
 
 export const SETTINGS_SECTIONS = [
   { id: 'scoring-weights', category: 'job-search', title: 'Scoring weights', keywords: ['weights', 'scoring', 'score', 're-score', 'sliders'] },
+  { id: 'list-order', category: 'job-search', title: 'List order adjustments', keywords: ['list order', 'order', 'ranking', 'rank', 'age', 'repost', 'reposts', 'work authorization', 'work mode', 'points', 'recommended', 'jobs list', 'adjustments'] },
   { id: 'title-filter', category: 'job-search', title: 'Title filter', keywords: ['title', 'filter', 'exclude', 'include', 'near', 'vocabulary', 'keywords', 'discovery', 'roles', 're-scrape'] },
   { id: 'complete-profile', category: 'job-search', title: 'Complete your profile', keywords: ['profile', 'questionnaire', 'questions', 'unanswered', 'complete', 'skipped'] },
   { id: 'job-boards', category: 'sources', title: 'Job boards', keywords: ['sources', 'boards', 'providers', 'joberty', 'opt-in', 'scrape', 'discovery', 'terms'] },

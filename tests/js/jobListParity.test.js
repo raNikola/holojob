@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import { composeJobList } from '../../src/modules/jobs/allAds.js'
 import { applyAllControls, classOptions, filterComposed, fitViewCut } from '../../src/modules/jobs/jobListView.js'
-import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
+import { getCompanyOptions, normalizeTerms, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
 import { CATEGORY_IDS, statusCounts } from '../../src/modules/jobs/listFigures.js'
 import { fitBandCounts, validMinFitScore } from '../../src/modules/jobs/fitTier.js'
@@ -20,7 +20,7 @@ import { DEFAULT_SORT, SORT_COLUMNS, blockedLast, closedLast, defaultOrder, neut
 import { withServerState } from '../../src/modules/jobs/jobStateClient.js'
 import { JOB_STATUSES, hasUserData, importJobsFromFile, jobMatchKey } from '../../src/modules/jobs/jobStorage.js'
 import { applyExtraRows, selectExtraRows } from '../../src/modules/jobs/extraRows.js'
-import { PRIORITIES, hasMatchScores } from '../../src/modules/jobs/matchScore.js'
+import { hasMatchScores } from '../../src/modules/jobs/matchScore.js'
 import { dayOf, deadlineSortValue } from '../../src/modules/jobs/jobDeadline.js'
 import { overlayTracking, trackerStats } from '../../src/modules/applications/trackingView.js'
 import { appliedJobIds, statusFilterOptions } from '../../src/modules/applications/appliedFilter.js'
@@ -152,19 +152,16 @@ const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: tr
 
 function randomQuery(p) {
   const filters = {}
-  if (p.chance(0.3)) filters.searchText = p.one([...WORDS, 'manager', 'ACME', 'zzz', ' lead '])
+  if (p.chance(0.3)) filters.searchText = p.chance(0.5) ? [p.one([...WORDS, 'manager', 'ACME', 'zzz', ' lead '])] : p.some([...WORDS, 'manager', 'ACME', 'zzz'], 0.3).slice(0, 3)
   if (p.chance(0.2)) filters.provider = p.some(PROVIDERS, 0.4)
   if (p.chance(0.2)) filters.site = p.some(SITES, 0.4)
   if (p.chance(0.15)) filters.company = p.some(COMPANIES, 0.4)
-  if (p.chance(0.2)) filters.location = p.one(['remote', 'serbia', 'ber'])
+  if (p.chance(0.2)) filters.location = p.chance(0.5) ? [p.one(['remote', 'serbia', 'ber'])] : p.some(['remote', 'serbia', 'ber'], 0.5).slice(0, 3)
   if (p.chance(0.2)) filters.remoteOnly = true
   if (p.chance(0.15)) filters.hideNeedsVisa = true
   if (p.chance(0.2)) filters.hideNoLongerListed = true
   if (p.chance(0.15)) filters.showNotOnBoard = true
   if (p.chance(0.2)) filters.status = p.one(['new', 'saved', 'rejected', 'applied', 'applied_manually'])
-  if (p.chance(0.15)) filters.priority = p.some(['P1', 'P2', 'P3'], 0.5)
-  if (p.chance(0.15)) filters.minScore = p.one([40, 55, 70])
-  if (p.chance(0.1)) filters.matchLabel = 'Good'
   if (p.chance(0.2)) Object.assign(filters, { salaryMode: 'set', salaryFrom: String(p.int(1, 4) * 1000), salaryTo: String(p.int(5, 9) * 1000), salaryIncludeUnknown: p.chance(0.5) })
   if (p.chance(0.6)) filters.fitView = p.one(['recommended', 'all'])
   const mode = p.one(['active', 'all'])
@@ -280,7 +277,7 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     expect(counts.hasServerOnly).toBe(ref.rows.some((row) => row.serverOnly))
     expect(counts.facets).toEqual({
       hasScores: hasMatchScores(ref.rows), sites: getUniqueSites(ref.rows), providers: getUniqueProviders(ref.rows), companyOptions: getCompanyOptions(ref.rows),
-      priorityCounts: countByValue(ref.rows, 'priority', PRIORITIES.filter((x) => x !== 'Reject')), statusOptions: statusFilterOptions(JOB_STATUSES, ref.rows, ref.store, { active: query.mode === 'active' }),
+      statusOptions: statusFilterOptions(JOB_STATUSES, ref.rows, ref.store, { active: query.mode === 'active' }),
     })
   }
   expect(nonEmpty).toBeGreaterThan(40) // the draw is not all empty answers
@@ -411,7 +408,7 @@ function browserRowsFixture(seed) {
   const withText = serverCopy(inputWith(rowsFor(true)))
   return {
     browser: { stored: local, server, jobStateDoc: base.jobStateDoc, applications: base.applications },
-    serverFor: (query) => (String(query.filters.searchText ?? '').trim() ? withText : slim),
+    serverFor: (query) => (normalizeTerms(query.filters.searchText).length ? withText : slim),
     serverInput: inputWith(extraRows),
     serverWithout: { stored: serverStored, server, jobStateDoc: base.jobStateDoc, applications: base.applications },
     extraRows,

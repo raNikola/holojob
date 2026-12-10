@@ -1,7 +1,7 @@
 import { sourceLabel } from '../../modules/sources/sourceLabel.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
-import Input from '../ui/Input'
+import TermsInput from '../ui/TermsInput'
 import SelectField from '../ui/SelectField'
 import MultiSelectDropdown from '../ui/MultiSelectDropdown'
 import InfoTip from '../ui/InfoTip'
@@ -10,17 +10,16 @@ import { APPLIED_FILTER, statusFilterLabel, statusFilterOptions } from '../../mo
 import {
   CLEAR_ALL_FILTERS,
   activeFilterChips,
-  countByValue,
   getCompanyOptions,
   moreFiltersCount,
   normalizeMultiFilter,
+  normalizeTerms,
 } from '../../modules/jobs/jobFilters'
 import { salaryRangeOf } from '../../modules/jobs/salaryFilter'
 import { FILTER_HELP } from '../../modules/jobs/filterHelp'
 import { JOB_STATUSES } from '../../modules/jobs/jobStorage'
-import { MATCH_LABELS, PRIORITIES, hasMatchScores } from '../../modules/jobs/matchScore'
+import { hasMatchScores } from '../../modules/jobs/matchScore'
 
-const SHOWN_PRIORITIES = PRIORITIES.filter((p) => p !== 'Reject')
 const tip = (key, label) => <InfoTip text={FILTER_HELP[key]} label={`About ${label}`} />
 
 /** A bar control without a visible label: the info icon sits right after it, so it stays reachable. */
@@ -28,13 +27,12 @@ function Tipped({ children, help, className }) {
   return <div className={`flex items-center gap-1 ${className}`}>{children}{help}</div>
 }
 
-function Checkbox({ label, help, checked, onChange, className = 'self-end pb-2.5', disabledNote = null }) {
+function Checkbox({ label, help, checked, onChange, className = 'self-end pb-2.5' }) {
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <label className={`flex items-center gap-2 text-sm ${disabledNote ? 'text-stone-400' : 'text-stone-700 dark:text-stone-300'}`} title={disabledNote ?? undefined}>
+      <label className="flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300">
         <input
           type="checkbox"
-          disabled={Boolean(disabledNote)}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           className="rounded border-stone-300 text-teal-600 focus:ring-teal-500"
@@ -48,7 +46,7 @@ function Checkbox({ label, help, checked, onChange, className = 'self-end pb-2.5
 
 // `facets` is the server list's answer (`counts.facets` of /api/jobs/list): the filter panel's option lists and counts, worked out where the whole list is. Without it
 // they are worked out from `jobs`, as ever (the local list: demo data, no API).
-export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, searchNote = null, offListDisabledNote = null }) {
+export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, searchNote = null, top = null }) {
   const showScoreFilters = facets ? facets.hasScores : hasMatchScores(jobs)
   const [moreOpen, setMoreOpen] = useState(false)
   // Until the open animation ends the extras clip their content; afterwards dropdowns may extend past the box.
@@ -70,39 +68,19 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
   const chips = activeFilterChips(filters)
   const salary = salaryRangeOf(filters)
   // Chips of filters that are not rendered (score filters without scores) are not counted in the toggle.
-  const moreCount = moreFiltersCount(chips.filter((c) => showScoreFilters || ['provider', 'company', 'hideNoLongerListed', 'showNotOnBoard', 'showOffList'].includes(c.key)))
-  const priorityOptions = useMemo(
-    () => (facets ? facets.priorityCounts : countByValue(jobs, 'priority', SHOWN_PRIORITIES)).map(({ value, count }) => ({ value, label: `${value} (${count})` })),
-    [jobs, facets],
-  )
-
+  const moreCount = moreFiltersCount(chips.filter((c) => showScoreFilters || ['provider', 'company', 'hideNoLongerListed', 'showNotOnBoard'].includes(c.key)))
   const companyOptions = useMemo(() => (facets ? facets.companyOptions : getCompanyOptions(jobs)), [jobs, facets])
 
   return (
     <div className="rounded-xl border border-stone-200 bg-white p-3 shadow-sm dark:border-stone-800 dark:bg-stone-900">
+      {top}
       {searchNote && <p className="mb-2 text-xs text-stone-500 dark:text-stone-400">{searchNote}</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Tipped className="min-w-[10rem] flex-[2_1_10rem]" help={tip('searchText', 'Search')}>
-          <Input
-            className="min-w-0 flex-1"
-            id="filter-search"
-            aria-label="Search"
-            title="Search"
-            value={filters.searchText}
-            onChange={(e) => onChange({ searchText: e.target.value })}
-            placeholder="Search title, company, description…"
-          />
+        <Tipped className="min-w-[12rem] flex-[2_1_12rem]" help={tip('searchText', 'Search')}>
+          <TermsInput id="filter-search" label="Search" noun="search term" terms={normalizeTerms(filters.searchText)} onChange={(v) => onChange({ searchText: v })} placeholder="Search title, company, description… (Enter adds)" />
         </Tipped>
-        <Tipped className="min-w-[8rem] flex-[1.5_1_8rem]" help={tip('location', 'Location')}>
-          <Input
-            className="min-w-0 flex-1"
-            id="filter-location"
-            aria-label="Location"
-            title="Location"
-            value={filters.location}
-            onChange={(e) => onChange({ location: e.target.value })}
-            placeholder="Location"
-          />
+        <Tipped className="min-w-[10rem] flex-[1.5_1_10rem]" help={tip('location', 'Location')}>
+          <TermsInput id="filter-location" label="Location" noun="location" terms={normalizeTerms(filters.location)} onChange={(v) => onChange({ location: v })} placeholder="Location (Enter adds)" />
         </Tipped>
         <Tipped className="w-40 flex-none" help={tip('site', 'Source')}>
           <div className="min-w-0 flex-1">
@@ -128,35 +106,6 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
             />
           </div>
         </Tipped>
-        {showScoreFilters && (
-          <>
-            <Tipped className="w-40 flex-none" help={tip('priority', 'Priority')}>
-              <div className="min-w-0 flex-1">
-                <MultiSelectDropdown
-                  ariaLabel="Priority"
-                  selected={normalizeMultiFilter(filters.priority)}
-                  onChange={(v) => onChange({ priority: v })}
-                  options={priorityOptions}
-                  placeholder="All priorities"
-                />
-              </div>
-            </Tipped>
-            <Tipped className="w-[7.5rem] flex-none" help={tip('minScore', 'Min score')}>
-              <Input
-                className="min-w-0 flex-1"
-                id="filter-min-score"
-                aria-label="Min score"
-                title="Min score"
-                type="number"
-                min={0}
-                max={100}
-                value={filters.minScore}
-                onChange={(e) => onChange({ minScore: e.target.value })}
-                placeholder="Min score"
-              />
-            </Tipped>
-          </>
-        )}
         <Checkbox
           className=""
           label="Remote only"
@@ -218,17 +167,6 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
             </div>
             {showScoreFilters && (
               <>
-                <div className="min-w-[9rem] flex-[1_1_9rem]">
-                  <SelectField
-                    id="filter-match-label"
-                    label="Match label"
-                    labelExtra={tip('matchLabel', 'Match label')}
-                    value={filters.matchLabel}
-                    onChange={(v) => onChange({ matchLabel: v })}
-                    options={MATCH_LABELS}
-                    placeholder="All labels"
-                  />
-                </div>
                 <SalaryFilter
                   className="w-[22rem] max-w-full flex-none"
                   from={salary.from}
@@ -255,14 +193,6 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-[1280px]:flex-1 min-[1280px]:justify-end">
-                <Checkbox
-                  className=""
-                  label="Show jobs absent from current results"
-                  help={tip('showOffList', 'Show jobs absent from current results')}
-                  checked={Boolean(filters.showOffList)}
-                  onChange={(v) => onChange({ showOffList: v })}
-                  disabledNote={offListDisabledNote}
-                />
                 <Checkbox
                   className=""
                   label="Show ads not on the company's board"

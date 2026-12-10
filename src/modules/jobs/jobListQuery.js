@@ -15,7 +15,7 @@
 import { composeJobList, validWindowDays } from './allAds.js'
 import { applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, rowKind, selectableIds } from './jobListView.js'
 import { jobMatchKey } from './jobStorage.js'
-import { countByValue, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
+import { getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
@@ -25,13 +25,12 @@ import { applyRanking, stampRanking } from './rankingLayer.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
-import { PRIORITIES, hasMatchScores } from './matchScore.js'
+import { hasMatchScores } from './matchScore.js'
 import { dayOf } from './jobDeadline.js'
 import { overlayTracking, trackerStats } from '../applications/trackingView.js'
 import { appliedJobIds, statusFilterOptions } from '../applications/appliedFilter.js'
 
 export const LIST_MODES = ['active', 'all']
-const SHOWN_PRIORITIES = PRIORITIES.filter((p) => p !== 'Reject')
 
 /** A row the way the table shows it: the application store's work on it counts, also on a row with no stored copy. */
 function shownRow(row) {
@@ -150,7 +149,6 @@ export function queryJobList({
         sites: getUniqueSites(base),
         providers: getUniqueProviders(base),
         companyOptions: getCompanyOptions(base),
-        priorityCounts: countByValue(base, 'priority', SHOWN_PRIORITIES),
         statusOptions: statusFilterOptions(JOB_STATUSES, base, store, { active: mode === 'active' }),
       },
     },

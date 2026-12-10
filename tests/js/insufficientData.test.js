@@ -21,11 +21,8 @@ describe('Insufficient data is a state, not a score of 5', () => {
     expect(scoreRowChips(insufficient)).toEqual([])
   })
 
-  it('is not treated as 5 by the minimum-score filter or the sort', () => {
+  it('is not treated as 5 by the sort', () => {
     const rows = [insufficient, weak]
-    const base = { searchText: '' }
-    const atLeast = (min) => filterJobs(rows, { ...base, minScore: min }).map((j) => j.jobId)
-    expect(atLeast('1')).toEqual(['w'])
     expect(sortRows(rows, { key: 'score', dir: 'asc' }, { score: { type: 'number', value: fitScoreOf } }).map((j) => j.jobId)).toEqual(['w', 'i'])
     expect(sortRows(rows, { key: 'score', dir: 'desc' }, { score: { type: 'number', value: fitScoreOf } }).map((j) => j.jobId)).toEqual(['w', 'i'])
   })

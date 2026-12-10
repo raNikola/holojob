@@ -35,7 +35,7 @@ export default function AnalyticsTab({ figures, stats, hasJobs }) {
             <Grid rows={inventoryFigures({ figures, stats })} />
           </Card>
 
-          <Card title="Job quality" description="Every Active ad is in exactly one category. The thresholds are the ones set on the Jobs tab (List options)." className="!p-4">
+          <Card title="Job quality" description="Every Active ad is in exactly one category. The thresholds are the ones set on the Jobs tab (the settings icon)." className="!p-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               {quality.categories.map((category) => (
                 <StatCard key={category.id} label={category.label} value={show(category.value)} subtext={category.filtered !== null ? `${category.filtered.toLocaleString()} after your filters` : null} />

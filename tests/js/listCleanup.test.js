@@ -8,7 +8,7 @@ import { eligibilityBadges, rowBadgesOf } from '../../src/modules/jobs/workAutho
 import { historyBadges } from '../../src/modules/jobs/jobHistory.js'
 import { repostBadge } from '../../src/modules/jobs/adDerived.js'
 import { classBadges } from '../../src/modules/jobs/jobListView.js'
-import { LIST_OPTION_KEYS, listOptionsForm, listOptionsPatch, settingsFromForm, formFromSettings } from '../../src/modules/ai/gateClient.js'
+import { LIST_MODAL_KEYS, LIST_OPTION_KEYS, LIST_ORDER_KEYS, listOptionsForm, listOptionsPatch, listOrderForm, listOrderPatch, settingsFromForm, formFromSettings } from '../../src/modules/ai/gateClient.js'
 
 const labels = (badges) => badges.map((b) => b.label)
 const html = (props) => renderToStaticMarkup(React.createElement(AuthorizationBadge, props))
@@ -61,11 +61,16 @@ describe('list options and the Settings form', () => {
     for (const key of LIST_OPTION_KEYS) expect(Object.hasOwn(sent, key)).toBe(false)
   })
 
-  it('the Jobs page saves only the list options; an empty percentile is off and an empty number is refused by the server, never saved as something else', () => {
+  it('the Jobs page modal saves only its own options and the Settings section only the four adjustments; an empty percentile is off and an empty number is refused by the server, never saved as something else', () => {
     const patch = listOptionsPatch(listOptionsForm(stored))
-    expect(Object.keys(patch).sort()).toEqual([...LIST_OPTION_KEYS].sort())
-    expect(patch).toMatchObject({ minFitScore: 55, recommendedPercentile: 20, rankExcludeClosed: false, rankWeightAdAge: 2 })
+    expect(Object.keys(patch).sort()).toEqual([...LIST_MODAL_KEYS].sort())
+    expect(patch).toMatchObject({ minFitScore: 55, recommendedPercentile: 20, rankExcludeClosed: false })
     expect(listOptionsPatch({ ...listOptionsForm(stored), recommendedPercentile: '' }).recommendedPercentile).toBeNull()
     expect(Number.isNaN(listOptionsPatch({ ...listOptionsForm(stored), minFitScore: '' }).minFitScore)).toBe(true)
+    const order = listOrderPatch(listOrderForm(stored))
+    expect(Object.keys(order).sort()).toEqual([...LIST_ORDER_KEYS].sort())
+    expect(order).toMatchObject({ rankWeightAdAge: 2, rankWeightReposts: 0, rankWeightAuthUnconfirmed: 1, rankWeightModeNotStated: 0 })
+    expect(Number.isNaN(listOrderPatch({ ...listOrderForm(stored), rankWeightAdAge: '' }).rankWeightAdAge)).toBe(true)
+    expect([...LIST_MODAL_KEYS, ...LIST_ORDER_KEYS].sort()).toEqual([...LIST_OPTION_KEYS].sort())
   })
 })

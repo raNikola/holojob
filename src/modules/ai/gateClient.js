@@ -51,30 +51,40 @@ export async function loadMinFitScore() {
 // server's list and the browser's own list both read them there, and a request parameter for them is refused. The Jobs page edits only these keys.
 export const LIST_OPTION_KEYS = ['minFitScore', 'matchHighPercent', 'matchMainPercent', 'recommendedPercentile', 'rankExcludeClosed', 'rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
 
-/** The list options as form text from the stored Settings object (an unset weight reads 0, an unset percentile reads empty). */
+/** The four list-order adjustments: Settings > Job search > List order (owner decision 2026-12-10; they were in the Jobs page's List options). */
+export const LIST_ORDER_KEYS = ['rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
+/** The Jobs page's list-options modal (the settings icon): the fit line, the match thresholds, the top-N cut and the closed switch. */
+export const LIST_MODAL_KEYS = LIST_OPTION_KEYS.filter((key) => !LIST_ORDER_KEYS.includes(key))
+
+const text = (v) => (v == null ? '' : String(v))
+const required = (v) => (String(v).trim() === '' ? NaN : Number(v))
+
+/** The modal's options as form text from the stored Settings object (an unset percentile reads empty). */
 export function listOptionsForm(s = {}) {
-  const text = (v) => (v == null ? '' : String(v))
   return {
     minFitScore: text(s.minFitScore), matchHighPercent: text(s.matchHighPercent), matchMainPercent: text(s.matchMainPercent), recommendedPercentile: text(s.recommendedPercentile), rankExcludeClosed: Boolean(s.rankExcludeClosed),
-    rankWeightAdAge: text(s.rankWeightAdAge ?? 0), rankWeightReposts: text(s.rankWeightReposts ?? 0),
-    rankWeightAuthUnconfirmed: text(s.rankWeightAuthUnconfirmed ?? 0), rankWeightModeNotStated: text(s.rankWeightModeNotStated ?? 0),
   }
 }
 
-/** Only the list options, as the partial settings object to save: an empty percentile is null (off); an empty number is NaN, which the server refuses in words. */
+/** Only the modal's keys, as the partial settings object to save: an empty percentile is null (off); an empty number is NaN, which the server refuses in words. */
 export function listOptionsPatch(form) {
-  const required = (v) => (String(v).trim() === '' ? NaN : Number(v))
   return {
     minFitScore: required(form.minFitScore),
     matchHighPercent: required(form.matchHighPercent),
     matchMainPercent: required(form.matchMainPercent),
     recommendedPercentile: String(form.recommendedPercentile).trim() === '' ? null : Number(form.recommendedPercentile),
     rankExcludeClosed: Boolean(form.rankExcludeClosed),
-    rankWeightAdAge: required(form.rankWeightAdAge),
-    rankWeightReposts: required(form.rankWeightReposts),
-    rankWeightAuthUnconfirmed: required(form.rankWeightAuthUnconfirmed),
-    rankWeightModeNotStated: required(form.rankWeightModeNotStated),
   }
+}
+
+/** The list-order adjustments as form text (an unset weight reads 0). */
+export function listOrderForm(s = {}) {
+  return Object.fromEntries(LIST_ORDER_KEYS.map((key) => [key, text(s[key] ?? 0)]))
+}
+
+/** Only the four adjustments, as the partial settings object to save (an empty number is NaN, which the server refuses in words). */
+export function listOrderPatch(form) {
+  return Object.fromEntries(LIST_ORDER_KEYS.map((key) => [key, required(form[key])]))
 }
 
 export async function saveGateSettings(settings, confirm = false) {

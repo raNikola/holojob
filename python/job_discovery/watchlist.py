@@ -37,6 +37,7 @@ from pathlib import Path
 if str(Path(__file__).resolve().parent) not in sys.path:  # run as a script by the Node API
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ats_boards  # noqa: E402
 import board_harvest  # noqa: E402
 import board_health  # noqa: E402
 
@@ -53,6 +54,7 @@ def _load(name: str):
 _atomic = _load("atomic_write")
 _backup = _load("auto_backup")
 company_key = _load("company_key").company_key
+_employer_key = _load("employer_key")
 
 VERSION = 1
 MAX_COMPANIES = 300  # was 200: a starter-pack import adds up to about a hundred
@@ -154,6 +156,8 @@ def add(name, now: str | None = None) -> dict:
     key = company_key(text)
     if not key:
         return {"ok": False, "errors": ["that name has no letters or digits"]}
+    if _employer_key.is_placeholder(text):  # "Unknown" is what a feed writes for no employer: following it would follow every employer-less ad
+        return {"ok": False, "errors": ["that name says no company (an ad with no employer), so it cannot be followed"]}
     with _locked():
         try:
             data = read()
@@ -232,26 +236,41 @@ def _http_get(url: str, **kwargs):
 
 
 def resolve_boards(name: str, get=_http_get, sleep=time.sleep) -> list[dict]:
-    """Verified boards for a company: each platform's first guess that answers with a postings list. Never raises."""
+    """Verified boards for a company: on each platform the first guess that answers with a postings list. Never raises.
+
+    The same three states as the pasted-link path (`watchlist_boards.verdict`): a guess that holds ads is stored plainly; an EMPTY answer is stored only with a marker,
+    `emptyBoard: "valid_empty"` (the vendor 404s a dead slug, so the guess is a real board that has no ads now) or `"unverified"` (the vendor cannot tell a dead slug
+    from an empty board), and only when no other guess of that platform holds ads: a guessed slug that answers empty is weak evidence and never beats one with ads. A guess the
+    vendor 404s (not found) or cannot answer (gated, rate-limited, unreachable: cannot verify) is not stored; the board health records how it answered."""
     key = company_key(name)
     found: list[dict] = []
     for platform in board_harvest.PLATFORMS:
+        empty_hit = None
+        chosen = None
         for slug in slug_guesses(name):
             status, postings = board_harvest.probe(platform, slug, get)
             sleep(0.4)
             if status != "ok":
                 continue
-            match: bool | None = None
-            if platform == "greenhouse":
-                try:
-                    reply = get(GREENHOUSE_NAME.format(slug=slug))
-                    title = reply.json().get("name") if reply.status_code == 200 else None
-                    match = bool(title) and company_key(str(title)) == key
-                except Exception:
-                    match = None
-            board_health.record_probe(platform, slug, "ok", postings)
-            found.append({"platform": platform, "slug": slug, "postings": postings, "verifiedAt": now_iso(), "nameMatch": match})
-            break
+            if postings > 0:
+                chosen = (slug, postings, None)
+                break
+            if empty_hit is None:
+                empty_hit = (slug, 0, "valid_empty" if platform in ats_boards.DEAD_SLUG_ANSWER else "unverified")
+        chosen = chosen or empty_hit
+        if not chosen:
+            continue
+        slug, postings, empty = chosen
+        match: bool | None = None
+        if platform == "greenhouse":
+            try:
+                reply = get(GREENHOUSE_NAME.format(slug=slug))
+                title = reply.json().get("name") if reply.status_code == 200 else None
+                match = bool(title) and company_key(str(title)) == key
+            except Exception:
+                match = None
+        board_health.record_probe(platform, slug, "ok", postings)
+        found.append({"platform": platform, "slug": slug, "postings": postings, "verifiedAt": now_iso(), "nameMatch": match, **({"emptyBoard": empty} if empty else {})})
     return found
 
 

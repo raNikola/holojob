@@ -1,6 +1,5 @@
 import { statusFilterLabel } from '../applications/appliedFilter.js'
 import { sourceLabel } from '../sources/sourceLabel.js'
-import { fitScoreOf } from './matchScore.js'
 import { isBlockedByVisa } from './workAuthorization.js'
 import { describeRange, matchesSalary, salaryRangeOf } from './salaryFilter.js'
 import geography from '../../data/geography.json' with { type: 'json' }
@@ -55,7 +54,26 @@ export function normalizeMultiFilter(value) {
   return value ? [value] : []
 }
 
-export const normalizePriorityFilter = normalizeMultiFilter
+/** Search and Location take up to this many terms each (owner decision 2026-12-10). */
+export const MAX_TERMS = 3
+
+/**
+ * The terms of a Search or Location filter: a list of at most MAX_TERMS trimmed, non-empty, distinct (case aside) strings. A single string saved before the
+ * tags existed reads as a list of one.
+ */
+export function normalizeTerms(value) {
+  const list = Array.isArray(value) ? value : (value == null ? [] : [value])
+  const seen = new Set()
+  const out = []
+  for (const item of list) {
+    const term = String(item ?? '').trim()
+    if (!term || seen.has(term.toLowerCase())) continue
+    seen.add(term.toLowerCase())
+    out.push(term)
+    if (out.length === MAX_TERMS) break
+  }
+  return out
+}
 
 /**
  * A job that was seen in an earlier search and has since disappeared from its source (`isClosed`, set by
@@ -107,8 +125,8 @@ const lowerSet = (values) => new Set(values.map((v) => String(v).toLowerCase()))
  */
 export function filterJobs(jobs, filters = {}, { appliedJobIds = null } = {}) {
   const {
-    searchText = '',
-    location = '',
+    searchText = [],
+    location = [],
     site = [],
     provider = [],
     company = [],
@@ -118,30 +136,21 @@ export function filterJobs(jobs, filters = {}, { appliedJobIds = null } = {}) {
     showNotOnBoard = false,
     showOffList = false,
     status = '',
-    matchLabel = '',
-    priority = [],
-    minScore = '',
     salaryIncludeUnknown = true,
   } = filters
 
   const salaryRange = salaryRangeOf(filters)
-  const priorities = normalizePriorityFilter(priority)
   const sites = lowerSet(normalizeMultiFilter(site))
   const providers = lowerSet(normalizeMultiFilter(provider))
   const companies = new Set(normalizeMultiFilter(company).map((c) => companyParts(c).key))
-  const q = searchText.trim().toLowerCase()
+  const searchTerms = normalizeTerms(searchText).map((t) => t.toLowerCase())
+  const locationTerms = normalizeTerms(location).map((t) => t.toLowerCase())
 
   return (jobs || []).filter((job) => {
     if (!showOffList && isOffList(job) && job.keptByUser !== true) return false // an ad the owner kept stays listed; the numbers still leave it out
     if (status === 'applied') {
       if (!appliedJobIds?.has(job.jobId)) return false
     } else if (status && job.status !== status) return false
-    if (matchLabel && job.matchLabel !== matchLabel) return false
-    if (priorities.length && !priorities.includes(job.priority)) return false
-    if (minScore !== '' && minScore != null) {
-      const floor = Number(minScore)
-      if (!Number.isNaN(floor) && (fitScoreOf(job) ?? 0) < floor) return false
-    }
     if (!matchesSalary(job.salaryMonthlyEur, salaryRange, salaryIncludeUnknown !== false)) return false
     if (remoteOnly && !job.isRemote) return false
     if (hideNoLongerListed && isNoLongerListed(job)) return false
@@ -150,9 +159,13 @@ export function filterJobs(jobs, filters = {}, { appliedJobIds = null } = {}) {
     if (sites.size && !sites.has((job.site || '').toLowerCase())) return false
     if (providers.size && !providers.has(providerOf(job).toLowerCase())) return false
     if (companies.size && !companies.has(companyParts(job.company).key)) return false
-    if (location && !(job.location || '').toLowerCase().includes(location.toLowerCase())) return false
+    // A field matches when the ad contains ANY of its terms; the fields still combine with AND.
+    if (locationTerms.length) {
+      const place = (job.location || '').toLowerCase()
+      if (!locationTerms.some((t) => place.includes(t))) return false
+    }
 
-    if (q) {
+    if (searchTerms.length) {
       const haystack = [
         job.title,
         job.company,
@@ -165,7 +178,7 @@ export function filterJobs(jobs, filters = {}, { appliedJobIds = null } = {}) {
         job.reason,
         job.historyReason,
       ].join(' ').toLowerCase()
-      if (!haystack.includes(q)) return false
+      if (!searchTerms.some((t) => haystack.includes(t))) return false
     }
 
     return true
@@ -187,15 +200,6 @@ export function getUniqueLocations(jobs) {
   return [...new Set((jobs || []).map((j) => j.location).filter(Boolean))].sort()
 }
 
-/** How many jobs carry each of `values` in `field`, over the whole list (no other filter applies). Values with no job are left out. */
-export function countByValue(jobs, field, values) {
-  const counts = new Map()
-  for (const job of jobs || []) counts.set(job[field], (counts.get(job[field]) || 0) + 1)
-  return values.filter((v) => counts.has(v)).map((value) => ({ value, count: counts.get(value) }))
-}
-
-const isSet = (v) => v !== '' && v != null
-
 /**
  * The active filters as chips: `{ key, label, patch }`, where `patch` resets that filter. Pure.
  * A salary field that is `null` means "use the profile's figure" and `withProfileSalaryDefaults`
@@ -205,20 +209,18 @@ const isSet = (v) => v !== '' && v != null
 export function activeFilterChips(filters = {}) {
   const chips = []
   const add = (key, label, patch) => chips.push({ key, label, patch })
-  if (filters.searchText?.trim()) add('searchText', `Search: ${filters.searchText.trim()}`, { searchText: '' })
-  if (filters.location?.trim()) add('location', `Location: ${filters.location.trim()}`, { location: '' })
+  const searches = normalizeTerms(filters.searchText)
+  if (searches.length) add('searchText', `Search: ${searches.join(' or ')}`, { searchText: [] })
+  const places = normalizeTerms(filters.location)
+  if (places.length) add('location', `Location: ${places.join(' or ')}`, { location: [] })
   const sites = normalizeMultiFilter(filters.site)
   if (sites.length) add('site', `Source: ${sites.join(', ')}`, { site: [] })
   if (filters.status) add('status', `Status: ${statusFilterLabel(filters.status)}`, { status: '' })
-  const priorities = normalizePriorityFilter(filters.priority)
-  if (priorities.length) add('priority', `Priority: ${priorities.join(', ')}`, { priority: [] })
-  if (isSet(filters.minScore)) add('minScore', `Min score: ${filters.minScore}`, { minScore: '' })
   if (filters.remoteOnly) add('remoteOnly', 'Remote only', { remoteOnly: false })
   const providers = normalizeMultiFilter(filters.provider)
   if (providers.length) add('provider', `Provider: ${providers.map(sourceLabel).join(', ')}`, { provider: [] })
   const companies = normalizeMultiFilter(filters.company)
   if (companies.length) add('company', `Company: ${companies.join(', ')}`, { company: [] })
-  if (filters.matchLabel) add('matchLabel', `Match label: ${filters.matchLabel}`, { matchLabel: '' })
   const { from, to } = salaryRangeOf(filters)
   if (from != null || to != null) {
     const hidesUnknown = filters.salaryIncludeUnknown === false ? ', jobs without salary hidden' : ''
@@ -226,7 +228,6 @@ export function activeFilterChips(filters = {}) {
   }
   if (filters.hideNoLongerListed) add('hideNoLongerListed', 'Hiding jobs no longer listed', { hideNoLongerListed: false })
   if (filters.showNotOnBoard) add('showNotOnBoard', "Showing ads not on the company's board", { showNotOnBoard: false })
-  if (filters.showOffList) add('showOffList', 'Showing jobs absent from current results', { showOffList: false })
   if (filters.hideNeedsVisa) add('hideNeedsVisa', 'Hiding jobs that need a visa', { hideNeedsVisa: false })
   return chips
 }
@@ -248,8 +249,8 @@ export const SALARY_RESET = {
 
 /** The patch that clears every filter. Salary fields become '' (not null) so the profile's figures do not refill them. */
 export const CLEAR_ALL_FILTERS = {
-  searchText: '',
-  location: '',
+  searchText: [],
+  location: [],
   site: [],
   provider: [],
   company: [],
@@ -257,17 +258,13 @@ export const CLEAR_ALL_FILTERS = {
   hideNeedsVisa: false,
   hideNoLongerListed: false,
   showNotOnBoard: false,
-  showOffList: false,
   status: '',
-  matchLabel: '',
-  priority: [],
-  minScore: '',
   ...SALARY_CLEARED,
   salaryIncludeUnknown: true,
 }
 
 /** Filters inside "More filters" that are active, so the toggle can show a count. */
-export const MORE_FILTER_KEYS = ['provider', 'company', 'matchLabel', 'salary', 'hideNeedsVisa', 'hideNoLongerListed', 'showNotOnBoard', 'showOffList']
+export const MORE_FILTER_KEYS = ['provider', 'company', 'salary', 'hideNeedsVisa', 'hideNoLongerListed', 'showNotOnBoard']
 export function moreFiltersCount(chips) {
   return chips.filter((c) => MORE_FILTER_KEYS.includes(c.key)).length
 }

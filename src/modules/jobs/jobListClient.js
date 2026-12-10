@@ -10,6 +10,7 @@
 import { mergeRow } from './allAds.js'
 import { isBrowserOnly, selectExtraRows } from './extraRows.js'
 import { pickFilters } from './listFilters.js'
+import { normalizeTerms } from './jobFilters.js'
 import { DEFAULT_SORT } from './jobTableModel.js'
 
 export const LIST_URL = '/api/jobs/list'
@@ -34,7 +35,7 @@ export function buildListBody({ stored, mode, offset = 0, filters = {}, classes 
     ...(ids ? { ids: true } : {}),
     ...(countsOnly ? { countsOnly: true } : {}),
     // The ad's text is most of a row's bytes and only a text search reads it: it goes only while a search is on.
-    extraRows: selectExtraRows(stored, { withText: Boolean(String(filters?.searchText ?? '').trim()) }),
+    extraRows: selectExtraRows(stored, { withText: normalizeTerms(filters?.searchText).length > 0 }),
   }
 }
 

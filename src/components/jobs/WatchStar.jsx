@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { Star } from 'lucide-react'
+import { canMute } from '../../modules/mutes/employerKey'
 import { followCompany, getWatchlist, isWatched, keyOf, refreshWatchlist, subscribe, unfollowCompany } from '../../modules/watchlist/watchlistStore'
 
 /** The star next to a company name: filled when the company is on the watchlist. One click follows or unfollows; the company's ads are searched on every Re-scrape. */
@@ -9,7 +10,7 @@ export default function WatchStar({ company, className = '' }) {
     if (getWatchlist().status === 'idle') refreshWatchlist()
   }, [])
   const name = String(company || '').trim()
-  if (!name) return null
+  if (!name || !canMute(name)) return null // an ad with no employer ("Unknown") has no company to follow
   const watched = state.status === 'ready' && isWatched(name)
   const label = watched ? `Stop watching ${name}` : `Watch ${name}: its ads are searched on every Re-scrape`
   return (

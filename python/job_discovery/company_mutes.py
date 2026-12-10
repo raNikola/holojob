@@ -34,13 +34,14 @@ def _load(name: str):
 
 
 _atomic = _load("atomic_write")
-employer_key = _load("employer_key").employer_key
+_employer = _load("employer_key")
+employer_key = _employer.employer_key
 
 VERSION = 1
 MAX_MUTED = 500
 MAX_NAME = 120
 # What the providers write when a feed names no employer (`remoteok`, `wwr`: "Unknown"; `yc`: "YC Startup"). Not companies: never muted, never matched.
-PLACEHOLDERS = frozenset({"unknown", "yc startup", "unspecified", "not named", "n a", "none", "confidential", "anonymous"})
+PLACEHOLDERS = _employer.PLACEHOLDERS  # one definition, `employer_key.py`
 
 
 class MutesError(RuntimeError):
@@ -105,8 +106,7 @@ def _write(data: dict) -> None:
 
 
 def is_placeholder(name) -> bool:
-    key = employer_key(name)
-    return key is None or key in PLACEHOLDERS
+    return _employer.is_placeholder(name)
 
 
 def view(data: dict | None = None, error: str | None = None) -> dict:

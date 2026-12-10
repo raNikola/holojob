@@ -337,7 +337,7 @@ export default function AIBudgetPanel() {
           </details>
           <p className="text-xs text-stone-500">
             Limits are in {cur}. A paid call also needs a known price in Models and prices. Raising a limit, removing a call cap or turning a paid step or automation
-            on asks you to confirm before it is saved; lowering never does. The minimum fit score and the other list options are on the Jobs page.
+            on asks you to confirm before it is saved; lowering never does. The minimum fit score and the match thresholds are in the settings icon on the Jobs page; the list-order adjustments are in Settings, under Job search.
           </p>
           {saveBar}
         </div>

@@ -10,6 +10,7 @@ import CompleteProfilePanel from './CompleteProfilePanel'
 import ResetProfilePanel from './ResetProfilePanel'
 import ScoringWeightsPanel from './ScoringWeightsPanel'
 import TitleFilterPanel from './TitleFilterPanel'
+import ListOrderPanel from './ListOrderPanel'
 import DataMigrationPanel from './DataMigrationPanel'
 import UpdatesPanel from './UpdatesPanel'
 import AboutPanel from './AboutPanel'
@@ -225,6 +226,7 @@ export default function SettingsHome() {
 const RENDERERS = {
   'scoring-weights': () => <ScoringWeightsPanel />,
   'title-filter': () => <TitleFilterPanel />,
+  'list-order': () => <ListOrderPanel />,
   'job-boards': () => <JobBoardsPanel />,
   'source-numbers': () => <SourceNumbersPanel />,
   'discovery-options': () => <DiscoveryOptionsPanel />,

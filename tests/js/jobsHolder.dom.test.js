@@ -24,7 +24,8 @@ afterEach(async () => {
 })
 
 const toggle = (s) => s.click(s.button(/host-toggle/))
-const searchBox = (s) => s.container.querySelector('input[placeholder^="Search title"]')
+const searchBox = (s) => s.container.querySelector('#filter-search')
+const termsOf = (s) => [...searchBox(s).parentElement.querySelectorAll('span[title$="search term"] > span')].map((t) => t.textContent)
 
 describe('the held list', () => {
   it('is read once at page load: leaving the tab and coming back asks the server for nothing and shows the rows at once', async () => {
@@ -88,22 +89,22 @@ describe('the filters', () => {
   it('stay as the owner set them after a tab change and after a Refresh, and are saved with the list', async () => {
     stubServer({ route: good })
     screen = await mountScreen({ stored: STORED, file: HOST })
-    await screen.type(searchBox(screen), 'Beta')
+    await screen.addTerm(searchBox(screen), 'Beta')
     await settle()
     expect(screen.text()).toContain('Beta driver')
     expect(screen.text()).not.toContain('Alpha chef')
 
     await toggle(screen)
     await toggle(screen)
-    expect(searchBox(screen).value).toBe('Beta')
+    expect(termsOf(screen)).toEqual(['Beta'])
     expect(screen.text()).not.toContain('Alpha chef')
 
     await screen.click(screen.button(/^Refresh$/))
     await settle()
-    expect(searchBox(screen).value).toBe('Beta')
+    expect(termsOf(screen)).toEqual(['Beta'])
     expect(screen.text()).toContain('Beta driver')
     expect(screen.text()).not.toContain('Alpha chef')
-    expect(JSON.parse(screen.raw()).filters.searchText).toBe('Beta')
+    expect(JSON.parse(screen.raw()).filters.searchText).toEqual(['Beta'])
   })
 })
 
@@ -141,7 +142,7 @@ describe('the loaders', () => {
       if (String(url).split('?')[0] === '/api/jobs/list' && options?.method === 'POST') await gate
       return answered(url, options)
     })
-    await screen.type(searchBox(screen), 'Beta')
+    await screen.addTerm(searchBox(screen), 'Beta')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)) }) // past the 150 ms a wait must last
     expect(screen.container.querySelector('[role="progressbar"]')).toBeTruthy()
     expect(screen.text()).toContain('Alpha chef') // the previous rows are still there
@@ -155,7 +156,7 @@ describe('the loaders', () => {
   it('a change that is answered at once shows no loader at all', async () => {
     stubServer({ route: good })
     screen = await mountScreen({ stored: STORED, file: HOST })
-    await screen.type(searchBox(screen), 'Beta')
+    await screen.addTerm(searchBox(screen), 'Beta')
     await settle() // the stub answers within the delay
     expect(screen.container.querySelector('[role="progressbar"]')).toBeNull()
     expect(screen.container.querySelector('[aria-busy="true"]')).toBeNull()

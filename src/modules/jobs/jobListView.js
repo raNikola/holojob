@@ -17,7 +17,6 @@ export const KEEP_FIRST_NOTE = 'This ad is not saved in this browser. AI tools, 
 export const ALL_SEARCH_NOTE = 'In History, search matches title, company, source and reason. It does not match the ad text of rows not saved in this browser.'
 export const INCOMPLETE_FILTERED = 'This list is incomplete: filtered ads could not be read'
 export const INCOMPLETE_ROUTE = 'This list is incomplete: the full list could not be loaded, so only rows saved in this browser are shown'
-export const OFF_LIST_NOTE = 'Active and All already include these rows'
 export const EXPORT_NOTE = 'Export covers rows saved in this browser only, not the rows only the server holds'
 
 const displayClass = (row) => row.class ?? SAVED_IN_BROWSER

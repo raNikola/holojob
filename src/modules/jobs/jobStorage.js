@@ -1,6 +1,6 @@
 /** @typedef {import('../../types/holojob.d.ts').Job} Job */
 import { salaryModeOf } from './salaryFilter.js'
-import { normalizeMultiFilter, normalizePriorityFilter } from './jobFilters.js'
+import { normalizeMultiFilter, normalizeTerms } from './jobFilters.js'
 import { MANUAL_FIELDS, MANUAL_ONLY_FIELDS, identityJobUrl } from './manualJob.js'
 import { isBlank, mergeCachedTexts, rememberTexts } from './jobTexts.js'
 import { NEAR_RATIO, STORAGE_QUOTA_CHARS, getStorageHealth, setStorageHealth } from './storageHealth.js'
@@ -10,8 +10,9 @@ export const JOBS_STORAGE_KEY = 'job-dashboard-discovered-jobs'
 export const JOB_STATUSES = ['new', 'saved', 'rejected', 'applied_manually']
 
 export const DEFAULT_FILTERS = {
-  searchText: '',
-  location: '',
+  // Search and Location: up to three terms each (jobFilters.js `normalizeTerms`); a single string saved earlier is read as a list of one.
+  searchText: [],
+  location: [],
   site: [],
   provider: [],
   company: [],
@@ -19,11 +20,7 @@ export const DEFAULT_FILTERS = {
   hideNeedsVisa: false,
   hideNoLongerListed: false,
   showNotOnBoard: false,
-  showOffList: false,
   status: '',
-  matchLabel: '',
-  priority: [],
-  minScore: '',
   // salaryMode: untouched | set | cleared (salaryFilter.js). salaryFrom / salaryTo (EUR per month) exist
   // once the range has been edited; state saved by the three-field panel is read by `salaryModeOf`.
   salaryMode: 'untouched',
@@ -32,6 +29,11 @@ export const DEFAULT_FILTERS = {
   // Only a view: the other ads stay in Active, nothing is hidden for good or deleted. All (the list mode) never applies it.
   fitView: 'recommended',
 }
+
+// Filters removed on 2026-12-10 (Priority, Match label, Min score read the old hidden scorer; "Show jobs absent from current results" never worked on the server list).
+// A state saved with them loads without them, so they are neither shown, sent to the list route nor applied.
+const RETIRED_FILTERS = ['priority', 'matchLabel', 'minScore', 'showOffList']
+const withoutRetiredFilters = (filters) => Object.fromEntries(Object.entries(filters ?? {}).filter(([key]) => !RETIRED_FILTERS.includes(key)))
 
 export function getDefaultJobsState() {
   return {
@@ -57,7 +59,7 @@ export function loadJobs() {
     return {
       ...getDefaultJobsState(),
       ...parsed,
-      filters: { ...DEFAULT_FILTERS, ...parsed.filters, priority: normalizePriorityFilter(parsed.filters?.priority), salaryMode: salaryModeOf(parsed.filters || {}), site: normalizeMultiFilter(parsed.filters?.site), provider: normalizeMultiFilter(parsed.filters?.provider), company: normalizeMultiFilter(parsed.filters?.company) },
+      filters: { ...DEFAULT_FILTERS, ...withoutRetiredFilters(parsed.filters), searchText: normalizeTerms(parsed.filters?.searchText), location: normalizeTerms(parsed.filters?.location), salaryMode: salaryModeOf(parsed.filters || {}), site: normalizeMultiFilter(parsed.filters?.site), provider: normalizeMultiFilter(parsed.filters?.provider), company: normalizeMultiFilter(parsed.filters?.company) },
       jobs,
     }
   } catch {

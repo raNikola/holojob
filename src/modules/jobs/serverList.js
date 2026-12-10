@@ -16,6 +16,7 @@
 import { selectExtraRows } from './extraRows.js'
 import { buildListBody, fetchListPage } from './jobListClient.js'
 import { pickFilters } from './listFilters.js'
+import { normalizeTerms } from './jobFilters.js'
 
 const IDLE = {
   status: 'idle', // idle | loading | ready | error
@@ -27,7 +28,7 @@ const IDLE = {
 export const queryKey = (request) => JSON.stringify([request.mode, pickFilters(request.filters), [...(request.classes ?? [])].sort(), Boolean(request.recent), request.sort?.key ?? null, request.sort?.dir ?? null])
 
 /** What makes the browser's own rows the same: what would be sent for them. */
-export const extraKey = (request) => JSON.stringify(selectExtraRows(request.stored ?? [], { withText: Boolean(String(request.filters?.searchText ?? '').trim()) }))
+export const extraKey = (request) => JSON.stringify(selectExtraRows(request.stored ?? [], { withText: normalizeTerms(request.filters?.searchText).length > 0 }))
 
 export function createServerListLoader({ fetchFn } = {}) {
   let state = IDLE

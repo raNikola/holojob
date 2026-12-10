@@ -20,6 +20,9 @@ _spec = importlib.util.spec_from_file_location(
 )
 _geography = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_geography)
+_employer_spec = importlib.util.spec_from_file_location("_dedupe_employer_key", Path(__file__).resolve().parents[1] / "job_scoring" / "employer_key.py")
+_employer_key = importlib.util.module_from_spec(_employer_spec)
+_employer_spec.loader.exec_module(_employer_key)
 
 
 def _norm(value: str | None) -> str:
@@ -58,7 +61,7 @@ def posting_key(job: dict) -> str | None:
     The one definition: import, the ledger's "listed elsewhere" and the list's copy groups all read it."""
     title = _norm(job.get("title"))
     company = _company_name(job.get("company"))
-    if not title or not company:
+    if not title or not company or _employer_key.is_placeholder(job.get("company")):  # an ad with no employer ("Unknown") is never the same posting as another
         return None
     text = " ".join(_WORD.findall(_TAG.sub(" ", html.unescape(job.get("description") or "")).lower()))
     if len(text) < MIN_SAME_TEXT_CHARS:

@@ -28,6 +28,9 @@ from urllib.parse import urlsplit
 
 _spec = importlib.util.spec_from_file_location("_repost_company_key", Path(__file__).with_name("company_key.py"))
 _company_key = importlib.util.module_from_spec(_spec)
+_employer_spec = importlib.util.spec_from_file_location("_repost_employer_key", Path(__file__).with_name("employer_key.py"))
+_employer_key = importlib.util.module_from_spec(_employer_spec)
+_employer_spec.loader.exec_module(_employer_key)
 _spec.loader.exec_module(_company_key)
 _spec_text = importlib.util.spec_from_file_location("_repost_text_utils", Path(__file__).with_name("text_utils.py"))
 _text_utils = importlib.util.module_from_spec(_spec_text)
@@ -73,6 +76,8 @@ def _posting(job_id: str, entry: dict) -> dict | None:
     url = str(job.get("jobUrl") or "").strip()
     words = title_words(job.get("title"))
     key = _company_key.key_of(entry)
+    if _employer_key.is_placeholder(job.get("company")):  # an ad with no employer ("Unknown") shares no company with another: never grouped as a repost
+        return None
     if when is None or not url or not words or not key:
         return None
     return {"id": job_id, "key": key, "words": words, "host": host_of(url), "url": url, "date": when, "text": str(job.get("description") or "")}

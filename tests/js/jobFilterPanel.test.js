@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   CLEAR_ALL_FILTERS,
   activeFilterChips,
-  countByValue,
   isNoLongerListed,
   filterJobs,
   moreFiltersCount,
   normalizeMultiFilter,
+  normalizeTerms,
 } from '../../src/modules/jobs/jobFilters.js'
 import { withProfileSalaryDefaults } from '../../src/modules/jobs/jobSalary.js'
 import { FILTER_HELP } from '../../src/modules/jobs/filterHelp.js'
@@ -44,41 +44,59 @@ describe('multi-value Source and Provider filters', () => {
   })
 })
 
-describe('priority counts', () => {
-  it('counts every priority over the whole list and leaves out values with no job', () => {
-    expect(countByValue(jobs, 'priority', ['P1', 'P2', 'P3'])).toEqual([
-      { value: 'P1', count: 1 },
-      { value: 'P2', count: 2 },
-    ])
+describe('Search and Location terms', () => {
+  const ads = [
+    { jobId: 'a', title: 'Product Manager', company: 'Acme', location: 'Niš, Serbia' },
+    { jobId: 'b', title: 'Delivery Lead', company: 'Beta', location: 'Berlin, Germany' },
+    { jobId: 'c', title: 'Designer', company: 'Acme', location: 'Remote' },
+  ]
+
+  it('a job matches a field when it holds ANY of its terms; different fields combine with AND', () => {
+    expect(ids(filterJobs(ads, { searchText: ['product', 'delivery'] }))).toEqual(['a', 'b'])
+    expect(ids(filterJobs(ads, { location: ['serbia', 'remote'] }))).toEqual(['a', 'c'])
+    expect(ids(filterJobs(ads, { searchText: ['product', 'delivery'], location: ['berlin'] }))).toEqual(['b'])
+    expect(ids(filterJobs(ads, { searchText: ['acme'], location: ['remote', 'berlin'] }))).toEqual(['c'])
+  })
+
+  it('a single string saved before the tags still filters', () => {
+    expect(ids(filterJobs(ads, { searchText: 'Delivery', location: 'ber' }))).toEqual(['b'])
+    expect(normalizeTerms('x')).toEqual(['x'])
+    expect(normalizeTerms('  ')).toEqual([])
+  })
+
+  it('keeps at most three distinct, trimmed terms', () => {
+    expect(normalizeTerms([' a ', 'A', 'b', '', 'c', 'd'])).toEqual(['a', 'b', 'c'])
+  })
+
+  it('has one chip per field naming every term, and the patch empties the list', () => {
+    const chips = activeFilterChips({ searchText: ['a', 'b'], location: ['c'] })
+    expect(chips.map((c) => c.label)).toEqual(['Search: a or b', 'Location: c'])
+    expect(chips[0].patch).toEqual({ searchText: [] })
+    expect(CLEAR_ALL_FILTERS.searchText).toEqual([])
+    expect(CLEAR_ALL_FILTERS.location).toEqual([])
   })
 })
 
 describe('active filter chips', () => {
   it('lists nothing for the defaults', () => {
-    expect(activeFilterChips({ searchText: '', site: [], provider: [], priority: [], minScore: '', status: '', remoteOnly: false })).toEqual([])
+    expect(activeFilterChips({ searchText: [], location: [], site: [], provider: [], status: '', remoteOnly: false })).toEqual([])
   })
 
   it('has one removable chip per active filter, and the patch resets that filter only', () => {
-    const chips = activeFilterChips({ site: ['nebius', 'fivetran'], priority: ['P1'], minScore: '55', remoteOnly: true, hideNeedsVisa: true, provider: 'greenhouse' })
+    const chips = activeFilterChips({ site: ['nebius', 'fivetran'], remoteOnly: true, hideNeedsVisa: true, provider: 'greenhouse' })
     expect(chips.map((c) => c.label)).toEqual([
       'Source: nebius, fivetran',
-      'Priority: P1',
-      'Min score: 55',
       'Remote only',
       'Provider: greenhouse',
       'Hiding jobs that need a visa',
     ])
     expect(chips[0].patch).toEqual({ site: [] })
-    expect(chips[3].patch).toEqual({ remoteOnly: false })
-  })
-
-  it('a minimum score of 0 is an active filter', () => {
-    expect(activeFilterChips({ minScore: '0' }).map((c) => c.key)).toEqual(['minScore'])
+    expect(chips[1].patch).toEqual({ remoteOnly: false })
   })
 
   it('counts only the filters inside More filters', () => {
-    const chips = activeFilterChips({ site: ['a'], provider: ['x'], matchLabel: 'Good', hideNeedsVisa: true, salaryFrom: 2500, salaryTo: '' })
-    expect(moreFiltersCount(chips)).toBe(4)
+    const chips = activeFilterChips({ site: ['a'], provider: ['x'], hideNeedsVisa: true, salaryFrom: 2500, salaryTo: '' })
+    expect(moreFiltersCount(chips)).toBe(3)
   })
 
   it('Clear all sets salary to empty, so the profile figures do not come back', () => {
@@ -91,7 +109,7 @@ describe('active filter chips', () => {
 
 describe('filter tooltips', () => {
   it('every filter on the panel has a text', () => {
-    for (const key of ['searchText', 'location', 'site', 'status', 'priority', 'minScore', 'remoteOnly', 'provider', 'matchLabel', 'salary', 'hideNeedsVisa', 'hideNoLongerListed']) {
+    for (const key of ['searchText', 'location', 'site', 'status', 'remoteOnly', 'provider', 'salary', 'hideNeedsVisa', 'hideNoLongerListed']) {
       expect(FILTER_HELP[key], key).toBeTruthy()
     }
   })
