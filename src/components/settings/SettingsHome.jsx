@@ -7,6 +7,7 @@ import JobBoardsPanel from './JobBoardsPanel'
 import SourceNumbersPanel from './SourceNumbersPanel'
 import DiscoveryOptionsPanel from './DiscoveryOptionsPanel'
 import WatchlistPanel from './WatchlistPanel'
+import SourceAnalyticsPanel from './SourceAnalyticsPanel'
 import CompleteProfilePanel from './CompleteProfilePanel'
 import ResetProfilePanel from './ResetProfilePanel'
 import ScoringWeightsPanel from './ScoringWeightsPanel'
@@ -230,6 +231,7 @@ const RENDERERS = {
   'source-numbers': () => <SourceNumbersPanel />,
   'discovery-options': () => <DiscoveryOptionsPanel />,
   'watchlist': () => <WatchlistPanel />,
+  'source-analytics': () => <SourceAnalyticsPanel />,
   'application-tracking': () => <ApplicationSettingsPanel />,
   'data-migration': () => <DataMigrationPanel />,
   'updates': () => <UpdatesPanel />,
