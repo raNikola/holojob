@@ -4,9 +4,11 @@ placeholder cannot be muted. No network, no model."""
 import json
 import os
 import stat
+from types import SimpleNamespace
 
 import company_mutes as cm
 import run_budget
+import run_rescrape
 
 
 def entry(company, **job):
@@ -63,6 +65,39 @@ def test_run_budget_turns_an_excluded_ad_away_from_every_group_and_only_that_ad(
     assert run_budget.in_group(other, None, {}, None) is True
     monkeypatch.delenv(run_budget.EXCLUDED_ENV)
     assert run_budget.in_group(new, "new", {}, "2026-12-10T09:00:00+00:00", set()) is True  # no list, nothing excluded
+
+
+def _budget(tmp_path, active, active_ok=True):
+    active_file = tmp_path / "active.json"
+    active_file.write_text(json.dumps(active), encoding="utf-8")
+    return SimpleNamespace(rb=run_budget, active_ok=active_ok, active_file=active_file, excluded_file=tmp_path / "muted-ads.json")
+
+
+def test_rescrape_writes_the_exclusion_list_without_a_protected_ad(tmp_path, monkeypatch):
+    ledger = tmp_path / "data" / "jobs" / "job_history.json"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(json.dumps({"jobs": LEDGER}), encoding="utf-8")
+    monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
+    monkeypatch.delenv(run_budget.EXCLUDED_ENV, raising=False)
+    cm.mute("Acme")
+    record = {"issues": []}
+    fake = _budget(tmp_path, [{"id": "a2", "ownerProtected": True}, {"id": "a1", "ownerProtected": False}])
+    try:
+        run_rescrape.PaidBudget.prepare_excluded(fake, record)
+        assert os.environ[run_budget.EXCLUDED_ENV] == str(fake.excluded_file)
+        assert set(json.loads(fake.excluded_file.read_text())) == {"a1", "a3"}  # a2 is Saved/Applied/Keep: never left out
+        assert record["mutedCompanies"] == {"companies": 1, "adsLeftOut": 2}
+    finally:
+        os.environ.pop(run_budget.EXCLUDED_ENV, None)
+
+
+def test_rescrape_excludes_nothing_and_says_so_when_the_active_list_is_unknown(tmp_path, monkeypatch):
+    monkeypatch.delenv(run_budget.EXCLUDED_ENV, raising=False)
+    cm.mute("Acme")
+    record = {"issues": []}
+    run_rescrape.PaidBudget.prepare_excluded(_budget(tmp_path, [], active_ok=False), record)
+    assert run_budget.EXCLUDED_ENV not in os.environ and "mutedCompanies" not in record
+    assert any("Muted companies" in issue["message"] for issue in record["issues"])
 
 
 def test_a_missing_or_unreadable_exclusion_file_excludes_nothing(tmp_path, monkeypatch):

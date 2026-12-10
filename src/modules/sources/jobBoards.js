@@ -46,7 +46,7 @@ export const BOARD_SUBTEXT = {
   jobtech: 'Swedish public job ads · off until you switch it on',
 }
 
-export const AGGREGATOR_HELP = 'A public feed, no key and no account. It runs only once you switch it on; read Source analytics (Settings > Sources) first to see what each source gave you.'
+export const AGGREGATOR_HELP = 'A public feed, no key and no account; its terms allow personal use with a link back to the ad, which every ad keeps. It runs only once you switch it on; read Source analytics (Settings > Sources) first to see what each source gave you.'
 
 export const BOARD_HELP = {
   himalayas: AGGREGATOR_HELP,

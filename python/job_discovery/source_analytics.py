@@ -83,12 +83,15 @@ def compute(root: Path | None = None, min_fit: int | None = None, applied_ids=()
     owner = {str(s.get("jobId")): s.get("status") for s in state.values() if isinstance(s, dict)}
     score_of = {str(j.get("jobId")): j.get("jobopsScore") for j in scored if isinstance(j, dict) and isinstance(j.get("jobopsScore"), (int, float))}
     runs = _runs(root)
+    from source_definitions import SOURCE_DEFINITIONS  # noqa: PLC0415
 
     rows: dict[str, dict] = {}
 
     def row(name) -> dict:
         return rows.setdefault(str(name or "unknown"), {"source": str(name or "unknown"), **{c: 0 for c in COLUMNS}})
 
+    for name in SOURCE_DEFINITIONS:  # every defined source has a row, a source switched off included: that is the row to read before switching it on
+        row(name)
     for name, totals in runs.items():
         entry = row(name)
         entry["collected"], entry["passedFilters"] = totals["collected"], totals["passedFilters"]

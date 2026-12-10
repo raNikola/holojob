@@ -28,5 +28,6 @@ def test_counts_per_source(tmp_path):
     assert out["limits"]
 
 
-def test_empty_root_is_an_empty_table(tmp_path):
-    assert sa.compute(tmp_path)["sources"] == []
+def test_every_defined_source_has_a_row_even_with_no_data(tmp_path):
+    names = {r["source"] for r in sa.compute(tmp_path)["sources"]}
+    assert {"jobspy", "himalayas", "joberty"} <= names  # a feed that is off still shows, with zeros

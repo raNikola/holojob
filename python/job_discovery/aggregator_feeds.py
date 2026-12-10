@@ -3,6 +3,10 @@ Landing.jobs, JobTech. Each is a free public JSON or RSS feed with **no key and 
 fields; ADR 0040 for shipping them as optional sources). Pure parsers (`parse_<name>(raw) -> [fields]`) are split from the network read (`FEEDS[name].read()`), so the
 tests feed them fixtures. A parser returns dicts of {id, title, company, location, url, description, date, salary, remote}; a row with no title or no id is left out.
 
+Terms read from the ApplyPack headers (plan 0.5): solid.jobs needs a `campaign` slug on every request (400 without it) and takes the offer URL as the link-back; DOU is fine for a
+self-hosted personal tool with the link-back kept; 4 Day Week only through `/api/v2` (robots disallows the rest, 60 requests/min); Jobicy asks for credit and link-back and a pause
+between feeds. Holojob keeps every ad's own URL (the link-back) and reads each feed once per run, so those hold.
+
 Left out of this phase (reason): RemoteOK and We Work Remotely already exist as providers; Adzuna and France Travail need a key (ApplyPack ADR 0034) and HN auto-discovery,
 account-requiring sources and a local folder are out of scope by the brief.
 """
@@ -319,7 +323,7 @@ def _himalayas() -> list[dict]:
 def _solid() -> list[dict]:
     rows: list[dict] = []
     for page in range(3):
-        raw = _get(f"https://solid.jobs/public-api/offers/IT?pageSize=500&pageIndex={page}", headers={"X-Api-Version": "1.0"}).json()
+        raw = _get(f"https://solid.jobs/public-api/offers/IT?campaign=holojob&pageSize=500&pageIndex={page}", headers={"X-Api-Version": "1.0"}).json()
         rows.extend(parse_solidjobs(raw))
         if not ((raw or {}).get("pageIndex", page) + 1 < (raw or {}).get("totalPages", 1)):
             break
