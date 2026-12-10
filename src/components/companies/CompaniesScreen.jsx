@@ -25,7 +25,7 @@ const COLUMNS = {
 
 /** The table of watched companies. No fetching, so it renders the same in tests. */
 export function WatchlistTable({ companies, busyKey, onLookUp, onReprobe, onRemove, sort, onSort }) {
-  if (companies.length === 0) return <p className="text-sm text-stone-500 dark:text-stone-400">No company is watched yet. Click the star next to a company name in the Jobs list, or add one above.</p>
+  if (companies.length === 0) return <p className="text-sm text-stone-500 dark:text-stone-400">No company is watched yet. Click the star next to a company name in the Jobs list, or add one above or below.</p>
   const rows = sortRows(companies, sort, COLUMNS)
   return (
     <div className="overflow-x-auto">
@@ -80,7 +80,7 @@ export function WatchlistTable({ companies, busyKey, onLookUp, onReprobe, onRemo
   )
 }
 
-export default function WatchlistPanel() {
+export default function CompaniesScreen() {
   const state = useSyncExternalStore(subscribe, getWatchlist, getWatchlist)
   const [name, setName] = useState('')
   const [busyKey, setBusyKey] = useState(null)
@@ -117,6 +117,7 @@ export default function WatchlistPanel() {
   }, [state.companies])
 
   return (
+    <div className="space-y-4">
     <Card
       title="Watched companies"
       description="Every Re-scrape also searches these companies' LinkedIn ads (by their company id) and reads their ATS boards. Their ads go through the same filters, regional rules and scoring as any other. Looking a company up sends only its public name to LinkedIn and the boards. Quiet means the board answers but has had no posting for 14 days; Failed means it could not be read on two checks in a row."
@@ -131,7 +132,6 @@ export default function WatchlistPanel() {
           </span>
         )}
       </form>
-      <WatchlistAdders disabled={busyKey !== null || state.status !== 'ready'} />
       {state.status === 'idle' && <p className="text-sm text-stone-500"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Loading…</p>}
       {state.status !== 'idle' && (
         <WatchlistTable
@@ -144,9 +144,15 @@ export default function WatchlistPanel() {
           onRemove={(key) => run(key, () => unfollowCompany(key), 'Removed.')}
         />
       )}
-      <MutedCompanies />
       <Notify when={message} token={message} kind="activated" title="Watchlist">{message}</Notify>
       <Notify when={error || state.error} kind="failed" title="Watchlist failed">{error || state.error}</Notify>
     </Card>
+    <Card title="Add companies" description="Paste several board links at once, or start from a pack of companies. Each is checked once with the vendor before it is added; every link says what happened.">
+      <WatchlistAdders disabled={busyKey !== null || state.status !== 'ready'} />
+    </Card>
+    <Card title="Muted companies" description="A muted company's unprotected ads leave the Active list and every paid step. Saved, Applied and Keep ads stay. Muted companies stay on the watchlist.">
+      <MutedCompanies />
+    </Card>
+    </div>
   )
 }

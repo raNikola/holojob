@@ -2,6 +2,8 @@ import {
   Activity,
   Brain,
   Briefcase,
+  Building2,
+  ChartColumn,
   ClipboardList,
   FileText,
   FileUser,
@@ -24,6 +26,8 @@ import { loadSidebarCollapsed, saveSidebarCollapsed } from '../../modules/sideba
 
 const ICONS = {
   Activity,
+  Building2,
+  ChartColumn,
   LayoutDashboard,
   User,
   Brain,

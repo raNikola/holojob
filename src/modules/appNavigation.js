@@ -16,6 +16,8 @@ export const VIEWS = {
   OUTREACH: 'outreach',
   QUALITY: 'quality',
   ACTIVITY: 'activity',
+  COMPANIES: 'companies',
+  SOURCE_PERFORMANCE: 'source-performance',
 }
 
 export const VIEW_STORAGE_KEY = 'job-dashboard-active-view'
@@ -25,6 +27,8 @@ export const OPEN_SETTINGS_EVENT = 'holojob:open-settings'
 export const OPEN_QUESTIONNAIRE_EVENT = 'holojob:open-questionnaire'
 export const OPEN_ONBOARDING_EVENT = 'holojob:open-onboarding'
 export const OPEN_ACTIVITY_EVENT = 'holojob:open-activity'
+export const OPEN_COMPANIES_EVENT = 'holojob:open-companies'
+export const OPEN_SOURCE_PERFORMANCE_EVENT = 'holojob:open-source-performance'
 export const OPEN_JOBS_TAB_EVENT = 'holojob:open-jobs-tab'
 export const OPEN_TRACKER_EVENT = 'holojob:open-tracker'
 
@@ -43,6 +47,8 @@ const SHELL_VIEWS = new Set([
   VIEWS.OUTREACH,
   VIEWS.QUALITY,
   VIEWS.ACTIVITY,
+  VIEWS.COMPANIES,
+  VIEWS.SOURCE_PERFORMANCE,
 ])
 
 const LEGACY_VIEWS = new Set(['intelligence', 'jobs'])
@@ -161,6 +167,16 @@ export function openActivity() {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_ACTIVITY_EVENT))
 }
 
+/** Opens the Companies screen (watched and muted companies); App listens. */
+export function openCompanies() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_COMPANIES_EVENT))
+}
+
+/** Opens the Source performance screen; App listens. */
+export function openSourcePerformance() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_SOURCE_PERFORMANCE_EVENT))
+}
+
 /** Opens the profile editor on the questionnaire step; App listens. */
 export function openQuestionnaire() {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_QUESTIONNAIRE_EVENT))
@@ -177,12 +193,14 @@ export const NAV_ITEMS = [
   { id: VIEWS.INTELLIGENCE, label: 'Intelligence', icon: 'Brain' },
   { id: VIEWS.JOBS, label: 'Jobs', icon: 'Briefcase' },
   { id: VIEWS.APPLICATIONS, label: 'Applications', icon: 'ClipboardList' },
+  { id: VIEWS.COMPANIES, label: 'Companies', icon: 'Building2' },
   { id: VIEWS.RESUMES, label: 'Resumes', icon: 'FileText' },
   { id: VIEWS.CVS, label: 'My CVs', icon: 'FileUser' },
   { id: VIEWS.CAREER_STRATEGY, label: 'Career Strategy', icon: 'Target' },
   { id: VIEWS.AI_COMMAND, label: 'AI Copilot', icon: 'MessageSquare' },
   { id: VIEWS.OUTREACH, label: 'Outreach', icon: 'Users' },
   { id: VIEWS.ACTIVITY, label: 'Activity', icon: 'Activity' },
+  { id: VIEWS.SOURCE_PERFORMANCE, label: 'Source performance', icon: 'ChartColumn' },
   { id: VIEWS.QUALITY, label: 'Quality Audit', icon: 'ShieldCheck' },
   { id: VIEWS.SETTINGS, label: 'Settings', icon: 'Settings' },
 ]
@@ -210,6 +228,8 @@ export const VIEW_TITLES = {
   [VIEWS.OUTREACH]: 'Outreach',
   [VIEWS.QUALITY]: 'Quality Audit',
   [VIEWS.ACTIVITY]: 'Activity',
+  [VIEWS.COMPANIES]: 'Companies',
+  [VIEWS.SOURCE_PERFORMANCE]: 'Source performance',
 }
 
 /** Opens the Jobs screen on one of its tabs (the run toast links to Pipeline). The tab is stored first, so a screen that mounts later reads it. */

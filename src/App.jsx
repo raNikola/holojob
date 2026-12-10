@@ -18,6 +18,8 @@ import AICommandCenter from './components/ai/AICommandCenter'
 import OutreachDashboard from './components/outreach/OutreachDashboard'
 import QualityDashboard from './components/quality/QualityDashboard'
 import ActivityScreen from './components/activity/ActivityScreen'
+import CompaniesScreen from './components/companies/CompaniesScreen'
+import SourcePerformanceScreen from './components/sources/SourcePerformanceScreen'
 import JobTextGate from './components/jobs/JobTextGate'
 import JobDetailsPage from './components/jobs/JobDetailsPage'
 import CalibrationReview from './components/calibration/CalibrationReview'
@@ -33,6 +35,8 @@ import {
   OPEN_SETTINGS_EVENT,
   OPEN_ONBOARDING_EVENT,
   OPEN_ACTIVITY_EVENT,
+  OPEN_COMPANIES_EVENT,
+  OPEN_SOURCE_PERFORMANCE_EVENT,
   OPEN_JOBS_TAB_EVENT,
   OPEN_TRACKER_EVENT,
   OPEN_QUESTIONNAIRE_EVENT,
@@ -75,6 +79,18 @@ function AppContent() {
     const open = () => navigate(VIEWS.ACTIVITY)
     window.addEventListener(OPEN_ACTIVITY_EVENT, open)
     return () => window.removeEventListener(OPEN_ACTIVITY_EVENT, open)
+  }, [navigate])
+
+  useEffect(() => {
+    const open = () => navigate(VIEWS.COMPANIES)
+    window.addEventListener(OPEN_COMPANIES_EVENT, open)
+    return () => window.removeEventListener(OPEN_COMPANIES_EVENT, open)
+  }, [navigate])
+
+  useEffect(() => {
+    const open = () => navigate(VIEWS.SOURCE_PERFORMANCE)
+    window.addEventListener(OPEN_SOURCE_PERFORMANCE_EVENT, open)
+    return () => window.removeEventListener(OPEN_SOURCE_PERFORMANCE_EVENT, open)
   }, [navigate])
 
   useEffect(() => {
@@ -144,6 +160,8 @@ function AppContent() {
       {!routedJobId && activeView === VIEWS.AI_COMMAND && <AICommandCenter />}
       {!routedJobId && activeView === VIEWS.OUTREACH && <OutreachDashboard />}
       {!routedJobId && activeView === VIEWS.ACTIVITY && <ActivityScreen />}
+      {!routedJobId && activeView === VIEWS.COMPANIES && <CompaniesScreen />}
+      {!routedJobId && activeView === VIEWS.SOURCE_PERFORMANCE && <SourcePerformanceScreen />}
       {!routedJobId && activeView === VIEWS.QUALITY && <QualityDashboard />}
       {!routedJobId && activeView === VIEWS.SETTINGS && <SettingsHome />}
     </AppShell>

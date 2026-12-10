@@ -18,12 +18,15 @@ export function linkedinLine(company) {
 }
 
 /** One line about the boards of a watched company: each board that answered, with whether its name matched the company. */
+/** The two states of a board with no posting that are stored: the vendor says it exists (valid empty), or cannot tell (unverified). Not found is never stored. */
+const EMPTY_NOTE = { valid_empty: ', empty but the vendor confirms the board exists', unverified: ', empty and the vendor cannot confirm it exists: unverified' }
+
 export function boardLine(company) {
   if (!company?.resolvedAt) return 'not looked up yet'
   const boards = company.boards || []
   if (boards.length === 0) return 'none found under a name-derived slug (Greenhouse, Lever, Ashby)'
   return boards
-    .map((b) => `${b.platform}/${b.slug} (${b.postings} postings, ${b.nameMatch === true ? 'name matches' : b.nameMatch === false ? 'name differs: check it' : 'name not confirmed'})`)
+    .map((b) => `${b.platform}/${b.slug} (${b.postings} postings${EMPTY_NOTE[b.emptyBoard] || ''}, ${b.nameMatch === true ? 'name matches' : b.nameMatch === false ? 'name differs: check it' : 'name not confirmed'})`)
     .join('; ')
 }
 
@@ -77,7 +80,7 @@ const STATE_WORDS = {
 export function resultLine(row) {
   const who = row.name ? `${row.name} (${row.platform}/${row.slug})` : row.platform ? `${row.platform}/${row.slug}` : row.link
   const word = STATE_WORDS[row.state] || row.state
-  const plain = row.state === 'added' || row.state === 'board_added' ? ` — ${row.postings} postings` : ''
+  const plain = row.state === 'added' || row.state === 'board_added' ? ` — ${row.postings} postings${EMPTY_NOTE[row.verdict] || ''}` : ''
   return `${who}: ${word}${plain}${row.reason ? ` — ${row.reason}` : ''}`
 }
 

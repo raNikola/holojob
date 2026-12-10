@@ -6,10 +6,10 @@ import { NAV_ITEMS, VIEWS } from './appNavigation'
  */
 export const NAV_GROUPS = [
   { id: 'overview', title: null, items: [VIEWS.DASHBOARD] },
-  { id: 'work', title: 'Work', items: [VIEWS.JOBS, VIEWS.APPLICATIONS, VIEWS.OUTREACH] },
+  { id: 'work', title: 'Work', items: [VIEWS.JOBS, VIEWS.APPLICATIONS, VIEWS.COMPANIES, VIEWS.OUTREACH] },
   { id: 'candidate', title: 'Candidate', items: [VIEWS.PROFILE, VIEWS.INTELLIGENCE, VIEWS.CVS, VIEWS.CAREER_STRATEGY] },
   { id: 'tools', title: 'Tools', items: [VIEWS.RESUMES, VIEWS.AI_COMMAND] },
-  { id: 'system', title: 'System', items: [VIEWS.ACTIVITY, VIEWS.QUALITY] },
+  { id: 'system', title: 'System', items: [VIEWS.ACTIVITY, VIEWS.SOURCE_PERFORMANCE, VIEWS.QUALITY] },
   { id: 'settings', title: null, items: [VIEWS.SETTINGS], pinned: true },
 ]
 
