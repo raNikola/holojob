@@ -16,15 +16,50 @@ export const BOARD_LABELS = {
   yc: 'YC Work at a Startup',
   wwr: 'We Work Remotely',
   joberty: 'Joberty',
+  himalayas: 'Himalayas',
+  workingnomads: 'Working Nomads',
+  remotive: 'Remotive',
+  jobicy: 'Jobicy',
+  fourdayweek: '4 Day Week',
+  solidjobs: 'solid.jobs',
+  dou: 'DOU',
+  djinni: 'Djinni',
+  devitjobs: 'DevITjobs',
+  landingjobs: 'Landing.jobs',
+  jobtech: 'JobTech (Sweden)',
 }
 
 export const BOARD_SUBTEXT = {
   jobspy: 'LinkedIn search; the engine (JobDrop or JobSpy) is `linkedinEngine` in data/config/discovery.json',
   stapply: 'Open dataset of ATS and board ads (CC0), read in place, only ads the list does not hold',
   joberty: 'Serbian IT board · Product Management',
+  himalayas: 'Remote jobs aggregator · off until you switch it on',
+  workingnomads: 'Remote jobs aggregator · off until you switch it on',
+  remotive: 'Remote software jobs · off until you switch it on',
+  jobicy: 'Remote jobs feed · off until you switch it on',
+  fourdayweek: 'Four-day-week jobs · off until you switch it on',
+  solidjobs: 'Polish IT jobs · off until you switch it on',
+  dou: 'Ukrainian IT jobs · off until you switch it on',
+  djinni: 'Ukrainian IT jobs · off until you switch it on',
+  devitjobs: 'German, UK and Dutch developer jobs · off until you switch it on',
+  landingjobs: 'Portuguese and European tech jobs · off until you switch it on',
+  jobtech: 'Swedish public job ads · off until you switch it on',
 }
 
+export const AGGREGATOR_HELP = 'A public feed, no key and no account. It runs only once you switch it on; read Source analytics (Settings > Sources) first to see what each source gave you.'
+
 export const BOARD_HELP = {
+  himalayas: AGGREGATOR_HELP,
+  workingnomads: AGGREGATOR_HELP,
+  remotive: AGGREGATOR_HELP,
+  jobicy: AGGREGATOR_HELP,
+  fourdayweek: AGGREGATOR_HELP,
+  solidjobs: AGGREGATOR_HELP,
+  dou: AGGREGATOR_HELP,
+  djinni: AGGREGATOR_HELP,
+  devitjobs: AGGREGATOR_HELP,
+  landingjobs: AGGREGATOR_HELP,
+  jobtech: AGGREGATOR_HELP,
   joberty: "Reads Joberty's public API (Product Management category). Their terms (sections 7 and 8) restrict commercial and unauthorized use; check them before enabling.",
 }
 

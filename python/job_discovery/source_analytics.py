@@ -8,7 +8,7 @@ One row per source (provider), from files the pipeline already keeps:
                    ads that were merged into another copy of the same posting                lost to another copy
   Recommended      ledger ads of the source with a JobOps score >= the CURRENT minFitScore   data/jobs/scored_jobs.json `jobopsScore`, Settings minFitScore
   Saved / Rejected the owner's status on the ads                                             data/jobs/job-state.json
-  Applied          ads with a non-voided application                                         data/applications/applications.json
+  Applied          ads with a non-voided application                                         ids handed in by the Node API (the application store is read only by Node)
 
 What the ledger CANNOT give (reported as `limits`, never guessed):
   * Collected and Passed filters exist only for the retained run records (older ones are pruned) and say nothing about ads before the first record.
@@ -48,22 +48,6 @@ def _json(path: Path):
         return None
 
 
-def _applied_ids(store) -> set[str]:
-    out = set()
-    for app in ((store or {}).get("applications") or {}).values():
-        events = sorted((e for e in (app.get("events") or []) if isinstance(e, dict)), key=lambda e: e.get("seq") or 0)
-        voided = False
-        for event in events:
-            if event.get("type") == "application_voided":
-                voided = True
-            elif event.get("type") == "application_restored":
-                voided = False
-        job_id = (app.get("posting") or {}).get("jobId")
-        if job_id and not voided:
-            out.add(str(job_id))
-    return out
-
-
 def _runs(root: Path) -> dict[str, dict]:
     folder = root / "data" / "analytics" / "runs"
     totals: dict[str, dict] = {}
@@ -85,12 +69,12 @@ def _runs(root: Path) -> dict[str, dict]:
     return totals
 
 
-def compute(root: Path | None = None, min_fit: int | None = None) -> dict:
+def compute(root: Path | None = None, min_fit: int | None = None, applied_ids=()) -> dict:
     root = Path(root or ROOT)
     ledger = (_json(root / "data" / "jobs" / "job_history.json") or {}).get("jobs") or {}
     scored = (_json(root / "data" / "jobs" / "scored_jobs.json") or {}).get("jobs") or []
     state = (_json(root / "data" / "jobs" / "job-state.json") or {}).get("jobs") or {}
-    applied = _applied_ids(_json(root / "data" / "applications" / "applications.json"))
+    applied = {str(i) for i in applied_ids}
     if min_fit is None:
         settings = _json(root / "data" / "ai" / "settings.json") or {}
         value = settings.get("minFitScore")
@@ -131,4 +115,5 @@ def compute(root: Path | None = None, min_fit: int | None = None) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(compute(Path(sys.argv[1]) if len(sys.argv) > 1 else None)))
+    given = json.loads(sys.stdin.read() or "{}") if not sys.stdin.isatty() else {}
+    print(json.dumps(compute(applied_ids=given.get("appliedJobIds") or [])))

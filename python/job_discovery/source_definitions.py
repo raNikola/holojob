@@ -44,6 +44,18 @@ SOURCE_DEFINITIONS = {
         SourceDefinition("teamtailor"),
         # Undocumented API, terms restrict use (sections 7 and 8): only with the owner's consent.
         SourceDefinition("joberty", opt_in=True),
+        # Public aggregator feeds (providers/feed_provider.py, owner brief 2026-12-10): no key, no account, shipped OFF; the owner switches one on after reading Source analytics.
+        SourceDefinition("himalayas", opt_in=True),
+        SourceDefinition("workingnomads", opt_in=True),
+        SourceDefinition("remotive", opt_in=True),
+        SourceDefinition("jobicy", opt_in=True),
+        SourceDefinition("fourdayweek", opt_in=True),
+        SourceDefinition("solidjobs", opt_in=True),
+        SourceDefinition("dou", opt_in=True),
+        SourceDefinition("djinni", opt_in=True),
+        SourceDefinition("devitjobs", opt_in=True),
+        SourceDefinition("landingjobs", opt_in=True),
+        SourceDefinition("jobtech", opt_in=True),
     )
 }
 

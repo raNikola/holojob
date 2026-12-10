@@ -13,6 +13,7 @@ from providers.wwr_provider import WWRProvider
 from providers.yc_provider import YCProvider
 from providers.infostud_provider import InfostudProvider
 from providers.joberty_provider import JobertyProvider
+from providers.feed_provider import FEED_PROVIDERS
 from providers.workable_provider import WorkableProvider
 from providers.stapply_provider import StapplyProvider
 from source_definitions import PROVIDER_GROUPS  # noqa: F401  (re-exported)
@@ -37,6 +38,7 @@ PROVIDER_CLASSES = {
     "personio": PersonioProvider,
     "teamtailor": TeamtailorProvider,
     "joberty": JobertyProvider,  # opt-in (source_definitions.py): in no group
+    **FEED_PROVIDERS,  # the public aggregator feeds: opt-in, off until the owner switches one on
 }
 
 

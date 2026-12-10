@@ -5,6 +5,8 @@
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { loadStore } from './application-store.js'
+import { appliedJobIds } from '../src/modules/applications/appliedFilter.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PY = process.platform === 'win32' ? path.join(ROOT, '.venv/Scripts/python.exe') : path.join(ROOT, '.venv/bin/python')
@@ -19,6 +21,7 @@ function runCli() {
     child.stdout.on('data', (d) => out.push(d))
     child.stderr.on('data', (d) => err.push(d))
     child.on('error', (e) => { clearTimeout(timer); reject(e) })
+    child.stdin.end(JSON.stringify({ appliedJobIds: [...appliedJobIds(loadStore(ROOT))] })) // the application store is read by Node only
     child.on('close', (code) => {
       clearTimeout(timer)
       try { resolve(JSON.parse(Buffer.concat(out).toString('utf-8').trim().split('\n').pop())) } catch { reject(new Error(`Analytics exited ${code}: ${Buffer.concat(err).toString('utf-8').slice(0, 300)}`)) }

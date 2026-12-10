@@ -685,7 +685,8 @@ def test_every_registered_provider_is_covered_here():
 
     assert set(PROVIDER_CLASSES) == {"jobspy", "greenhouse", "lever", "ashby", "wellfound", "remoteok", "yc", "wwr",
                                      "infostud", "workable", "joberty", "stapply",
-                                     "recruitee", "breezy", "bamboohr", "pinpoint", "personio", "teamtailor"}  # the six: test_ats_boards.py; stapply: test_stapply_provider.py (a failed query is a fixed code, never the exception text)
+                                     "recruitee", "breezy", "bamboohr", "pinpoint", "personio", "teamtailor",
+                                     "himalayas", "workingnomads", "remotive", "jobicy", "fourdayweek", "solidjobs", "dou", "djinni", "devitjobs", "landingjobs", "jobtech"}  # the eleven feeds: test_aggregator_feeds.py  # the six: test_ats_boards.py; stapply: test_stapply_provider.py (a failed query is a fixed code, never the exception text)
 
 
 # --- the file ------------------------------------------------------------------------------------
