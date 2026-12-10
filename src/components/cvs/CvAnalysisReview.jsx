@@ -6,7 +6,7 @@ import { buildSuggestions, defaultSelection, usableIds } from '../../utils/cvAna
 function StatusTag({ status, applied }) {
   if (applied) {
     return (
-      <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+      <span className="ml-2 inline-flex items-center gap-1 rounded-tag bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
         <Check className="h-3 w-3" /> Applied
       </span>
     )
@@ -14,7 +14,7 @@ function StatusTag({ status, applied }) {
   if (status === 'have') return <span className="ml-2 text-xs text-stone-500">Already in your profile</span>
   if (status === 'differs') {
     return (
-      <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+      <span className="ml-2 inline-flex items-center gap-1 rounded-tag bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
         <AlertTriangle className="h-3 w-3" /> Differs from your profile, review
       </span>
     )

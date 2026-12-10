@@ -153,7 +153,7 @@ describe('Active and All', () => {
     expect(screen.text()).toContain('why absent')
   })
 
-  it('the toggle, the class filter and the 14-day filter change the list and write nothing', async () => {
+  it('the toggle and the 14-day filter change the list and write nothing', async () => {
     stubList({ route: good })
     screen = await mountList({ stored: STORED })
     const raw = screen.raw()
@@ -162,10 +162,6 @@ describe('Active and All', () => {
     expect(screen.rows()).toHaveLength(7)
     expect(screen.text()).toContain('Search settings changed')
     expect(screen.text()).toContain('does not match the ad text')
-    await screen.click(screen.box(/Closed \(1\)/))
-    expect(screen.rows()).toHaveLength(1)
-    await screen.click(screen.box(/Closed \(1\)/))
-    expect(screen.rows()).toHaveLength(7)
     await screen.click(screen.box(/Seen in the last 14 days/))
     expect(screen.rows()).toHaveLength(6)
     await screen.click(screen.box(/Seen in the last 14 days/))
@@ -197,7 +193,7 @@ describe('Active and All', () => {
     expect(screen.rows()).toHaveLength(2)
   })
 
-  it('a change of mode or class resets the selection', async () => {
+  it('a change of mode resets the selection', async () => {
     stubList({ route: good })
     screen = await mountList({ stored: STORED })
     await screen.click(screen.row('T s2').querySelector('input[type=checkbox]'))
@@ -237,14 +233,13 @@ describe('a Stale ad', () => {
   const STALE = routeRow('old1', 'stale', { title: 'A stale ad', reason: 'No sighting for 40 days and 3 successful runs of this search. Last seen 2026-09-25' })
   const stale = () => routeAnswer([routeRow('s1'), STALE])
 
-  it('is out of Active, in All with its reason and counts (the Stale badge is on Job Details only), and under the Stale filter', async () => {
+  it('is out of Active, in All with its reason and counts (the Stale badge is on Job Details only)', async () => {
     stubList({ route: stale })
     screen = await mountList({ stored: [storedJob('s1')] })
     expect(screen.row('A stale ad')).toBeUndefined()
     await screen.click(screen.button(/^History$/))
     expect(screen.row('A stale ad').textContent).toContain('No sighting for 40 days and 3 successful runs')
-    await screen.click(screen.box(/Stale \(1\)/))
-    expect(screen.rows()).toHaveLength(1)
+    expect(screen.rows()).toHaveLength(2)
   })
 
   it('stays in Active with work on it', async () => {
@@ -377,7 +372,7 @@ describe('rows only the server holds', () => {
     const raw = screen.raw()
     const writes = countWrites(screen.key)
     await screen.click(screen.button(/^Add job$/, screen.row('Filtered Chef')))
-    const values = [...screen.container.querySelectorAll('input')].map((i) => i.value)
+    const values = [...document.body.querySelectorAll('[role="dialog"] input')].map((i) => i.value)
     expect(values).toEqual(expect.arrayContaining(['Filtered Chef', 'Acme', 'https://x.example/fil']))
     expect(writes()).toBe(0)
     expect(screen.raw()).toBe(raw)
@@ -390,7 +385,7 @@ describe('rows only the server holds', () => {
     await screen.click(screen.button(/^Add job$/, screen.row('Filtered Chef')))
     await screen.click(screen.button(/^Cancel$/))
     await screen.click(screen.button(/^Add job$/))
-    expect([...screen.container.querySelectorAll('input')].map((i) => i.value)).not.toContain('Filtered Chef')
+    expect([...document.body.querySelectorAll('[role="dialog"] input')].map((i) => i.value)).not.toContain('Filtered Chef')
   })
 
   it('opening the drawer of a server-only row stores nothing, and its ad text comes from the ledger', async () => {

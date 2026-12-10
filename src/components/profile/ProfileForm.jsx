@@ -106,7 +106,7 @@ function PlacePicker({ selected = [], onChange }) {
       </p>
       <div className="mb-2 flex flex-wrap gap-2">
         {selected.map((code) => (
-          <span key={code} className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 dark:bg-teal-950 dark:text-teal-200">
+          <span key={code} className="inline-flex items-center gap-1 rounded-tag bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 dark:bg-teal-950 dark:text-teal-200">
             {placeName(code)}
             <button type="button" onClick={() => onChange(selected.filter((c) => c !== code))} className="text-teal-600 hover:text-red-500" aria-label={`Remove ${placeName(code)}`}>×</button>
           </span>

@@ -4,6 +4,7 @@ import Input from '../ui/Input'
 import SelectField from '../ui/SelectField'
 import { useProfile } from '../../context/ProfileContext'
 import { CHANNELS } from '../../modules/applications/applicationEnums'
+import Modal from '../ui/Modal'
 import { CHANNEL_LABELS } from '../../modules/applications/applicationStatistics'
 import { cvOptions, describeError } from '../../modules/applications/trackerController'
 import { quickApplyForm, submitQuickApply } from '../../modules/applications/quickApply'
@@ -35,19 +36,14 @@ export default function QuickApplyDialog({ job, cache, onClose, onSaved }) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="quick-apply-title"
-      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}
+    <Modal
+      labelledBy="quick-apply-title"
+      onClose={onClose}
+      as="form"
+      noValidate
+      onSubmit={(event) => { event.preventDefault(); save() }}
+      className="max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl dark:bg-stone-900"
     >
-      <button type="button" className="absolute inset-0 bg-black/50" onClick={onClose} aria-label="Close" tabIndex={-1} />
-      <form
-        noValidate
-        onSubmit={(event) => { event.preventDefault(); save() }}
-        className="relative w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl dark:bg-stone-900"
-      >
         <div>
           <h2 id="quick-apply-title" className="text-base font-semibold text-stone-900 dark:text-stone-50">Record application</h2>
           <p className="text-sm text-stone-600 dark:text-stone-400">{job.title}{job.company ? `, ${job.company}` : ''}</p>
@@ -74,7 +70,6 @@ export default function QuickApplyDialog({ job, cache, onClose, onSaved }) {
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save application'}</Button>
         </div>
-      </form>
-    </div>
+    </Modal>
   )
 }

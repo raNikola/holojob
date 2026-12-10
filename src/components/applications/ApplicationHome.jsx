@@ -195,7 +195,7 @@ export default function ApplicationHome() {
                           <td className="py-3 pr-4 font-medium text-stone-900 dark:text-stone-100">
                             {job.company || '—'}
                             {(crmFollowUpDue || outreachFollowUpDue) && (
-                              <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                              <span className="ml-2 rounded-tag bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                                 Follow-up due
                               </span>
                             )}

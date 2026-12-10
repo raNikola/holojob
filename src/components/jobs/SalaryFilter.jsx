@@ -111,7 +111,7 @@ export default function SalaryFilter({ from, to, includeUnknown, filters, profil
             key={n}
             type="button"
             onClick={() => edit({ from: formatAmount(n), to: '' })}
-            className="rounded-full border border-stone-300 px-2.5 py-0.5 text-xs text-stone-700 hover:border-teal-400 dark:border-stone-700 dark:text-stone-300"
+            className="rounded-tag border border-stone-300 px-2.5 py-0.5 text-xs text-stone-700 hover:border-teal-400 dark:border-stone-700 dark:text-stone-300"
           >
             {n}+
           </button>

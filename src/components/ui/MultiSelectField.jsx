@@ -53,7 +53,7 @@ export default function MultiSelectField({
               key={opt}
               type="button"
               onClick={() => toggle(opt)}
-              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${
+              className={`rounded-tag border px-3 py-1.5 text-xs font-medium transition-all ${
                 active
                   ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-500 dark:bg-teal-500'
                   : isSuggested(opt)
@@ -70,7 +70,7 @@ export default function MultiSelectField({
           <button
             type="button"
             onClick={() => setShowCustom(true)}
-            className="inline-flex items-center gap-1 rounded-full border border-dashed border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-500 hover:border-teal-500 hover:text-teal-600 dark:border-stone-600 dark:text-stone-400"
+            className="inline-flex items-center gap-1 rounded-tag border border-dashed border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-500 hover:border-teal-500 hover:text-teal-600 dark:border-stone-600 dark:text-stone-400"
           >
             <Plus className="h-3 w-3" /> Other
           </button>

@@ -15,8 +15,8 @@ export function matchCutsOf(settings) {
 /** The matched rows carrying the current thresholds (`matchCuts`, display only), so every reader of a row names the same band. */
 export const withMatchCuts = (rows, cuts) => (cuts ? rows.map((row) => (Number.isInteger(row?.matchPercent) ? { ...row, matchCuts: cuts } : row)) : rows)
 
-/** The Jobs page's band filters beside Recommended (the lower threshold and more) and All active. */
-export const MATCH_VIEWS = ['high', 'unclear', 'low']
+/** The Jobs page's band tabs beside Recommended (the lower threshold and more) and All active. 'main' is the band between the two thresholds; it overlaps Recommended, which is not exclusive. */
+export const MATCH_VIEWS = ['high', 'main', 'unclear', 'low']
 
 /** "high" | "main" | "low" | "unclear" | "blocked", or null for an ad not matched yet. A blocked row is blocked whatever was stamped before. */
 export function matchBandOf(row) {

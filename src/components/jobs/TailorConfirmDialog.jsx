@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileText, Loader2, Send, ShieldAlert, X } from 'lucide-react'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
+import Modal from '../ui/Modal'
 import { previewTailor } from '../../modules/jobs/pipelineRunner'
 import { CHECK_LIMITS } from '../../modules/jobs/factCheckNote'
 
@@ -35,9 +36,7 @@ export default function TailorConfirmDialog({ opts, onClose, onConfirm, onRuleBa
   const canSend = Boolean(preview) && preview.available && jobs.length > 0 && jobs.every((j) => !blocked(j))
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="tailor-confirm-title">
-      <button type="button" className="absolute inset-0 bg-black/50" onClick={onClose} aria-label="Cancel" />
-      <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col gap-4 overflow-y-auto rounded-xl border-2 border-amber-400 bg-white p-5 shadow-xl dark:border-amber-500 dark:bg-stone-950">
+    <Modal labelledBy="tailor-confirm-title" onClose={onClose} closeLabel="Cancel" className="flex max-w-3xl flex-col gap-4 rounded-xl border-2 border-amber-400 bg-white p-5 shadow-xl dark:border-amber-500 dark:bg-stone-950">
         <div className="flex items-start justify-between gap-3">
           <h3 id="tailor-confirm-title" className="flex items-center gap-2 font-display text-lg font-semibold text-stone-900 dark:text-stone-100">
             <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
@@ -92,7 +91,6 @@ export default function TailorConfirmDialog({ opts, onClose, onConfirm, onRuleBa
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

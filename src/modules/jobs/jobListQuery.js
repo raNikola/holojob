@@ -15,7 +15,7 @@
 import { composeJobList, validWindowDays } from './allAds.js'
 import { applyAllControls, classOptions, filterComposed, fitViewApplies, fitViewCut, rowKind, selectableIds } from './jobListView.js'
 import { jobMatchKey } from './jobStorage.js'
-import { getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
+import { NO_USER_FILTERS, getCompanyOptions, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from './jobFilters.js'
 import { computeJobStats } from './jobStats.js'
 import { fitBandCounts, validMinFitScore } from './fitTier.js'
 import { isClosedAd } from './jobHistory.js'
@@ -56,8 +56,19 @@ export function recommendedCountOf(active, { ranking = null, reference, minFitSc
 }
 
 /**
+ * The "M" of "Showing N of M jobs" (owner brief 2026-12-10): how many rows the selected view holds before the owner's filters (Search, Location, Source, Provider,
+ * Company, Status, salary, the checkboxes), by the same ranking layer and the same cut as the list. The view is Active's fit tab, or History as a whole. Independent of
+ * paging. `filterRows(filters)` returns the rows under those filters (the caller owns the rows and the applied-ids).
+ */
+export function viewTotalOf({ filterRows, fitView, mode, ranking = null, reference, minFitScore = null, matching }) {
+  const bare = mode === 'all' ? { ...NO_USER_FILTERS, showNotOnBoard: true, fitView: 'all' } : { ...NO_USER_FILTERS, fitView: 'all' }
+  const layer = applyRanking(filterRows(bare), ranking, { reference, minFitScore: validMinFitScore(minFitScore) })
+  return fitViewCut(layer.rows, mode === 'all' ? 'all' : fitView, layer.line, { matching, target: ranking?.matchTarget }).length
+}
+
+/**
  * @param {object} input
- * @param {object[]} input.stored          the stored rows (the scored list as `importJobsFromFile` makes it, and the owner's worked rows)
+ * @param {object[]} input.stored         the stored rows (the scored list as `importJobsFromFile` makes it, and the owner's worked rows)
  * @param {object[]|null} input.server     the rows of GET /api/jobs/all, or null
  * @param {{status: string, store: object|null, settings?: object}} input.applications  as `useApplications` gives it
  * @param {object|null} input.jobStateDoc  job-state.json (statuses and Keep), or null
@@ -119,7 +130,8 @@ export function queryJobList({
     fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, line, matching), minFitScore: min, line, percentile: layer.percentile, matchCuts: ranking?.matchCuts ?? DEFAULT_MATCH_CUTS },
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
-      baseTotal: base.length, // the rows of this list before the controls and filters: the "of" in "N of M jobs shown"
+      baseTotal: base.length, // the rows of this list before the controls and filters
+      viewTotal: viewTotalOf({ filterRows: (f) => filterComposed(base, f, { appliedJobIds: appliedJobIds(store) }), fitView: effective.fitView ?? 'all', mode, ranking, reference, minFitScore: min, matching }), // the "M" of "Showing N of M jobs"
       // The stats and the figures count the WHOLE Active list, never the stored file (which also holds History) and never the filtered rows: one definition,
       // `listFigures.js`. The filtered rows get their own, labelled number (`figures.filtered`). The same adjusted scores and the same cut as the Recommended list.
       stats: {

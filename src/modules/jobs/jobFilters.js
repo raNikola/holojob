@@ -1,7 +1,7 @@
 import { statusFilterLabel } from '../applications/appliedFilter.js'
 import { sourceLabel } from '../sources/sourceLabel.js'
 import { isBlockedByVisa } from './workAuthorization.js'
-import { describeRange, matchesSalary, salaryRangeOf } from './salaryFilter.js'
+import { describeRange, matchesSalary, salaryModeOf, salaryRangeOf } from './salaryFilter.js'
 import geography from '../../data/geography.json' with { type: 'json' }
 
 export function getJobProvider(job) {
@@ -201,26 +201,31 @@ export function getUniqueLocations(jobs) {
 }
 
 /**
- * The active filters as chips: `{ key, label, patch }`, where `patch` resets that filter. Pure.
+ * One multi-select filter as a summary tag (owner brief 2026-12-10): one value reads "Company: Clarivate", several "Company: 3 selected". `detail` is the full list
+ * for the hover and keyboard-focus tooltip, so a long name or a long list never widens the toolbar.
+ */
+export function multiChip(name, values) {
+  return { label: values.length === 1 ? `${name}: ${values[0]}` : `${name}: ${values.length} selected`, detail: values.join(', ') }
+}
+
+/**
+ * The active filters as chips: `{ key, label, patch, detail? }`, where `patch` resets that filter. Pure. Search and Location are not chips: their values are shown
+ * in their own inputs (owner brief 2026-12-10).
  * A salary field that is `null` means "use the profile's figure" and `withProfileSalaryDefaults`
  * has already replaced it, so what reaches here is the effective value; clearing sets '' (an
  * explicit empty), never null, or the profile figure would come straight back.
  */
 export function activeFilterChips(filters = {}) {
   const chips = []
-  const add = (key, label, patch) => chips.push({ key, label, patch })
-  const searches = normalizeTerms(filters.searchText)
-  if (searches.length) add('searchText', `Search: ${searches.join(' or ')}`, { searchText: [] })
-  const places = normalizeTerms(filters.location)
-  if (places.length) add('location', `Location: ${places.join(' or ')}`, { location: [] })
+  const add = (key, chip, patch) => chips.push({ key, ...(typeof chip === 'string' ? { label: chip } : chip), patch })
   const sites = normalizeMultiFilter(filters.site)
-  if (sites.length) add('site', `Source: ${sites.join(', ')}`, { site: [] })
+  if (sites.length) add('site', multiChip('Source', sites), { site: [] })
   if (filters.status) add('status', `Status: ${statusFilterLabel(filters.status)}`, { status: '' })
   if (filters.remoteOnly) add('remoteOnly', 'Remote only', { remoteOnly: false })
   const providers = normalizeMultiFilter(filters.provider)
-  if (providers.length) add('provider', `Provider: ${providers.map(sourceLabel).join(', ')}`, { provider: [] })
+  if (providers.length) add('provider', multiChip('Provider', providers.map(sourceLabel)), { provider: [] })
   const companies = normalizeMultiFilter(filters.company)
-  if (companies.length) add('company', `Company: ${companies.join(', ')}`, { company: [] })
+  if (companies.length) add('company', multiChip('Company', companies), { company: [] })
   const { from, to } = salaryRangeOf(filters)
   if (from != null || to != null) {
     const hidesUnknown = filters.salaryIncludeUnknown === false ? ', jobs without salary hidden' : ''
@@ -247,7 +252,12 @@ export const SALARY_RESET = {
   salaryMode: 'untouched', salaryFrom: null, salaryTo: null, minSalary: null, desiredSalaryMin: null, desiredSalaryMax: null, salaryIncludeUnknown: true,
 }
 
-/** The patch that clears every filter. Salary fields become '' (not null) so the profile's figures do not refill them. */
+/**
+ * The patch behind "Clear all" (owner brief 2026-12-10): every user filter back to empty or off: Search, Location, Source, Provider, Company, Status, Remote only, the
+ * checkboxes, and the salary range with its "include jobs without salary" box. Salary becomes '' (not null) so the profile's figures do not refill it (the existing rule: Clear all leaves salary empty).
+ * Nothing else is in it: the Active / History switch, the view (`fitView`), the list options, the thresholds and the sort are not user filters and are
+ * never reset by it.
+ */
 export const CLEAR_ALL_FILTERS = {
   searchText: [],
   location: [],
@@ -262,6 +272,26 @@ export const CLEAR_ALL_FILTERS = {
   ...SALARY_CLEARED,
   salaryIncludeUnknown: true,
 }
+
+/**
+ * Whether the stored filters differ from what "Clear all" leaves: what enables the button. A salary range typed by the owner counts, and so does the unticked "include
+ * jobs without salary"; the profile's own figure (untouched) and an emptied range do not, since neither is something Clear all would change. Reads the stored state, not
+ * the profile-filled one.
+ */
+export function userFiltersDiffer(filters = {}) {
+  return normalizeTerms(filters.searchText).length > 0
+    || normalizeTerms(filters.location).length > 0
+    || normalizeMultiFilter(filters.site).length > 0
+    || normalizeMultiFilter(filters.provider).length > 0
+    || normalizeMultiFilter(filters.company).length > 0
+    || Boolean(filters.status)
+    || Boolean(filters.remoteOnly || filters.hideNeedsVisa || filters.hideNoLongerListed || filters.showNotOnBoard)
+    || salaryModeOf(filters) === 'set'
+    || filters.salaryIncludeUnknown === false
+}
+
+/** The user filters all cleared: the selected view as it stands before the user's filters, the "of M" of the result count. */
+export const NO_USER_FILTERS = CLEAR_ALL_FILTERS
 
 /** Filters inside "More filters" that are active, so the toggle can show a count. */
 export const MORE_FILTER_KEYS = ['provider', 'company', 'salary', 'hideNeedsVisa', 'hideNoLongerListed', 'showNotOnBoard']

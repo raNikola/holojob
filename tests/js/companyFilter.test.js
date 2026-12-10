@@ -103,7 +103,8 @@ describe('Company filter', () => {
 describe('Company filter in the summary, the count and Reset', () => {
   it('shows a chip that clears it, and counts under More filters', () => {
     const chips = activeFilterChips({ company: ['Fivetran', 'Nebius'], provider: ['Manual'] })
-    expect(chips.map((c) => c.label)).toEqual(['Provider: Manual', 'Company: Fivetran, Nebius'])
+    expect(chips.map((c) => c.label)).toEqual(['Provider: Manual', 'Company: 2 selected'])
+    expect(chips.find((c) => c.key === 'company').detail).toBe('Fivetran, Nebius')
     expect(chips.find((c) => c.key === 'company').patch).toEqual({ company: [] })
     expect(moreFiltersCount(chips)).toBe(2)
     expect(activeFilterChips({ company: [] })).toEqual([])

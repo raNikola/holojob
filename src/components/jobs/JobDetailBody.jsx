@@ -67,7 +67,7 @@ export function SkillChips({ skills, variant }) {
   return (
     <div className="flex flex-wrap gap-1">
       {skills.map((s) => (
-        <span key={s} className={`rounded-md px-2 py-0.5 text-xs ${colors}`}>{s}</span>
+        <span key={s} className={`rounded-tag px-2 py-0.5 text-xs ${colors}`}>{s}</span>
       ))}
     </div>
   )

@@ -174,7 +174,8 @@ export async function mountScreen({ stored = [], file = '../../../src/components
     text: () => container.textContent,
     rows: () => [...container.querySelectorAll('tbody tr')].filter((tr) => !tr.querySelector('th')), // group headings are rows too
     row: (text) => [...container.querySelectorAll('tbody tr')].find((tr) => tr.textContent.includes(text)),
-    button: (pattern, within = container) => [...within.querySelectorAll('button')].find((b) => pattern.test(b.textContent || b.getAttribute('aria-label') || '')),
+    // A modal is rendered into the body, outside the container, so its buttons are found too.
+    button: (pattern, within = null) => (within ? [within] : [container, ...document.querySelectorAll('[role="dialog"]')]).flatMap((root) => [...root.querySelectorAll('button')]).find((b) => pattern.test(b.textContent || b.getAttribute('aria-label') || '')),
     box: (pattern) => [...container.querySelectorAll('label')].find((l) => pattern.test(l.textContent))?.querySelector('input'),
     click: (element) => act(async () => { element.click() }),
     type: (input, value) => act(async () => {

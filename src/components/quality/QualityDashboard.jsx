@@ -215,7 +215,7 @@ export default function QualityDashboard() {
                       )}
                     </td>
                     <td className="py-3">
-                      <span className={`rounded px-1.5 py-0.5 text-xs ${
+                      <span className={`rounded-tag px-1.5 py-0.5 text-xs ${
                         job.qualityStatus === 'approved'
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                           : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'

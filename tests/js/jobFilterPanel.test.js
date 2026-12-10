@@ -68,10 +68,9 @@ describe('Search and Location terms', () => {
     expect(normalizeTerms([' a ', 'A', 'b', '', 'c', 'd'])).toEqual(['a', 'b', 'c'])
   })
 
-  it('has one chip per field naming every term, and the patch empties the list', () => {
+  it('has no chip for Search or Location (their values stay in their inputs), and Clear all empties both', () => {
     const chips = activeFilterChips({ searchText: ['a', 'b'], location: ['c'] })
-    expect(chips.map((c) => c.label)).toEqual(['Search: a or b', 'Location: c'])
-    expect(chips[0].patch).toEqual({ searchText: [] })
+    expect(chips).toEqual([])
     expect(CLEAR_ALL_FILTERS.searchText).toEqual([])
     expect(CLEAR_ALL_FILTERS.location).toEqual([])
   })
@@ -85,7 +84,7 @@ describe('active filter chips', () => {
   it('has one removable chip per active filter, and the patch resets that filter only', () => {
     const chips = activeFilterChips({ site: ['nebius', 'fivetran'], remoteOnly: true, hideNeedsVisa: true, provider: 'greenhouse' })
     expect(chips.map((c) => c.label)).toEqual([
-      'Source: nebius, fivetran',
+      'Source: 2 selected',
       'Remote only',
       'Provider: greenhouse',
       'Hiding jobs that need a visa',

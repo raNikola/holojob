@@ -16,7 +16,7 @@ const SHADOW_BOX = 'rounded-lg border border-dashed border-violet-300 bg-violet-
 
 function ShadowTag() {
   return (
-    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-dashed border-violet-400 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:border-violet-600 dark:text-violet-300">
+    <span className="inline-flex items-center whitespace-nowrap rounded-tag border border-dashed border-violet-400 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:border-violet-600 dark:text-violet-300">
       new engine (shadow)
     </span>
   )
@@ -30,7 +30,7 @@ export function EngineShadowBadge({ shadow }) {
     return <span title={title} className="text-[10px] text-violet-700 dark:text-violet-300">shadow: failed</span>
   }
   return (
-    <span title={title} className="inline-flex items-center gap-1 rounded-md border border-dashed border-violet-300 px-1.5 py-0.5 text-[11px] text-violet-800 dark:border-violet-700 dark:text-violet-200">
+    <span title={title} className="inline-flex items-center gap-1 rounded-tag border border-dashed border-violet-300 px-1.5 py-0.5 text-[11px] text-violet-800 dark:border-violet-700 dark:text-violet-200">
       <span className="font-semibold">shadow</span>
       <span className="tabular-nums">{shadow.fit}</span>
       <span>{shadow.label}</span>

@@ -12,6 +12,8 @@
   --color-border: #e7e5e4;
   --color-text: #1c1917;
   --color-text-muted: #78716c;
+  /* One radius for every badge, chip and tag (owner brief 2026-12-10): use `rounded-tag`, never a per-component value. Buttons and inputs keep their own. */
+  --radius-tag: 2px;
 }
 
 .dark {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { composeJobList } from './allAds'
 import { getMutes, mutedKeySet, refreshMutes, subscribe as subscribeMutes } from '../mutes/mutesStore'
-import { recommendedCountOf } from './jobListQuery'
+import { recommendedCountOf, viewTotalOf } from './jobListQuery'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification'
 import { isClosedAd } from './jobHistory'
 import { fitBandCounts, validMinFitScore } from './fitTier'
@@ -38,7 +38,6 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   // Active or All, and All's own filters. Plain state, outside `state.filters`, so changing them saves nothing.
   const [selection, setSelection] = useState(null)
   const [listMode, setListMode] = useState('active')
-  const [listClasses, setListClasses] = useState(() => new Set())
   const [seenRecentlyOnly, setSeenRecentlyOnly] = useState(false)
   const [reference, setReference] = useState(() => Date.now())
 
@@ -80,8 +79,8 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   // The server's list: one request for the query and the browser's own rows (the allowlist in extraRows.js), pages kept in memory only, the sort asked of the server.
   const [tableSort, onTableSort] = useTableSort(DEFAULT_SORT, SORT_COLUMNS)
   const listRequest = useMemo(
-    () => ({ stored: state.jobs, mode: listMode, filters: effectiveFilters, classes: [...listClasses], recent: seenRecentlyOnly, sort: tableSort, today: dayOf(reference) }),
-    [state.jobs, listMode, effectiveFilters, listClasses, seenRecentlyOnly, tableSort, reference],
+    () => ({ stored: state.jobs, mode: listMode, filters: effectiveFilters, recent: seenRecentlyOnly, sort: tableSort, today: dayOf(reference) }),
+    [state.jobs, listMode, effectiveFilters, seenRecentlyOnly, tableSort, reference],
   )
   const serverList = useServerList({ enabled: serverOn, request: listRequest })
   // The server's list is shown from its first answer on (empty while it loads a new query). Until then, and when it cannot be made at all, the rows saved in this
@@ -140,8 +139,8 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     return rows.map((row) => (row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row))
   }, [useComposed, serverOn, listMode, composed, applicationStore, applications.settings, jobState.doc])
   const shownRows = useMemo(
-    () => (useComposed && !serverOn && listMode === 'all' ? applyAllControls(composedRows, { classes: listClasses, recent: seenRecentlyOnly, reference, windowDays: activeWindowDays }) : composedRows),
-    [useComposed, serverOn, listMode, composedRows, listClasses, seenRecentlyOnly, reference, activeWindowDays],
+    () => (useComposed && !serverOn && listMode === 'all' ? applyAllControls(composedRows, { recent: seenRecentlyOnly, reference, windowDays: activeWindowDays }) : composedRows),
+    [useComposed, serverOn, listMode, composedRows, seenRecentlyOnly, reference, activeWindowDays],
   )
 
   const baseRows = useMemo(() => (serverShown ? (serverRows ?? []) : (composedRows ?? listed)), [serverShown, serverRows, composedRows, listed])
@@ -189,6 +188,14 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
   const matching = useMemo(() => !serverShown && hasMatches(baseRows), [serverShown, baseRows])
   const localCut = useMemo(() => ({ matching, target: localRanking?.matchTarget }), [matching, localRanking])
+  // The "M" of "Showing N of M jobs": the selected view before the owner's filters. The server counts it with the list; here it is worked out the same way.
+  const viewTotal = useMemo(() => {
+    if (serverShown) return serverList.counts?.viewTotal ?? null
+    const filterRows = useComposed
+      ? (f) => filterComposed(composedRows, f, { appliedJobIds: appliedIds })
+      : (f) => filterJobs((routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs).filter(notApplied), f, { appliedJobIds: appliedIds })
+    return viewTotalOf({ filterRows, fitView, mode: listMode, ranking: localRanking, reference, minFitScore: localMinFitScore, matching })
+  }, [serverShown, serverList.counts, useComposed, composedRows, viewJobs, routeEnabled, appliedIds, fitView, listMode, localRanking, reference, localMinFitScore, matching])
   const filteredJobs = useMemo(
     () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localLine, localCut)),
     [serverShown, serverRows, beforeFitView, fitView, localLine, localCut],
@@ -214,8 +221,8 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   )
   // Changing a filter starts the selection and the paging again; a sort, Show more or a row's new status do not.
   const filterKey = useMemo(
-    () => JSON.stringify([effectiveFilters, listMode, [...listClasses].sort(), seenRecentlyOnly]),
-    [effectiveFilters, listMode, listClasses, seenRecentlyOnly],
+    () => JSON.stringify([effectiveFilters, listMode, seenRecentlyOnly]),
+    [effectiveFilters, listMode, seenRecentlyOnly],
   )
   const notices = serverOn ? serverNotices({ list: serverList, mode: listMode, unlisted: notOnBoardHidden, hasServerOnly: Boolean(serverRows?.some((row) => row.serverOnly)) }) : routeEnabled ? listNotices({
     mode: listMode, status: allAds.status, error: allAds.error, meta: allAds.meta, rows: allAds.rows, copies: composed?.copies,
@@ -228,5 +235,5 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     ? state.jobs.length > 0 || serverList.status === 'loading' || serverList.total > 0 || (serverList.counts?.baseTotal ?? 0) > 0
     : state.jobs.length > 0 || Boolean(allAds.rows?.length && routeEnabled)
 
-  return { setSelection, listMode, setListMode, listClasses, setListClasses, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs, figures }
+  return { setSelection, listMode, setListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, viewTotal, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs, figures }
 }

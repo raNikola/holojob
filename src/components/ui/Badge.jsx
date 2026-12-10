@@ -8,5 +8,5 @@ export default function Badge({ children, variant = 'default' }) {
     applied: 'bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300',
     derived: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300',
   }
-  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${variants[variant]}`}>{children}</span>
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-tag px-2 py-0.5 text-xs font-medium ${variants[variant]}`}>{children}</span>
 }

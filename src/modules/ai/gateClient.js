@@ -59,6 +59,12 @@ export const LIST_MODAL_KEYS = LIST_OPTION_KEYS.filter((key) => !LIST_ORDER_KEYS
 const text = (v) => (v == null ? '' : String(v))
 const required = (v) => (String(v).trim() === '' ? NaN : Number(v))
 
+/**
+ * The application defaults of the modal's options, as python/llm/ai_gate.py DEFAULT_SETTINGS writes them (a test keeps the two in step). "Restore defaults" in the list
+ * options puts these into the modal's draft; nothing is saved until Apply.
+ */
+export const LIST_OPTION_DEFAULTS = Object.freeze({ minFitScore: 70, matchHighPercent: 90, matchMainPercent: 65, recommendedPercentile: null, rankExcludeClosed: true })
+
 /** The modal's options as form text from the stored Settings object (an unset percentile reads empty). */
 export function listOptionsForm(s = {}) {
   return {

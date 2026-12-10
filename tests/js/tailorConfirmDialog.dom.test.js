@@ -36,21 +36,21 @@ async function open(preview, handlers = {}) {
 describe('TailorConfirmDialog', () => {
   it('shows exactly the previewed text and sends nothing by itself', async () => {
     const props = await open(OK)
-    expect(host.querySelector('[data-testid="tailor-sent-text"]').textContent).toBe('REDACTED PROMPT TEXT')
+    expect(document.body.querySelector('[data-testid="tailor-sent-text"]').textContent).toBe('REDACTED PROMPT TEXT')
     expect(props.onConfirm).not.toHaveBeenCalled()
     expect(props.onRuleBased).not.toHaveBeenCalled()
   })
 
   it('its send button is the only thing that confirms', async () => {
     const props = await open(OK)
-    await act(async () => { host.querySelector('[data-testid="tailor-send"]').click() })
+    await act(async () => { document.body.querySelector('[data-testid="tailor-send"]').click() })
     expect(props.onConfirm).toHaveBeenCalledTimes(1)
     expect(props.onRuleBased).not.toHaveBeenCalled()
   })
 
   it('the rule-based button sends nothing and does not confirm', async () => {
     const props = await open(OK)
-    await act(async () => { host.querySelector('[data-testid="tailor-rule-based"]').click() })
+    await act(async () => { document.body.querySelector('[data-testid="tailor-rule-based"]').click() })
     expect(props.onRuleBased).toHaveBeenCalledTimes(1)
     expect(props.onConfirm).not.toHaveBeenCalled()
   })
@@ -61,9 +61,9 @@ describe('TailorConfirmDialog', () => {
     ['Claude Code is missing', { ...OK, available: false, availability: 'claude CLI not installed' }, 'claude CLI not installed'],
   ])('cannot be confirmed when %s, and says why', async (_name, preview, reason) => {
     const props = await open(preview)
-    expect(host.querySelector('[data-testid="tailor-send"]').disabled).toBe(true)
-    expect(host.textContent).toContain(reason)
-    await act(async () => { host.querySelector('[data-testid="tailor-send"]').click() })
+    expect(document.body.querySelector('[data-testid="tailor-send"]').disabled).toBe(true)
+    expect(document.body.textContent).toContain(reason)
+    await act(async () => { document.body.querySelector('[data-testid="tailor-send"]').click() })
     expect(props.onConfirm).not.toHaveBeenCalled()
   })
 
@@ -72,7 +72,7 @@ describe('TailorConfirmDialog', () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host)
     await act(async () => { root.render(createElement(TailorConfirmDialog, { opts: {}, onClose() {}, onConfirm() {}, onRuleBased() {} })) })
     await act(async () => { await Promise.resolve() })
-    expect(host.textContent).toContain('Could not prepare the preview.')
-    expect(host.querySelector('[data-testid="tailor-send"]')).toBeNull()
+    expect(document.body.textContent).toContain('Could not prepare the preview.')
+    expect(document.body.querySelector('[data-testid="tailor-send"]')).toBeNull()
   })
 })

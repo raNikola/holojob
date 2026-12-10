@@ -40,7 +40,7 @@ export default function TermsInput({ id, label, terms, onChange, placeholder, no
     <div className="relative min-w-0 flex-1">
       <div className="flex min-h-[2.5rem] flex-wrap items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 py-1 focus-within:ring-2 focus-within:ring-teal-500/30 dark:border-stone-700 dark:bg-stone-950">
         {terms.map((term, i) => (
-          <span key={term} title={`${ORDINAL[i]} ${noun}`} className={`group inline-flex max-w-full items-center gap-1 rounded-none border px-1.5 py-0.5 text-xs font-medium ${COLOURS[i % COLOURS.length]}`}>
+          <span key={term} title={`${ORDINAL[i]} ${noun}`} className={`group inline-flex max-w-full items-center gap-1 rounded-tag border px-1.5 py-0.5 text-xs font-medium ${COLOURS[i % COLOURS.length]}`}>
             <span className="truncate">{term}</span>
             <button
               type="button"

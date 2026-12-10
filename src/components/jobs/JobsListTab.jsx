@@ -4,7 +4,9 @@ import JobListControls from './JobListControls'
 import JobFilters from './JobFilters'
 import BulkActionsBar from './BulkActionsBar'
 import JobTable from './JobTable'
-import { ALL_SEARCH_NOTE, classOptions } from '../../modules/jobs/jobListView'
+import { ALL_SEARCH_NOTE } from '../../modules/jobs/jobListView'
+import { shownCountText } from '../../modules/jobs/fitTabs'
+import { CLEAR_ALL_FILTERS, userFiltersDiffer } from '../../modules/jobs/jobFilters'
 import { PENDING_NOTICE } from '../../modules/jobs/jobStateClient'
 import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
@@ -19,13 +21,19 @@ import { useFullWidth } from '../layout/ShellWidth'
  */
 export default function JobsListTab({ list, wait, actions, state, profile, pipelineApiAvailable, autoLoadNote, onFilterChange, onApply, onJobSelect, onAddFromRow }) {
   const {
-    listMode, setListMode, listClasses, setListClasses, seenRecentlyOnly, setSeenRecentlyOnly, reference, serverList, serverShown, facets, composedRows, useComposed,
+    listMode, setListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, serverList, serverShown, facets, viewTotal, useComposed,
     baseRows, sites, providers, filteredJobs, fitState, filtersShown, selectedJobIds, hasJobs, routeEnabled, activeWindowDays, applicationStore, tableSort,
     onTableSort, statusError, pending,
   } = list
   const { bulkRunning, handleStatusChange, handleJobUpdated, handleToggleSelect, handleToggleSelectAll, handleBulkTailor, handleBulkStatus } = actions
   useFullWidth() // the Jobs list keeps the whole width; the other Jobs tabs sit in the page box
   const busy = useDelayedFlag(Boolean(wait?.busy))
+  // Clear all (owner brief 2026-12-10) resets the user filters, and in History its "seen recently" box; never the view, the list options or the sort.
+  const canClear = userFiltersDiffer(state.filters) || (listMode === 'all' && seenRecentlyOnly)
+  const onClearAll = () => {
+    onFilterChange(CLEAR_ALL_FILTERS)
+    if (listMode === 'all') setSeenRecentlyOnly(false)
+  }
   if (wait?.first) return <LoadingState label="Loading jobs…" />
   return (
     <>
@@ -41,19 +49,16 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
               tabs={routeEnabled}
               mode={listMode}
               onMode={setListMode}
-              options={serverShown ? serverList.counts?.classOptions ?? [] : (listMode === 'all' && composedRows ? classOptions(composedRows) : [])}
-              classes={listClasses}
-              onClasses={setListClasses}
               recent={seenRecentlyOnly}
               onRecent={setSeenRecentlyOnly}
               windowDays={serverShown ? serverList.activeWindowDays : activeWindowDays}
               fit={fitState}
               onFitView={(view) => onFilterChange({ fitView: view })}
-              shownText={`${serverShown ? `${serverList.total} of ${serverList.counts?.baseTotal ?? serverList.total}` : `${filteredJobs.length} of ${baseRows.length}`} jobs shown`}
+              shownText={shownCountText(serverShown ? serverList.total : filteredJobs.length, viewTotal)}
               note={autoLoadNote}
             />
           )}
-          sites={sites} providers={providers} jobs={baseRows} facets={facets} applicationStore={applicationStore} activeList={listMode === 'active'} basicProfile={profile?.basicProfile} onChange={onFilterChange}
+          clear={{ enabled: canClear, onClear: onClearAll }} sites={sites} providers={providers} jobs={baseRows} facets={facets} applicationStore={applicationStore} activeList={listMode === 'active'} basicProfile={profile?.basicProfile} onChange={onFilterChange}
         />
         <BulkActionsBar
           selectedCount={selectedJobIds.size}

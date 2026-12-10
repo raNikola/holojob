@@ -28,7 +28,7 @@ export default function AIHealthStatus() {
       {Object.entries(providers).map(([name, health]) => (
         <span
           key={name}
-          className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+          className={`rounded-tag px-2.5 py-1 text-xs font-medium ${
             health.online
               ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
               : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'

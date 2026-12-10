@@ -156,7 +156,7 @@ export default function ProfileHome({ onNavigate }) {
               {d.kind === 'chips' && (
                 <ul className="mt-2 flex flex-wrap gap-1.5">
                   {d.items.map((item) => (
-                    <li key={item} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-800 dark:bg-stone-800 dark:text-stone-200">{item}</li>
+                    <li key={item} className="rounded-tag bg-stone-100 px-2.5 py-1 text-xs text-stone-800 dark:bg-stone-800 dark:text-stone-200">{item}</li>
                   ))}
                 </ul>
               )}

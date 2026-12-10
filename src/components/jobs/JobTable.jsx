@@ -114,7 +114,7 @@ function ApplyBy({ job, today }) {
 function ProviderBadge({ job }) {
   const provider = getJobProvider(job)
   if (!provider) return <span>—</span>
-  return <span className="rounded bg-stone-50 px-1.5 py-0.5 text-[11px] text-stone-500 dark:bg-stone-900 dark:text-stone-500">{sourceLabel(provider)}</span>
+  return <span className="rounded-tag bg-stone-50 px-1.5 py-0.5 text-[11px] text-stone-500 dark:bg-stone-900 dark:text-stone-500">{sourceLabel(provider)}</span>
 }
 
 const ACTION_ICON = {

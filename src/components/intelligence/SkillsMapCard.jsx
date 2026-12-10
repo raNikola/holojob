@@ -23,7 +23,7 @@ export default function SkillsMapCard({ intelligence }) {
           <Card key={key} title={label} className="!p-4">
             <div className="flex flex-wrap gap-1.5">
               {skills.map((skill) => (
-                <span key={skill} className="rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
+                <span key={skill} className="rounded-tag bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700 dark:bg-stone-800 dark:text-stone-300">
                   {skill}
                 </span>
               ))}

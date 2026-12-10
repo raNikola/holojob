@@ -129,7 +129,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
           >
             <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-stone-400">
               {column.label}
-              <span className="rounded-full bg-stone-200 px-2 py-0.5 text-stone-700 dark:bg-stone-800 dark:text-stone-300">{column.cards.length}</span>
+              <span className="rounded-tag bg-stone-200 px-2 py-0.5 text-stone-700 dark:bg-stone-800 dark:text-stone-300">{column.cards.length}</span>
             </h3>
             <ul className="space-y-2">
               {column.cards.map((card) => (

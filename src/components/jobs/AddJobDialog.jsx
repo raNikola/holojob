@@ -10,10 +10,11 @@ import { jobHash } from '../../modules/jobs/jobRoute'
 import { LABELS, applyFill, clearSuggested, fetchAdFields, previewAdAi, runAdAi, stillMissing } from '../../modules/jobs/adFill'
 import { normalizeJobUrl } from '../../modules/jobs/manualJob'
 import { Notify } from '../../context/ToastContext'
+import Modal from '../ui/Modal'
 
 /** Marks a value the page proposed; it goes away when the owner edits the field. */
 const SuggestedTag = () => (
-  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">suggested</span>
+  <span className="rounded-tag bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">suggested</span>
 )
 
 const EMPTY = {
@@ -123,19 +124,14 @@ export default function AddJobDialog({ onClose, onSaved, job = null, initial = n
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-job-title"
-      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}
+    <Modal
+      labelledBy="add-job-title"
+      onClose={onClose}
+      as="form"
+      noValidate
+      onSubmit={(event) => { event.preventDefault(); save(false) }}
+      className="flex max-w-2xl flex-col gap-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xl dark:border-stone-700 dark:bg-stone-950"
     >
-      <button type="button" className="absolute inset-0 bg-black/50" onClick={onClose} aria-label="Close" tabIndex={-1} />
-      <form
-        noValidate
-        onSubmit={(event) => { event.preventDefault(); save(false) }}
-        className="relative flex max-h-[90vh] w-full max-w-2xl flex-col gap-4 overflow-y-auto rounded-xl border border-stone-200 bg-white p-5 shadow-xl dark:border-stone-700 dark:bg-stone-950"
-      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="add-job-title" className="text-lg font-semibold text-stone-900 dark:text-stone-50">{editing ? 'Edit job' : 'Add job'}</h2>
@@ -233,7 +229,6 @@ export default function AddJobDialog({ onClose, onSaved, job = null, initial = n
           {!editing && <Button type="button" variant="secondary" disabled={busy} onClick={() => save(true)}>Save and open details</Button>}
           <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
         </div>
-      </form>
-    </div>
+    </Modal>
   )
 }

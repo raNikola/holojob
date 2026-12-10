@@ -20,7 +20,7 @@ function StatusBadge({ status }) {
     ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
     : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
   return (
-    <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${colors}`}>
+    <span className={`rounded-tag px-2 py-0.5 text-xs font-medium ${colors}`}>
       {status || 'unknown'}
     </span>
   )

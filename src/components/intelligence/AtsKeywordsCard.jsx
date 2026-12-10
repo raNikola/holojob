@@ -6,7 +6,7 @@ function KeywordSection({ title, keywords, color }) {
     <Card title={title} className="!p-4">
       <div className="flex flex-wrap gap-1.5">
         {keywords.map((kw) => (
-          <span key={kw} className={`rounded-md px-2 py-0.5 text-xs font-medium ${color}`}>
+          <span key={kw} className={`rounded-tag px-2 py-0.5 text-xs font-medium ${color}`}>
             {kw}
           </span>
         ))}

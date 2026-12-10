@@ -265,8 +265,6 @@ describe('only Keep this ad changes the saved list', () => {
     const raw = screen.raw()
     const writes = countWrites(screen.key)
     await screen.click(screen.button(/^History$/))
-    await screen.click(screen.box(/Closed \(0\)/))
-    await screen.click(screen.box(/Closed \(0\)/))
     await screen.click(screen.box(/Seen in the last 14 days/))
     await screen.click(screen.box(/Seen in the last 14 days/))
     await screen.click([...screen.container.querySelectorAll('th button')].find((b) => /title/i.test(b.textContent)))

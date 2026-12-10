@@ -3,6 +3,7 @@ import { Loader2, Send, ShieldAlert, X } from 'lucide-react'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import { cvAnalysisInput, previewCvAnalysis, runCvAnalysis } from '../../modules/cvs/cvAnalyzeApi'
+import Modal from '../ui/Modal'
 
 function Removed({ removed }) {
   const parts = [
@@ -44,9 +45,7 @@ export default function CvAnalyzeDialog({ profile, cv, force = false, onClose, o
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="cv-analyze-title">
-      <button type="button" className="absolute inset-0 bg-black/50" onClick={onClose} aria-label="Cancel" disabled={sending} />
-      <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col gap-4 overflow-y-auto rounded-xl border-2 border-amber-400 bg-white p-5 shadow-xl dark:border-amber-500 dark:bg-stone-950">
+    <Modal labelledBy="cv-analyze-title" onClose={onClose} closeLabel="Cancel" closeDisabled={sending} className="flex max-w-3xl flex-col gap-4 rounded-xl border-2 border-amber-400 bg-white p-5 shadow-xl dark:border-amber-500 dark:bg-stone-950">
         <div className="flex items-start justify-between gap-3">
           <h3 id="cv-analyze-title" className="flex items-center gap-2 font-display text-lg font-semibold text-stone-900 dark:text-stone-100">
             <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
@@ -96,7 +95,6 @@ export default function CvAnalyzeDialog({ profile, cv, force = false, onClose, o
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

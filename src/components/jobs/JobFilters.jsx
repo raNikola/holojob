@@ -1,5 +1,5 @@
 import { sourceLabel } from '../../modules/sources/sourceLabel.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import TermsInput from '../ui/TermsInput'
 import SelectField from '../ui/SelectField'
@@ -8,7 +8,6 @@ import InfoTip from '../ui/InfoTip'
 import SalaryFilter from './SalaryFilter'
 import { APPLIED_FILTER, statusFilterLabel, statusFilterOptions } from '../../modules/applications/appliedFilter'
 import {
-  CLEAR_ALL_FILTERS,
   activeFilterChips,
   getCompanyOptions,
   moreFiltersCount,
@@ -44,9 +43,42 @@ function Checkbox({ label, help, checked, onChange, className = 'self-end pb-2.5
   )
 }
 
+/**
+ * One active-filter tag (owner brief 2026-12-10). The whole filter is removed by its x. A multi-select tag carries `detail`, the full list: shown on hover and on keyboard
+ * focus (the label takes focus), so "Company: 3 selected" can be read in full. The label is truncated, so a long name never breaks the toolbar.
+ */
+function FilterChip({ chip, onRemove }) {
+  const tipId = useId()
+  return (
+    <span className="group relative inline-flex max-w-full items-center gap-1 rounded-tag border border-teal-300 bg-teal-50 py-0.5 pl-2 pr-1 text-xs text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100">
+      <span
+        tabIndex={chip.detail ? 0 : undefined}
+        aria-describedby={chip.detail ? tipId : undefined}
+        title={chip.detail ? undefined : chip.label}
+        className="max-w-[16rem] truncate focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+      >
+        {chip.label}
+      </span>
+      {chip.detail && (
+        <span id={tipId} role="tooltip" className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-max max-w-xs whitespace-normal break-words rounded-tag border border-stone-300 bg-white px-2 py-1 text-xs text-stone-800 shadow-lg group-focus-within:block group-hover:block dark:border-stone-600 dark:bg-stone-900 dark:text-stone-100">
+          {chip.detail}
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label={`Remove filter ${chip.label}`}
+        onClick={onRemove}
+        className="rounded-tag p-0.5 hover:bg-teal-200 dark:hover:bg-teal-800"
+      >
+        <X className="h-3 w-3" aria-hidden="true" />
+      </button>
+    </span>
+  )
+}
+
 // `facets` is the server list's answer (`counts.facets` of /api/jobs/list): the filter panel's option lists and counts, worked out where the whole list is. Without it
 // they are worked out from `jobs`, as ever (the local list: demo data, no API).
-export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, searchNote = null, top = null }) {
+export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, searchNote = null, top = null, clear = null }) {
   const showScoreFilters = facets ? facets.hasScores : hasMatchScores(jobs)
   const [moreOpen, setMoreOpen] = useState(false)
   // Until the open animation ends the extras clip their content; afterwards dropdowns may extend past the box.
@@ -126,8 +158,8 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
           </button>
           <button
             type="button"
-            disabled={chips.length === 0}
-            onClick={() => onChange(CLEAR_ALL_FILTERS)}
+            disabled={!clear?.enabled}
+            onClick={() => clear?.onClear()}
             className="text-stone-600 hover:text-teal-700 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline dark:text-stone-400"
           >
             Clear all
@@ -144,90 +176,68 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
         className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out motion-reduce:transition-none ${moreOpen ? 'visible grid-rows-[1fr] opacity-100' : 'invisible grid-rows-[0fr] opacity-0'}`}
       >
         <div className={`min-h-0 ${moreOpen && settled ? '' : 'overflow-hidden'}`}>
-          <div className="flex flex-wrap items-start gap-x-3 gap-y-2 pt-3">
-            <div className="min-w-[10rem] flex-[1_1_10rem]">
-              <MultiSelectDropdown
-                label="Provider"
-                labelExtra={tip('provider', 'Provider')}
-                selected={normalizeMultiFilter(filters.provider)}
-                onChange={(v) => onChange({ provider: v })}
-                options={providers.map((value) => ({ value, label: sourceLabel(value) }))}
-                placeholder="All providers"
-              />
-            </div>
-            <div className="min-w-[10rem] flex-[1_1_10rem]">
-              <MultiSelectDropdown
-                label="Company"
-                labelExtra={tip('company', 'Company')}
-                selected={normalizeMultiFilter(filters.company)}
-                onChange={(v) => onChange({ company: v })}
-                options={companyOptions}
-                placeholder="All companies"
-              />
-            </div>
+          {/* One grid: every field has its label above it, the same field height and the same gaps. Source stays in the bar above, Provider (the connector) is here. */}
+          <div className="grid items-start gap-x-4 gap-y-3 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+            <MultiSelectDropdown
+              label="Provider"
+              labelExtra={tip('provider', 'Provider')}
+              selected={normalizeMultiFilter(filters.provider)}
+              onChange={(v) => onChange({ provider: v })}
+              options={providers.map((value) => ({ value, label: sourceLabel(value) }))}
+              placeholder="All providers"
+            />
+            <MultiSelectDropdown
+              label="Company"
+              labelExtra={tip('company', 'Company')}
+              selected={normalizeMultiFilter(filters.company)}
+              onChange={(v) => onChange({ company: v })}
+              options={companyOptions}
+              placeholder="All companies"
+            />
             {showScoreFilters && (
-              <>
-                <SalaryFilter
-                  className="w-[22rem] max-w-full flex-none"
-                  from={salary.from}
-                  to={salary.to}
-                  includeUnknown={filters.salaryIncludeUnknown !== false}
-                  filters={filters}
-                  profile={basicProfile}
-                  onChange={onChange}
-                />
-              </>
+              <SalaryFilter
+                className="min-w-0"
+                from={salary.from}
+                to={salary.to}
+                includeUnknown={filters.salaryIncludeUnknown !== false}
+                filters={filters}
+                profile={basicProfile}
+                onChange={onChange}
+              />
             )}
-            {/* The pair sits beside the Salary row on wide windows (top spacer = label row plus half the difference of input and checkbox heights, so they are centred on the input row); as a pair under the extras when they wrap. */}
-            <div className="flex min-w-[26rem] max-w-full flex-[1_1_auto] flex-wrap items-center gap-x-5 gap-y-2 min-[1280px]:pt-[2.3rem]">
-              {/* Wide windows: the visa box is centred in its half, the other sits at the right end; wrapped, both stay left. */}
+            <fieldset className="col-span-full flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-stone-200 pt-3 dark:border-stone-800">
+              <legend className="sr-only">Visa and listing availability</legend>
               {showScoreFilters && (
-                <div className="flex items-center min-[1280px]:flex-1 min-[1280px]:justify-center">
-                  <Checkbox
-                    className=""
-                    label="Hide jobs that need a visa"
-                    help={tip('hideNeedsVisa', 'Hide jobs that need a visa')}
-                    checked={filters.hideNeedsVisa}
-                    onChange={(v) => onChange({ hideNeedsVisa: v })}
-                  />
-                </div>
+                <Checkbox
+                  className=""
+                  label="Hide jobs that need a visa"
+                  help={tip('hideNeedsVisa', 'Hide jobs that need a visa')}
+                  checked={filters.hideNeedsVisa}
+                  onChange={(v) => onChange({ hideNeedsVisa: v })}
+                />
               )}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-[1280px]:flex-1 min-[1280px]:justify-end">
-                <Checkbox
-                  className=""
-                  label="Show ads not on the company's board"
-                  help={tip('showNotOnBoard', "Show ads not on the company's board")}
-                  checked={Boolean(filters.showNotOnBoard)}
-                  onChange={(v) => onChange({ showNotOnBoard: v })}
-                />
-                <Checkbox
-                  className=""
-                  label="Hide jobs no longer listed"
-                  help={tip('hideNoLongerListed', 'Hide jobs no longer listed')}
-                  checked={Boolean(filters.hideNoLongerListed)}
-                  onChange={(v) => onChange({ hideNoLongerListed: v })}
-                />
-              </div>
-            </div>
+              <Checkbox
+                className=""
+                label="Show ads not on the company's board"
+                help={tip('showNotOnBoard', "Show ads not on the company's board")}
+                checked={Boolean(filters.showNotOnBoard)}
+                onChange={(v) => onChange({ showNotOnBoard: v })}
+              />
+              <Checkbox
+                className=""
+                label="Hide jobs no longer listed"
+                help={tip('hideNoLongerListed', 'Hide jobs no longer listed')}
+                checked={Boolean(filters.hideNoLongerListed)}
+                onChange={(v) => onChange({ hideNoLongerListed: v })}
+              />
+            </fieldset>
           </div>
         </div>
       </div>
 
       {chips.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Active filters">
-          {chips.map((chip) => (
-            <span key={chip.key} className="inline-flex items-center gap-1 rounded-full border border-teal-300 bg-teal-50 py-0.5 pl-2.5 pr-1 text-xs text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100">
-              {chip.label}
-              <button
-                type="button"
-                aria-label={`Remove filter ${chip.label}`}
-                onClick={() => onChange(chip.patch)}
-                className="rounded-full p-0.5 hover:bg-teal-200 dark:hover:bg-teal-800"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </span>
-          ))}
+          {chips.map((chip) => <FilterChip key={chip.key} chip={chip} onRemove={() => onChange(chip.patch)} />)}
         </div>
       )}
     </div>
