@@ -224,10 +224,12 @@ export function composeJobList({ stored = [], server = null, applications = null
     // A muted company (owner brief 2026-12-10): hidden from Active, nothing else changes. Saved, Applied and Keep ads (`protectedAd`) and hand-entered ones are never hidden.
     entry.muted = mutedKeys?.size > 0 && !entry.row.manualEntry && mutedKeys.has(employerKey(entry.row.company))
     entry.history = historyStateOf(entry.row, { protectedAd: entry.protectedAd, now, windowDays: activeWindowDays })
-    // `protectedAd` goes on the rows that carry a history state, so the default "not on the board" filter does not hide a protected ad (Saved, application, Keep) it is not told about.
+    // `protectedAd` goes on every protected row (Saved, application, Keep), with or without a history state: the default "not on the board" filter must not hide it, and
+    // the Recommended window needs it to show a Saved / Keep ad outside the window and to count none of them in it (it was only set with a history state, so an open
+    // Saved ad had no flag and Recommended showed 200 of 200 instead of 200 + the protected ads).
     entry.shownRow = entry.history.state
       ? { ...entry.row, historyState: entry.history.state, historyReason: entry.history.reason, ...(entry.protectedAd ? { protectedAd: true } : {}) }
-      : entry.row
+      : entry.protectedAd ? { ...entry.row, protectedAd: true } : entry.row
     if (entry.muted) entry.shownRow = { ...entry.shownRow, mutedCompany: true } // for History / All; no status is written
     return entry
   })

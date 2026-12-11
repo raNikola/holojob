@@ -1,0 +1,97 @@
+// Recommended through the REAL list route (owner brief 2026-12-11, work package "sources"): the window of Settings matchTarget ads plus the Saved and Keep ads, which take no
+// place. A Saved ad outside the window must be shown and counted (N + 1); unsave leaves it; Applied goes to History and the window refills. Over a temp data dir.
+import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { clearListIndex, handleJobsListRequest } from '../../scripts/job-list.js'
+
+const NOW = Date.parse('2026-11-20T12:00:00Z')
+const DAY = 86400000
+const iso = (ms) => new Date(NOW - ms).toISOString()
+const TARGET = 3
+const SETTINGS = { minFitScore: 50, matchTarget: TARGET }
+let root
+
+// Ads a..h, job-ops scores 90 down to 55: the window is the three best (a, b, c); d..h are open and outside it.
+const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+const scored = (id, i) => ({
+  jobId: id, title: `Product Manager ${id}`, company: `Co ${id}`, location: 'Remote', site: 'linkedin', provider: 'jobspy', jobUrl: `https://x.example/${id}`, description: `Ad text ${id}. `.repeat(20),
+  isRemote: true, matchScore: 70, matchLabel: 'Good', priority: 'P1', applyRecommendation: 'Maybe', blockedBy: [], dataStatus: 'ok', jobopsScore: 90 - i * 5,
+  datePosted: iso(DAY), firstSeen: iso(2 * DAY),
+})
+const routeRow = (row) => ({
+  jobId: row.jobId, title: row.title, company: row.company, location: row.location, jobUrl: row.jobUrl, provider: row.provider, site: row.site, isRemote: true, datePosted: row.datePosted,
+  salary: null, expiresAt: null, firstSeen: row.firstSeen, lastSeen: iso(DAY), closedAt: null, absentSince: null, class: 'found', reason: 'found', reasonCode: null, from: 'ledger', copyGroup: null, matchScore: null,
+})
+const ROWS = IDS.map(scored)
+
+function write(rel, value) {
+  const file = path.join(root, rel)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(value))
+}
+const state = (jobs) => write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: Object.fromEntries(Object.entries(jobs).map(([id, s]) => [`url:https://x.example/${id}`, { jobId: id, status: 'new', statusAt: iso(0), keep: false, ...s }])) })
+
+beforeEach(() => {
+  clearListIndex()
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'recommended-route-'))
+  write('data/jobs/scored_jobs.json', { meta: { generatedAt: iso(0) }, jobs: ROWS })
+})
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
+
+const spawnFn = () => {
+  const child = new EventEmitter()
+  child.stdout = new EventEmitter()
+  setImmediate(() => { child.stdout.emit('data', Buffer.from(JSON.stringify({ ok: true, meta: { filteredFile: 'ok', counts: {} }, rows: ROWS.map(routeRow) }))); child.emit('close', 0) })
+  return child
+}
+
+/** One GET of the real route, the way the screen asks for the Recommended tab. */
+function ask(params) {
+  return new Promise((resolve, reject) => {
+    const res = { statusCode: 200, setHeader() {}, end(text) { resolve(JSON.parse(text)) } }
+    const url = `/api/jobs/list?${new URLSearchParams({ mode: 'active', filters: JSON.stringify({ fitView: 'recommended' }), ...params })}`
+    handleJobsListRequest({ method: 'GET', url }, res, '/api/jobs/list', {
+      root, spawnFn, ensureView: async () => {}, readPageSize: async () => 50, readWindowDays: async () => 14, readSettings: async () => SETTINGS, now: () => NOW,
+    }).then(() => {}, reject)
+  })
+}
+/** The ids of the Recommended tab, and its badge (the figure of the Analytics card). */
+async function recommended() {
+  clearListIndex()
+  const list = await ask({ ids: '1' })
+  const counts = (await ask({})).counts
+  return { ids: [...list.ids].sort(), badge: counts.stats.recommended, total: list.total }
+}
+
+describe('Recommended through the list route', () => {
+  it('holds the window of matchTarget ads and nothing else when no ad is Saved or Keep', async () => {
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c'], badge: TARGET, total: TARGET })
+  })
+
+  it('a Saved ad outside the window is shown on top of it (N + 1) and leaves when unsaved', async () => {
+    state({ f: { status: 'saved' } })
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c', 'f'], badge: TARGET + 1, total: TARGET + 1 })
+    state({ f: { status: 'new' } })
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c'], badge: TARGET, total: TARGET })
+  })
+
+  it('a Keep ad outside the window is shown on top of it (N + 1) and leaves when the Keep is taken off', async () => {
+    state({ h: { keep: true } })
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c', 'h'], badge: TARGET + 1, total: TARGET + 1 })
+    state({ h: { keep: false } })
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c'], badge: TARGET, total: TARGET })
+  })
+
+  it('a Saved ad inside the window takes no place: the window refills with the next ad', async () => {
+    state({ a: { status: 'saved' } })
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c', 'd'], badge: TARGET + 1, total: TARGET + 1 })
+  })
+
+  it('an Applied ad leaves Recommended (it is in History) and the window refills', async () => {
+    state({ a: { status: 'applied_manually' } })
+    expect(await recommended()).toEqual({ ids: ['b', 'c', 'd'], badge: TARGET, total: TARGET })
+  })
+})
