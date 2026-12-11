@@ -154,7 +154,11 @@ export async function mountScreen({ stored = [], file = '../../../src/components
   if (!keepStorage) {
     localStorage.clear()
     sessionStorage.clear() // the screen's open tab
-    storage.saveJobs({ meta: {}, jobs: stored, filters: { ...storage.getDefaultJobsState().filters, showNotOnBoard: true, ...filters }, importedAt: 'first' }, localStorage)
+    const start = { ...storage.getDefaultJobsState().filters, showNotOnBoard: true, ...filters }
+    storage.saveJobs({ meta: {}, jobs: stored, filters: start, importedAt: 'first' }, localStorage)
+    // Both tabs start from the same filters here, so a tab switch swaps nothing (each tab has its own state; the memory's own tests cover the swap)
+    const memory = await import('../../../src/modules/jobs/filterMemory.js')
+    memory.writeMemory(['active', 'all'].reduce((all, mode) => memory.remember(all, mode, start, false), {}))
   }
   const { default: Screen } = await import(/* @vite-ignore */ file)
   const { ProfileProvider } = await import('../../../src/context/ProfileContext.jsx')

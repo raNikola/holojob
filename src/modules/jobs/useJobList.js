@@ -60,12 +60,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   const changeListMode = useCallback((next) => {
     if (next === listMode) return
     memoryRef.current = remember(memoryRef.current, listMode, state.filters, seenRecentlyOnly)
-    // a tab never visited in this session keeps the filters on screen (nothing of its own to put back); a visited one gets its own
-    if (!memoryRef.current[next]) {
-      setSeenRecentlyOnly(false)
-      setListMode(next)
-      return
-    }
+    // each tab has its own state: what it remembers, else the defaults (never the other tab's filters)
     const back = recall(memoryRef.current, next)
     setState((prev) => (isRemembered({ [next]: memoryRef.current[next] }, next, prev.filters, back.recent) ? prev : updateFilters(prev, back.filters))) // same filters: no new state, so the list is not saved again
     setSeenRecentlyOnly(back.recent)
