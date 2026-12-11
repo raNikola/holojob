@@ -58,12 +58,17 @@ function ask(params) {
     }).then(() => {}, reject)
   })
 }
-/** The ids of the Recommended tab, and its badge (the figure of the Analytics card). */
+/**
+ * The ids of the Recommended tab and every figure the screen shows for it: the tab badge (`counts.fit.recommended`), "Showing N of M" (`total` and `counts.viewTotal`),
+ * the Analytics card (`counts.stats.recommended`) and the figures row (`counts.figures.active.recommended`). They must all say the same number.
+ */
 async function recommended() {
   clearListIndex()
   const list = await ask({ ids: '1' })
-  const counts = (await ask({})).counts
-  return { ids: [...list.ids].sort(), badge: counts.stats.recommended, total: list.total }
+  const { counts, total } = await ask({})
+  const figures = [counts.fit.recommended, counts.viewTotal, counts.stats.recommended, counts.figures.active.recommended]
+  expect(new Set([...figures, total, list.total]).size).toBe(1)
+  return { ids: [...list.ids].sort(), badge: counts.fit.recommended, total: list.total }
 }
 
 describe('Recommended through the list route', () => {
