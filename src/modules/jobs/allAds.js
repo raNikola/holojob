@@ -130,13 +130,6 @@ function storeState(applications) {
   return 'loading'
 }
 
-/** Every job with an application, voided ones too: the owner worked on it. */
-function jobsWithApplications(store) {
-  const ids = new Set()
-  for (const app of Object.values(store?.applications ?? {})) if (app.posting?.jobId) ids.add(app.posting.jobId)
-  return ids
-}
-
 /** The stored and route row of each ad. Stored rows in their own order, then server-only rows by id, so the route's order plays no part. */
 function pairRows(stored, server) {
   const handEntered = new Set(stored.filter((job) => job.manualEntry).map((job) => identityJobUrl(job.jobUrl)).filter(Boolean))
@@ -206,19 +199,19 @@ export function composeJobList({ stored = [], server = null, applications = null
   const now = toTime(reference)
   if (now === null) throw new TypeError('composeJobList needs the current time as `reference`')
   const state = storeState(applications)
-  const applied = state === 'ready' ? jobsWithApplications(applications.store) : new Set()
-  const appliedNow = state === 'ready' ? appliedJobIds(applications.store) : new Set() // a non-voided application: what the owner sees as Applied
+  // A non-voided application: what the owner sees as Applied. A voided one protects nothing (owner decision 2026-12-11); its record stays in the store and in the Tracker's history.
+  const appliedNow = state === 'ready' ? appliedJobIds(applications.store) : new Set()
 
   const entries = pairRows(stored, server).map(({ local, route }) => {
     const entry = { local, row: mergeRow(local, route) }
     const serverState = jobStateDoc?.jobs?.[jobMatchKey(entry.row)] ?? null
     const status = serverState?.status ?? local?.status ?? null
-    entry.applied = applied.has(entry.row.jobId) || applied.has(route?.jobId)
+    entry.applied = appliedNow.has(entry.row.jobId) || appliedNow.has(route?.jobId)
     entry.worked = hasUserData(local) || entry.applied || serverState?.keep === true || (status !== null && status !== 'new')
     // Applied leaves the Active list (owner decision 2026-12-09): a non-voided application, or the stored status. Everything else about the ad is unchanged.
     entry.leavesAsApplied = appliedNow.has(entry.row.jobId) || appliedNow.has(route?.jobId) || status === APPLIED_STATUS || local?.status === APPLIED_STATUS
     entry.eligible = isEligible(entry, now, activeWindowDays)
-    // Saved, an application or Keep (owner decision 2026-11-26). The server stores a hand-applied ad as `new` (applied is derived), so the
+    // Saved, an application (not a voided one) or Keep (owner decisions 2026-11-26, 2026-12-11). The server stores a hand-applied ad as `new` (applied is derived), so the
     // stored row's own mark counts as well.
     entry.protectedAd = entry.applied || PROTECTED_STATUSES.has(status) || local?.status === 'applied_manually' || local?.keptByUser === true || serverState?.keep === true
     // A muted company (owner brief 2026-12-10): hidden from Active, nothing else changes. Saved, Applied and Keep ads (`protectedAd`) and hand-entered ones are never hidden.

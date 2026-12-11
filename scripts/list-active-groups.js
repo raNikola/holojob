@@ -18,6 +18,7 @@ import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
 import { readMutedKeys } from './company-mutes.js'
+import { appliedJobIds } from '../src/modules/applications/appliedFilter.js'
 import { hasUserData, importJobsFromFile, jobMatchKey } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { listGroupOf } from '../src/modules/jobs/fitTier.js'
@@ -46,7 +47,7 @@ const result = queryJobList({
   activeWindowDays: (fs.existsSync(`${DATA_ROOT}/data/ai/settings.json`) ? read('data/ai/settings.json').activeWindowDays : null) ?? 14, // the default of ai_gate.DEFAULT_SETTINGS when Settings holds none
 })
 // Applied, Saved or Keep (owner decision 2026-12-05): these go first in the paid steps. Rejected is not one of them.
-const appliedIds = new Set(Object.values(store?.applications ?? {}).map((app) => app.posting?.jobId).filter(Boolean))
+const appliedIds = appliedJobIds(store) // non-voided applications only: a voided one protects nothing (owner decision 2026-12-11)
 const PROTECTED = new Set(['saved', 'applied_manually'])
 const ownerProtected = (row) => {
   const state = stateDoc?.jobs?.[jobMatchKey(row)]

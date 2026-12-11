@@ -100,3 +100,45 @@ describe('Recommended through the list route', () => {
     expect(await recommended()).toEqual({ ids: ['b', 'c', 'd'], badge: TARGET, total: TARGET })
   })
 })
+
+// A voided application protects nothing (owner decision 2026-12-11): only Saved and Keep stand outside the window; an Applied ad (a non-voided application) is in History only.
+// Written over the real route's own store file, with the real fold deciding what is voided.
+function applications(apps) {
+  write('data/applications/applications.json', {
+    version: 1,
+    requests: {},
+    applications: Object.fromEntries(apps.map(({ id, jobId, voided }) => [id, {
+      id, schemaVersion: 1, createdAt: iso(DAY), posting: { jobId, title: `Product Manager ${jobId}`, company: `Co ${jobId}`, capturedAt: iso(DAY) },
+      attempt: { channel: 'company_site', channelDetail: '', applicationUrl: '', appliedDate: '2026-11-18', cv: null },
+      events: voided ? [{ id: `${id}-v`, seq: 1, type: 'application_voided', date: '2026-11-19', data: {} }] : [],
+    }])),
+  })
+}
+
+describe('a voided application in Recommended', () => {
+  it('does not put an ad outside the window, nor take it out of the window', async () => {
+    applications([{ id: 'app1', jobId: 'f', voided: true }, { id: 'app2', jobId: 'b', voided: true }])
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c'], badge: TARGET, total: TARGET })
+  })
+
+  it('an application that is not voided still sends the ad to History, while a voided one beside it does not', async () => {
+    applications([{ id: 'app1', jobId: 'a', voided: false }, { id: 'app2', jobId: 'f', voided: true }])
+    expect(await recommended()).toEqual({ ids: ['b', 'c', 'd'], badge: TARGET, total: TARGET })
+  })
+
+  it('a voided application plus Saved: the ad is outside the window because of Saved alone', async () => {
+    applications([{ id: 'app1', jobId: 'f', voided: true }])
+    state({ f: { status: 'saved' } })
+    expect(await recommended()).toEqual({ ids: ['a', 'b', 'c', 'f'], badge: TARGET + 1, total: TARGET + 1 })
+  })
+
+  it('leaves the voided record untouched and the ad in History', async () => {
+    applications([{ id: 'app1', jobId: 'f', voided: true }])
+    const file = path.join(root, 'data/applications/applications.json')
+    const before = fs.readFileSync(file, 'utf-8')
+    await recommended()
+    expect(fs.readFileSync(file, 'utf-8')).toBe(before)
+    const history = await ask({ mode: 'all', ids: '1', filters: '{}' })
+    expect(history.ids).toContain('f')
+  })
+})
