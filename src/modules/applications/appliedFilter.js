@@ -18,6 +18,9 @@ export function appliedJobIds(store) {
   return ids
 }
 
+/** A key for the set of applied ads: it changes when an application is made, voided or restored, and not when one is edited. */
+export const appliedKey = (store) => [...appliedJobIds(store)].sort().join('|')
+
 /** True while some job is still `applied_manually` with no application in the store (not migrated yet). */
 export function hasUnmigratedApplied(jobs, store) {
   const known = new Set(Object.values(store?.applications ?? {}).map((app) => app.posting?.jobId))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appliedJobIds, hasUnmigratedApplied, statusFilterOptions } from '../../src/modules/applications/appliedFilter.js'
+import { appliedJobIds, appliedKey, hasUnmigratedApplied, statusFilterOptions } from '../../src/modules/applications/appliedFilter.js'
 import { filterJobs } from '../../src/modules/jobs/jobFilters.js'
 import { JOB_STATUSES } from '../../src/modules/jobs/jobStorage.js'
 
@@ -57,5 +57,17 @@ describe('Jobs status filter "applied"', () => {
 
   it('"applied" is not a job status a row can be set to', () => {
     expect(JOB_STATUSES).not.toContain('applied')
+  })
+})
+
+describe('appliedKey (what makes the Active list be read again)', () => {
+  it('changes when an application is made, voided or restored, and not when one is only edited', () => {
+    const base = { applications: { a1: app('a1', 'job-a') } }
+    const edited = { applications: { a1: app('a1', 'job-a', [{ seq: 1, type: 'note_added', data: {} }]) } }
+    expect(appliedKey(edited)).toBe(appliedKey(base))
+    expect(appliedKey({ applications: { ...base.applications, a2: app('a2', 'job-b') } })).not.toBe(appliedKey(base))
+    expect(appliedKey({ applications: { a1: app('a1', 'job-a', voided) } })).not.toBe(appliedKey(base))
+    expect(appliedKey({ applications: { a1: app('a1', 'job-a', restored) } })).toBe(appliedKey(base))
+    expect(appliedKey(null)).toBe('')
   })
 })

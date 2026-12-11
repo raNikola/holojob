@@ -26,10 +26,10 @@ describe('NAV_GROUPS', () => {
   })
 
   it('a retired view id lands on its new place and sets the tab it opens on, so no refresh shows a blank screen', async () => {
-    const { resolveView, loadInitialView, loadJobsTab, loadSourcesTab, isShellView } = await import('../../src/modules/appNavigation')
+    const { resolveView, loadInitialView, loadJobsTab, loadSourcesTab, loadCvsTab, isShellView } = await import('../../src/modules/appNavigation')
     const profile = { meta: { onboardingComplete: true } }
     sessionStorage.clear()
-    for (const [old, view, check] of [['activity', 'jobs', () => loadJobsTab() === 'activity'], ['companies', 'sources', () => loadSourcesTab() === 'companies'], ['source-performance', 'sources', () => loadSourcesTab() === 'performance']]) {
+    for (const [old, view, check] of [['activity', 'jobs', () => loadJobsTab() === 'activity'], ['companies', 'sources', () => loadSourcesTab() === 'companies'], ['source-performance', 'sources', () => loadSourcesTab() === 'performance'], ['my-cvs', 'cvs', () => loadCvsTab() === 'master'], ['resumes', 'cvs', () => loadCvsTab() === 'tailored']]) {
       sessionStorage.clear()
       expect(resolveView(old)).toBe(view)
       expect(check()).toBe(true)
@@ -40,6 +40,10 @@ describe('NAV_GROUPS', () => {
       expect(isShellView(landed)).toBe(true)
     }
     expect(resolveView('jobs')).toBe('jobs')
+    expect(NAV_ITEMS.filter((item) => item.label === 'CVs')).toHaveLength(1)
+    expect(NAV_ITEMS.some((item) => ['my-cvs', 'resumes'].includes(item.id))).toBe(false)
+    expect(NAV_GROUPS.find((group) => group.title === 'Candidate').items).toContain(VIEWS.CVS)
+    expect(NAV_GROUPS.flatMap((group) => group.items).filter((id) => id === VIEWS.CVS)).toHaveLength(1)
     expect(resolveView(null)).toBe(null)
   })
 

@@ -93,6 +93,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
           onJobUpdated={handleJobUpdated}
           selectedJobIds={selectedJobIds}
           classView={useComposed}
+          matchFirst={!(listMode === 'active' && (state.filters.fitView ?? 'all') === 'all')}
           reference={reference}
           onAddFromRow={onAddFromRow}
           onToggleSelect={handleToggleSelect}

@@ -2,6 +2,8 @@
 // stamps `qualification` ("matched" | "unclear" | "blocked"), `matchPercent`, `matchCoverage` and `requirementMarks`; this file only names the band,
 // the same way its `band()` does.
 
+import { isNotRead } from './matchScore.js'
+
 /** The defaults of the two thresholds (Settings matchHighPercent / matchMainPercent, edited on the Jobs page; owner decision 2026-12-09). */
 export const DEFAULT_MATCH_CUTS = Object.freeze({ high: 90, main: 65 })
 
@@ -18,10 +20,15 @@ export const withMatchCuts = (rows, cuts) => (cuts ? rows.map((row) => (Number.i
 /** The Jobs page's band tabs beside Recommended (the lower threshold and more) and All active. 'main' is the band between the two thresholds; it overlaps Recommended, which is not exclusive. */
 export const MATCH_VIEWS = ['high', 'main', 'unclear', 'low']
 
-/** "high" | "main" | "low" | "unclear" | "blocked", or null for an ad not matched yet. A blocked row is blocked whatever was stamped before. */
+/**
+ * "high" | "main" | "low" | "unclear" | "blocked", or null for an ad not matched yet. A blocked row is blocked whatever was stamped before.
+ * Not read, not matched yet, unclear (owner brief 2026-12-10): an ad with no usable text (`isNotRead`) is "not matched yet" (null) and keeps its Not read badge, whatever was
+ * stamped before: a stored `unclear` on such an ad (older versions of qualification.py stamped one) is read as null here, with no rewrite of the record. Unclear is only
+ * matching done on usable text whose requirements give no conclusion.
+ */
 export function matchBandOf(row) {
   if ((row?.blockedBy || []).length > 0 || row?.applyRecommendation === 'Blocked' || row?.qualification === 'blocked') return 'blocked'
-  if (row?.qualification === 'unclear') return 'unclear'
+  if (row?.qualification === 'unclear') return isNotRead(row) ? null : 'unclear'
   const percent = row?.matchPercent
   if (row?.qualification !== 'matched' || !Number.isInteger(percent)) return null
   const cuts = row.matchCuts ?? DEFAULT_MATCH_CUTS

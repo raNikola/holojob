@@ -43,10 +43,15 @@ export const rankGroupOf = (row) => (fitScoreOf(row) === null ? RANK_NOT_SCORED 
 // The match bands come first (owner spec 2026-12-08: the Fit Score orders within a band); an ad below the lower threshold sits after the ads not matched yet.
 const BAND_INDEX = { high: -3, main: -2, unclear: -1, low: 0.5 }
 
-/** The two sort fields the default order takes from the ranking: the group index (lowest first) and the score as a descending key in 0..1 (0 first). */
-export function rankKey(row) {
+/**
+ * The two sort fields the default order takes from the ranking: the group index (lowest first) and the score as a descending key in 0..1 (0 first).
+ * `matchFirst` false is the order of the All active tab (owner brief 2026-12-10): the Fit score alone, no Match band in front (a Fit 88 above a Fit 3 whatever its
+ * Match range), the rows without a Fit score after the scored ones. Recommended and the Match tabs keep `matchFirst` true.
+ */
+export function rankKey(row, matchFirst = true) {
   const score = rankScoreOf(row)
-  return [BAND_INDEX[matchBandOf(row)] ?? RANK_INDEX[rankGroupOf(row)], score === null ? 1 : (100 - score) / 100]
+  const group = matchFirst ? (BAND_INDEX[matchBandOf(row)] ?? RANK_INDEX[rankGroupOf(row)]) : RANK_INDEX[rankGroupOf(row)]
+  return [group, score === null ? 1 : (100 - score) / 100]
 }
 
 /**
@@ -64,9 +69,10 @@ export function rankBasis(row, adjustmentNote = '') {
 }
 
 /** The group a row sits in under the default order (`jobTableModel.defaultSortKey`): closed, blocked, or its rank group. */
-export function defaultGroupOf(row) {
+export function defaultGroupOf(row, matchFirst = true) {
   if (isClosedAd(row)) return 'closed'
   if ((row?.blockedBy || []).length > 0) return 'blocked'
+  if (!matchFirst) return rankGroupOf(row)
   const band = matchBandOf(row)
   return BAND_INDEX[band] === undefined ? rankGroupOf(row) : `match_${band}`
 }
@@ -80,9 +86,9 @@ const GROUP_HEADING = {
 }
 
 /** The heading above row `index` in the default order: the group's heading where the group starts, else null. */
-export function groupHeading(rows, index) {
-  const group = defaultGroupOf(rows[index])
-  if (index > 0 && defaultGroupOf(rows[index - 1]) === group) return null
+export function groupHeading(rows, index, matchFirst = true) {
+  const group = defaultGroupOf(rows[index], matchFirst)
+  if (index > 0 && defaultGroupOf(rows[index - 1], matchFirst) === group) return null
   const { high, main } = rows[index]?.matchCuts ?? DEFAULT_MATCH_CUTS
   if (group === 'match_high') return `Match ${high}% or more`
   if (group === 'match_main') return `Match ${main} to ${high - 1}%`

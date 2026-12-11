@@ -243,6 +243,7 @@ export default function JobTable({
   onAddFromRow,
   reference,
   server = null,
+  matchFirst = true, // false on All active (the Fit score alone orders it; owner brief 2026-12-10)
 }) {
   // `server` is the list as the server pages it (src/modules/jobs/serverList.js): the rows arrive in the server's order, the sort and Show more are asked of the
   // server, and the table sorts, cuts and counts nothing itself. Without it (demo data, no API) the table works from the whole list it is given, as ever.
@@ -258,10 +259,10 @@ export default function JobTable({
   // The whole list is sorted first; only then is a batch taken from it. The list's other uses read the whole list too.
   const jobs = useMemo(() => {
     if (server) return unsortedJobs // already in the server's order
-    return orderRows(unsortedJobs, sort, today) // the default sort is told by identity: any click replaces it, even back to the same column
-  }, [unsortedJobs, sort, today, server])
+    return orderRows(unsortedJobs, sort, today, { matchFirst }) // the default sort is told by identity: any click replaces it, even back to the same column
+  }, [unsortedJobs, sort, today, server, matchFirst])
   const visibleJobs = jobs // every row it is given: with the server's list the server pages, without it (demo data, no API) the list is small
-  const headingAt = (index) => (sort === DEFAULT_SORT ? groupHeading(visibleJobs, index) : null)
+  const headingAt = (index) => (sort === DEFAULT_SORT ? groupHeading(visibleJobs, index, matchFirst) : null)
   const showScores = server ? server.hasScores : hasMatchScores(jobs)
   const showProvider = server ? server.hasProvider : jobs.some((j) => getJobProvider(j))
   const selectable = useMemo(() => selectableIds(jobs, triage), [jobs, triage])

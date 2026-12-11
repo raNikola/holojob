@@ -8,7 +8,7 @@ export const NAV_GROUPS = [
   { id: 'overview', title: null, items: [VIEWS.DASHBOARD] },
   { id: 'work', title: 'Work', items: [VIEWS.JOBS, VIEWS.APPLICATIONS, VIEWS.SOURCES, VIEWS.OUTREACH] },
   { id: 'candidate', title: 'Candidate', items: [VIEWS.PROFILE, VIEWS.INTELLIGENCE, VIEWS.CVS, VIEWS.CAREER_STRATEGY] },
-  { id: 'tools', title: 'Tools', items: [VIEWS.RESUMES, VIEWS.AI_COMMAND, VIEWS.QUALITY] },
+  { id: 'tools', title: 'Tools', items: [VIEWS.AI_COMMAND, VIEWS.QUALITY] },
   { id: 'settings', title: null, items: [VIEWS.SETTINGS], pinned: true },
 ]
 

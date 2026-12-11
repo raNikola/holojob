@@ -276,6 +276,12 @@ def blocked(row: dict) -> bool:
     return bool(row.get("blockedBy"))
 
 
+def usable_text(row: dict) -> bool:
+    """Whether the ad has text to read: false for a scored row the scorer marked `not_read` (empty or unreadable description; owner 2026-12-10). Such an ad is
+    not matched yet, never Unclear: nothing was read, so nothing can be unclear. src/modules/jobs/matchScore.js `isNotRead` says the same."""
+    return not (row.get("readStatus") == "not_read" or row.get("dataStatus") == "not_read" or row.get("matchLabel") == "Not read")
+
+
 def needs_call(row: dict) -> bool:
     """A read, not Blocked ad with mandatory requirements to check. Without any the state needs no model; a Blocked ad is Blocked already."""
     return bool((row.get("llmFacts") or {}).get("_fingerprint")) and not blocked(row) and bool(musts(row))
@@ -283,13 +289,13 @@ def needs_call(row: dict) -> bool:
 
 def decide(row: dict, entry: dict | None) -> dict | None:
     """{"state", "percent", "coverage", "marks", "conditions", "why"} of a SCORED row with its stored answer, or None when the ad is not qualified yet
-    (unread, or unasked).
+    (unread, without usable text, or unasked).
 
     Blocked: the eligibility rules, nothing else (a professional requirement never disqualifies). Unclear: an unconfirmed hard condition, no
     requirement a record can answer, or coverage under MIN_COVERAGE. Else matched, at `percent`."""
     if blocked(row):
         return {"state": BLOCKED, "percent": None, "coverage": None, "marks": [], "conditions": [], "why": []}
-    if not (row.get("llmFacts") or {}).get("_fingerprint"):
+    if not usable_text(row) or not (row.get("llmFacts") or {}).get("_fingerprint"):
         return None
     items = musts(row)
     if items and entry is None:

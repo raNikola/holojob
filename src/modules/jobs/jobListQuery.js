@@ -117,7 +117,9 @@ export function queryJobList({
   const matching = hasMatches(base)
   const cut = { matching, target: ranking?.matchTarget }
   const filtered = fitViewCut(beforeFitView, effective.fitView, line, cut)
-  const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()))
+  // Order (owner brief 2026-12-10): All active is by the Fit score alone (no Match band in front, Match stays a badge); Recommended, the Match tabs and History keep the Match bands first.
+  const matchFirst = !(mode === 'active' && (effective.fitView ?? 'all') === 'all')
+  const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()), { matchFirst })
 
   // The "M" of "Showing N of M jobs" is the rows of the view before the owner's filters. With none set (and, in History, no class or "seen recently" control) that is the very
   // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).

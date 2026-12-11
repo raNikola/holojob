@@ -41,10 +41,10 @@ export const neutralOrder = (rows) => rows
 /**
  * The ranking part of the default order (owner decision 2026-12-01, replaces P3's coverage order): the rank group of `listRanking.js`
  * (ads with a job-ops fit score, then ads without one), the score highest first, then the neutral order. It only orders: no score, category or
- * verdict changes. Only the default sort uses this: a sort the owner picked is left as it is.
+ * verdict changes. Only the default sort uses this: a sort the owner picked is left as it is. `matchFirst` false: no Match band first (the All active tab, `orderRows`).
  */
-export function defaultOrder(rows) {
-  return rows.map((row) => ({ row, key: rankKey(row) }))
+export function defaultOrder(rows, matchFirst = true) {
+  return rows.map((row) => ({ row, key: rankKey(row, matchFirst) }))
     .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || neutralCompare(a.row, b.row))
     .map((entry) => entry.row)
 }
@@ -56,8 +56,8 @@ export function defaultOrder(rows) {
  * postedTime, jobId]`, each 0/1 flag with 0 first, the score key 1 without a score, and `postedTime` null last. Pure; the Jobs screen and the
  * server both use it.
  */
-export function defaultSortKey(row) {
-  const [group, scoreKey] = rankKey(row)
+export function defaultSortKey(row, matchFirst = true) {
+  const [group, scoreKey] = rankKey(row, matchFirst)
   return [
     isClosedAd(row) ? 1 : 0,
     (row?.blockedBy || []).length > 0 ? 1 : 0,
@@ -84,7 +84,7 @@ function compareDefaultKeys(ka, kb) {
  * made ONCE per row and the rows are sorted by their keys: the same order, and on a list of thousands of ads (a server list with the absent search-source ads scored) 4 s
  * became a few tens of milliseconds.
  */
-export const orderDefault = (rows) => rows.map((row) => ({ row, key: defaultSortKey(row) })).sort((a, b) => compareDefaultKeys(a.key, b.key)).map((entry) => entry.row)
+export const orderDefault = (rows, matchFirst = true) => rows.map((row) => ({ row, key: defaultSortKey(row, matchFirst) })).sort((a, b) => compareDefaultKeys(a.key, b.key)).map((entry) => entry.row)
 
 /** The columns a picked sort can use (the table's headers). `deadline` needs the day: see `orderRows`. */
 export const SORT_COLUMNS = {
@@ -107,8 +107,8 @@ export const DEFAULT_SORT = { key: 'tier', dir: 'desc' }
  * so rows with an equal value always come in the same order (owner-visible change 2026-11-24: before, ties followed the arrival order of the list,
  * which differs between a browser and a server). `today` is the day string the deadline column reads.
  */
-export function orderRows(rows, sort, today) {
-  if (!sort || sort === DEFAULT_SORT) return orderDefault(rows)
+export function orderRows(rows, sort, today, { matchFirst = true } = {}) {
+  if (!sort || sort === DEFAULT_SORT) return orderDefault(rows, matchFirst)
   const columns = { ...SORT_COLUMNS, deadline: { ...SORT_COLUMNS.deadline, value: (j) => deadlineSortValue(j, today) } }
   return sortRows(neutralOrder(rows), sort, columns)
 }

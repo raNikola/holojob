@@ -747,6 +747,22 @@ describe('Applied ads are not in the Active list (owner decision 2026-12-09)', (
     expect(ids(result.active)).toEqual(['gone'])
   })
 
+  it('the Saved / Applied / Keep retention never overrides the Applied exclusion: an applied ad that is also Saved, Keep, closed or absent is not in Active; Saved and Keep alone are', () => {
+    const stored = [
+      local('both', { status: 'saved', keptByUser: true }), local('hand-kept', { status: 'applied_manually', keptByUser: true }),
+      local('closed-app', { status: 'saved' }), local('absent-app', { keptByUser: true }), local('saved-closed', { status: 'saved' }), local('kept-absent', { keptByUser: true }),
+    ]
+    const server = [route('both'), route('hand-kept'), route('closed-app', 'closed'), route('absent-app', 'absent', { lastSeen: ago(200 * DAY) }), route('saved-closed', 'closed'), route('kept-absent', 'absent', { lastSeen: ago(200 * DAY) })]
+    const result = shown({ stored, server, applications: withApplications('both', 'closed-app', 'absent-app') })
+    expect(ids(result.active).sort()).toEqual(['kept-absent', 'saved-closed'])
+    expect(ids(result.all)).toEqual(expect.arrayContaining(['both', 'hand-kept', 'closed-app', 'absent-app']))
+  })
+
+  it('an application that names the route id of a copy the browser stores under another id still takes the ad out of Active', () => {
+    const result = shown({ stored: [local('old-id', { jobUrl: 'https://x.example/same' })], server: [route('new-id', 'found', { jobUrl: 'https://x.example/same' })], applications: withApplications('new-id') })
+    expect(ids(result.active)).toEqual([])
+  })
+
   it('an applied ad that is closed or archived is History as before, and keeps its Applied status there', () => {
     const result = shown({ stored: [local('hand', { status: 'applied_manually' })], server: [route('hand', 'closed')] })
     expect(ids(result.active)).toEqual([])

@@ -8,8 +8,7 @@ export const VIEWS = {
   INTELLIGENCE: 'intelligence',
   JOBS: 'jobs',
   APPLICATIONS: 'applications',
-  RESUMES: 'resumes',
-  CVS: 'my-cvs',
+  CVS: 'cvs',
   SETTINGS: 'settings',
   CAREER_STRATEGY: 'career-strategy',
   AI_COMMAND: 'ai-command',
@@ -19,17 +18,21 @@ export const VIEWS = {
 }
 
 // Views that no longer exist, and where each one lands (owner brief 2026-12-10): Activity is the Jobs tab, and Companies and Source performance are the two tabs of
-// Sources. A saved view, an old event or an old link names the old id and is sent to the new place; nothing is ever left blank.
+// Sources, and My CVs and Resumes are the two tabs of CVs. A saved view, an old event or an old link names the old id and is sent to the new place; nothing is ever left blank.
 export const LEGACY_VIEW_TARGETS = {
   activity: { view: 'jobs', jobsTab: 'activity' },
   companies: { view: 'sources', sourcesTab: 'companies' },
   'source-performance': { view: 'sources', sourcesTab: 'performance' },
+  // CVs (owner brief 2026-12-10): My CVs is the Master CVs tab, Resumes is the Tailored CVs tab.
+  'my-cvs': { view: 'cvs', cvsTab: 'master' },
+  resumes: { view: 'cvs', cvsTab: 'tailored' },
 }
 
 export const VIEW_STORAGE_KEY = 'job-dashboard-active-view'
 export const JOBS_TAB_STORAGE_KEY = 'job-dashboard-jobs-tab'
 export const HISTORY_SEARCH_NOTE_KEY = 'job-dashboard-history-search-note'
 export const SOURCES_TAB_STORAGE_KEY = 'job-dashboard-sources-tab'
+export const CVS_TAB_STORAGE_KEY = 'job-dashboard-cvs-tab'
 export const SETTINGS_CATEGORY_STORAGE_KEY = 'job-dashboard-settings-category'
 export const OPEN_SETTINGS_EVENT = 'holojob:open-settings'
 export const OPEN_QUESTIONNAIRE_EVENT = 'holojob:open-questionnaire'
@@ -48,7 +51,6 @@ const SHELL_VIEWS = new Set([
   VIEWS.INTELLIGENCE,
   VIEWS.JOBS,
   VIEWS.APPLICATIONS,
-  VIEWS.RESUMES,
   VIEWS.CVS,
   VIEWS.SETTINGS,
   VIEWS.CAREER_STRATEGY,
@@ -78,6 +80,7 @@ export function resolveView(view) {
   if (!target) return view
   if (target.jobsTab) persistJobsTab(target.jobsTab)
   if (target.sourcesTab) persistSourcesTab(target.sourcesTab)
+  if (target.cvsTab) persistCvsTab(target.cvsTab)
   return target.view
 }
 
@@ -135,6 +138,25 @@ export function persistSourcesTab(tab) {
   } catch {
     /* ignore */
   }
+}
+
+export function persistCvsTab(tab) {
+  try {
+    sessionStorage.setItem(CVS_TAB_STORAGE_KEY, tab)
+  } catch {
+    /* ignore */
+  }
+}
+
+/** The CVs tab last open: Master CVs (the default) or Tailored CVs. */
+export function loadCvsTab() {
+  try {
+    const saved = sessionStorage.getItem(CVS_TAB_STORAGE_KEY)
+    if (saved === 'master' || saved === 'tailored') return saved
+  } catch {
+    /* ignore */
+  }
+  return 'master'
 }
 
 export function loadSourcesTab() {
@@ -246,8 +268,7 @@ export const NAV_ITEMS = [
   { id: VIEWS.JOBS, label: 'Jobs', icon: 'Briefcase' },
   { id: VIEWS.APPLICATIONS, label: 'Applications', icon: 'ClipboardList' },
   { id: VIEWS.SOURCES, label: 'Sources', icon: 'ChartColumn' },
-  { id: VIEWS.RESUMES, label: 'Resumes', icon: 'FileText' },
-  { id: VIEWS.CVS, label: 'My CVs', icon: 'FileUser' },
+  { id: VIEWS.CVS, label: 'CVs', icon: 'FileUser' },
   { id: VIEWS.CAREER_STRATEGY, label: 'Career Strategy', icon: 'Target' },
   { id: VIEWS.AI_COMMAND, label: 'AI Copilot', icon: 'MessageSquare' },
   { id: VIEWS.OUTREACH, label: 'Outreach', icon: 'Users' },
@@ -259,7 +280,7 @@ export const MOBILE_NAV_ITEMS = [
   { id: VIEWS.DASHBOARD, label: 'Home', icon: 'LayoutDashboard' },
   { id: VIEWS.JOBS, label: 'Jobs', icon: 'Briefcase' },
   { id: VIEWS.APPLICATIONS, label: 'Apps', icon: 'ClipboardList' },
-  { id: VIEWS.RESUMES, label: 'Resumes', icon: 'FileText' },
+  { id: VIEWS.CVS, label: 'CVs', icon: 'FileUser' },
   { id: VIEWS.PROFILE, label: 'Profile', icon: 'User' },
 ]
 
@@ -270,8 +291,7 @@ export const VIEW_TITLES = {
   [VIEWS.INTELLIGENCE]: 'Intelligence',
   [VIEWS.JOBS]: 'Jobs',
   [VIEWS.APPLICATIONS]: 'Applications',
-  [VIEWS.RESUMES]: 'Resumes',
-  [VIEWS.CVS]: 'My CVs',
+  [VIEWS.CVS]: 'CVs',
   [VIEWS.SETTINGS]: 'Settings',
   [VIEWS.CAREER_STRATEGY]: 'Career Strategy',
   [VIEWS.AI_COMMAND]: 'AI Copilot',

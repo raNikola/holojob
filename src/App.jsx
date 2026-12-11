@@ -10,8 +10,7 @@ import ProfileHome from './components/profile/ProfileHome'
 import CandidateIntelligenceScreen from './components/intelligence/CandidateIntelligenceScreen'
 import JobDiscoveryScreen from './components/jobs/JobDiscoveryScreen'
 import ApplicationHome from './components/applications/ApplicationHome'
-import ResumeLibrary from './components/resumes/ResumeLibrary'
-import CvLibrary from './components/cvs/CvLibrary'
+import CvsScreen from './components/cvs/CvsScreen'
 import SettingsHome from './components/settings/SettingsHome'
 import CareerStrategyScreen from './components/ai/CareerStrategyScreen'
 import AICommandCenter from './components/ai/AICommandCenter'
@@ -55,7 +54,7 @@ function AppContent() {
   useBackgroundRefresh()
 
   const setView = useCallback((asked) => {
-    const next = resolveView(asked) // a retired view id (activity, companies, source-performance) lands on its new place
+    const next = resolveView(asked) // a retired view id (activity, companies, source-performance, my-cvs, resumes) lands on its new place
     setViewState(next)
     persistView(next)
   }, [])
@@ -165,8 +164,7 @@ function AppContent() {
       )}
       {!routedJobId && activeView === VIEWS.JOBS && <JobDiscoveryScreen />}
       {!routedJobId && activeView === VIEWS.APPLICATIONS && <ApplicationHome />}
-      {!routedJobId && activeView === VIEWS.RESUMES && <ResumeLibrary onNavigate={setView} />}
-      {!routedJobId && activeView === VIEWS.CVS && <CvLibrary />}
+      {!routedJobId && activeView === VIEWS.CVS && <CvsScreen onNavigate={setView} />}
       {!routedJobId && activeView === VIEWS.CAREER_STRATEGY && <CareerStrategyScreen />}
       {!routedJobId && activeView === VIEWS.AI_COMMAND && <AICommandCenter />}
       {!routedJobId && activeView === VIEWS.OUTREACH && <OutreachDashboard />}

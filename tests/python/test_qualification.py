@@ -76,6 +76,19 @@ def test_too_little_known_is_unclear_not_a_band():
     assert q.decide({"blockedBy": []}, None) is None
 
 
+def test_an_ad_without_usable_text_is_not_matched_yet_never_unclear():
+    # owner 2026-12-10: Not read = no usable text; nothing was read, so nothing can be unclear. Blocked rules are unchanged.
+    for mark in ({"readStatus": "not_read"}, {"dataStatus": "not_read"}, {"matchLabel": "Not read"}):
+        assert q.decide(row(**mark), None) is None
+        assert q.decide(row(**mark), answered("met")) is None
+        assert q.decide(row(**mark, blockedBy=[{"kind": "language"}]), None)["state"] == q.BLOCKED
+    unread = {**row(llmFacts={"_fingerprint": "f", "requirements": []}), "readStatus": "not_read"}  # a read of an empty ad: no musts, so "nothing checkable" before
+    assert q.decide(unread, None) is None
+    assert q.decide(row(llmFacts={"_fingerprint": "f", "requirements": []}), None)["state"] == q.UNCLEAR  # usable text, nothing checkable: still Unclear
+    rows = [dict(unread)]
+    assert q.stamp(rows, q.Answers({}))["none"] == 1 and "qualification" not in rows[0]
+
+
 def test_a_first_round_answer_is_never_read_as_a_verdict():
     reqs = q.reqs_hash(row())
     assert q.Answers({"old": {"reqs": reqs, "answers": []}}).find(row())[0] is None

@@ -17,7 +17,7 @@ import { useRankingSettings } from './useRankingSettings'
 import { applyRanking, stampRanking } from './rankingLayer'
 import { GATE_SETTINGS_SAVED_EVENT } from '../ai/gateClient'
 import { applyAllControls, filterComposed, fitViewApplies, fitViewCut, listNotices } from './jobListView'
-import { appliedJobIds } from '../applications/appliedFilter'
+import { appliedJobIds, appliedKey } from '../applications/appliedFilter'
 import { filterJobs, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard, listedJobs } from './jobFilters'
 import { computeJobStats } from './jobStats'
 import { DEFAULT_SORT, SORT_COLUMNS, selectionFor } from './jobTableModel'
@@ -101,6 +101,18 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   // read again by the existing triggers; this only keeps Active -> History -> Active from showing an old status first.
   const invalidateHeld = serverList.invalidate
   useEffect(() => { invalidateHeld() }, [applications.store, jobState.doc, invalidateHeld])
+
+  // An application made or voided (Mark Applied in the drawer, the quick form, the tracker) writes only the application store: the browser's own rows do not change, so no
+  // existing trigger asks the server's Active list again, and the ad stayed on screen after it was Applied (owner brief 2026-12-10, item 4). The list is read again where it
+  // stands when the set of applied ads changes (not on the first load, and not on an edit of an application).
+  const appliedNow = applications.status === 'ready' ? appliedKey(applications.store) : null
+  const lastApplied = useRef(null)
+  useEffect(() => {
+    if (appliedNow === null) return
+    const before = lastApplied.current
+    lastApplied.current = appliedNow
+    if (before !== null && before !== appliedNow && serverOn) refreshList()
+  }, [appliedNow, serverOn, refreshList])
 
   // A new import means a new ledger: Re-scrape, Re-score, auto-refresh and the URL import all set `importedAt`.
   const lastImportedAt = useRef(state.importedAt)
