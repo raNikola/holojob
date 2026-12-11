@@ -27,6 +27,8 @@ As of 2026-11-23. The deployed image is built from `4a64657` (tag `release-20261
 
 ## Open items
 
+- **P0 - expiry check beyond Workable (owner, 2026-12-11), open:** only `jobs.workable.com` has a verified gone signal (HTTP 410); the conservative Workable rule stays as built (close only on 410, never on error, 403, 404, 5xx, redirect, 429). Next step: rank the other search sources by their share of the Recommended window (and of Saved and Keep), then verify one gone and one live ad per source, read-only, before a rule is added. LinkedIn and Glassdoor stay out unless a method within their terms exists. Details and per-source findings: DECISIONS, "Recommended window, expiry check, ...".
+- **Open - Holojob list-route 502 and slow-request count (Caddy, last 24 h):** not readable from the package sessions (the host service and journal commands are refused, Holojob's own container log holds no request lines). The owner runs it; until then it is not known whether the 502s are gone.
 - **List cleanup, owner decisions of 2026-12-05:** built, not deployed (DECISIONS, same title). Open owner question: 30 "City, XX" rows with an ambiguous code on other boards.
 - **US-resident remote ads, conditional clearance, protected-first paid order, one posting one row (2026-12-05, second set):** built, not deployed. Open owner questions: DECISIONS "Blocking, paid order and duplicates, second set of 2026-12-05".
 - **Held clearances, "able to obtain", pay once, the lost remote flag (2026-12-06):** built, not deployed. Open owner questions: DECISIONS, same title.

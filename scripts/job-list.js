@@ -349,7 +349,7 @@ function contextAnswer(index) {
 }
 
 export async function handleJobsListRequest(req, res, url, {
-  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readPageSize = null, readWindowDays = null, readMinFitScore = null,
+  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readPageSize = null, readWindowDays = null, readMinFitScore = null, readSettings = null,
   now = Date.now, demoMode = () => false,
 } = {}) {
   if (![LIST_ROUTE, AD_ROUTE, ROWS_ROUTE, CONTEXT_ROUTE].includes(url)) return false
@@ -383,7 +383,7 @@ export async function handleJobsListRequest(req, res, url, {
     }
     // The gate's settings are read once for a request: the page size and the Active period are Settings, and the tests give either by hand.
     let gate = null
-    const settings = async () => { gate ??= await gateSettings(); return gate }
+    const settings = async () => { gate ??= readSettings ? await readSettings() : await gateSettings(); return gate }
     const limit = request.ids || request.countsOnly ? null : readPageSize ? await readPageSize() : pageSizeOf(await settings())
     const windowDays = readWindowDays ? await readWindowDays() : windowDaysOf(await settings())
     // The recommended line is a view, not the list: when Settings cannot be read it is null, and the answer says the view was not applied.
