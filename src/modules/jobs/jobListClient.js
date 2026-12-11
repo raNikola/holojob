@@ -22,12 +22,11 @@ export const CONTEXT_URL = '/api/jobs/list/context'
  * the default sort (told by identity, as the table does) is sent as no sort. `today` is the browser's day for the deadline column. The page size is not a
  * parameter: it is the Settings field `jobsPageSize`, and the server answers with the one it used.
  */
-export function buildListBody({ stored, mode, offset = 0, filters = {}, classes = [], recent = false, sort = null, today = null, revision = null, ids = false, countsOnly = false }) {
+export function buildListBody({ stored, mode, offset = 0, filters = {}, recent = false, sort = null, today = null, revision = null, ids = false, countsOnly = false }) {
   return {
     mode,
     offset,
     filters: pickFilters(filters),
-    classes: [...classes],
     recent,
     sort: sort && sort !== DEFAULT_SORT ? { key: sort.key, dir: sort.dir } : null,
     ...(today === null ? {} : { today }),

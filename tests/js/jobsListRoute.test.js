@@ -109,8 +109,8 @@ describe('a page', () => {
 
   it('a filter, a class and a picked sort reach the query', async () => {
     const filters = { searchText: 'delivery', remoteOnly: false }
-    const { json } = await call(q({ mode: 'all', offset: 0, filters: JSON.stringify(filters), classes: 'absent,found', sort: JSON.stringify({ key: 'title', dir: 'asc' }) }))
-    const expected = direct({ filters, classes: ['absent', 'found'], sort: { key: 'title', dir: 'asc' }, limit: 4 })
+    const { json } = await call(q({ mode: 'all', offset: 0, filters: JSON.stringify(filters), sort: JSON.stringify({ key: 'title', dir: 'asc' }) }))
+    const expected = direct({ filters, sort: { key: 'title', dir: 'asc' }, limit: 4 })
     expect(json.rows.map((r) => r.jobId)).toEqual(expected.rows.map((r) => r.jobId))
     expect(json.total).toBe(expected.total)
     expect(json.total).toBeGreaterThan(0)

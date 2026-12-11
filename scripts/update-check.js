@@ -82,6 +82,19 @@ export function compareVersions(a, b) {
 /** True only when `latest` is strictly newer than `pinned`; an unreadable version is never newer. */
 export const isNewer = (pinned, latest) => compareVersions(pinned, latest) === -1
 
+/**
+ * A newer version whose first number is higher (a "major" step, where a package may break the code): 2.3.1 -> 3.0.0. Under 1.0 the second number counts as the first, as
+ * semver says of 0.x: 0.4.2 -> 0.5.0 is major, 0.4.2 -> 0.4.9 is not. False when either side cannot be read.
+ */
+export function isMajorNewer(pinned, latest) {
+  if (!isNewer(pinned, latest)) return false
+  const a = parseVersion(pinned).release
+  const b = parseVersion(latest).release
+  const lead = (release) => (release[0] === 0 && release.length > 1 ? [0, release[1]] : [release[0]])
+  const [x, y] = [lead(a), lead(b)]
+  return x.length === y.length ? x.some((n, i) => y[i] !== n) : true
+}
+
 // --- what is pinned -------------------------------------------------------------------------------------------------------
 
 function pinnedFromRequirements(file, direct) {
@@ -140,7 +153,7 @@ export async function checkAll(root, fetchImpl) {
     while (next < deps.length) {
       const i = next++
       const latest = await latestOf(deps[i], fetchImpl)
-      items[i] = { ...deps[i], latest, newer: isNewer(deps[i].pinned, latest) }
+      items[i] = { ...deps[i], latest, newer: isNewer(deps[i].pinned, latest), major: isMajorNewer(deps[i].pinned, latest) }
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, deps.length) }, worker))

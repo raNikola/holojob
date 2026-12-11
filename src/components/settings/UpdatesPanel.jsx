@@ -43,7 +43,7 @@ export default function UpdatesPanel() {
     setBusy(false)
     if (ok) {
       apply(data)
-      setMessage(data.newerCount > 0 ? `${data.newerCount} newer.` : 'Everything is up to date.')
+      setMessage(data.newerCount > 0 ? `${data.newerCount} newer${(data.items ?? []).some((one) => one.major) ? ' (some are major versions: they may need code changes)' : ''}.` : 'Everything is up to date.')
       const opts = updateToast(data)
       if (opts) { toast(opts); markUpdatesSeen() }
     } else {
@@ -115,7 +115,7 @@ export default function UpdatesPanel() {
                     </td>
                     <td className="py-1 pr-3 font-mono text-xs">{item.pinned}</td>
                     <td className="py-1 pr-3 font-mono text-xs">{item.latest}</td>
-                    <td className="py-1 text-xs font-medium text-amber-700 dark:text-amber-300">{item.newer ? 'Newer' : ''}</td>
+                    <td className="py-1 text-xs font-medium text-amber-700 dark:text-amber-300">{item.newer ? (item.major ? 'Newer, major' : 'Newer') : ''}</td>
                   </tr>
                 ))}
               </tbody>

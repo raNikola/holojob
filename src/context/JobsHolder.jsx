@@ -165,7 +165,7 @@ export function JobsProvider({ children }) {
   const handleRunFull = () => {
     const intelligence = loadIntelligence()
     if (!intelligence?.searchStrategy?.jobSpySearchTerms?.length) {
-      setRunToast({ kind: 'failed', title: 'Failed to start run', text: 'Run full pipeline did not start: run candidate intelligence generation first (Module 2).' })
+      setRunToast({ kind: 'failed', title: 'Failed to start run', text: 'Run full pipeline did not start: generate your candidate intelligence first.' })
       return undefined
     }
     return startRun({ mode: 'full', providers: 'serbia', country: searchCountry(profile, intelligence), intelligence, profile }, 'Run full pipeline did not start')

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  autoCheckDue, checkNow, compareVersions, describeState, isNewer, listDirectDependencies, markSeen, saveSettings, tick,
+  autoCheckDue, checkNow, compareVersions, describeState, isMajorNewer, isNewer, listDirectDependencies, markSeen, saveSettings, tick,
 } from '../../scripts/update-check.js'
 
 let root
@@ -152,5 +152,17 @@ describe('the stored state and the toast', () => {
     const row = describeState(root).items.find((i) => i.name === 'jobdrop')
     expect(row.note).toMatch(/pinned version/)
     expect(row.note).toMatch(/curl-cffi<0\.8/)
+  })
+})
+
+describe('major versions', () => {
+  it('marks a newer version whose first number is higher; under 1.0 the second number is the first', () => {
+    expect(isMajorNewer('2.3.1', '3.0.0')).toBe(true)
+    expect(isMajorNewer('2.3.1', '2.9.0')).toBe(false)
+    expect(isMajorNewer('0.4.2', '0.5.0')).toBe(true)
+    expect(isMajorNewer('0.4.2', '0.4.9')).toBe(false)
+    expect(isMajorNewer('0.9.0', '1.0.0')).toBe(true)
+    expect(isMajorNewer('3.0.0', '2.0.0')).toBe(false) // not newer at all
+    expect(isMajorNewer('not-a-version', '9.0.0')).toBe(false) // an unreadable version is never called newer
   })
 })

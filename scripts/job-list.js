@@ -1,12 +1,12 @@
 /**
  * The Jobs list on the server (docs/redesign/JOBS_LIST_SERVER_PLAN.md, P2).
  *
- *   GET /api/jobs/list?mode=active|all&offset=0[&filters=JSON][&classes=a,b][&recent=1][&sort=JSON][&today=MS][&revision=R][&ids=1]
+ *   GET /api/jobs/list?mode=active|all&offset=0[&filters=JSON][&recent=1][&sort=JSON][&today=MS][&revision=R][&ids=1]
  *       -> { ok, revision, mode, offset, limit, total, rows[], nextOffset|null, counts, meta }   one page of slim rows, in the list's order;
  *          `counts` is null from the second page on (offset above 0): the first page's counts stand
  *       -> { ok, changed: true, revision }                  when `revision` is given and the data moved since: the client says "list changed, refresh"
  *       -> { ok, revision, total, ids[], selectableIds[] }  with ids=1: every matching ad, for select-all across pages
- *   POST /api/jobs/list   { mode, offset, filters, classes, recent, sort, today, revision, ids, extraRows }
+ *   POST /api/jobs/list   { mode, offset, filters, recent, sort, today, revision, ids, extraRows }
  *       -> the same answers, plus `extra: { sent, notOnServer }`. `extraRows` is the browser's own rows the server's list does not hold, sent as an
  *          ALLOWLIST (src/modules/jobs/extraRows.js): added to the stored rows for this request only, never stored, never logged. A BRIDGE to be removed in P5.
  *          A field outside the allowlist, a bad id or a repeated id is a 400 that names the place; a body over the limit is a 413 that says so.
@@ -66,7 +66,6 @@ const CONTEXT_TOP_JOBS = 10 // the AI context's own sizes (aiContextBuilder.js),
 const CONTEXT_SKILL_GAP_JOBS = 100
 const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/
 const MAX_FILTERS_CHARS = 4000
-const MAX_CLASSES = 40
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -127,14 +126,12 @@ export function parseListRequest(params) {
   if (params.has('minFitScore')) throw new HttpError(400, 'minFitScore is not a parameter: the recommended line is the Settings field minFitScore')
   const mode = params.get('mode')
   if (!LIST_MODES.includes(mode)) throw new HttpError(400, `mode must be one of ${LIST_MODES.join(', ')}`)
-  const classes = (params.get('classes') ?? '').split(',').filter(Boolean)
-  if (classes.length > MAX_CLASSES || classes.some((c) => c.length > 40)) throw new HttpError(400, 'classes is not valid')
   const sort = sortFrom(params.get('sort'))
   const today = params.has('today') ? wholeNumber(params.get('today'), 'today') : null
   if (sort?.key === 'deadline' && today === null) throw new HttpError(400, 'today is required to sort by deadline: it is the browser\'s day, not the server\'s')
   const flag = (name) => ['1', 'true'].includes(params.get(name) ?? '')
   return {
-    mode, classes, sort, today,
+    mode, sort, today,
     offset: params.has('offset') ? wholeNumber(params.get('offset'), 'offset') : 0,
     filters: filtersFrom(params.get('filters')),
     recent: flag('recent'),
@@ -154,8 +151,6 @@ export function parseListBody(body) {
     if (!Number.isInteger(value) || value < 0) throw new HttpError(400, `${name} must be a whole number, 0 or more`)
     return value
   }
-  const classes = body.classes ?? []
-  if (!Array.isArray(classes) || classes.length > MAX_CLASSES || classes.some((c) => typeof c !== 'string' || c.length > 40)) throw new HttpError(400, 'classes is not valid')
   const sort = body.sort === undefined || body.sort === null ? null : checkSort(body.sort)
   const today = body.today === undefined || body.today === null ? null : whole(body.today, 'today')
   if (sort?.key === 'deadline' && today === null) throw new HttpError(400, 'today is required to sort by deadline: it is the browser\'s day, not the server\'s')
@@ -167,7 +162,7 @@ export function parseListBody(body) {
     throw error
   }
   return {
-    mode: body.mode, classes, sort, today, offset: body.offset === undefined ? 0 : whole(body.offset, 'offset'),
+    mode: body.mode, sort, today, offset: body.offset === undefined ? 0 : whole(body.offset, 'offset'),
     filters: body.filters === undefined || body.filters === null ? {} : checkFilters(body.filters),
     recent: body.recent === true, ids: body.ids === true, countsOnly: body.countsOnly === true, revision: body.revision ?? null, extraRows,
   }
@@ -293,7 +288,7 @@ export async function listAnswer(index, request, limit, now, activeWindowDays, m
   const held = new Set(index.stored.map((row) => row.jobId))
   const result = queryJobList({
     stored: applyExtraRows(index.stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
-    reference: now, mode: request.mode, filters: request.filters, classes: request.classes, recent: request.recent, sort: request.sort,
+    reference: now, mode: request.mode, filters: request.filters, recent: request.recent, sort: request.sort,
     offset: request.ids || request.countsOnly ? 0 : request.offset, limit: request.ids || request.countsOnly ? 1 : limit, today: request.today ?? undefined, withIds: request.ids,
     withCounts: request.ids || request.countsOnly || request.offset === 0, // a "Show more" page (offset above 0) is rows only: the first page's counts stand
     activeWindowDays,
