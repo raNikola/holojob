@@ -5,7 +5,7 @@ import { selectableIds } from './jobListView'
 import { toggleAllSelected, toggleSelected } from './jobTableModel'
 import { runTailor } from './pipelineRunner'
 import { jobMatchKey } from './jobStorage'
-import { clearPending, writeJobState, writeJobStates } from './jobStateClient'
+import { clearPending, confirmPending, writeJobState, writeJobStates } from './jobStateClient'
 import { importJobsFromFile, updateJobRecord, updateJobStatus } from './jobStorage'
 import { tailoredRows } from './screenLoad'
 import { jobStatusLabel } from './manualJob'
@@ -39,11 +39,14 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
         jobs: updateJobStatus(prev.jobs, jobId, status),
       }))
       clearPending(job)
+    } else if (serverShown) {
+      confirmPending(job, serverList.revision) // it stays until a list read made after this write has arrived, whatever view the owner is in by then
+      refreshList()
     } else {
       try { await refreshList() } finally { clearPending(job) }
     }
     setSelectedJob((prev) => (prev?.jobId === jobId ? { ...prev, status } : prev))
-  }, [state.jobs, serverShown, serverRows, refreshList, setSelectedJob, setState, setStatusError, toast])
+  }, [state.jobs, serverShown, serverRows, serverList.revision, refreshList, setSelectedJob, setState, setStatusError, toast])
 
   const handleJobUpdated = useCallback((updatedJob) => {
     setState((prev) => ({

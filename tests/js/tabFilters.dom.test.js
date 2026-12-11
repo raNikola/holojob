@@ -72,4 +72,30 @@ describe('per-tab filters on the real screen', () => {
     expect(raw.salaryFrom ?? '').toBe('')
     expect(raw.salaryTo ?? '').toBe('')
   })
+
+  it('a Search term typed and not yet added (no Enter) does not follow the owner to the other tab', async () => {
+    await mount()
+    await screen.type(screen.container.querySelector('#filter-search'), 'draftword')
+    await screen.click(tab('History'))
+    await settle()
+    expect(screen.container.querySelector('#filter-search').value).toBe('')
+  })
+
+  it('a new browser session (nothing remembered) opens Active without the filters History last had', async () => {
+    await mount()
+    await screen.click(tab('History'))
+    await settle()
+    await screen.click(remoteBox()) // History's own filter, the last live set when the session ends
+    await addSearch('wombat')
+    await screen.unmount()
+    sessionStorage.clear() // the browser was closed: only the saved list (localStorage) is left
+    screen = await mountScreen({ keepStorage: true })
+    await settle()
+    expect(remoteBox().checked).toBe(false)
+    expect(term('wombat')).toBe(false)
+    await screen.click(tab('History')) // and History still has them
+    await settle()
+    expect(remoteBox().checked).toBe(true)
+    expect(term('wombat')).toBe(true)
+  })
 })

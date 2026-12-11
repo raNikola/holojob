@@ -6,7 +6,7 @@
  *   .venv/bin/python scripts/measure_recommended_vs_walk.py --dump-settings scripts/.measure-settings.json     (once, on the host; delete the file after)
  *   scripts/node-sandbox node scripts/measure-recommended-extras.js
  *
- * Output: { settings: { matchTarget, minFitScore }, recommended: N, window: N, extras: [{ id, why }], voidedApplications: { ads, inRecommended: [ids] } }
+ * Output: { settings: { matchTarget, minFitScore }, recommended: N, window: N, extras: [{ id, why, statusAt }], timing (cold index build and later pages), voidedApplications: { ads, inRecommended: [ids] } }
  */
 import fs from 'node:fs'
 import { spawn } from 'node:child_process'
@@ -33,8 +33,11 @@ async function ask(query) {
 }
 
 const rows = []
+const timing = {}
 for (let offset = 0; ; ) {
+  const began = Date.now()
   const page = await ask({ offset: String(offset) })
+  timing[offset === 0 ? 'firstPageMs' : 'laterPageMs'] = Date.now() - began // the first read builds the index (cold), the later ones are served from it
   rows.push(...page.rows)
   if (page.nextOffset === null || page.nextOffset === undefined) break
   offset = page.nextOffset
@@ -47,12 +50,13 @@ const voided = [...withApplication].filter((id) => !applied.has(id))
 const extras = rows.filter((row) => row.protectedAd === true).map((row) => {
   const entry = Object.values(stateByUrl).find((e) => e.jobId === row.jobId)
   const why = [entry?.status === 'saved' || row.status === 'saved' ? 'saved' : null, entry?.keep === true || row.keptByUser === true ? 'keep' : null, applied.has(row.jobId) ? 'applied' : null, voided.includes(row.jobId) ? 'voided application' : null].filter(Boolean)
-  return { id: row.jobId, why: why.length ? why.join('+') : 'other' }
+  return { id: row.jobId, why: why.length ? why.join('+') : 'other', statusAt: entry?.statusAt ?? null }
 })
 console.log(JSON.stringify({
   settings: { matchTarget: settings.matchTarget ?? null, minFitScore: settings.minFitScore ?? null },
   recommended: rows.length,
   window: rows.length - extras.length,
   extras,
+  timing,
   voidedApplications: { ads: voided.length, inRecommended: rows.filter((row) => voided.includes(row.jobId)).map((row) => row.jobId) },
 }))

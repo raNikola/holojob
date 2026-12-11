@@ -108,10 +108,10 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
       {top}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Tipped className="min-w-[12rem] flex-[2_1_12rem]" help={tip('searchText', 'Search')}>
-          <TermsInput id="filter-search" label="Search" noun="search term" terms={normalizeTerms(filters.searchText)} onChange={(v) => onChange({ searchText: v })} placeholder="Search title, company, description… (Enter adds)" />
+          <TermsInput key={`search-${activeList}`} id="filter-search" label="Search" noun="search term" terms={normalizeTerms(filters.searchText)} onChange={(v) => onChange({ searchText: v })} placeholder="Search title, company, description… (Enter adds)" />
         </Tipped>
         <Tipped className="min-w-[10rem] flex-[1.5_1_10rem]" help={tip('location', 'Location')}>
-          <TermsInput id="filter-location" label="Location" noun="location" terms={normalizeTerms(filters.location)} onChange={(v) => onChange({ location: v })} placeholder="Location (Enter adds)" />
+          <TermsInput key={`location-${activeList}`} id="filter-location" label="Location" noun="location" terms={normalizeTerms(filters.location)} onChange={(v) => onChange({ location: v })} placeholder="Location (Enter adds)" />
         </Tipped>
         <Tipped className="w-40 flex-none" help={tip('site', 'Source')}>
           <div className="min-w-0 flex-1">
@@ -195,6 +195,7 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
             />
             {showScoreFilters && (
               <SalaryFilter
+                key={`salary-${activeList}`}
                 className="min-w-0"
                 from={salary.from}
                 to={salary.to}

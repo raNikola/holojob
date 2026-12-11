@@ -170,18 +170,24 @@ export function parseListBody(body) {
 
 // --- the index -----------------------------------------------------------------------------------------------------------------------------------
 
-/** The files the list is made from. A change to any of them is a new revision. */
-function sourceFiles(root) {
+/**
+ * The files the list is made from, in two groups; a change to any of them is a new revision. HEAVY: the ad files and Settings, from which the slow reads are made (the Python read
+ * of all ads, the scored file); `data/ai/settings.json` is here because the page size and the Active period are Settings and the Python read takes the repost window from it.
+ * LIGHT: the owner's own state (statuses and Keep, the application store and its settings, the mutes), read again in Node in milliseconds.
+ */
+function heavyFiles(root) {
   const jobs = (name) => path.join(root, 'data/jobs', name)
+  return [jobs('scored_jobs.json'), jobs('job_history.json'), jobs('discovered_jobs.json'), jobs('filtered_ads.json'), path.join(root, 'data/ai/settings.json')]
+}
+function lightFiles(root) {
   const apps = storePaths(root)
-  // `data/ai/settings.json` is here because the page size and the Active period are Settings: a change to either makes a different list, so it is a new revision
-  return [jobs('scored_jobs.json'), jobs('job_history.json'), jobs('discovered_jobs.json'), jobs('filtered_ads.json'), statePaths(root).file, apps.store, apps.settings, path.join(root, 'data/ai/settings.json'), mutesFile(root)]
+  return [statePaths(root).file, apps.store, apps.settings, mutesFile(root)]
 }
 
-/** A name for the data as it stands now. Reads no file: only the size and the modification time of each. */
-export function revisionOf(root) {
+/** A name for these files as they stand now. Reads no file: only the size and the modification time of each. */
+function nameOf(files) {
   const hash = crypto.createHash('sha1')
-  for (const file of sourceFiles(root)) {
+  for (const file of files) {
     let part = 'absent'
     try {
       const stat = fs.statSync(file)
@@ -192,6 +198,12 @@ export function revisionOf(root) {
   return hash.digest('hex').slice(0, 20)
 }
 
+/** A name for the data as it stands now (all the files). */
+export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)])
+
+/** The same for the slow reads alone: unchanged when only the owner's own state moved (a Save, Keep or Dismiss), so those reads are not made again. */
+const heavyRevisionOf = (root) => nameOf(heavyFiles(root))
+
 function readScored(root) {
   const file = path.join(root, 'data/jobs/scored_jobs.json')
   if (!fs.existsSync(file)) return { meta: null, jobs: [] }
@@ -201,17 +213,30 @@ function readScored(root) {
   return scored
 }
 
-async function buildIndex({ root, python, spawnFn, revision }) {
-  const answer = JSON.parse(await readAll({ root, python, spawnFn }))
-  if (answer?.ok !== true || !Array.isArray(answer.rows)) throw new HttpError(500, 'the list of all ads could not be read')
-  const scored = readScored(root)
+async function buildIndex({ root, python, spawnFn, revision, previous = null }) {
+  const heavy = heavyRevisionOf(root)
+  // A Save, Keep or Dismiss changes only the owner's own state: the slow reads of the last index are still the ad data of now, so they are kept. The Python read alone took
+  // about 9 s on the real data (measured 2026-12-11) and every click waited for it, because a state write made a new revision.
+  let held = previous && previous.heavy === heavy ? previous : null
+  if (!held) {
+    const answer = JSON.parse(await readAll({ root, python, spawnFn }))
+    if (answer?.ok !== true || !Array.isArray(answer.rows)) throw new HttpError(500, 'the list of all ads could not be read')
+    const scored = readScored(root)
+    held = {
+      // The rows the browser would store after an import of the scored file; the server holds no `offList` row (plan P5, orphans).
+      stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,
+      server: answer.rows,
+      meta: answer.meta ?? null,
+      scoredMeta: scored.meta ?? null,
+    }
+  }
   return {
     revision,
-    // The rows the browser would store after an import of the scored file; the server holds no `offList` row (plan P5, orphans).
-    stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,
-    server: answer.rows,
-    meta: answer.meta ?? null,
-    scoredMeta: scored.meta ?? null,
+    heavy,
+    stored: held.stored,
+    server: held.server,
+    meta: held.meta,
+    scoredMeta: held.scoredMeta,
     jobStateDoc: loadState(root).doc,
     mutedKeys: readMutedKeys(root), // the muted companies: hidden from Active unless protected (company-mutes.js)
     applications: { status: 'ready', store: loadStore(root), settings: loadApplicationSettings(root) },
@@ -227,7 +252,7 @@ async function indexFor(options) {
   const slot = caches.get(root) ?? {}
   if (slot.index?.revision === revision) return slot.index
   if (slot.building?.revision === revision) return slot.building.promise
-  const promise = buildIndex({ ...options, revision }).then((index) => {
+  const promise = buildIndex({ ...options, revision, previous: slot.index ?? null }).then((index) => {
     forgetClearRemoteText() // the ad texts of the old index are not kept alive by the memo beside the new ones
     caches.set(root, { index })
     return index

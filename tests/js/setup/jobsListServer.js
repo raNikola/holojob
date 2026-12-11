@@ -38,11 +38,12 @@ export async function startListServer({ scored = SCORED, routeRows = ROUTE_ROWS,
   }
   writeScored(scored)
   const spawnCalls = []
+  let readDelayMs = 0 // the Python read of all ads is slow on the real data (seconds); a test can say so
   const spawnFn = (python, args) => {
     spawnCalls.push(args)
     const child = new EventEmitter()
     child.stdout = new EventEmitter()
-    setImmediate(() => { child.stdout.emit('data', Buffer.from(JSON.stringify({ ok: true, meta: { filteredFile: 'ok', counts: {} }, rows: routeRows }))); child.emit('close', 0) })
+    setTimeout(() => { child.stdout.emit('data', Buffer.from(JSON.stringify({ ok: true, meta: { filteredFile: 'ok', counts: {} }, rows: routeRows }))); child.emit('close', 0) }, readDelayMs)
     return child
   }
   const server = http.createServer((req, res) => {
@@ -61,7 +62,7 @@ export async function startListServer({ scored = SCORED, routeRows = ROUTE_ROWS,
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   return {
-    base, root, spawnCalls, spawnFn, writeScored,
+    base, root, spawnCalls, spawnFn, writeScored, setReadDelay: (ms) => { readDelayMs = ms },
     fetchFn: (url, options) => fetch(`${base}${url}`, options),
     close: async () => {
       await new Promise((resolve) => server.close(resolve))

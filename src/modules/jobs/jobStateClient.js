@@ -130,6 +130,30 @@ export function markPending(job, patch) {
   publish({ ...state, pending: { ...state.pending, [key]: { ...state.pending?.[key], ...patch } } })
 }
 
+const FORGET_AFTER_MS = 60 * 1000
+
+/**
+ * The write was accepted: the change stays on the row until a list read made AFTER it has arrived (`settlePending` with a newer revision). Not until a promise settles: a read
+ * that a newer one replaces (the owner switched view while the list was being made again) would otherwise drop the change and show the old row. A minute at most, whatever happens.
+ */
+export function confirmPending(job, revision) {
+  const key = jobMatchKey(job)
+  if (!state.pending?.[key]) return
+  publish({ ...state, pending: { ...state.pending, [key]: { ...state.pending[key], confirmed: true, after: revision ?? null } } })
+  setTimeout(() => {
+    if (!state.pending?.[key]) return
+    const { [key]: _gone, ...rest } = state.pending
+    publish({ ...state, pending: rest })
+  }, FORGET_AFTER_MS)
+}
+
+/** A list read has arrived with this revision: every confirmed change made against another revision is in it, so its overlay is no longer needed. */
+export function settlePending(revision) {
+  const keys = Object.keys(state.pending ?? {}).filter((key) => state.pending[key].confirmed && state.pending[key].after !== revision)
+  if (!keys.length) return
+  publish({ ...state, pending: Object.fromEntries(Object.entries(state.pending).filter(([key]) => !keys.includes(key))) })
+}
+
 /** Take a pending change off (the write failed, or the list has been read again). */
 export function clearPending(job) {
   const key = jobMatchKey(job)

@@ -20,9 +20,11 @@ let server
 let screen
 let gate // while set, the write of a job state waits for it
 let failWrites // true: the server refuses a job-state write
+let listHeld = null // while set, every read of the list waits until the test lets it go, one at a time (the list route is slow after a write on the real data)
 beforeEach(async () => {
   viewport(true)
   gate = null
+  listHeld = null
   failWrites = false
   server = await startListServer({ scored: ROWS, routeRows: ROWS.map((r) => listRouteRow(r)), pageSize: 50, withApplications: true, withJobState: true, settings: { minFitScore: 50, matchTarget: TARGET } })
   const realFetch = globalThis.fetch
@@ -36,6 +38,7 @@ beforeEach(async () => {
         if (gate) await gate
         if (failWrites) return { ok: false, status: 500, json: async () => ({ error: 'disk full' }) }
       }
+      if (target === '/api/jobs/list' && options.method === 'POST' && listHeld) await new Promise((resolve) => listHeld.push(resolve))
       return realFetch(`${server.base}${url}`, options)
     }
     return stub(url, options)
@@ -57,6 +60,7 @@ const showing = () => Number(/Showing (\d+)/.exec(screen.text())?.[1])
 const stateOnDisk = () => { try { return JSON.parse(fs.readFileSync(path.join(server.root, 'data/jobs/job-state.json'), 'utf-8')).jobs } catch { return {} } }
 const entryOf = (id) => stateOnDisk()[`url:https://x.example/${id}`]
 const hold = () => { let release; gate = new Promise((resolve) => { release = resolve }); return () => { gate = null; release() } }
+const holdLists = () => { listHeld = []; return { reads: () => listHeld.length, letGo: (index) => listHeld[index]?.(), stop: () => { const rest = listHeld; listHeld = null; rest.forEach((go) => go()) } } }
 const open = async (tab) => { await screen.click(screen.button(tab)); await settle() }
 /** The same screen again, as after a page reload: the browser's store is kept, every module is new; it opens on Recommended. */
 const reload = async () => { await screen.unmount(); screen = await mountScreen({ keepStorage: true }); await settle(); await open(/^Recommended/) }
@@ -64,13 +68,14 @@ const toastCount = (text) => (screen.text().split(text).length - 1)
 
 describe('row icons through the real route (Recommended view)', () => {
   it('starts as the window of N ads', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
+    await settle() // the first module load of a run is slow
     expect(shown()).toEqual(['a', 'b', 'c'])
     expect(showing()).toBe(TARGET)
   })
 
   it('Save: the icon switches at once, before the server has answered; stays after a reload; the ad is in Recommended outside the window (N + 1)', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
     await open(/^All active/) // an ad outside the window is reached here
     expect(has('e', 'Save')).toBe(true)
     const release = hold()
@@ -90,7 +95,7 @@ describe('row icons through the real route (Recommended view)', () => {
   })
 
   it('Save on an ad in the window takes no place: the window refills, N + 1', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
     await click('a', 'Save')
     await settle(); await settle()
     expect(shown()).toEqual(['a', 'b', 'c', 'd'])
@@ -100,7 +105,7 @@ describe('row icons through the real route (Recommended view)', () => {
   // Dismiss (status Rejected) is written and shown like Save. What a Rejected ad then does to Recommended is NOT defined anywhere in the code or the docs (a Rejected ad is
   // archived after the Settings period like any other, and counts in the window until then); it is an open decision in the report, so this test does not pin either way.
   it('Dismiss: the icon switches at once, the server holds Rejected, and the row still says Rejected after a reload', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
     const release = hold()
     await click('b', 'Reject')
     expect(has('b', 'Reject')).toBe(false)
@@ -114,7 +119,7 @@ describe('row icons through the real route (Recommended view)', () => {
   })
 
   it('un-saving takes the ad out of Recommended again', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
     await open(/^All active/)
     await click('f', 'Save')
     await settle(); await settle()
@@ -128,7 +133,7 @@ describe('row icons through the real route (Recommended view)', () => {
   })
 
   it('Keep: the icon switches at once; the server holds the flag; the ad is in Recommended outside the window (N + 1) after a reload', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
     await open(/^All active/)
     expect(has('e', 'Keep this ad')).toBe(true)
     const release = hold()
@@ -139,13 +144,14 @@ describe('row icons through the real route (Recommended view)', () => {
     release()
     await settle(); await settle()
     expect(entryOf('e')).toMatchObject({ keep: true })
+    expect(has('e', 'Keep this ad')).toBe(false) // still switched once the write is done, before any reload
     await reload()
     expect(shown()).toEqual(['a', 'b', 'c', 'e'])
     expect(showing()).toBe(TARGET + 1)
   })
 
   it('a refused write rolls the Save icon back and shows one toast', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
     failWrites = true
     await click('a', 'Save')
     await settle(); await settle()
@@ -156,7 +162,7 @@ describe('row icons through the real route (Recommended view)', () => {
   })
 
   it('a refused write rolls the Keep icon back, stores nothing in the browser and shows one toast', async () => {
-    screen = await mountScreen({ stored: [] })
+    screen = await mountScreen({ stored: [] }); await settle()
     await open(/^All active/)
     failWrites = true
     await click('e', 'Keep this ad')
@@ -164,5 +170,53 @@ describe('row icons through the real route (Recommended view)', () => {
     expect(has('e', 'Keep this ad')).toBe(true)
     expect(screen.storedJobs().filter((job) => job.jobId === 'e')).toEqual([])
     expect(toastCount('The ad was not kept: disk full')).toBe(1)
+  })
+
+  it('a Save on a row the browser also stores: the icon switches at once, the server holds it, it stays after a reload', async () => {
+    screen = await mountScreen({ stored: [{ ...ROWS[3], jobId: 'd', status: 'new' }] })
+    await open(/^All active/)
+    const release = hold()
+    await click('d', 'Save')
+    expect(has('d', 'Save')).toBe(false)
+    expect(rowOf('d').textContent).toMatch(/saved/i)
+    release()
+    await settle(); await settle()
+    expect(entryOf('d')).toMatchObject({ status: 'saved' })
+    await reload()
+    await open(/^All active/)
+    expect(rowOf('d').textContent).toMatch(/saved/i)
+  })
+
+  it('the change stays on the row while the list is made again, also when the owner changes the view meanwhile and the replaced read ends first', async () => {
+    screen = await mountScreen({ stored: [] }); await settle()
+    const lists = holdLists()
+    await click('a', 'Save')
+    expect(has('a', 'Save')).toBe(false)
+    await open(/^All active/) // a new query while the read after the write is still out: that read is replaced
+    expect(lists.reads()).toBeGreaterThanOrEqual(2)
+    lists.letGo(1) // the two reads end one after the other: at neither point may the row fall back to the old list
+    await settle()
+    expect(has('a', 'Save')).toBe(false)
+    lists.letGo(0)
+    await settle()
+    expect(rowOf('a')?.textContent).toMatch(/saved/i)
+    expect(has('a', 'Save')).toBe(false)
+    lists.stop()
+    await settle(); await settle()
+    expect(has('a', 'Save')).toBe(false)
+    expect(rowOf('a').textContent).toMatch(/saved/i)
+  })
+
+  it('a Save, Keep or Dismiss does not make the server read all ads again (that read takes seconds on the real data), and a change of the ad files does', async () => {
+    screen = await mountScreen({ stored: [] }); await settle()
+    const reads = () => server.spawnCalls.length
+    const before = reads()
+    await click('a', 'Save')
+    await settle(); await settle()
+    expect(entryOf('a')).toMatchObject({ status: 'saved' })
+    expect(reads()).toBe(before)
+    server.writeScored(ROWS.slice(0, 5)) // an ad file changes: now it is read again
+    await open(/^All active/)
+    expect(reads()).toBeGreaterThan(before)
   })
 })

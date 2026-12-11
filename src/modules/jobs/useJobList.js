@@ -25,7 +25,7 @@ import { usePipelineAutoRefresh } from './usePipelineAutoRefresh'
 import { overlayTracking, trackerStats } from '../applications/trackingView'
 import { useApplications } from '../../hooks/useApplications'
 import { useJobState } from '../../hooks/useJobState'
-import { pendingRows, withPending, withServerState } from './jobStateClient'
+import { pendingRows, settlePending, withPending, withServerState } from './jobStateClient'
 import { withProfileSalaryDefaults } from './jobSalary'
 import { importLatestRun, serverNotices } from './screenLoad'
 import { listFigures, statusCounts } from './listFigures'
@@ -44,11 +44,19 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   const memoryRef = useRef(null)
   const mounted = useRef(false)
   if (memoryRef.current === null) memoryRef.current = readMemory()
+  // `filtersTab` (in the saved filters, not a user filter) says which tab the live filters belong to, so a new browser session, where the session memory is gone, does not open
+  // Active with the filters History last had. Nothing else reads it.
+  const openedWith = useRef(state.filters)
   useEffect(() => {
-    if (!memoryRef.current.active) return
+    const history = openedWith.current?.filtersTab === 'all' // the browser was left on History: the saved filters are History's
+    if (!memoryRef.current.active && !history) return
+    if (history && !memoryRef.current.all) { // a new session: History keeps what was saved, Active starts from the defaults
+      memoryRef.current = remember(memoryRef.current, 'all', openedWith.current, false)
+      writeMemory(memoryRef.current)
+    }
     const saved = { active: memoryRef.current.active } // read now, not inside the updater
     const back = recall(saved, 'active')
-    setState((prev) => (isRemembered(saved, 'active', prev.filters) ? prev : { ...prev, filters: withTabFilters(prev.filters, back.filters) })) // a new visit opens on Active's last filters
+    setState((prev) => ((prev.filters?.filtersTab ?? 'active') === 'active' && isRemembered(saved, 'active', prev.filters) ? prev : { ...prev, filters: { ...withTabFilters(prev.filters, back.filters), filtersTab: 'active' } })) // a new visit opens on Active's last filters
   }, [setState])
   useEffect(() => {
     if (mounted.current === false) { mounted.current = true; return } // the first pass is the page opening: nothing was changed yet, and the restore above has not landed
@@ -61,7 +69,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     memoryRef.current = remember(memoryRef.current, listMode, state.filters, seenRecentlyOnly)
     // each tab has its own state: what it remembers, else the defaults (never the other tab's filters)
     const back = recall(memoryRef.current, next)
-    setState((prev) => (isRemembered({ [next]: memoryRef.current[next] }, next, prev.filters, back.recent) ? prev : { ...prev, filters: withTabFilters(prev.filters, back.filters) })) // same filters: no new state, so the list is not saved again
+    setState((prev) => ((prev.filters?.filtersTab ?? 'active') === next && isRemembered({ [next]: memoryRef.current[next] }, next, prev.filters, back.recent) ? prev : { ...prev, filters: { ...withTabFilters(prev.filters, back.filters), filtersTab: next } })) // same filters and tab: no new state, so the list is not saved again
     setSeenRecentlyOnly(back.recent)
     setListMode(next)
   }, [listMode, state.filters, seenRecentlyOnly, setState])
@@ -116,6 +124,11 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   const serverRows = useMemo(() => (serverShown ? withPending(listRows(serverList.rows, state.jobs), jobState.pending) : null), [serverShown, serverList.rows, state.jobs, jobState.pending])
   const facets = serverShown ? serverList.counts?.facets ?? null : null
   const refreshList = useCallback(() => (serverOn ? serverList.refresh() : refetchAllAds()), [serverOn, serverList.refresh, refetchAllAds]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A change the owner just made (Save, Dismiss) stays on its row until a list read made after the write has arrived; then the row comes from the server itself.
+  useEffect(() => {
+    if (serverShown && serverList.status === 'ready' && !serverList.stale && !serverList.refreshing && serverList.revision) settlePending(serverList.revision)
+  }, [serverShown, serverList.status, serverList.stale, serverList.refreshing, serverList.revision])
 
   // The page size and the Active period are Settings: saving them changes the list, so it is read again where it stands.
   useEffect(() => {
