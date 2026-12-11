@@ -89,7 +89,7 @@ PRUNE_AFTER_DAYS = 90  # how long a closed job stays in the ledger
 # On a row a run kept open without finding it: see row_state.py. Comes from the entry's `heldRunId`, so it survives any rebuild of the view.
 NOT_FOUND_MARK = "notFoundThisRun"
 STALE_MARK = "isStale"  # on a row the ledger shows without finding it, when `stale_rule.py` says so; written by `view_guard.derive_view`
-HISTORY_FIELDS = ("firstSeen", "lastSeen", "closedAt", "isNew", "isClosed", "llmFacts", "isAbsent", "absentSince", "closedAfterChecks", NOT_FOUND_MARK, STALE_MARK)
+HISTORY_FIELDS = ("firstSeen", "lastSeen", "closedAt", "isNew", "isClosed", "llmFacts", "isAbsent", "absentSince", "closedAfterChecks", "closedReason", NOT_FOUND_MARK, STALE_MARK)
 
 
 def now_iso() -> str:
@@ -168,6 +168,8 @@ def source_class(provider) -> str:
 def _lifecycle_marks(entry: dict, closed: bool) -> dict:
     """What a row says beyond the usual fields: only on a row it applies to, so every other row keeps its bytes."""
     if closed:
+        if entry.get("closedReason"):  # closed by the expiry check (`expiry_check.py`), not by absence
+            return {"closedReason": entry["closedReason"]}
         return {"closedAfterChecks": entry["absentRuns"]} if entry.get("absentRuns", 0) >= MISSES_TO_CLOSE else {}
     return {"isAbsent": True, "absentSince": entry["absentSince"]} if entry.get("absentSince") else {}
 
@@ -283,6 +285,7 @@ def found_ad(entries: dict, job: dict, position: int, *, now: str, moment: datet
         entry["lastSeen"] = now
         if entry.get("closedAt"):
             entry["closedAt"] = None
+            entry.pop("closedReason", None)
             stats["reopened"] += 1
         for field in ("absentRuns", "absentSince", "lastAbsentRunId"):
             entry.pop(field, None)

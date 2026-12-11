@@ -3,7 +3,8 @@ import { sourceLabel } from '../sources/sourceLabel.js'
 import { syncManualJobs } from './manualScoring.js'
 
 /**
- * Starts a run on the server: `mode` 'full' is Run full pipeline (discovery, then the paid passes and scoring), 'pending' is Process pending jobs (the same run with no discovery).
+ * Starts a run on the server: `mode` 'full' is Run full pipeline (discovery, then the paid passes and scoring), 'pending' is Process pending jobs (the same run with no discovery),
+ * 'expiry' is Check expired ads (free: it reads public ad pages and closes only an ad proved gone).
  * Hand-entered jobs go over first, so this run scores them. Throws with the server's reason.
  */
 export async function startRescrapeRun({ mode = 'full', providers, country, intelligence, profile }, { fetchFn = globalThis.fetch, sync = syncManualJobs } = {}) {
@@ -11,7 +12,7 @@ export async function startRescrapeRun({ mode = 'full', providers, country, inte
   const res = await fetchFn('/api/rescrape', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(mode === 'pending' ? { mode, intelligence, profile } : { providers, country, intelligence, profile }),
+    body: JSON.stringify(mode === 'expiry' ? { mode } : mode === 'pending' ? { mode, intelligence, profile } : { providers, country, intelligence, profile }),
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data.message || data.error || 'The run did not start')

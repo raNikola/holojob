@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Play, RefreshCw, Square, Target } from 'lucide-react'
+import { CalendarX, Loader2, Play, RefreshCw, Square, Target } from 'lucide-react'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
 import SettingsLink from '../settings/SettingsLink'
@@ -20,7 +20,7 @@ function Limits({ limits }) {
   )
 }
 
-const RUN_NAMES = { full: 'Run full pipeline', pending: 'Process pending jobs', score: 'Recalculate scores' }
+const RUN_NAMES = { full: 'Run full pipeline', pending: 'Process pending jobs', expiry: 'Check expired ads', score: 'Recalculate scores' }
 
 /** What the running state says: the run type and, for a full run, the source being read. */
 export function runStatusText(running, runningSource) {
@@ -33,7 +33,7 @@ export function runStatusText(running, runningSource) {
  * shows as the spinner and the status line beside them, the three run buttons disabled and Cancel enabled. Cancel asks first, then POSTs the cancel once;
  * "Cancel requested" is only that. `cancel` is `{ runId, enabled, requested }`: a run the server holds can be cancelled, Recalculate scores (a local scoring) cannot.
  */
-function RunControls({ running, runningSource, locked, cancel, onRunFull, onProcessPending, onRecalculate }) {
+function RunControls({ running, runningSource, locked, cancel, onRunFull, onProcessPending, onCheckExpired, onRecalculate }) {
   const [step, setStep] = useState('idle') // idle | confirming | sending
   const [said, setSaid] = useState(null)
   const [asked, setAsked] = useState(false) // this page's own cancel was accepted; the server's flag (`cancel.requested`) follows on the next poll
@@ -97,6 +97,10 @@ function RunControls({ running, runningSource, locked, cancel, onRunFull, onProc
           <Play className="h-4 w-4" />
           Process pending jobs
         </Button>
+        <Button variant="secondary" onClick={() => onCheckExpired()} disabled={locked} title="Reads the public page of each ad whose source cannot say when it closes, and closes only an ad the page proves is gone. Free: no model call.">
+          <CalendarX className="h-4 w-4" />
+          Check expired ads
+        </Button>
         <Button variant="secondary" onClick={() => onRecalculate()} disabled={locked} title="Scores the list again on this server. Free: no model call.">
           <Target className="h-4 w-4" />
           Recalculate scores
@@ -116,7 +120,7 @@ function RunControls({ running, runningSource, locked, cancel, onRunFull, onProc
  * Run full pipeline, Process pending jobs, Recalculate scores and Cancel, and the read-only limits (owner brief 2026-12-09). A run uses the Settings source
  * switches only: this tab has no source choice. `running` is '' | 'full' | 'pending' | 'score'.
  */
-export default function PipelineActions({ busy, running, runningSource, cancel, onRunFull, onProcessPending, onRecalculate }) {
+export default function PipelineActions({ busy, running, runningSource, cancel, onRunFull, onProcessPending, onCheckExpired, onRecalculate }) {
   const [limits, setLimits] = useState(null)
 
   useEffect(() => {
@@ -126,9 +130,9 @@ export default function PipelineActions({ busy, running, runningSource, cancel, 
   }, [])
 
   return (
-    <Card title="Run" description="Run full pipeline searches the sources Settings has switched on, then reads and scores. Process pending jobs does the paid reading and scoring of what is already in the list, with no search.">
+    <Card title="Run" description="Run full pipeline searches the sources Settings has switched on, then reads and scores. Process pending jobs does the paid reading and scoring of what is already in the list, with no search. Check expired ads is free.">
       <div className="space-y-4">
-        <RunControls running={running} runningSource={runningSource} locked={busy || Boolean(running)} cancel={cancel} onRunFull={onRunFull} onProcessPending={onProcessPending} onRecalculate={onRecalculate} />
+        <RunControls running={running} runningSource={runningSource} locked={busy || Boolean(running)} cancel={cancel} onRunFull={onRunFull} onProcessPending={onProcessPending} onCheckExpired={onCheckExpired} onRecalculate={onRecalculate} />
         <Limits limits={limits} />
       </div>
     </Card>

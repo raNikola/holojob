@@ -10,7 +10,7 @@ import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
 import { useRunHistory } from '../../modules/activity/useRunHistory.js'
 import {
-  NUMBER_HELP, OUTCOME_IDS, OUTCOME_LABELS, OUTCOME_TONES, PROOF_HELP, RETENTION_NOTE, RUN_TYPE_LABELS, costText, filterRuns, formatDuration, formatTime, outcomeLabel, outcomeOf, paidSummary, protectedSummary,
+  NUMBER_HELP, OUTCOME_IDS, OUTCOME_LABELS, OUTCOME_TONES, PROOF_HELP, RETENTION_NOTE, RUN_TYPE_LABELS, costText, filterRuns, formatDuration, formatTime, outcomeLabel, outcomeOf, expirySummary, paidSummary, protectedSummary,
   runTypeLabel, savedShort, show, statusSentence, stepLines, triggerLabel,
 } from '../../modules/activity/runView.js'
 import { Notify } from '../../context/ToastContext'
@@ -29,6 +29,7 @@ function Figure({ label, value }) {
 function RunCard({ run, open, onToggle }) {
   const sentence = statusSentence(run)
   const paid = paidSummary(run)
+  const expiry = expirySummary(run)
   const left = protectedSummary(run)
   const id = `run-details-${run.runId}`
   return (
@@ -45,7 +46,7 @@ function RunCard({ run, open, onToggle }) {
         {Number.isFinite(run.counts.new) ? `${run.counts.new.toLocaleString()} new ${run.counts.new === 1 ? 'job' : 'jobs'}` : 'New jobs not recorded'} · {costText(run)}
       </p>
       {stepLines(run).length > 0 && <ul className={`mt-1 flex flex-wrap gap-x-4 text-xs ${muted}`} aria-label="Steps">{stepLines(run).map((line) => <li key={line}>{line}</li>)}</ul>}
-      {!run.classification && !['recalculate', 'pending'].includes(run.runType) && (
+      {!run.classification && !['recalculate', 'pending', 'expiry'].includes(run.runType) && (
         <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
           <Figure label="Returned" value={show(run.counts.returned)} />
           <Figure label="Collected" value={show(run.counts.collected)} />
@@ -58,6 +59,12 @@ function RunCard({ run, open, onToggle }) {
         <div className="mt-2 text-sm text-stone-700 dark:text-stone-300" data-testid="paid-summary">
           <p>{paid.headline}</p>
           {paid.lines.length > 0 && <ul className="mt-1 list-disc pl-5">{paid.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
+        </div>
+      )}
+      {expiry && (
+        <div className="mt-2 text-sm text-stone-700 dark:text-stone-300" data-testid="expiry-summary">
+          <p>{expiry.headline}</p>
+          {expiry.lines.length > 0 && <ul className="mt-1 list-disc pl-5">{expiry.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
         </div>
       )}
       {left && (

@@ -29,13 +29,31 @@ export function SourceNumberFields({ data, draft, onChange, errors = {}, disable
         </p>
         {errors.repostWindowDays && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{errors.repostWindowDays}</p>}
       </div>
+      <div>
+        <label className="flex items-center gap-2 text-sm font-medium text-stone-800 dark:text-stone-200">
+          <input type="checkbox" checked={draft.expiryEnabled !== false} disabled={disabled} onChange={(e) => onChange({ ...draft, expiryEnabled: e.target.checked })} />
+          Check expired ads
+        </label>
+        <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+          Reads the public page of the best ads and of your Saved and Keep ads from sources that cannot tell when an ad closes (Workable for now), at the end of each run and before the matching walk. An ad is closed only when its page says plainly that it is gone; an error, a timeout or an unclear answer never closes one. Free: no model call.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-4">
+          {[['expiryMax', 'expiry-max', 'Pages per run'], ['expiryDays', 'expiry-days', 'Ask an ad again after (days)'], ['expiryDelay', 'expiry-delay', 'Seconds between pages']].map(([field, id, text]) => (
+            <div key={field}>
+              <label htmlFor={id} className="block text-xs text-stone-600 dark:text-stone-400">{text}</label>
+              <input id={id} inputMode="numeric" className={INPUT} value={draft[field]} disabled={disabled} onChange={(e) => onChange({ ...draft, [field]: e.target.value })} />
+              {errors[field] && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{errors[field]}</p>}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
 
 export default function SourceNumbersPanel() {
   const [data, setData] = useState(null)
-  const [draft, setDraft] = useState({ maxTotal: '', repostWindowDays: '' })
+  const [draft, setDraft] = useState({ maxTotal: '', repostWindowDays: '', expiryEnabled: true, expiryMax: '', expiryDays: '', expiryDelay: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [message, setMessage] = useState(null)

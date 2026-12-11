@@ -2,6 +2,7 @@
 function closedReason(job) {
   if (!job.closedAt) return ''
   const date = job.closedAt.slice(0, 10)
+  if (job.closedReason) return `${job.closedReason.charAt(0).toUpperCase()}${job.closedReason.slice(1)} on ${date}`
   return job.closedAfterChecks ? `Not on the company's board in 2 complete checks since ${date}` : `No longer listed since ${date}`
 }
 

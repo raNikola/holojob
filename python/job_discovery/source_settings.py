@@ -121,6 +121,38 @@ def repost_window(data: dict | None) -> int:
     return value
 
 
+# The automatic expiry check (owner brief 2026-12-11; expiry_check.py): free HTTP reads of the page of an ad whose source cannot prove closure itself. Conservative
+# defaults: on, at most 60 pages a run, an ad looked at again after 3 days at the earliest, 3 seconds between two requests.
+EXPIRY_DEFAULTS = {"enabled": True, "maxPerRun": 60, "recheckDays": 3, "delaySeconds": 3}
+EXPIRY_LIMITS = {"maxPerRun": (0, 500), "recheckDays": (1, 60), "delaySeconds": (1, 60)}
+
+
+def expiry_check(data: dict | None) -> dict:
+    """The expiry check's settings; a missing or damaged value gives its default."""
+    stored = (data or {}).get("expiryCheck")
+    stored = stored if isinstance(stored, dict) else {}
+    out = dict(EXPIRY_DEFAULTS)
+    if isinstance(stored.get("enabled"), bool):
+        out["enabled"] = stored["enabled"]
+    for key, (low, high) in EXPIRY_LIMITS.items():
+        value = stored.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high:
+            out[key] = value
+    return out
+
+
+def expiry_errors(value) -> list[str]:
+    if not isinstance(value, dict) or not value or set(value) - set(EXPIRY_DEFAULTS):
+        return ["expiryCheck must be an object with some of: enabled, maxPerRun, recheckDays, delaySeconds"]
+    errors = []
+    if "enabled" in value and not isinstance(value["enabled"], bool):
+        errors.append("expiryCheck.enabled must be true or false")
+    for key, (low, high) in EXPIRY_LIMITS.items():
+        if key in value and (isinstance(value[key], bool) or not isinstance(value[key], int) or not low <= value[key] <= high):
+            errors.append(f"expiryCheck.{key} must be a whole number from {low} to {high}")
+    return errors
+
+
 # The LinkedIn engine's own sites (owner brief 2026-12-02): LinkedIn through JobDrop (or JobSpy), Indeed and Glassdoor through JobSpy. One switch each; on unless
 # switched off. JobDrop's library knows about thirty sites, but only these three are wired into Holojob (jobdrop_adapter.py); a site is added here only
 # together with its code path.
@@ -253,10 +285,11 @@ def view(data: dict | None = None, error: str | None = None) -> dict:
             )
         boards.append(row)
     return {"boards": boards, "descriptionRetry": {"maxTotal": description_retry(data), "perScan": 1},
-            "repostWindowDays": repost_window(data),
+            "repostWindowDays": repost_window(data), "expiryCheck": expiry_check(data),
             "sites": [{"name": name, "label": label, "active": site_enabled(name, data)} for name, label in DISCOVERY_SITES.items()],
             "descriptionFetch": {"mode": description_fetch(data), "modes": [{"id": m, "label": FETCH_MODE_LABELS[m]} for m in FETCH_MODES]},
-            "limits": {"retryMax": RETRY_MAX_LIMIT, "retryDefault": DEFAULT_RETRY_MAX_TOTAL, "repostWindowMax": REPOST_WINDOW_LIMIT, "repostWindowDefault": DEFAULT_REPOST_WINDOW_DAYS},
+            "limits": {"retryMax": RETRY_MAX_LIMIT, "retryDefault": DEFAULT_RETRY_MAX_TOTAL, "repostWindowMax": REPOST_WINDOW_LIMIT, "repostWindowDefault": DEFAULT_REPOST_WINDOW_DAYS,
+                       "expiry": {key: {"min": low, "max": high, "default": EXPIRY_DEFAULTS[key]} for key, (low, high) in EXPIRY_LIMITS.items()}},
             "updatedAt": data.get("updatedAt"), **({"error": error} if error else {})}
 
 
@@ -267,15 +300,17 @@ def get() -> dict:
         return view(None, f"{exc}; every opt-in source counts as off until it is fixed or removed")
 
 
-def save(boards, now: str | None = None, retry=None, repost_window_days=None, sites=None, fetch_mode=None) -> dict:
+def save(boards, now: str | None = None, retry=None, repost_window_days=None, sites=None, fetch_mode=None, expiry=None) -> dict:
     """Apply {name: {active, consentAccepted?}} for opt-in sources, and/or the two number settings read elsewhere: `retry` ({maxTotal: 0..10}, the
     description retries per ad) and `repost_window_days` (1..365, the repost counter window).
 
     {ok, ...view} | {ok: False, errors} | {ok: False, needsConsent: [names]}. Nothing is
     written unless every change is valid.
     """
-    if any(x is not None for x in (retry, repost_window_days, sites, fetch_mode)) and boards in (None, {}):
+    if any(x is not None for x in (retry, repost_window_days, sites, fetch_mode, expiry)) and boards in (None, {}):
         errors = []
+        if expiry is not None:
+            errors.extend(expiry_errors(expiry))
         if sites is not None and not (isinstance(sites, dict) and sites and all(k in DISCOVERY_SITES and isinstance(v, bool) for k, v in sites.items())):
             errors.append(f"sites must name some of {', '.join(DISCOVERY_SITES)} with true or false")
         if fetch_mode is not None and fetch_mode not in FETCH_MODES:
@@ -305,6 +340,8 @@ def save(boards, now: str | None = None, retry=None, repost_window_days=None, si
                     stored[name] = {"active": active}
             if fetch_mode is not None:
                 data["descriptionFetch"] = fetch_mode
+            if expiry is not None:
+                data["expiryCheck"] = {**expiry_check(data), **expiry}
             _write(data)
         return {"ok": True, **view(data)}
     if not isinstance(boards, dict) or not boards:
@@ -393,7 +430,7 @@ def _cli(argv: list[str]) -> int:
         print(json.dumps(get()))
     elif command == "put":
         print(json.dumps(save(args.get("boards"), retry=args.get("descriptionRetry"), repost_window_days=args.get("repostWindowDays"),
-                              sites=args.get("sites"), fetch_mode=args.get("descriptionFetch"))))
+                              sites=args.get("sites"), fetch_mode=args.get("descriptionFetch"), expiry=args.get("expiryCheck"))))
     elif command == "migrate-legacy":
         print(json.dumps(migrate_legacy(args.get("value"))))
     else:

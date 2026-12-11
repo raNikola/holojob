@@ -670,7 +670,7 @@ def test_a_full_run_ends_ok_with_every_event_and_frees_the_lock(fake):
     assert [(s["name"], s["status"]) for s in saved["steps"] if s["name"] not in ("scoring-prepare", "fit-line")] == [("discovery", "ok"), ("reading", "ok"), ("reading", "ok"), ("scoring", "ok")]
     assert [s["name"] for s in saved["sources"]] == ["greenhouse"], "the record the step filled is the one finished"
     # two skips for the whole run: the job-ops step and the engine fill (no run limit set). There is no fit step (owner decision 2026-12-01: P3 retired)
-    assert [e["type"] for e in events_of(saved) if e.get("step") not in ("scoring-prepare", "fit-line")] == ["run_start", "step_start", "step_end"] + ["step_skipped"] + ["step_start", "step_end"] * 2 + ["step_skipped"] + ["step_start", "step_end"] + ["run_end"]
+    assert [e["type"] for e in events_of(saved) if e.get("step") not in ("scoring-prepare", "fit-line")] == ["run_start", "step_start", "step_end"] + ["step_skipped"] * 2 + ["step_start", "step_end"] * 2 + ["step_skipped"] + ["step_start", "step_end"] + ["run_end"]
     assert lock_is_free()
 
 

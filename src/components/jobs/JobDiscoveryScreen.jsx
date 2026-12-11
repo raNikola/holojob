@@ -34,7 +34,7 @@ export default function JobDiscoveryScreen() {
   // The list, the runs and their handlers are the holder's (context/JobsHolder.jsx): this screen only shows them, so leaving the tab loses nothing.
   const {
     state, setState, list, listWait, refresh, autoLoadNote, pipelineApiAvailable, health, rescrape, busyAction, rerunning,
-    handleRunFull, handleProcessPending, handleRecalculate, handleLoadScored, handleImport, handleUrlImported, handleFilterChange,
+    handleRunFull, handleProcessPending, handleCheckExpired, handleRecalculate, handleLoadScored, handleImport, handleUrlImported, handleFilterChange,
   } = useJobsHolder()
   const [activeTab, setActiveTab] = useState(loadJobsTab)
   const [addInitial, setAddInitial] = useState(null)
@@ -155,7 +155,7 @@ export default function JobDiscoveryScreen() {
       {activeTab === 'pipeline' && (
         <PipelineTab
           figures={figures} health={health} state={state} rescrape={rescrape} busyAction={busyAction} rerunning={rerunning} apiAvailable={pipelineApiAvailable}
-          onRunFull={handleRunFull} onProcessPending={handleProcessPending} onRecalculate={handleRecalculate}
+          onRunFull={handleRunFull} onProcessPending={handleProcessPending} onCheckExpired={handleCheckExpired} onRecalculate={handleRecalculate}
           onImport={handleImport} onUrlImported={handleUrlImported} onLoadScored={handleLoadScored}
         />
       )}

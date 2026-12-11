@@ -108,7 +108,7 @@ export function JobsProvider({ children }) {
   }, [routedJobId, routeEnabled, refreshList])
 
   const handleRescrapeFinished = useCallback(async (run) => {
-    const what = run?.runType === 'pending' ? 'Process pending jobs' : 'Run full pipeline'
+    const what = run?.runType === 'pending' ? 'Process pending jobs' : run?.runType === 'expiry' ? 'Check expired ads' : 'Run full pipeline'
     if (routeEnabled) refreshList() // the ledger may have moved even if the scored file below cannot be read
     if (run?.status === 'cancelled') {
       setRunToast({ kind: 'warn', title: 'Run cancelled', text: cancelledText(run.cancel, run.runType).replace('The last run was cancelled.', `${what} was cancelled.`) })
@@ -150,7 +150,7 @@ export function JobsProvider({ children }) {
   // Both server runs start the same way (`rescrape.start`); only the mode differs. A run searches the sources the Settings switches leave on: there is no one-off choice.
   const startRun = async (request, failedText) => {
     setRerunning(true)
-    setBusyAction(request.mode === 'pending' ? 'pending' : 'full')
+    setBusyAction(request.mode === 'pending' ? 'pending' : request.mode === 'expiry' ? 'expiry' : 'full')
     setRunToast(null)
     try {
       await rescrape.start(request)
@@ -173,6 +173,9 @@ export function JobsProvider({ children }) {
 
   // Process pending jobs searches nothing, so it needs no search terms: it works on what the list already holds.
   const handleProcessPending = () => startRun({ mode: 'pending', intelligence: loadIntelligence(), profile }, 'Process pending jobs did not start')
+
+  // Check expired ads reads public ad pages only (free) and needs neither search terms nor the profile.
+  const handleCheckExpired = () => startRun({ mode: 'expiry' }, 'Check expired ads did not start')
 
   const handleRecalculate = useCallback(async () => {
     setRerunning(true)
@@ -227,7 +230,7 @@ export function JobsProvider({ children }) {
 
   const value = {
     state, setState, list, listWait, refresh, autoLoadNote, pipelineApiAvailable, health, rescrape, busyAction, rerunning,
-    handleRunFull, handleProcessPending, handleRecalculate, handleLoadScored, handleImport, handleUrlImported, handleFilterChange,
+    handleRunFull, handleProcessPending, handleCheckExpired, handleRecalculate, handleLoadScored, handleImport, handleUrlImported, handleFilterChange,
   }
   return <JobsHolderContext.Provider value={value}>{children}</JobsHolderContext.Provider>
 }

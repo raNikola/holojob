@@ -132,10 +132,11 @@ let starting = false
 export async function startRescrape(body = {}, options = {}) {
   const { reconcile = reconcileRuns, writeMirrors = writeRequestMirrors, spawnFn = spawn, python = VENV_PYTHON, script = SCRIPT } = options
   // "Process pending jobs" (owner brief 2026-12-09) is the same run with no discovery: no providers, no country.
+  // "Check expired ads" (owner brief 2026-12-11) is the same run with no discovery and no paid step: it reads public ad pages and closes only on a proven gone signal.
   const mode = body.mode ?? 'full'
-  if (mode !== 'full' && mode !== 'pending') return { status: 422, body: { ok: false, error: 'invalid', field: 'mode' } }
-  const providers = mode === 'pending' ? '' : (body.providers ?? 'serbia')
-  const country = mode === 'pending' ? '' : (body.country ?? '')
+  if (mode !== 'full' && mode !== 'pending' && mode !== 'expiry') return { status: 422, body: { ok: false, error: 'invalid', field: 'mode' } }
+  const providers = mode !== 'full' ? '' : (body.providers ?? 'serbia')
+  const country = mode !== 'full' ? '' : (body.country ?? '')
   if (mode === 'full' && (typeof providers !== 'string' || !PROVIDERS.test(providers))) return { status: 422, body: { ok: false, error: 'invalid', field: 'providers' } }
   if (typeof country !== 'string' || country.length > MAX_COUNTRY_CHARS) return { status: 422, body: { ok: false, error: 'invalid', field: 'country' } }
   if (starting) return { status: 409, body: RUN_ACTIVE }
@@ -149,11 +150,11 @@ export async function startRescrape(body = {}, options = {}) {
     }
     // Before the mirrors: a request that is refused must not change an active run's input.
     if (state.busy) return { status: 409, body: RUN_ACTIVE }
-    const missing = writeMirrors(body)
+    const missing = mode === 'expiry' ? null : writeMirrors(body)
     if (missing) return { status: 422, body: { ok: false, error: 'no_intelligence', message: missing } }
 
     const runId = randomBytes(6).toString('hex')
-    const args = [script, 'start', '--run-id', runId, ...(mode === 'pending' ? ['--mode', 'pending'] : ['--providers', providers]), ...(country ? ['--country', country] : [])]
+    const args = [script, 'start', '--run-id', runId, ...(mode !== 'full' ? ['--mode', mode] : ['--providers', providers]), ...(country ? ['--country', country] : [])]
     // Its own session and no pipes: nothing that happens to this process or the browser can reach the run.
     const child = spawnFn(python, args, { cwd: ROOT, detached: true, stdio: 'ignore', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
     return await new Promise((resolve) => {

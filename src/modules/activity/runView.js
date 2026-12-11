@@ -50,12 +50,12 @@ export function statusLabel(status, run) {
   if (status === 'waiting' && shortfall > 0) return `Completed, ${shortfall.toLocaleString()} short of the target`
   return STATUS_LABELS[status] ?? STATUS_LABELS.unknown
 }
-export const RUN_TYPE_LABELS = { full: 'Run full pipeline', pending: 'Process pending jobs', recalculate: 'Recalculate scores', legacy: 'Earlier run' }
+export const RUN_TYPE_LABELS = { full: 'Run full pipeline', pending: 'Process pending jobs', expiry: 'Check expired ads', recalculate: 'Recalculate scores', legacy: 'Earlier run' }
 /**
  * Whether the run looked for ads. Process pending jobs and Recalculate scores run no discovery, so a run record has no numbers, sources, ledger effect or staging to
  * show for them (owner decision 2026-12-09); a full run, and an earlier record of unknown type, keep them.
  */
-export const hasDiscovery = (run) => run?.runType !== 'pending' && run?.runType !== 'recalculate'
+export const hasDiscovery = (run) => !['pending', 'recalculate', 'expiry'].includes(run?.runType)
 /** Old records carry no type: they are named by what they are, never dropped (`run.runType` is the history's own mapping by record shape). */
 export const runTypeLabel = (run) => RUN_TYPE_LABELS[run?.runType] ?? RUN_TYPE_LABELS.legacy
 
@@ -107,7 +107,7 @@ export function stepLines(run) {
 }
 
 /** The cost line of a card: what the paid steps spent, or that none ran. */
-export const costText = (run) => (Number.isFinite(run?.paid?.spentUsd) ? `$${run.paid.spentUsd.toFixed(2)} spent` : run?.runType === 'recalculate' ? 'Free: local scoring' : 'No paid step recorded')
+export const costText = (run) => (Number.isFinite(run?.paid?.spentUsd) ? `$${run.paid.spentUsd.toFixed(2)} spent` : run?.runType === 'recalculate' ? 'Free: local scoring' : run?.runType === 'expiry' ? 'Free: public pages only' : 'No paid step recorded')
 
 /** The history after the owner's two filters (run type, outcome); an empty value is "all". */
 export const filterRuns = (runs, { type = '', outcome = '' } = {}) => runs.filter((run) => (!type || (run.runType ?? 'legacy') === type) && (!outcome || outcomeOf(run) === outcome))
@@ -222,7 +222,23 @@ export function paidSummary(run) {
   return { headline: `${limit}${spent}${line}`, lines }
 }
 
-const PROTECTED_STEP_WORDS = { jobops: 'job-ops score', classification: 'classification', reading: 'reading', matching: 'match', engine: 'engine fill' }
+/**
+ * The expiry check's one record per run (owner brief 2026-12-11): per source how many pages were read, how many ads it closed, how many answers were unclear and how many
+ * could not be read. Null when the run did not run it. An unclear answer or an error never closes an ad.
+ */
+export function expirySummary(run) {
+  const block = run?.expiry
+  if (!block) return null
+  if (block.enabled === false) return { headline: 'Expiry check: switched off in Settings, Sources.', lines: [] }
+  const ad = (n) => `${n} ${n === 1 ? 'ad' : 'ads'}`
+  const lines = (block.bySource ?? []).map((one) => `${one.source}: ${one.checked} read, ${one.closed} closed, ${one.unclear} unclear, ${one.errors} errors${one.stopped ? ' (the site asked to slow down, so it was not asked again this run)' : ''}`)
+  const skipped = block.skipped ?? {}
+  if (skipped.expiry_cap) lines.push(`${ad(skipped.expiry_cap)} left for a later run: the limit of pages per run was reached.`)
+  if (skipped.expiry_recent) lines.push(`${ad(skipped.expiry_recent)} not asked: checked recently.`)
+  return { headline: `Expiry check: ${block.checked} of ${ad(block.candidates)} read, ${block.closed} closed as expired at the source.`, lines }
+}
+
+const PROTECTED_STEP_WORDS = { jobops: 'job-ops score', classification: 'classification', reading: 'reading', matching: 'match', engine: 'engine fill', expiry: 'expiry check' }
 const PROTECTED_REASON_WORDS = {
   closed: 'the ad is closed',
   not_listed: 'the ad is no longer in the scored job list',
@@ -244,6 +260,12 @@ const PROTECTED_REASON_WORDS = {
   not_sent: 'the step could not send',
   cancelled: 'the run was cancelled',
   not_reached: 'the run did not complete it',
+  expiry_cap: "the expiry check's limit of pages per run was reached",
+  expiry_rate: 'the site asked to slow down, so it was not asked again this run',
+  expiry_unclear: 'the site gave an answer that does not say whether the ad is still open',
+  expiry_error: 'the page could not be read (the ad stays open)',
+  expiry_unsupported: 'its source has no safe way to tell whether an ad has expired',
+  expiry_recent: 'it was checked recently',
 }
 
 /**

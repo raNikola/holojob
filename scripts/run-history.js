@@ -35,10 +35,10 @@ const CODE = /^[a-z][a-z_]{0,39}$/
 const TRIGGERS = ['manual', 'pipeline', 'scheduled']
 const RUN_STATUSES = ['ok', 'waiting', 'partial', 'failed', 'skipped', 'running', 'interrupted', 'cancelled']
 const SOURCE_STATUSES = ['ok', 'partial', 'failed', 'skipped']
-const STEP_NAMES = ['discovery', 'classification', 'reading', 'fit', 'jobops', 'fit-line', 'scoring-prepare', 'engine', 'scoring']
+const STEP_NAMES = ['discovery', 'classification', 'reading', 'fit', 'jobops', 'fit-line', 'scoring-prepare', 'engine', 'scoring', 'expiry']
 const CANCEL_OUTCOMES = ['collected_ads_saved', 'stopped_nothing_imported', 'imported_before_cancel', 'finished_before_cancel', 'stopped_pending']
 // Run types of the Activity screen (owner brief 2026-12-09). A record written before `runType` existed is read by its shape: see `runTypeOf`.
-const RUN_TYPES = ['full', 'pending', 'recalculate', 'legacy']
+const RUN_TYPES = ['full', 'pending', 'expiry', 'recalculate', 'legacy']
 const IMPORT_KINDS = ['complete', 'partial', 'nothing', 'refused']
 const MAX_EVENTS = 200
 const MAX_EVENT_LOG_BYTES = 1024 * 1024
@@ -433,14 +433,26 @@ function projectPaid(block) {
 }
 
 // The end-of-run check of the Applied, Saved and Keep ads (python protected_audit.py): fixed step and reason codes.
-const PROTECTED_STEPS = ['jobops', 'classification', 'reading', 'matching', 'engine']
+const PROTECTED_STEPS = ['jobops', 'classification', 'reading', 'matching', 'engine', 'expiry']
 const PROTECTED_REASONS = ['closed', 'not_listed', 'no_text', 'privacy', 'limit_unset', 'jobops_off', 'engine_off', 'engine_tier', 'blocked', 'outside', 'no_score',
-  'below_line', 'no_class', 'qualify_off', 'run_limit', 'budget', 'failed', 'not_sent', 'cancelled', 'not_reached']
+  'below_line', 'no_class', 'qualify_off', 'run_limit', 'budget', 'failed', 'not_sent', 'cancelled', 'not_reached',
+  'expiry_cap', 'expiry_rate', 'expiry_unclear', 'expiry_error', 'expiry_unsupported', 'expiry_recent']
 const JOB_ID = /^[\w.:-]{1,120}$/
 // A job title or company as the Jobs screen shows it; one that carries an address or a link is withheld.
 const label = (value) => {
   const cleaned = text(value, 140)
   return cleaned === null || /https?:|www\.|@/i.test(cleaned) ? null : cleaned
+}
+
+/** The expiry check's account (python expiry_check.py): counts per source only, never an address or a title. */
+function projectExpiry(block) {
+  if (!block || typeof block !== 'object') return null
+  if (block.enabled === false) return { enabled: false }
+  const bySource = Object.entries(block.bySource && typeof block.bySource === 'object' ? block.bySource : {}).slice(0, 12).map(([source, one]) => ({
+    source: name(source) ?? '?', checked: count(one?.checked), closed: count(one?.closed), unclear: count(one?.unclear), errors: count(one?.errors), stopped: one?.stopped === true,
+  }))
+  const skipped = Object.fromEntries(['expiry_cap', 'expiry_rate', 'expiry_unsupported', 'expiry_recent'].filter((key) => block.skipped?.[key] !== undefined).map((key) => [key, count(block.skipped[key])]))
+  return { enabled: true, candidates: count(block.candidates), checked: count(block.checked), closed: count(block.closed), unclear: count(block.unclear), errors: count(block.errors), bySource, skipped }
 }
 
 function projectProtected(block) {
@@ -516,6 +528,7 @@ export function project(record, { alive = true, cancelRequested = false } = {}) 
     classification: projectClassification(record.classification),
     paid: projectPaid(record.paid),
     protectedAds: projectProtected(record.protectedAds),
+    expiry: projectExpiry(record.expiry),
     canCancel: record.orchestrator === 'rescrape' && status === 'running',
     cancelRequested: Boolean(cancelRequested) && status === 'running',
     cancel: cancel ? { requestedAt: time(cancel.requestedAt), outcome: pick(cancel.outcome, CANCEL_OUTCOMES, 'unknown'), saved: count(cancel.saved) } : null,

@@ -21,7 +21,7 @@ import { Notify } from '../../context/ToastContext'
  */
 export default function PipelineTab({
   figures, health, state, rescrape, busyAction, rerunning, apiAvailable,
-  onRunFull, onProcessPending, onRecalculate, onImport, onUrlImported, onLoadScored,
+  onRunFull, onProcessPending, onCheckExpired, onRecalculate, onImport, onUrlImported, onLoadScored,
 }) {
   const history = useRunHistory()
   const { refresh } = history
@@ -37,7 +37,7 @@ export default function PipelineTab({
 
   const strip = useMemo(() => stripOf({ figures, run: lastPaidRun(history.runs) }), [figures, history.runs])
   // Which button the page is waiting on: a run the server holds (full or pending, by its record) or a local scoring.
-  const serverRun = rescrape.view.active ? (rescrape.view.run?.runType === 'pending' ? 'pending' : 'full') : ''
+  const serverRun = rescrape.view.active ? (rescrape.view.run?.runType === 'pending' ? 'pending' : rescrape.view.run?.runType === 'expiry' ? 'expiry' : 'full') : ''
   const running = serverRun || (rerunning ? busyAction : '')
   const { view } = rescrape
   const cancel = { runId: view.run?.runId, enabled: view.active && view.run?.orchestrator === 'rescrape', requested: Boolean(view.cancelRequested) }
@@ -61,7 +61,7 @@ export default function PipelineTab({
       <PipelineStrip strip={strip} />
       {apiAvailable ? (
         <>
-          <PipelineActions busy={false} running={running} runningSource={runningSource} cancel={cancel} onRunFull={onRunFull} onProcessPending={onProcessPending} onRecalculate={onRecalculate} />
+          <PipelineActions busy={false} running={running} runningSource={runningSource} cancel={cancel} onRunFull={onRunFull} onProcessPending={onProcessPending} onCheckExpired={onCheckExpired} onRecalculate={onRecalculate} />
           <RescrapeProgress view={rescrape.view} />
         </>
       ) : (

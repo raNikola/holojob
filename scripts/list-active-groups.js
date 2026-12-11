@@ -62,6 +62,7 @@ const detail = (row) => ({
   filtered: row.serverOnly === true && row.from === 'filtered',
   closed: isClosedAd(row),
   ownerProtected: ownerProtected(row),
+  applied: appliedIds.has(row.jobId), // the expiry check asks after Saved and Keep ads, not Applied ones
 })
 const out = PROTECTED_ONLY
   ? result.rows.filter(ownerProtected).map((row) => ({ id: row.jobId, title: row.title ?? '', company: row.company ?? '', closed: isClosedAd(row) }))

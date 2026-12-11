@@ -86,7 +86,7 @@ export async function handleSourcesRequest(req, res) {
     // Only the switch and the consent flag are passed on; a consent time always comes from the server. The two number settings
     // (description retries per ad, repost window in days) go on as they came: the rules and bounds are source_settings.py's.
     const result = url === '/api/sources'
-      ? await runner('put', { boards: body.boards, descriptionRetry: body.descriptionRetry, repostWindowDays: body.repostWindowDays, sites: body.sites, descriptionFetch: body.descriptionFetch })
+      ? await runner('put', { boards: body.boards, descriptionRetry: body.descriptionRetry, repostWindowDays: body.repostWindowDays, sites: body.sites, descriptionFetch: body.descriptionFetch, expiryCheck: body.expiryCheck })
       : await runner('migrate-legacy', { value: body.value })
     send(res, result?.ok ? 200 : result?.needsConsent ? 409 : 400, result)
   } catch (e) {

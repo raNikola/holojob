@@ -408,7 +408,7 @@ describe('the allow-list', () => {
   it('returns exactly the listed fields at every level, and keeps what is safe in the messages', () => {
     seeded()
     const [run] = list().body.runs
-    expect(Object.keys(run).sort()).toEqual(['canCancel', 'cancel', 'cancelRequested', 'classification', 'counts', 'durationSeconds', 'finishedAt', 'import', 'incompleteCommit', 'inferred', 'issues', 'issuesCount', 'paid',
+    expect(Object.keys(run).sort()).toEqual(['canCancel', 'cancel', 'cancelRequested', 'classification', 'counts', 'durationSeconds', 'expiry', 'finishedAt', 'import', 'incompleteCommit', 'inferred', 'issues', 'issuesCount', 'paid',
       'protectedAds', 'recorded', 'runId', 'runType', 'scoring', 'sources', 'staging', 'startedAt', 'status', 'steps', 'trigger'])
     expect(Object.keys(run.sources[0]).sort()).toEqual(['boardsFailed', 'collected', 'completeRead', 'durationSeconds', 'engine', 'error', 'filterReasons', 'filteredOut', 'finishedAt', 'harvested', 'name', 'new', 'proof', 'readClass', 'returned', 'searchStates', 'searches', 'skipReason', 'startedAt', 'status', 'textCheck'])
     expect(Object.keys(run.issues[0]).sort()).toEqual(['level', 'message', 'source'])

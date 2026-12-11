@@ -9,6 +9,12 @@ export function numbersDraftFrom(data) {
   return {
     maxTotal: String(data?.descriptionRetry?.maxTotal ?? ''),
     repostWindowDays: String(data?.repostWindowDays ?? ''),
+    ...(data?.expiryCheck ? {
+      expiryEnabled: data.expiryCheck.enabled !== false,
+      expiryMax: String(data.expiryCheck.maxPerRun ?? ''),
+      expiryDays: String(data.expiryCheck.recheckDays ?? ''),
+      expiryDelay: String(data.expiryCheck.delaySeconds ?? ''),
+    } : {}),
   }
 }
 
@@ -23,5 +29,16 @@ export function numbersChanges(draft, data) {
   const days = whole(draft.repostWindowDays)
   if (days === null || days < 1 || days > (limits?.repostWindowMax ?? 0)) errors.repostWindowDays = `A whole number from 1 to ${limits?.repostWindowMax ?? '?'}`
   else if (days !== data?.repostWindowDays) payload.repostWindowDays = days
+  // The expiry check (owner brief 2026-12-11): on/off and three whole numbers; the bounds are the server's.
+  const expiry = {}
+  const bound = data?.limits?.expiry ?? {}
+  for (const [field, key, text] of (data?.expiryCheck ? [['expiryMax', 'maxPerRun', 'pages per run'], ['expiryDays', 'recheckDays', 'days'], ['expiryDelay', 'delaySeconds', 'seconds']] : [])) {
+    const value = whole(draft[field])
+    const { min = 0, max = 0 } = bound[key] ?? {}
+    if (value === null || value < min || value > max) errors[field] = `A whole number of ${text} from ${min} to ${max || '?'}`
+    else if (value !== data?.expiryCheck?.[key]) expiry[key] = value
+  }
+  if (data?.expiryCheck && typeof draft.expiryEnabled === 'boolean' && draft.expiryEnabled !== (data?.expiryCheck?.enabled !== false)) expiry.enabled = draft.expiryEnabled
+  if (Object.keys(expiry).length) payload.expiryCheck = expiry
   return { payload: Object.keys(errors).length || !Object.keys(payload).length ? null : payload, errors }
 }

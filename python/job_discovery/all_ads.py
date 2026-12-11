@@ -159,6 +159,8 @@ def ledger_reason(kind: str, entry: dict, listed_elsewhere: bool = False, source
     if kind == "closed":
         checks = entry.get("absentRuns") or 0
         day = _day(entry.get("closedAt"))
+        if entry.get("closedReason"):
+            return f"{entry['closedReason'][:1].upper()}{entry['closedReason'][1:]} on {day}"
         return f"Not on the company's board in {checks} complete checks, closed {day}" if checks >= 2 else f"No longer listed since {day}"
     if kind == "stale":
         proof = stale_rule.evidence(entry, source_runs)

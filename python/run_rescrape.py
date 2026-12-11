@@ -50,6 +50,7 @@ import run_log  # noqa: E402
 
 DISCOVERY = PY / "job_discovery" / "run_discovery.py"
 SCORING = PY / "job_scoring" / "run_scoring.py"
+EXPIRY = PY / "job_discovery" / "expiry_check.py"  # the free expiry check of ads whose source cannot prove a closure (owner brief 2026-12-11)
 # The paid steps (job-ops, reading, engine fill; classification is retired, owner 2026-12-10) share ONE run budget that lives in Settings (runLimitUsd, runLimitAds); the orchestrator
 # measures the spend from the AI ledger and passes each step the REMAINDER. No limit is in code. The AI gate still decides every call.
 ENRICH = PY / "job_scoring" / "enrich_jobs.py"
@@ -75,7 +76,7 @@ RUN_ID = re.compile(r"^[0-9A-Za-z]{1,32}$")
 OUTPUT_TAIL_LINES = 3
 CANCEL_POLL_SECONDS = 0.2
 CANCEL_GRACE_SECONDS = float(os.environ.get("HOLOJOB_CANCEL_GRACE_SECONDS") or 20)
-RUN_TYPES = {"full": "full", "pending": "pending"}  # --mode -> the record's `runType` (Activity: Run full pipeline / Process pending jobs)
+RUN_TYPES = {"full": "full", "pending": "pending", "expiry": "expiry"}  # --mode -> the record's `runType` (Activity: Run full pipeline / Process pending jobs / Check expired ads)
 FINISHED = ("ok", "waiting", "partial", "failed", "skipped", "interrupted", "cancelled")
 
 
@@ -218,7 +219,7 @@ def run_step(record: dict, name: str, cmd: list[str], lock: pipeline_lock.Lock) 
         )
         code, signalled, killed = wait_for_step(proc, record, name)
         tail = _tail(output) if code != 0 else ""
-        summary = _summary_of(output) if (name in PAID_STEPS or name == "fit-line") and code == 0 else None
+        summary = _summary_of(output) if (name in PAID_STEPS or name in ("fit-line", "expiry")) and code == 0 else None
 
     # Discovery wrote to the record meanwhile; only one process writes it at a time, and now it is this one again.
     fresh = run_log.find_record(record["runId"]) or record
@@ -458,6 +459,36 @@ class PaidBudget:
         return waiting
 
 
+def run_expiry(record: dict, budget: "PaidBudget", lock: pipeline_lock.Lock) -> dict:
+    """The expiry check (expiry_check.py): free HTTP reads, no model. Before any walk, so a place it frees is refilled by the walk of the same run. It needs the Active
+    list (the Recommended window and the Saved and Keep ads are its candidates); without it nothing is checked and the record says so. A failed step is an issue, never a
+    reason to stop the run."""
+    if run_log.cancel_requested(record):
+        run_log.event(record, "step_skipped", step="expiry", reason="cancelled")
+        return record
+    if not budget.active_ok:
+        run_log.event(record, "step_skipped", step="expiry", reason="no_active_list")
+        run_log.add_issue(record, "warning", "Expiry check: the Active list could not be built, so no ad was checked this run")
+        return record
+    record, _, summary = run_step(record, "expiry", [str(EXPIRY), "--active-json", str(budget.active_file)], lock)
+    if summary:
+        record["expiry"] = {key: value for key, value in summary.items() if key != "step"}
+        run_log.save(record)
+    return record
+
+
+def expiry_only(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool]:
+    """\"Check expired ads\" (--mode expiry): the expiry check alone, then the free scoring so the list shows what it closed. No discovery, no paid step."""
+    with tempfile.TemporaryDirectory(prefix="holojob-expiry-") as scratch:
+        budget = PaidBudget(record, Path(scratch))
+        budget.prepare_backlog(record)
+        record = run_expiry(record, budget, lock)
+    if (record.get("expiry") or {}).get("closed") and not run_log.cancel_requested(record):
+        record, succeeded, _ = run_step(record, "scoring", [str(SCORING)], lock)
+        return record, succeeded
+    return record, True
+
+
 def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
     """After a good discovery: the paid steps as ordered passes over three priority groups (new ads, existing Strong / Possible ads, the backlog), a free
     scoring pass for the engine to read, and the real scoring. Returns (the record, the final scoring succeeded, a paid step failed).
@@ -473,6 +504,9 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
     with tempfile.TemporaryDirectory(prefix="holojob-rescrape-") as scratch:
         budget = PaidBudget(record, Path(scratch))
         budget.prepare_backlog(record)
+        record = run_expiry(record, budget, lock)  # free, before any walk: an ad it closes leaves the lists the passes below are given
+        if (record.get("expiry") or {}).get("closed"):
+            budget.prepare_backlog(record)
         budget.prepare_protected()
         budget.prepare_excluded(record)
         scored_view = Path(scratch) / "scored-for-engine.json"
@@ -582,7 +616,10 @@ def start(args) -> int:
         succeeded = True
         paid_failed = False
         try:
-            if mode == "pending":
+            if mode == "expiry":
+                run_log.event(record, "step_skipped", step="discovery", reason="not_requested")
+                record, succeeded = expiry_only(record, lock)
+            elif mode == "pending":
                 # No discovery: the ledger and the list stay as they are, and the paid passes work on what is already there. Nothing was "imported", so the
                 # gate that skips scoring after an empty discovery does not apply; a cancel can only stop the paid steps and the scoring.
                 run_log.event(record, "step_skipped", step="discovery", reason="not_requested")
@@ -603,7 +640,7 @@ def start(args) -> int:
             succeeded = False
             run_log.add_issue(record, "error", f"The run stopped: {exc}")
             run_log.event(record, "error", message=f"The run stopped: {exc}")
-        cancelled, succeeded = settle_cancel(record, succeeded, mode)
+        cancelled, succeeded = (False, succeeded) if mode == "expiry" else settle_cancel(record, succeeded, mode)  # an expiry check leaves nothing half done
         record["protectedAds"] = protected_check(record, cancelled or run_log.cancel_requested(record))
         finished = run_log.finish(record, exit_ok=succeeded, cancelled=cancelled, sources_expected=(mode == "full"))
         if finished["status"] == "ok" and paid_failed:
@@ -623,7 +660,7 @@ def protected_check(record: dict, cancelled: bool) -> dict:
         sys.path.append(str(PY / "llm"))
         import protected_audit  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
 
-        return protected_audit.check(record, ROOT, cancelled=cancelled)
+        return protected_audit.add_expiry(protected_audit.check(record, ROOT, cancelled=cancelled), record.get("expiry"))
     except Exception:  # noqa: BLE001
         return {"unavailable": True}
 

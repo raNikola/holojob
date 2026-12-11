@@ -24,7 +24,7 @@ STOPPED = {  # a paid step's stop code -> the reason shown
     run_budget.STOP_SAFETY_CAP: "run_limit",
 }
 # Owner spec 2026-12-08: the list names an ad only for an unexpected reason. These are states the owner chose or facts about the ad: one count line.
-EXPECTED = ("closed", "blocked", "outside", "below_line", "engine_tier", "engine_off", "jobops_off", "qualify_off")
+EXPECTED = ("closed", "blocked", "outside", "below_line", "engine_tier", "engine_off", "jobops_off", "qualify_off", "expiry_unsupported", "expiry_recent")
 
 
 def _step_reason(step: str, groups: dict, cancelled: bool) -> str:
@@ -81,6 +81,31 @@ def missing(row: dict | None, *, closed: bool, line: int, prefs: dict, refused: 
         return "below_line" if score < line else _step_reason(step, groups, cancelled)
 
     return [{"step": step, "reason": why(step)} for step in wanted]
+
+
+def add_expiry(block: dict, expiry: dict | None) -> dict:
+    """Fold the expiry check's own account of the Saved and Keep ads it did not conclusively check (expiry_check.py `protectedLeft`, `expected`) into the record's
+    `protectedAds` block: a skipped protected ad is shown on Activity with its reason (owner standing rule 2026-12-08). Unexpected reasons name the ad; the states of
+    the source or the interval are one count line."""
+    if not isinstance(block, dict) or block.get("unavailable") or not isinstance(expiry, dict):
+        return block
+    left = [dict(ad, items=list(ad.get("items") or [])) for ad in block.get("left") or []]
+    by_id = {ad["jobId"]: ad for ad in left}
+    extra = 0
+    for one in expiry.get("protectedLeft") or []:
+        item = {"step": "expiry", "reason": one["reason"]}
+        if one["jobId"] in by_id:
+            by_id[one["jobId"]]["items"].append(item)
+        else:
+            ad = {"jobId": one["jobId"], "title": one.get("title", ""), "company": one.get("company", ""), "items": [item]}
+            left.append(ad)
+            by_id[one["jobId"]] = ad
+    expected = dict(block.get("expected") or {})
+    for reason, count in (expiry.get("expected") or {}).items():
+        expected[reason] = expected.get(reason, 0) + count
+    shown = left[:MAX_LISTED]
+    extra = len(left) - len(shown)
+    return {**block, "left": shown, "more": (block.get("more") or 0) + extra, **({"expected": expected} if expected else {})}
 
 
 def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> dict:
