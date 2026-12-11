@@ -8,9 +8,13 @@ import { loadJobHistory } from './pipelineRunner.js'
 export const KEEP_FAILED = 'The ad could not be read from the job history, so nothing was kept. Try again.'
 
 /** @returns {Promise<{ ok: true, job: object } | { ok: false, message: string }>} */
-export async function keepAd(row, { loadHistory = loadJobHistory } = {}) {
+export async function keepAd(row, { loadHistory = loadJobHistory, beforeStore = null } = {}) {
   const ledger = await loadHistory(row.jobId)
   const ad = ledger ? resolveJob({ ledger }).job : null
   if (!ad) return { ok: false, message: KEEP_FAILED }
+  // `beforeStore` writes the Keep flag to the server first (the server is the master). If it refuses, nothing is stored in the browser: the ad is not half kept.
+  if (beforeStore) {
+    try { await beforeStore(row) } catch (e) { return { ok: false, message: `The ad was not kept: ${e.message}` } }
+  }
   return { ok: true, job: promoteRow(row, ad) }
 }

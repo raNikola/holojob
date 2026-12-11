@@ -15,6 +15,12 @@ export const userFiltersOf = (filters) => Object.fromEntries(USER_KEYS.filter((k
 /** What a tab that was never visited starts with: the defaults (the profile's salary range still applies, as for a first visit). */
 const FRESH = userFiltersOf(DEFAULT_FILTERS)
 
+/**
+ * The live filters with the user filters REPLACED by `saved` (a tab's own set), not merged over: a key `saved` does not hold (a typed salary range, which the defaults
+ * have no key for) is removed, so nothing of the other tab stays behind. The view (`fitView`) and every other non-user key are kept.
+ */
+export const withTabFilters = (filters, saved) => ({ ...Object.fromEntries(Object.entries(filters ?? {}).filter(([key]) => !USER_KEYS.includes(key))), ...saved })
+
 export function readMemory(storage = globalThis.sessionStorage) {
   try {
     const parsed = JSON.parse(storage?.getItem(MEMORY_KEY) ?? 'null')

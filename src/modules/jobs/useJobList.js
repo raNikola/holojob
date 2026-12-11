@@ -25,12 +25,11 @@ import { usePipelineAutoRefresh } from './usePipelineAutoRefresh'
 import { overlayTracking, trackerStats } from '../applications/trackingView'
 import { useApplications } from '../../hooks/useApplications'
 import { useJobState } from '../../hooks/useJobState'
-import { pendingRows, withServerState } from './jobStateClient'
+import { pendingRows, withPending, withServerState } from './jobStateClient'
 import { withProfileSalaryDefaults } from './jobSalary'
 import { importLatestRun, serverNotices } from './screenLoad'
 import { listFigures, statusCounts } from './listFigures'
-import { isRemembered, readMemory, recall, remember, writeMemory } from './filterMemory'
-import { updateFilters } from './jobStorage'
+import { isRemembered, readMemory, recall, remember, withTabFilters, writeMemory } from './filterMemory'
 
 // Applied ads are not in the Active list (owner decision 2026-12-09); they are in History. The tracking overlay has already set `applied_manually` on a row with an application.
 const notApplied = (job) => job.status !== 'applied_manually'
@@ -49,7 +48,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     if (!memoryRef.current.active) return
     const saved = { active: memoryRef.current.active } // read now, not inside the updater
     const back = recall(saved, 'active')
-    setState((prev) => (isRemembered(saved, 'active', prev.filters) ? prev : updateFilters(prev, back.filters))) // a new visit opens on Active's last filters
+    setState((prev) => (isRemembered(saved, 'active', prev.filters) ? prev : { ...prev, filters: withTabFilters(prev.filters, back.filters) })) // a new visit opens on Active's last filters
   }, [setState])
   useEffect(() => {
     if (mounted.current === false) { mounted.current = true; return } // the first pass is the page opening: nothing was changed yet, and the restore above has not landed
@@ -62,7 +61,7 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     memoryRef.current = remember(memoryRef.current, listMode, state.filters, seenRecentlyOnly)
     // each tab has its own state: what it remembers, else the defaults (never the other tab's filters)
     const back = recall(memoryRef.current, next)
-    setState((prev) => (isRemembered({ [next]: memoryRef.current[next] }, next, prev.filters, back.recent) ? prev : updateFilters(prev, back.filters))) // same filters: no new state, so the list is not saved again
+    setState((prev) => (isRemembered({ [next]: memoryRef.current[next] }, next, prev.filters, back.recent) ? prev : { ...prev, filters: withTabFilters(prev.filters, back.filters) })) // same filters: no new state, so the list is not saved again
     setSeenRecentlyOnly(back.recent)
     setListMode(next)
   }, [listMode, state.filters, seenRecentlyOnly, setState])
@@ -113,7 +112,8 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   // The server's list is shown from its first answer on (empty while it loads a new query). Until then, and when it cannot be made at all, the rows saved in this
   // browser are shown with the notice and a way to try again, as the route's list always did: a list that failed is never an empty one.
   const serverShown = serverOn && (serverList.status === 'ready' || serverList.status === 'loading')
-  const serverRows = useMemo(() => (serverShown ? listRows(serverList.rows, state.jobs) : null), [serverShown, serverList.rows, state.jobs])
+  // The owner's change not yet read back (a Save, Dismiss or Keep just clicked) is laid over the rows, so the icon switches at once.
+  const serverRows = useMemo(() => (serverShown ? withPending(listRows(serverList.rows, state.jobs), jobState.pending) : null), [serverShown, serverList.rows, state.jobs, jobState.pending])
   const facets = serverShown ? serverList.counts?.facets ?? null : null
   const refreshList = useCallback(() => (serverOn ? serverList.refresh() : refetchAllAds()), [serverOn, serverList.refresh, refetchAllAds]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -178,10 +178,10 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   const useComposed = serverShown || (!serverOn && routeEnabled && (allAds.rows !== null || listMode === 'all'))
   const composedRows = useMemo(() => {
     if (!useComposed || serverOn) return null
-    const rows = overlayTracking(withServerState(listMode === 'all' ? composed.all : composed.active, jobState.doc), applicationStore, applications.settings)
+    const rows = withPending(overlayTracking(withServerState(listMode === 'all' ? composed.all : composed.active, jobState.doc), applicationStore, applications.settings), jobState.pending)
     // An application needs no stored row: the row says Applied as Job Details does, for display only.
     return rows.map((row) => (row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row))
-  }, [useComposed, serverOn, listMode, composed, applicationStore, applications.settings, jobState.doc])
+  }, [useComposed, serverOn, listMode, composed, applicationStore, applications.settings, jobState.doc, jobState.pending])
   const shownRows = useMemo(
     () => (useComposed && !serverOn && listMode === 'all' ? applyAllControls(composedRows, { recent: seenRecentlyOnly, reference, windowDays: activeWindowDays }) : composedRows),
     [useComposed, serverOn, listMode, composedRows, seenRecentlyOnly, reference, activeWindowDays],

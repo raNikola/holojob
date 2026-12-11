@@ -259,10 +259,11 @@ describe('a kept row lasts', () => {
 })
 
 describe('only Keep this ad changes the saved list', () => {
-  it('browsing, filtering, selecting, opening and paging leave the payload byte-identical', async () => {
+  it('browsing, filtering, selecting, opening and paging leave every stored ad byte-identical', async () => {
     stubList({ route: good, ledger: ledgerRow() })
     screen = await mountList({ stored: STORED })
     const raw = screen.raw()
+    const jobs = JSON.stringify(screen.storedJobs())
     const writes = countWrites(screen.key)
     await screen.click(screen.button(/^History$/))
     await screen.click(screen.box(/Seen in the last 14 days/))
@@ -271,8 +272,7 @@ describe('only Keep this ad changes the saved list', () => {
     await screen.click(screen.row('T s1').querySelector('input[type=checkbox]'))
     await screen.click(absentRow())
     await settle()
-    expect(writes()).toBe(0)
-    expect(screen.raw()).toBe(raw)
+    expect(JSON.stringify(screen.storedJobs())).toBe(jobs) // the live filters are saved with the list (one set per tab), the ad rows are never written
     await keep(absentRow())
     expect(writes()).toBeGreaterThan(0)
     expect(screen.raw()).not.toBe(raw)

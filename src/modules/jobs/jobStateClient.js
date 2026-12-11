@@ -18,7 +18,9 @@ export class JobStateError extends Error {
   }
 }
 
-const IDLE = { status: 'idle', doc: null, sha256: null, error: null }
+// `pending`: what the owner just asked for and the server has not yet confirmed or the list has not yet been read again, by match key: `{ status?, keep? }`. It is
+// shown on the row at once (the icon switches), and taken off when the write failed (the icon rolls back) or when the list has been read again with the new state.
+const IDLE = { status: 'idle', doc: null, sha256: null, error: null, pending: {} }
 let state = IDLE
 const listeners = new Set()
 let inflight = null
@@ -59,7 +61,7 @@ export function refreshJobState() {
   inflight = (async () => {
     try {
       const { doc, sha256 } = await request('GET', '/api/jobs/state')
-      if (!(state.status === 'ready' && state.sha256 === sha256)) publish({ status: 'ready', doc, sha256, error: null })
+      if (!(state.status === 'ready' && state.sha256 === sha256)) publish({ ...state, status: 'ready', doc, sha256, error: null })
     } catch (e) {
       publish({ ...state, status: 'error', error: e.message })
     } finally {
@@ -104,18 +106,53 @@ export function pendingRows(jobs, doc) {
 
 export const PENDING_NOTICE = (count) => `${count} status${count === 1 ? '' : 'es'} or Keep flag${count === 1 ? ' is' : 's are'} only in this browser, not on the server yet. They stay visible here. Settings > Data & backups > Data migration: export them, then import.`
 
+/**
+ * The rows with the owner's pending change laid over them (nothing is stored). A status shows as that status; Keep shows as a kept ad (so the "Keep this ad" icon goes);
+ * Saved and Keep rows carry `protectedAd`, as the list route will say once it has read the new state. Rows with no pending change are returned as they are.
+ */
+export function withPending(rows, pending) {
+  const keys = Object.keys(pending ?? {})
+  if (!rows || !keys.length) return rows
+  return rows.map((row) => {
+    const change = pending[jobMatchKey(row)]
+    if (!change) return row
+    const next = { ...row }
+    if (change.status !== undefined) next.status = change.status
+    if (change.keep === true) { next.keptByUser = true; next.serverOnly = false }
+    if (next.status === 'saved' || next.keptByUser === true) next.protectedAd = true
+    return next
+  })
+}
+
+/** Show a change on the row now, before the server has answered. */
+export function markPending(job, patch) {
+  const key = jobMatchKey(job)
+  publish({ ...state, pending: { ...state.pending, [key]: { ...state.pending?.[key], ...patch } } })
+}
+
+/** Take a pending change off (the write failed, or the list has been read again). */
+export function clearPending(job) {
+  const key = jobMatchKey(job)
+  if (!state.pending?.[key]) return
+  const { [key]: _gone, ...rest } = state.pending
+  publish({ ...state, pending: rest })
+}
+
 // --- writes -------------------------------------------------------------------------------------
 
 /**
  * Write a status (or Keep) change to the server. Resolves after the server's answer and updates the cache; rejects, changing
  * nothing, on any failure. A stale answer (409) refreshes the cache and rejects, so the owner sees the current value.
  */
-export async function writeJobState(job, patch) {
+export async function writeJobState(job, patch, { optimistic = false } = {}) {
+  // `optimistic`: the row shows the change at once. A failed write takes it off again (the icon rolls back); a written one stays until the caller has read the list again (`clearPending`).
+  if (optimistic) markPending(job, patch)
   try {
     const result = await request('POST', '/api/jobs/state', { key: jobMatchKey(job), jobId: job.jobId, patch, ...(state.sha256 ? { baseSha256: state.sha256 } : {}) })
-    publish({ status: 'ready', doc: { ...(state.doc ?? { version: 1, updatedAt: null, jobs: {} }), jobs: { ...(state.doc?.jobs ?? {}), [jobMatchKey(job)]: result.entry } }, sha256: result.sha256, error: null })
+    publish({ ...state, status: 'ready', doc: { ...(state.doc ?? { version: 1, updatedAt: null, jobs: {} }), jobs: { ...(state.doc?.jobs ?? {}), [jobMatchKey(job)]: result.entry } }, sha256: result.sha256, error: null })
     return result
   } catch (e) {
+    if (optimistic) clearPending(job)
     if (e.status === 409) await refreshJobState()
     throw e
   }
@@ -129,7 +166,7 @@ export async function writeJobStates(jobs, patch) {
   const items = jobs.map((job) => ({ key: job.key ?? jobMatchKey(job), jobId: job.jobId }))
   try {
     const result = await request('POST', '/api/jobs/state/batch', { items, patch, ...(state.sha256 ? { baseSha256: state.sha256 } : {}) })
-    publish({ status: 'ready', doc: { ...(state.doc ?? { version: 1, updatedAt: null, jobs: {} }), jobs: { ...(state.doc?.jobs ?? {}), ...result.entries } }, sha256: result.sha256, error: null })
+    publish({ ...state, status: 'ready', doc: { ...(state.doc ?? { version: 1, updatedAt: null, jobs: {} }), jobs: { ...(state.doc?.jobs ?? {}), ...result.entries } }, sha256: result.sha256, error: null })
     return result
   } catch (e) {
     if (e.status === 409) await refreshJobState()

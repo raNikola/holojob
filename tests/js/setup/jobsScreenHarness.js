@@ -156,9 +156,8 @@ export async function mountScreen({ stored = [], file = '../../../src/components
     sessionStorage.clear() // the screen's open tab
     const start = { ...storage.getDefaultJobsState().filters, showNotOnBoard: true, ...filters }
     storage.saveJobs({ meta: {}, jobs: stored, filters: start, importedAt: 'first' }, localStorage)
-    // Both tabs start from the same filters here, so a tab switch swaps nothing (each tab has its own state; the memory's own tests cover the swap)
-    const memory = await import('../../../src/modules/jobs/filterMemory.js')
-    memory.writeMemory(['active', 'all'].reduce((all, mode) => memory.remember(all, mode, start, false), {}))
+    // Nothing is remembered for either tab (no seeding of both tabs with equal filters: that hid the inheriting on the first switch, owner report 2026-12-11).
+    // The jobs state above holds Active's filters; History starts from the defaults, as a first visit does.
   }
   const { default: Screen } = await import(/* @vite-ignore */ file)
   const { ProfileProvider } = await import('../../../src/context/ProfileContext.jsx')

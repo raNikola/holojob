@@ -153,11 +153,11 @@ describe('Active and All', () => {
     expect(screen.text()).toContain('why absent')
   })
 
-  it('the toggle and the 14-day filter change the list and write nothing', async () => {
+  it('the toggle and the 14-day filter change the list and write no ad row', async () => {
     stubList({ route: good })
     screen = await mountList({ stored: STORED })
-    const raw = screen.raw()
-    const writes = countWrites(screen.key)
+    // The live filters are saved with the list and each tab has its own, so a tab switch writes them; what must never change is the ad rows.
+    const jobs = JSON.stringify(screen.storedJobs())
     await screen.click(screen.button(/^History$/))
     expect(screen.rows()).toHaveLength(7)
     expect(screen.text()).toContain('Search settings changed')
@@ -167,8 +167,7 @@ describe('Active and All', () => {
     await screen.click(screen.box(/Seen in the last 14 days/))
     await screen.click(screen.button(/^Active$/))
     expect(screen.rows()).toHaveLength(3)
-    expect(writes()).toBe(0)
-    expect(screen.raw()).toBe(raw)
+    expect(JSON.stringify(screen.storedJobs())).toBe(jobs)
     expect(screen.raw()).not.toMatch(/"class"|"serverOnly"|"copyGroup"/)
   })
 
@@ -256,7 +255,7 @@ describe('when the route does not give a whole list', () => {
     expect(screen.rows()).toHaveLength(2)
     expect(screen.text()).toContain('cannot be read')
     expect(screen.text()).toContain('nothing was changed')
-    const raw = screen.raw()
+    const jobs = JSON.stringify(screen.storedJobs())
     await screen.click(screen.button(/^History$/))
     expect(screen.text()).toContain('This list is incomplete')
     expect(screen.rows()).toHaveLength(2)
@@ -264,7 +263,7 @@ describe('when the route does not give a whole list', () => {
     await screen.click(screen.button(/Try again/))
     await settle()
     expect(server.allCalls).toBe(calls + 1)
-    expect(screen.raw()).toBe(raw)
+    expect(JSON.stringify(screen.storedJobs())).toBe(jobs)
   })
 
   it('a missing filtered file says the list is incomplete in All', async () => {

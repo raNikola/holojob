@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { handleApplicationsRequest } from '../../../scripts/application-store.js'
 import { clearListIndex, handleJobsListRequest } from '../../../scripts/job-list.js'
+import { handleJobStateRequest } from '../../../scripts/job-state-store.js'
 
 export const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -28,7 +29,7 @@ export const routeRow = (row, cls = 'found') => ({
 export const ROUTE_ROWS = [...SCORED.map((row, i) => routeRow(row, i % 4 === 3 ? 'absent' : 'found')), { ...routeRow(scoredRow(90)), jobId: 'ledger-only-1', title: 'Only in the ledger' }]
 
 /** `withApplications` also serves /api/applications over the same temp dir (the tracker's own handler). @returns {Promise<{ base: string, root: string, fetchFn: Function, spawnCalls: unknown[], writeScored: Function, close: Function }>} */
-export async function startListServer({ scored = SCORED, routeRows = ROUTE_ROWS, pageSize = 4, withApplications = false, windowDays = 14 } = {}) {
+export async function startListServer({ scored = SCORED, routeRows = ROUTE_ROWS, pageSize = 4, withApplications = false, withJobState = false, windowDays = 14, settings = null } = {}) {
   clearListIndex()
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-list-http-'))
   const writeScored = (rows) => {
@@ -50,7 +51,11 @@ export async function startListServer({ scored = SCORED, routeRows = ROUTE_ROWS,
       handleApplicationsRequest(req, res, url, { root }).catch(() => { res.statusCode = 500; res.end('{}') })
       return
     }
-    handleJobsListRequest(req, res, url, { root, spawnFn, ensureView: async () => {}, readPageSize: async () => pageSize, readWindowDays: async () => windowDays, now: () => NOW })
+    if (withJobState && (url === '/api/jobs/state' || url.startsWith('/api/jobs/state/'))) {
+      handleJobStateRequest(req, res, url, { root }).catch(() => { res.statusCode = 500; res.end('{}') })
+      return
+    }
+    handleJobsListRequest(req, res, url, { root, spawnFn, ensureView: async () => {}, readPageSize: async () => pageSize, readWindowDays: async () => windowDays, ...(settings ? { readSettings: async () => settings } : {}), now: () => NOW })
       .then((done) => { if (!done) { res.statusCode = 404; res.end('{}') } }, () => { res.statusCode = 500; res.end('{}') })
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))

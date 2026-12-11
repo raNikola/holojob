@@ -5,7 +5,7 @@ import { selectableIds } from './jobListView'
 import { toggleAllSelected, toggleSelected } from './jobTableModel'
 import { runTailor } from './pipelineRunner'
 import { jobMatchKey } from './jobStorage'
-import { writeJobState, writeJobStates } from './jobStateClient'
+import { clearPending, writeJobState, writeJobStates } from './jobStateClient'
 import { importJobsFromFile, updateJobRecord, updateJobStatus } from './jobStorage'
 import { tailoredRows } from './screenLoad'
 import { jobStatusLabel } from './manualJob'
@@ -22,7 +22,8 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
     const job = stored ?? (serverShown ? serverRows?.find((row) => row.jobId === jobId) : null)
     if (!job) return
     try {
-      await writeJobState(job, { status })
+      // The row shows the new status at once (optimistic); a failed write takes it off again, so the icon rolls back, and says so once.
+      await writeJobState(job, { status }, { optimistic: true })
       setStatusError(null)
       toast({ kind: 'edited', title: 'Marked job', item: job.title || job.jobId, detail: jobStatusLabel(status) })
     } catch (e) {
@@ -30,14 +31,16 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
       setStatusError(`The status was not saved: ${e.message}`)
       return
     }
-    // A row only the server holds has no stored copy to change: the server's job state is the record, and the list is read again where it stands.
+    // A row only the server holds has no stored copy to change: the server's job state is the record, and the list is read again where it stands; the row keeps showing
+    // the change until that answer is in. A stored row carries the status itself.
     if (stored) {
       setState((prev) => ({
         ...prev,
         jobs: updateJobStatus(prev.jobs, jobId, status),
       }))
+      clearPending(job)
     } else {
-      refreshList()
+      try { await refreshList() } finally { clearPending(job) }
     }
     setSelectedJob((prev) => (prev?.jobId === jobId ? { ...prev, status } : prev))
   }, [state.jobs, serverShown, serverRows, refreshList, setSelectedJob, setState, setStatusError, toast])
