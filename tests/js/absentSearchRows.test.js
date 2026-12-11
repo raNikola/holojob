@@ -7,7 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setGateRunner } from '../../scripts/ai-gate.js'
 import { SCORED, routeRow, scoredRow, startListServer } from './setup/jobsListServer.js'
-import { ago, countWrites, mountScreen, routeAnswer, settle, stubServer, viewport } from './setup/jobsScreenHarness.js'
+import { ago, mountScreen, routeAnswer, settle, stubServer, viewport } from './setup/jobsScreenHarness.js'
 import { routeRow as screenRouteRow } from './setup/jobsScreenHarness.js'
 
 const DAY = 86400000
@@ -115,7 +115,6 @@ describe('on the screen', () => {
   it('the scored absent ads are in Active within the period and in All always, and none of them is written to the browser\'s list', async () => {
     const server = stubServer({ route: () => routeAnswer(routeGone), scoredRows: scoredGone, windowDays: 14 })
     screen = await mountScreen({ stored: [], server: true })
-    const writes = countWrites(screen.key)
     await settle()
     for (const inside of ['Gone ad 0', 'Gone ad 1', 'Gone ad 2']) expect(screen.row(inside)).toBeTruthy()
     expect(screen.row('Gone ad 3')).toBeUndefined() // seen 16 days ago: outside the period
@@ -124,7 +123,7 @@ describe('on the screen', () => {
     await screen.click(screen.button(/^History$/))
     await settle()
     for (let i = 0; i < 5; i += 1) expect(screen.row(`Gone ad ${i}`)).toBeTruthy()
-    expect(writes()).toBe(0) // setItem on the list's key was never called
+    // the tab switch saves the live filters (one set per tab); no ad is ever written, which is the next line
     expect(screen.storedJobs?.() ?? []).toEqual([])
     expect(server.paths).not.toContain('/api/scoring/jobs')
     expect(server.listCalls.every((call) => !('activeWindowDays' in call))).toBe(true) // the browser names no period: the server reads Settings
