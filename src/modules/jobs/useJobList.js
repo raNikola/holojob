@@ -29,6 +29,8 @@ import { pendingRows, withServerState } from './jobStateClient'
 import { withProfileSalaryDefaults } from './jobSalary'
 import { importLatestRun, serverNotices } from './screenLoad'
 import { listFigures, statusCounts } from './listFigures'
+import { readMemory, recall, remember, writeMemory } from './filterMemory'
+import { updateFilters } from './jobStorage'
 
 // Applied ads are not in the Active list (owner decision 2026-12-09); they are in History. The tracking overlay has already set `applied_manually` on a row with an application.
 const notApplied = (job) => job.status !== 'applied_manually'
@@ -39,6 +41,26 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   const [selection, setSelection] = useState(null)
   const [listMode, setListMode] = useState('active')
   const [seenRecentlyOnly, setSeenRecentlyOnly] = useState(false)
+  // Each tab remembers its own filters (owner brief 2026-12-11, `filterMemory.js`). The live filters are the current tab's; switching swaps them for the other tab's.
+  const memoryRef = useRef(null)
+  if (memoryRef.current === null) memoryRef.current = readMemory()
+  useEffect(() => {
+    if (!memoryRef.current.active) return
+    const back = recall(memoryRef.current, 'active') // read now: the save below runs in this same commit
+    setState((prev) => updateFilters(prev, back.filters)) // a new visit opens on Active's last filters
+  }, [setState])
+  useEffect(() => {
+    memoryRef.current = remember(memoryRef.current, listMode, state.filters, seenRecentlyOnly)
+    writeMemory(memoryRef.current)
+  }, [listMode, state.filters, seenRecentlyOnly])
+  const changeListMode = useCallback((next) => {
+    if (next === listMode) return
+    memoryRef.current = remember(memoryRef.current, listMode, state.filters, seenRecentlyOnly)
+    const back = recall(memoryRef.current, next)
+    setState((prev) => updateFilters(prev, back.filters))
+    setSeenRecentlyOnly(back.recent)
+    setListMode(next)
+  }, [listMode, state.filters, seenRecentlyOnly, setState])
   const [reference, setReference] = useState(() => Date.now())
 
   const routeEnabled = pipelineApiAvailable && !demoMode
@@ -258,5 +280,5 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     ? state.jobs.length > 0 || serverList.status === 'loading' || serverList.total > 0 || (serverList.counts?.baseTotal ?? 0) > 0
     : state.jobs.length > 0 || Boolean(allAds.rows?.length && routeEnabled)
 
-  return { setSelection, listMode, setListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, viewTotal, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs, figures }
+  return { setSelection, listMode, setListMode: changeListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, viewTotal, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs, figures }
 }
