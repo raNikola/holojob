@@ -67,10 +67,10 @@ describe('view tabs', () => {
 
   it('the middle band holds exactly the ads between the thresholds, and overlaps Recommended', () => {
     const cuts = { high: 80, main: 50 }
-    const rows = [95, 80, 79, 50, 49].map((p, i) => ({ jobId: String(i), ...matched(p), matchCuts: cuts }))
+    const rows = [95, 80, 79, 50, 49].map((p, i) => ({ jobId: String(i), jobopsScore: 90 - i, ...matched(p), matchCuts: cuts }))
     expect(fitViewCut(rows, 'main', null).map((r) => matchBandOf(r))).toEqual(['main', 'main'])
     expect(fitViewCut(rows, 'main', null).map((r) => r.matchPercent)).toEqual([79, 50])
-    const recommended = fitViewCut(rows, 'recommended', null, { matching: true }).map((r) => r.matchPercent)
+    const recommended = fitViewCut(rows, 'recommended', 0, { matching: true, target: 10 }).map((r) => r.matchPercent)
     expect(recommended).toEqual(expect.arrayContaining([79, 50])) // not exclusive: also in the band tab
   })
 })

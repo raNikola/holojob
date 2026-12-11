@@ -262,9 +262,9 @@ describe.skipIf(!hasPython)('a real run over fake steps', () => {
     expect(after.run.status).toBe('ok')
     expect(after.events.map((e) => e.type)).toEqual([
       'run_start', 'step_start', 'source_start', 'source_end', 'step_end',
-      // job-ops comes first and is skipped (no run limit set), then the passes (the walk down the rank: fit line, read;
+      // the expiry check is skipped first (no ad of a supported source), job-ops is skipped (no run limit set), then the passes (the walk down the rank: fit line, read;
       // the walk again: fit line, read), the engine fill is skipped, then the scoring. The free fit line runs even with no limit set: reading is gated by the stored score (2026-12-06)
-      'step_skipped', ...Array(4).fill(['step_start', 'step_end']).flat(), 'step_skipped', 'step_start', 'step_end', 'run_end',
+      'step_skipped', 'step_skipped', ...Array(4).fill(['step_start', 'step_end']).flat(), 'step_skipped', 'step_start', 'step_end', 'run_end',
     ])
     expect(after.events.filter((e) => e.type === 'step_start').map((e) => e.step)).toEqual([
       'discovery', 'fit-line', 'reading', 'fit-line', 'reading', 'scoring',
