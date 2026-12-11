@@ -1,0 +1,49 @@
+// Recommended is a fixed window (owner decision 2026-12-11): the first N ads, N = Settings matchTarget, in the order the Matching walk goes down
+// (`reading_rank_ids` in python/job_scoring/jobops_fit.py), counting only the ads the walk counts (`_Matching.counts` in enrich_jobs.py): open, not Blocked,
+// not Saved / Keep / Applied (those take no place and are always shown), and either matched at the lower match threshold or more, or, while no ad is matched
+// at all, read. The walk only visits ads with a job-ops score at or above Settings minFitScore, so the window applies the same line. No padding: fewer
+// qualifying ads, fewer shown. A better new ad enters and pushes the weakest out of the window (it stays in All active); a closed ad leaves it.
+//
+// The Python side states the same rule over the same stamped rows (`recommended_window_ids` in python/job_scoring/recommended_window.py); the shared
+// fixture tests/fixtures/recommended-window.json runs through both.
+import { isClosedAd } from './jobHistory.js'
+import { isBlockedRow, validMinFitScore } from './fitTier.js'
+import { fitScoreOf } from './listRanking.js'
+import { matchBandOf } from './qualification.js'
+
+/** Does the row belong in the main list the way the walk counts it? */
+export function countsInWindow(row, { matching, line }) {
+  if (row?.protectedAd === true || isClosedAd(row) || row?.historyState === 'expired' || row?.rankExcluded === true || isBlockedRow(row)) return false
+  const score = fitScoreOf(row)
+  if (score === null || (line !== null && score < line)) return false
+  if (matching) return ['high', 'main'].includes(matchBandOf(row))
+  return row?.aiEnrichment !== 'missing' // nothing matched yet: a read ad that is not Blocked counts, as in the walk
+}
+
+/** The walk's order: job-ops score high to low, then the newest first seen, then the ad id. */
+export function walkOrder(a, b) {
+  const byScore = fitScoreOf(b) - fitScoreOf(a)
+  if (byScore) return byScore
+  const seenA = String(a.firstSeen || '')
+  const seenB = String(b.firstSeen || '')
+  if (seenA !== seenB) return seenA < seenB ? 1 : -1
+  return String(a.jobId) < String(b.jobId) ? -1 : String(a.jobId) > String(b.jobId) ? 1 : 0
+}
+
+/**
+ * The ids of the window over the WHOLE Active list (never over rows the owner's filters left: a search must not pull a lower ad in).
+ * @param {object[]} rows       the unfiltered Active rows
+ * @param {object} input
+ * @param {boolean} input.matching  whether any ad of the list is matched at all
+ * @param {number|null} input.target  Settings matchTarget; null or under 1 (Settings not read) keeps every qualifying ad
+ * @param {number|null} input.line    Settings minFitScore, or null when it is not known
+ */
+export function recommendedWindowIds(rows, { matching, target = null, line = null }) {
+  const min = validMinFitScore(line)
+  const ranked = (rows || []).filter((row) => countsInWindow(row, { matching, line: min })).sort(walkOrder)
+  const limit = Number.isInteger(target) && target >= 1 ? target : ranked.length
+  return new Set(ranked.slice(0, limit).map((row) => row.jobId))
+}
+
+/** Saved and Keep ads are always in Recommended and take no place; an Applied ad is in History only. */
+export const alwaysShown = (row, appliedIds) => row?.protectedAd === true && !(appliedIds && appliedIds.has(row.jobId))

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { composeJobList } from './allAds'
 import { getMutes, mutedKeySet, refreshMutes, subscribe as subscribeMutes } from '../mutes/mutesStore'
-import { recommendedCountOf, viewTotalOf } from './jobListQuery'
+import { recommendedCountOf, viewTotalOf, windowFor } from './jobListQuery'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification'
 import { isClosedAd } from './jobHistory'
 import { fitBandCounts, validMinFitScore } from './fitTier'
@@ -187,9 +187,14 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     () => (composed ? overlayTracking(withServerState(composed.active, jobState.doc), applicationStore, applications.settings) : viewJobs.filter(notApplied)),
     [composed, jobState.doc, applicationStore, applications.settings, viewJobs],
   )
+  // The Recommended window (owner decision 2026-12-11): one set over the whole Active list, taken by the list, the badge and the counts alike.
+  const localWindow = useMemo(
+    () => (serverShown ? null : windowFor(localActiveRows, { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds })),
+    [serverShown, localActiveRows, localRanking, reference, localMinFitScore, appliedIds],
+  )
   const localRecommended = useMemo(
-    () => (composed ? recommendedCountOf(localActiveRows, { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds }) : null),
-    [composed, localActiveRows, localRanking, reference, localMinFitScore, appliedIds],
+    () => (composed ? recommendedCountOf(localActiveRows, { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds, windowIds: localWindow }) : null),
+    [composed, localActiveRows, localRanking, reference, localMinFitScore, appliedIds, localWindow],
   )
   const localStats = useMemo(
     // The tracker cards count applications from the store, whether or not their ad still has a row.
@@ -204,24 +209,25 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   )
   const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
   const matching = useMemo(() => !serverShown && hasMatches(baseRows), [serverShown, baseRows])
-  const localCut = useMemo(() => ({ matching, target: localRanking?.matchTarget }), [matching, localRanking])
+  const localCut = useMemo(() => ({ matching, windowIds: localWindow, appliedIds }), [matching, localWindow, appliedIds])
   // The "M" of "Showing N of M jobs": the selected view before the owner's filters. The server counts it with the list; here it is worked out the same way.
   const viewTotal = useMemo(() => {
     if (serverShown) return serverList.counts?.viewTotal ?? null
     const filterRows = useComposed
       ? (f) => filterComposed(composedRows, f, { appliedJobIds: appliedIds })
       : (f) => filterJobs((routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs).filter(notApplied), f, { appliedJobIds: appliedIds })
-    return viewTotalOf({ filterRows, fitView, mode: listMode, ranking: localRanking, reference, minFitScore: localMinFitScore, matching })
-  }, [serverShown, serverList.counts, useComposed, composedRows, viewJobs, routeEnabled, appliedIds, fitView, listMode, localRanking, reference, localMinFitScore, matching])
+    return viewTotalOf({ filterRows, fitView, mode: listMode, ranking: localRanking, reference, minFitScore: localMinFitScore, matching, windowIds: localWindow, appliedIds })
+  }, [serverShown, serverList.counts, useComposed, composedRows, viewJobs, routeEnabled, appliedIds, fitView, listMode, localRanking, reference, localMinFitScore, matching, localWindow])
   const filteredJobs = useMemo(
-    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, localLine, localCut)),
-    [serverShown, serverRows, beforeFitView, fitView, localLine, localCut],
+    () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, validMinFitScore(localMinFitScore), localCut)),
+    [serverShown, serverRows, beforeFitView, fitView, localMinFitScore, localCut],
   )
   const fitState = useMemo(() => {
     if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, line: serverList.fitView?.line ?? null, percentile: serverList.fitView?.percentile ?? null, matchCuts: serverList.fitView?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: serverList.counts?.fit ?? null }
     const min = validMinFitScore(localMinFitScore)
-    const matched = matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)), recommended: fitViewCut(beforeFitView, 'recommended', localLine, localCut).length } : {}
-    return { view: fitView, applied: fitViewApplies(fitView, localLine, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, matchCuts: localRanking?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched } }
+    const matched = matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)) } : {}
+    const recommended = fitViewApplies('recommended', min, matching) ? { recommended: fitViewCut(beforeFitView, 'recommended', min, localCut).length } : {}
+    return { view: fitView, applied: fitViewApplies(fitView, min, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, matchCuts: localRanking?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched, ...recommended } }
   }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, localLine, localCut, localRanking, matching, layer, beforeFitView, filteredJobs.length])
   // The two numbers, kept apart (owner brief 2026-12-09): the whole Active list, and the rows shown after the owner's filters.
   const figures = useMemo(() => {

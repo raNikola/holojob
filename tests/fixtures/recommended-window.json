@@ -1,0 +1,25 @@
+{
+  "about": "The Recommended window (owner decision 2026-12-11). Rows are stamped scored rows; each case names the settings and the ids of the window in order. Run by tests/js/recommendedWindow.test.js and tests/python/test_recommended_window.py: the list's window and the walk's count are one rule.",
+  "rows": [
+    { "jobId": "a-high-old", "jobopsScore": 80, "firstSeen": "2026-12-01", "qualification": "matched", "matchPercent": 95 },
+    { "jobId": "b-high-new", "jobopsScore": 80, "firstSeen": "2026-12-09", "qualification": "matched", "matchPercent": 91 },
+    { "jobId": "c-main", "jobopsScore": 90, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 66 },
+    { "jobId": "d-low", "jobopsScore": 99, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 64 },
+    { "jobId": "e-unclear", "jobopsScore": 99, "firstSeen": "2026-12-05", "qualification": "unclear", "matchPercent": 80 },
+    { "jobId": "f-blocked", "jobopsScore": 99, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99, "blockedBy": [{ "kind": "language" }] },
+    { "jobId": "g-closed", "jobopsScore": 99, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99, "isClosed": true },
+    { "jobId": "h-saved", "jobopsScore": 99, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99, "protectedAd": true },
+    { "jobId": "i-below-line", "jobopsScore": 60, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99 },
+    { "jobId": "j-unmatched", "jobopsScore": 95, "firstSeen": "2026-12-05" },
+    { "jobId": "k-no-score", "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99 },
+    { "jobId": "l-unread", "jobopsScore": 85, "firstSeen": "2026-12-05", "aiEnrichment": "missing" }
+  ],
+  "cases": [
+    { "name": "matching on, room for all: only matched high and main ads, best score first, ties by newest then id", "matching": true, "target": 200, "line": 70, "ids": ["c-main", "b-high-new", "a-high-old"] },
+    { "name": "a smaller window pushes the weakest out", "matching": true, "target": 2, "line": 70, "ids": ["c-main", "b-high-new"] },
+    { "name": "no padding when fewer qualify", "matching": true, "target": 50, "line": 70, "ids": ["c-main", "b-high-new", "a-high-old"] },
+    { "name": "a lower line lets the ad under 70 in", "matching": true, "target": 200, "line": 50, "ids": ["c-main", "b-high-new", "a-high-old", "i-below-line"] },
+    { "name": "nothing matched yet: a read ad that is not Blocked counts", "matching": false, "target": 200, "line": 70, "ids": ["d-low", "e-unclear", "j-unmatched", "c-main", "b-high-new", "a-high-old"] },
+    { "name": "no target known keeps every counted ad", "matching": true, "target": null, "line": 70, "ids": ["c-main", "b-high-new", "a-high-old"] }
+  ]
+}

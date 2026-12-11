@@ -1,8 +1,8 @@
 // What the Jobs screen does with the two lists of `allAds.js` (slice S5e3c): the class and 14-day filters of All, the row's badges and
 // what may be done with a row, and the notices. Pure, and nothing here writes anywhere. The controls behind it live in React state
 // only: they are not in `state.filters`, so changing one saves nothing.
-import { isRecommended, validFitLine } from './fitTier.js'
-import { compareDefault } from './jobTableModel.js'
+import { validFitLine, validMinFitScore } from './fitTier.js'
+import { alwaysShown, recommendedWindowIds } from './recommendedWindow.js'
 import { MATCH_VIEWS, hasMatches, matchBandOf } from './qualification.js'
 import { isClosedAd } from './jobHistory.js'
 import { classLabel, seenRecently } from './allAds.js'
@@ -49,29 +49,17 @@ export function filterComposed(rows, filters, options) {
 }
 
 /**
- * At most `target` of the matched ads, the first in the list's own default order, so no ad is cut while a lower one stays. Saved, applied and Keep ads are never dropped and
- * take no place. No target (Settings not read, or 0): all of them.
+ * The fit view. 'recommended' is the fixed window (owner decision 2026-12-11, `recommendedWindow.js`): the ids in `windowIds`, worked out over the whole Active list,
+ * plus the Saved and Keep ads, which are always shown and take no place. Without `windowIds` it is worked out over `rows`, which must then be the whole Active list.
+ * 'high', 'unclear' and 'low' are the open ads of that band. Anything else keeps every row. Without a valid minimum and nothing matched nothing is cut, so no ad is
+ * dropped on a guessed line; `fitViewApplies` says whether it was. `matching` is a fact of the whole list, so a search cannot switch the rule.
  */
-function capToTarget(rows, target) {
-  if (!Number.isInteger(target) || target < 1) return rows
-  const others = rows.filter((row) => row.protectedAd !== true)
-  if (others.length <= target) return rows
-  const kept = new Set([...others].sort(compareDefault).slice(0, target))
-  return rows.filter((row) => row.protectedAd === true || kept.has(row))
-}
-
-/**
- * The fit view. 'recommended' is the main list: once ads are matched against the profile (`matching`), the open ads at the lower match threshold and more, at most `target`
- * (owner spec 2026-12-08); before that, the ads at or above Settings minFitScore that are not Blocked (owner decision 2026-12-01). 'high', 'unclear' and
- * 'low' are the open ads of that band. Anything else keeps every row. Without a valid minimum and nothing matched nothing is cut, so no ad is dropped on a
- * guessed line; `fitViewApplies` says whether it was. `matching` is a fact of the whole list, so a search cannot switch the rule.
- */
-export function fitViewCut(rows, fitView, minFitScore, { matching = hasMatches(rows), target = null } = {}) {
+export function fitViewCut(rows, fitView, minFitScore, { matching = hasMatches(rows), target = null, windowIds = null, appliedIds = null } = {}) {
   if (!fitViewApplies(fitView, minFitScore, matching)) return rows
   const open = (row) => !isClosedAd(row) && row.rankExcluded !== true
   if (MATCH_VIEWS.includes(fitView)) return rows.filter((row) => open(row) && matchBandOf(row) === fitView)
-  if (!matching) return rows.filter((row) => isRecommended(row, minFitScore))
-  return capToTarget(rows.filter((row) => open(row) && ['high', 'main'].includes(matchBandOf(row))), target)
+  const ids = windowIds ?? recommendedWindowIds(rows, { matching, target, line: validMinFitScore(minFitScore) })
+  return rows.filter((row) => ids.has(row.jobId) || alwaysShown(row, appliedIds))
 }
 
 export const fitViewApplies = (fitView, line, matching = false) => MATCH_VIEWS.includes(fitView) || (fitView === 'recommended' && (matching || validFitLine(line) !== null))

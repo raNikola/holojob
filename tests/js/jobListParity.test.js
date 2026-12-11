@@ -10,11 +10,13 @@
 // fixture, because the server cannot hold them (plan P5, Orphans).
 import { describe, expect, it } from 'vitest'
 import { composeJobList } from '../../src/modules/jobs/allAds.js'
+import { fitViewApplies } from '../../src/modules/jobs/jobListView.js'
 import { applyAllControls, classOptions, filterComposed, fitViewCut } from '../../src/modules/jobs/jobListView.js'
 import { getCompanyOptions, normalizeTerms, getUniqueProviders, getUniqueSites, hiddenAsNotOnBoard } from '../../src/modules/jobs/jobFilters.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
 import { CATEGORY_IDS, statusCounts } from '../../src/modules/jobs/listFigures.js'
 import { fitBandCounts, validMinFitScore } from '../../src/modules/jobs/fitTier.js'
+import { hasMatches } from '../../src/modules/jobs/qualification.js'
 import { fitScoreOf } from '../../src/modules/jobs/listRanking.js'
 import { DEFAULT_SORT, SORT_COLUMNS, blockedLast, closedLast, defaultOrder, neutralCompare, neutralOrder, orderDefault, orderRows } from '../../src/modules/jobs/jobTableModel.js'
 import { withServerState } from '../../src/modules/jobs/jobStateClient.js'
@@ -24,7 +26,7 @@ import { hasMatchScores } from '../../src/modules/jobs/matchScore.js'
 import { dayOf, deadlineSortValue } from '../../src/modules/jobs/jobDeadline.js'
 import { overlayTracking, trackerStats } from '../../src/modules/applications/trackingView.js'
 import { appliedJobIds, statusFilterOptions } from '../../src/modules/applications/appliedFilter.js'
-import { queryJobList } from '../../src/modules/jobs/jobListQuery.js'
+import { queryJobList, windowFor } from '../../src/modules/jobs/jobListQuery.js'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
 const WINDOW = 14 // the Settings default; a query below draws others
@@ -143,8 +145,11 @@ function screenFiltered(input, query) {
   const effective = query.mode === 'all' ? { ...query.filters, showNotOnBoard: true, fitView: 'all' } : query.filters
   // The fit view (owner decision 2026-12-01): the screen counts before the cut and cuts after, as JobDiscoveryScreen does.
   const beforeFitView = filterComposed(shown, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) })
-  const filtered = fitViewCut(beforeFitView, effective.fitView, validMinFitScore(query.minFitScore))
-  return { composed, rows, shown, effective, beforeFitView, filtered, store, settings }
+  // Recommended is the fixed window over the whole Active list (owner decision 2026-12-11), never over the filtered rows.
+  const activeAll = overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map((row) => (row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row))
+  const cut = { matching: hasMatches(rows), windowIds: windowFor(activeAll, { minFitScore: query.minFitScore, reference: NOW, appliedIds: appliedJobIds(store) }), appliedIds: appliedJobIds(store) }
+  const filtered = fitViewCut(beforeFitView, effective.fitView, validMinFitScore(query.minFitScore), cut)
+  return { composed, rows, shown, effective, beforeFitView, filtered, store, settings, cut }
 }
 
 const refDefaultOrder = (rows) => closedLast(blockedLast(defaultOrder(rows)))
@@ -268,7 +273,8 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     } else {
       expect(counts.figures.filtered).toBeNull()
     }
-    expect(counts.fit).toEqual({ ...fitBandCounts(ref.beforeFitView, min), shown: ref.filtered.length, all: ref.beforeFitView.length })
+    const recommendedFit = fitViewApplies('recommended', min, ref.cut.matching) ? { recommended: fitViewCut(ref.beforeFitView, 'recommended', min, ref.cut).length } : {}
+    expect(counts.fit).toEqual({ ...fitBandCounts(ref.beforeFitView, min), ...recommendedFit, shown: ref.filtered.length, all: ref.beforeFitView.length })
     // the recommended view only cuts: every row it shows is in All active, and the counts add up
     expect(ref.filtered.every((row) => ref.beforeFitView.includes(row))).toBe(true)
     expect(counts.classOptions).toEqual(query.mode === 'all' ? classOptions(ref.rows) : [])

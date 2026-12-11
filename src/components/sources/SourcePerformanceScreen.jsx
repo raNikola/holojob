@@ -162,7 +162,7 @@ export default function SourcePerformanceScreen() {
         {!error && !data && !rows && <LoadingState label="Reading the ledger…" />}
         {rows && (
           <>
-            {data && <p className="mb-2 text-xs text-stone-500 dark:text-stone-400">Recommended means a JobOps score of {data.minFitScore} or more (your current line).</p>}
+            {data && <p className="mb-2 text-xs text-stone-500 dark:text-stone-400">Here Recommended means a JobOps score of {data.minFitScore} or more (your current line). The Jobs list shows a fixed window of the best matched ads instead, so its number can be smaller.</p>}
             <SourcePerformanceTable
               rows={rows}
               boards={boards ?? []}

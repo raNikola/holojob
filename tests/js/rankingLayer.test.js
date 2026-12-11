@@ -86,9 +86,9 @@ describe('the adjustments change order and the cut, never the displayed score', 
 describe('closed and expired ads (a switch, off by default)', () => {
   const rows = [row('open', 90), row('expired', 90, { historyState: 'expired' }), row('savedExpired', 90, { historyState: 'expired', protectedAd: true }), row('below', 50)]
 
-  it('leaves unprotected closed or expired ads out of Recommended; Saved, applied and Keep ads stay as they are', () => {
+  it('leaves unprotected closed or expired ads out of Recommended (the window drops them itself); Saved, applied and Keep ads stay as they are', () => {
     const off = applyRanking(rows, on({}), { reference: NOW, minFitScore: 70 })
-    expect(fitViewCut(off.rows, 'recommended', off.line).map((r) => r.jobId)).toEqual(['open', 'expired', 'savedExpired'])
+    expect(fitViewCut(off.rows, 'recommended', off.line).map((r) => r.jobId)).toEqual(['open', 'savedExpired'])
     const layer = applyRanking(rows, on({ rankExcludeClosed: true }), { reference: NOW, minFitScore: 70 })
     expect(fitViewCut(layer.rows, 'recommended', layer.line).map((r) => r.jobId)).toEqual(['open', 'savedExpired'])
     expect(fitBandOf(layer.rows[1], layer.line)).toBe('excludedClosed')
@@ -106,12 +106,12 @@ describe('the percentile cut (an alternative next to minFitScore)', () => {
     expect(percentileLine([5, 6], 0)).toBeNull()
   })
 
-  it('replaces minFitScore as the Recommended cut, over open scored ads that are not Blocked; Blocked and closed ads do not count', () => {
+  it('works out the percentile line over open scored ads that are not Blocked (Recommended itself is the fixed window since 2026-12-11 and no longer follows it)', () => {
     const scored = Array.from({ length: 10 }, (_, i) => row(`r${i}`, 50 + i * 5)) // 50..95
     const rows = [...scored, row('blocked', 99, { blockedBy: [{ kind: 'x', text: 'x' }] }), row('closed', 99, { isClosed: true }), row('none', undefined)]
     const layer = applyRanking(rows, on({ recommendedPercentile: 30 }), { reference: NOW, minFitScore: 70 })
     expect(layer.percentile).toEqual({ percent: 30, scored: 10, line: 85 })
-    expect(fitViewCut(layer.rows, 'recommended', layer.line).map((r) => r.jobId)).toEqual(['r7', 'r8', 'r9'])
+    expect(fitViewCut(layer.rows, 'recommended', 70).map((r) => r.jobId)).toEqual(['r4', 'r5', 'r6', 'r7', 'r8', 'r9']) // Fit 70 and more, the window
   })
 
   it('the stats cards use the same adjusted scores and the same cut as the Recommended list', () => {
@@ -128,7 +128,7 @@ describe('the percentile cut (an alternative next to minFitScore)', () => {
     const stored = Array.from({ length: 10 }, (_, i) => row(`r${i}`, 50 + i * 5))
     const result = queryJobList({ stored, server: null, applications: null, jobStateDoc: null, reference: NOW, mode: 'active', filters: { fitView: 'recommended' }, offset: 0, limit: 50, activeWindowDays: 14, minFitScore: 70, ranking: on({ recommendedPercentile: 30 }) })
     expect(result.total).toBe(result.counts.fit.recommended)
-    expect(result.total).toBe(3)
+    expect(result.total).toBe(6)
     expect(result.fitView.line).toBe(85)
     expect(result.counts.fit.all).toBe(10)
   })

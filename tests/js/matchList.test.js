@@ -27,8 +27,9 @@ describe('the matched main list', () => {
     expect(fitViewCut(rows, 'all', 70)).toHaveLength(rows.length)
   })
 
-  it('is held to the target in the order the list shows, and a Saved, applied or Keep ad is never dropped for it', () => {
-    expect(ids(fitViewCut(rows, 'recommended', 70, { target: 1 }))).toEqual(['high', 'saved'])
+  it('is the fixed window: the first N counted ads in the walk\'s order (job-ops score first), a Saved or Keep ad always shown and never counted', () => {
+    expect(ids(fitViewCut(rows, 'recommended', 70, { target: 1 }))).toEqual(['main', 'saved'])
+    expect(ids(fitViewCut(rows, 'recommended', 70, { target: 5 }))).toEqual(['high', 'main', 'saved']) // no padding: only two ads qualify
   })
 
   it('orders by band first and the fit score within a band', () => {
@@ -69,7 +70,7 @@ describe('the matched main list', () => {
     const banded = applyRanking(rows, config, { reference: 0, minFitScore: 70 }).rows
     expect(ids(fitViewCut(banded, 'high', 70))).toEqual(['high', 'saved'])
     expect(ids(fitViewCut(banded, 'recommended', 70))).toEqual(['high', 'main', 'low', 'saved'])
-    expect(ids(fitViewCut(banded, 'recommended', 70, { target: config.matchTarget }))).toEqual(['high', 'low', 'saved']) // 'low' is now in the main band; same fit score as 'main', so the ad id decides
+    expect(ids(fitViewCut(banded, 'recommended', 70, { target: config.matchTarget }))).toEqual(['main', 'low', 'saved']) // 'low' is now in the main band; same score as 'main', so the ad id decides who is first, and 'high' (Fit 71) is pushed out
   })
 
   it('keeps the earlier fit-score cut until an ad has been matched', () => {

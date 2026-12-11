@@ -22,6 +22,7 @@ import { isClosedAd } from './jobHistory.js'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification.js'
 import { listFigures, statusCounts } from './listFigures.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
+import { recommendedWindowIds } from './recommendedWindow.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
@@ -45,14 +46,25 @@ function selectableKeys(rows) {
 }
 
 /**
- * The Analytics card "Recommended" (owner decision 2026-12-05): what the Jobs list's Recommended view holds with no filter picked. The same Active rows
- * (one copy per ad, nothing archived), the same ranking layer and the same cut as `queryJobList`; 0 without a line.
+ * The ids of the Recommended window (owner decision 2026-12-11, `recommendedWindow.js`): worked out ONCE over the whole Active list as the owner's filters leave it
+ * untouched, with the ranking layer's stamps, so a search can never pull a lower ad into it. Every count and the list itself take this one set.
  * @param {object[]} active  the composed Active rows, with the server's statuses and the tracking laid over
  */
-export function recommendedCountOf(active, { ranking = null, reference, minFitScore = null, appliedIds }) {
-  const layer = applyRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, { reference, minFitScore: validMinFitScore(minFitScore) })
+export function windowFor(active, { ranking = null, reference, minFitScore = null, appliedIds }) {
+  const source = stampRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, reference)
+  return recommendedWindowIds(source, { matching: hasMatches(active), target: ranking?.matchTarget ?? null, line: validMinFitScore(minFitScore) })
+}
+
+/**
+ * The Analytics card "Recommended" and the tab badge: what the Jobs list's Recommended view holds with no filter picked (the window plus the Saved and Keep ads).
+ * 0 without a line and with nothing matched (the view does not apply then).
+ */
+export function recommendedCountOf(active, { ranking = null, reference, minFitScore = null, appliedIds, windowIds = null }) {
+  const min = validMinFitScore(minFitScore)
+  const layer = applyRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, { reference, minFitScore: min })
   const matching = hasMatches(active)
-  return fitViewApplies('recommended', layer.line, matching) ? fitViewCut(layer.rows, 'recommended', layer.line, { matching, target: ranking?.matchTarget }).length : 0
+  const ids = windowIds ?? windowFor(active, { ranking, reference, minFitScore, appliedIds })
+  return fitViewApplies('recommended', min, matching) ? fitViewCut(layer.rows, 'recommended', min, { matching, windowIds: ids, appliedIds }).length : 0
 }
 
 /**
@@ -60,10 +72,10 @@ export function recommendedCountOf(active, { ranking = null, reference, minFitSc
  * Company, Status, salary, the checkboxes), by the same ranking layer and the same cut as the list. The view is Active's fit tab, or History as a whole. Independent of
  * paging. `filterRows(filters)` returns the rows under those filters (the caller owns the rows and the applied-ids).
  */
-export function viewTotalOf({ filterRows, fitView, mode, ranking = null, reference, minFitScore = null, matching }) {
+export function viewTotalOf({ filterRows, fitView, mode, ranking = null, reference, minFitScore = null, matching, windowIds = null, appliedIds = null }) {
   const bare = mode === 'all' ? { ...NO_USER_FILTERS, showNotOnBoard: true, fitView: 'all' } : { ...NO_USER_FILTERS, fitView: 'all' }
   const layer = applyRanking(filterRows(bare), ranking, { reference, minFitScore: validMinFitScore(minFitScore) })
-  return fitViewCut(layer.rows, mode === 'all' ? 'all' : fitView, layer.line, { matching, target: ranking?.matchTarget }).length
+  return fitViewCut(layer.rows, mode === 'all' ? 'all' : fitView, validMinFitScore(minFitScore), { matching, windowIds, appliedIds }).length
 }
 
 /**
@@ -115,8 +127,13 @@ export function queryJobList({
   const beforeFitView = layer.rows
   const line = layer.line
   const matching = hasMatches(base)
-  const cut = { matching, target: ranking?.matchTarget }
-  const filtered = fitViewCut(beforeFitView, effective.fitView, line, cut)
+  // The Recommended window: one set over the whole Active list (`base` in Active; the Active rows themselves while History is shown, for the counts), never over filtered rows.
+  const activeRows = mode === 'active' ? base : (!withCounts ? null : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow))
+  const appliedIds = appliedJobIds(store)
+  const windowIds = activeRows ? windowFor(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : null
+  const cut = { matching, windowIds, appliedIds }
+  const recommendedApplies = fitViewApplies('recommended', min, matching)
+  const filtered = fitViewCut(beforeFitView, effective.fitView, min, cut)
   // Order (owner brief 2026-12-10): All active is by the Fit score alone (no Match band in front, Match stays a badge); Recommended, the Match tabs and History keep the Match bands first.
   const matchFirst = !(mode === 'active' && (effective.fitView ?? 'all') === 'all')
   const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()), { matchFirst })
@@ -124,19 +141,18 @@ export function queryJobList({
   // The "M" of "Showing N of M jobs" is the rows of the view before the owner's filters. With none set (and, in History, no class or "seen recently" control) that is the very
   // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).
   const noOwnerFilters = narrowsNothing(mode === 'all' ? { ...effective, showNotOnBoard: false } : effective) && (mode === 'active' || (new Set(classes).size === 0 && !recent))
-  const activeRows = !withCounts ? null : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow)
-  const activeRecommended = !withCounts ? null : recommendedCountOf(activeRows, { ranking, reference, minFitScore: min, appliedIds: appliedJobIds(store) })
+  const activeRecommended = !withCounts ? null : recommendedCountOf(activeRows, { ranking, reference, minFitScore: min, appliedIds, windowIds })
   return {
     rows: ordered.slice(offset, offset + limit),
     total: ordered.length,
     offset,
     limit,
     activeWindowDays,
-    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, line, matching), minFitScore: min, line, percentile: layer.percentile, matchCuts: ranking?.matchCuts ?? DEFAULT_MATCH_CUTS },
+    fitView: { view: mode === 'all' ? 'all' : (effective.fitView ?? 'all'), applied: fitViewApplies(effective.fitView, min, matching), minFitScore: min, line, percentile: layer.percentile, matchCuts: ranking?.matchCuts ?? DEFAULT_MATCH_CUTS },
     ...(withIds ? { ids: ordered.map((row) => row.jobId), selectableIds: selectableIds(ordered, true), keys: selectableKeys(ordered.filter((row) => rowKind(row) !== 'filtered')) } : {}),
     counts: !withCounts ? null : {
       baseTotal: base.length, // the rows of this list before the controls and filters
-      viewTotal: noOwnerFilters ? filtered.length : viewTotalOf({ filterRows: (f) => filterComposed(base, f, { appliedJobIds: appliedJobIds(store) }), fitView: effective.fitView ?? 'all', mode, ranking, reference, minFitScore: min, matching }), // the "M" of "Showing N of M jobs"
+      viewTotal: noOwnerFilters ? filtered.length : viewTotalOf({ filterRows: (f) => filterComposed(base, f, { appliedJobIds: appliedJobIds(store) }), fitView: effective.fitView ?? 'all', mode, ranking, reference, minFitScore: min, matching, windowIds, appliedIds }), // the "M" of "Showing N of M jobs"
       // The stats and the figures count the WHOLE Active list, never the stored file (which also holds History) and never the filtered rows: one definition,
       // `listFigures.js`. The filtered rows get their own, labelled number (`figures.filtered`). The same adjusted scores and the same cut as the Recommended list.
       stats: {
@@ -151,11 +167,12 @@ export function queryJobList({
         filtered: mode === 'active' ? beforeFitView : null,
         cuts: ranking?.matchCuts ?? null,
         recommended: activeRecommended,
-        filteredRecommended: matching ? fitViewCut(beforeFitView, 'recommended', line, cut).length : fitBandCounts(beforeFitView, line).recommended,
+        filteredRecommended: recommendedApplies ? fitViewCut(beforeFitView, 'recommended', min, cut).length : fitBandCounts(beforeFitView, line).recommended,
       }),
       fit: {
         ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length,
-        ...(matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)), recommended: fitViewCut(beforeFitView, 'recommended', line, cut).length } : {}),
+        ...(matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)) } : {}),
+        ...(recommendedApplies ? { recommended: fitViewCut(beforeFitView, 'recommended', min, cut).length } : {}),
       },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,

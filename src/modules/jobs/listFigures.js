@@ -9,7 +9,7 @@
 //
 // The categories are the match bands of `qualification.js` (`matchBandOf`), unchanged: the thresholds come from the Jobs settings (Settings
 // matchHighPercent / matchMainPercent) and are never written here; the boundary stays "at or above". "Recommended" is NOT a category: it is a derived
-// figure (the ads at or above the lower threshold, at most Settings matchTarget, or, before any ad is matched, the ads at or above minFitScore).
+// figure (the fixed window of Settings matchTarget ads, `recommendedWindow.js`, plus the Saved and Keep ads).
 // It is passed in, worked out by `recommendedCountOf` from the same Active rows.
 //
 // History of the old numbers (why they differed, and which one stays): docs/DECISIONS.md, "One definition of the Jobs counts".
