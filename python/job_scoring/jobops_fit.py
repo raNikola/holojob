@@ -206,8 +206,12 @@ class Context:
 def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
     """Stamp jobopsScore / jobopsReason / jobopsCurrent / jobopsAt on every row with a stored answer, BEFORE scoring. Current = an answer stored for the same
     raw ad text (`rawHash`) under today's CV hash, prompt hash and model; else the newest answer stored for the same jobId is stamped as stale
-    (jobopsCurrent false). A row without one carries none (the list shows it unscored). No redaction here: local and fast."""
+    (jobopsCurrent false); else, for an ad re-listed under a new id (owner decision 2026-12-14), the newest answer stored for the same raw ad text under ANY id is stamped
+    as stale the same way. The fallback changes only the lookup key: whether an answer is current is decided by the rule above and nothing else (a changed CV, prompt or
+    model never makes it current), and changed ad text has another `rawHash`, so it finds nothing. A row without an answer carries none (the list shows it unscored).
+    No redaction here: local and fast."""
     by_job: dict[str, dict] = {}
+    by_raw: dict[str, dict] = {}  # the newest answer per raw ad text, whatever the id (the fallback for a re-listed ad)
     current_by_raw: dict[str, dict] = {}
     want_prompt = prompt_hash(ctx.cv["sha256"])
     for entry in entries.values():
@@ -217,6 +221,10 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
             prev = by_job.get(entry["jobId"])
             if prev is None or str(entry.get("at") or "") > str(prev.get("at") or ""):
                 by_job[entry["jobId"]] = entry
+        if entry.get("rawHash"):
+            prev = by_raw.get(entry["rawHash"])
+            if prev is None or str(entry.get("at") or "") > str(prev.get("at") or ""):
+                by_raw[entry["rawHash"]] = entry
         if (ctx.model_key and entry.get("rawHash") and entry.get("model") == ctx.model_key and entry.get("cvSha") == ctx.cv["sha256"]
                 and entry.get("promptHash") == want_prompt):
             current_by_raw[entry["rawHash"]] = entry
@@ -227,10 +235,11 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
         if not (row.get("description") or "").strip():
             counts["none"] += 1
             continue
-        entry = current_by_raw.get(raw_hash(row))
+        raw = raw_hash(row)
+        entry = current_by_raw.get(raw)
         current = entry is not None
         if not current:
-            entry = by_job.get(str(row.get("jobId")))
+            entry = by_job.get(str(row.get("jobId"))) or by_raw.get(raw)
         if not isinstance(entry, dict):
             counts["none"] += 1
             continue

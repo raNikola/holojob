@@ -289,3 +289,53 @@ def test_a_re_score_of_scored_ads_leaves_unscored_ads_alone_and_takes_the_labell
     assert [r["jobId"] for _, r in plain["todo"]] == ["s1"] and plain["noAnswer"] == 1 and plain["blocked"] == 1
     forced = jf.plan([scored, unscored, blocked], entries, c, None, only_scored=True, include_ids={"b1"})
     assert sorted(r["jobId"] for _, r in forced["todo"]) == ["b1", "s1"]
+
+
+# --- an ad re-listed under a new id keeps its JobOps score (owner decision 2026-12-14) ------------------------------------------------------------------
+def _answer(c, ad, score=91, at="2026-12-06T22:00:00+00:00", **over):
+    return {"score": score, "reason": "r", "jobId": ad["jobId"], "at": at, "rawHash": jf.raw_hash(ad), "model": MODEL, "cvSha": c.cv["sha256"],
+            "promptHash": jf.prompt_hash(c.cv["sha256"]), **over}
+
+
+def _stamped(rows, c, entries):
+    jf.stamp(rows, c, entries)
+    return [(r.get("jobopsScore"), r.get("jobopsCurrent")) for r in rows]
+
+
+def test_a_relisted_ad_with_the_same_text_and_configuration_keeps_its_score_as_current():
+    c, old = ctx(), row("old")
+    new = {**old, "jobId": "new"}
+    entries = {"k": _answer(c, old)}
+    assert _stamped([new], c, entries) == [(91, True)]
+
+
+def test_the_fallback_by_text_follows_the_rules_of_the_id_lookup_never_makes_a_stale_answer_current():
+    """For every change of configuration the re-listed ad gets exactly what the ad under its old id gets: a changed CV, prompt or model keeps the score stamped stale."""
+    c, old = ctx(), row("old")
+    new = {**old, "jobId": "new"}
+    changed_profile = json.loads(json.dumps(PROFILE))
+    changed_profile["resume"]["parsedData"]["skills"].append("Logistics SaaS")
+    cases = {
+        "changed CV": (jf.Context(changed_profile, INTEL, MODEL), {}),
+        "changed prompt": (c, {"promptHash": "an-older-prompt"}),
+        "changed model": (ctx("openai/another"), {}),
+        "no model selection": (ctx(None), {}),
+    }
+    for name, (context, over) in cases.items():
+        entries = {"k": _answer(c, old, **over)}
+        assert _stamped([dict(new)], context, entries) == _stamped([dict(old)], context, entries) == [(91, False)], name
+
+
+def test_a_changed_ad_text_finds_nothing_by_text():
+    c, old = ctx(), row("old")
+    edited = {**old, "jobId": "new", "description": old["description"] + " A new paragraph."}
+    assert _stamped([edited], c, {"k": _answer(c, old)}) == [(None, None)]
+
+
+def test_the_own_id_comes_before_the_fallback_and_the_newest_answer_of_the_text_wins():
+    c, old = ctx(), row("old")
+    new = {**old, "jobId": "new"}
+    older, newest = _answer(c, old, 70, "2026-12-01T00:00:00+00:00"), _answer(c, old, 88, "2026-12-05T00:00:00+00:00", jobId="other-id")
+    assert _stamped([dict(new)], c, {"a": older, "b": newest}) == [(88, True)]
+    own = _answer(c, new, 60, "2026-11-01T00:00:00+00:00", cvSha="an-older-cv")  # an answer under its own id, stale: the id lookup keeps its place
+    assert _stamped([dict(new)], ctx(None), {"a": older, "b": own}) == [(60, False)]
