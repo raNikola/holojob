@@ -140,6 +140,27 @@ def add_links(text, get=wl._http_get, sleep=time.sleep) -> dict:
     return _store(results, lambda row: "link", {})
 
 
+def add_named_board(name, platform, slug, get=wl._http_get, sleep=time.sleep) -> dict:
+    """Watch one company under the NAME the owner gives, bound to an explicit board (owner decision 2026-12-14). For a company whose board address is not its name (Fin's
+    Greenhouse board is `intercom`), which a name guess would never find. The board is asked once and stored only when the vendor says it exists (`verdict`); the entry is
+    marked `explicit: true`, so the screen and the file say the binding was the owner's, not a guess. The company key, the store and the reading of the board are the
+    watchlist's own: ads from this board carry the given name as their company. No LinkedIn request, no AI call, no other board."""
+    text = " ".join(str(name or "").split())[: wl.MAX_NAME]
+    platform, slug = str(platform or "").strip().lower(), str(slug or "").strip()
+    if not text or not wl.company_key(text) or wl._employer_key.is_placeholder(text):
+        return {"ok": False, "errors": ["a company name is needed"]}
+    if platform not in board_harvest.KNOWN_PLATFORMS or not board_harvest.SLUG.match(slug):
+        return {"ok": False, "errors": ["the board needs one of the nine platforms and a valid board address"]}
+    info: dict = {}
+    status, postings = board_harvest.probe(platform, slug, get, info)
+    board_health.record_many([(platform, slug, status, postings if status == "ok" else None)])
+    said = verdict(platform, status, postings)
+    if status != "ok":
+        return {"ok": False, "errors": [f"{platform}/{slug}: {SAY.get(status, SAY['unknown'])}"], "verdict": said}
+    row = {"link": f"{platform}/{slug}", "state": "found", "platform": platform, "slug": slug, "postings": postings, "verdict": said, "name": text}
+    return _store([row], lambda r: "named", {"explicit": True})
+
+
 def packs() -> dict:
     """The starter-pack segments with how many of their companies are already watched. No network."""
     catalog = json.loads(PACKS_FILE.read_text(encoding="utf-8"))

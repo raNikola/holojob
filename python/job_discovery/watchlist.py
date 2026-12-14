@@ -397,7 +397,7 @@ def reprobe(key: str, get=_http_get, sleep=time.sleep) -> dict:
 
 
 def _cli(argv: list[str]) -> int:
-    """`get`, `add` ({name}), `remove` ({key}), `resolve` ({key}), `reprobe` ({key}), `add-links` ({text}), `packs`, `import-pack` ({segments}): JSON on stdin, one JSON object on stdout."""
+    """`get`, `add` ({name}), `remove` ({key}), `resolve` ({key}), `reprobe` ({key}), `add-links` ({text}), `add-board` ({name, platform, slug}), `packs`, `import-pack` ({segments}): JSON on stdin, one JSON object on stdout."""
     command = argv[0] if argv else ""
     raw = sys.stdin.read() if command not in ("get", "packs") else ""
     try:
@@ -417,11 +417,13 @@ def _cli(argv: list[str]) -> int:
         print(json.dumps(resolve(args.get("key"))))
     elif command == "reprobe":
         print(json.dumps(reprobe(args.get("key"))))
-    elif command in ("add-links", "packs", "import-pack"):
+    elif command in ("add-links", "packs", "import-pack", "add-board"):
         import watchlist_boards  # noqa: PLC0415 - it imports this module; loaded only for these commands
 
         if command == "add-links":
             print(json.dumps(watchlist_boards.add_links(args.get("text"))))
+        elif command == "add-board":
+            print(json.dumps(watchlist_boards.add_named_board(args.get("name"), args.get("platform"), args.get("slug"))))
         elif command == "packs":
             print(json.dumps(watchlist_boards.packs()))
         else:

@@ -149,3 +149,23 @@ def test_packs_counts_what_is_already_watched_without_a_request():
     wl._write(data)
     segment = next(s for s in wb.packs()["segments"] if s["id"] == entry["segment"])
     assert segment["watched"] == 1 and segment["total"] >= 1
+
+
+def test_a_company_is_bound_to_an_explicit_board_under_the_owners_name():
+    """Owner decision 2026-12-14: Fin's Greenhouse board is `intercom`; a name guess ("fin") would never find it. The binding is asked once, stored as explicit, and the
+    ads of that board are read by the next run under the given name."""
+    get = web({"boards-api.greenhouse.io/v1/boards/intercom/jobs": Reply(200, {"jobs": [{"id": 1}, {"id": 2}]})})
+    result = wb.add_named_board("Fin", "greenhouse", "intercom", get, **NO_SLEEP)
+    assert result["ok"] and [r["state"] for r in result["results"]] == ["added"]
+    [company] = result["companies"]
+    assert company["name"] == "Fin" and company["origin"] == "named" and company["linkedin"] is None
+    assert [(b["platform"], b["slug"], b["explicit"]) for b in company["boards"]] == [("greenhouse", "intercom", True)]
+    assert wl.board_slugs("greenhouse") == [("intercom", "Fin")] and wl.board_slugs("ashby") == []
+    assert len(get.calls) == 1 and not any("linkedin" in url for url in get.calls)
+    assert wl.slug_guesses("Fin") == ["fin"], "the guess alone would not have found it"
+
+
+def test_an_explicit_board_that_does_not_answer_is_not_stored():
+    result = wb.add_named_board("Nobody", "ashby", "nobody-here", web({}), **NO_SLEEP)
+    assert not result["ok"] and wl.read()["companies"] == {}
+    assert not wb.add_named_board("X", "teamtailorish", "x", web({}), **NO_SLEEP)["ok"]
