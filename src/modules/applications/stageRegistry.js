@@ -21,15 +21,14 @@ import {
 
 export const SETTINGS_VERSION = 1
 /**
- * The whole-number day settings of the tracker (owner briefs 2026-12-14), labelled in Settings by what they do. A settings file written
- * before a key existed has none: that is valid and reads as the default. Closed days: how long a Rejected or Ghosted application stays a
+ * The two whole-number day settings of the tracker (owner decision 2026-12-14), labelled in Settings by what they do. A settings file
+ * without a key is valid and reads the default; a key of a removed setting in a file (the old reminder thresholds) is ignored, never
+ * validated or rewritten. The other reminder numbers are fixed constants in `reminderConfig.js`. Closed days: how long a Rejected or Ghosted application stays a
  * board column after its last outcome change.
  */
 export const DAY_SETTINGS = {
   closedAfterDays: { def: 7, min: 0, max: 365, label: 'Keep Rejected and Ghosted on the board for (days)' },
-  reminderNoReplyDays: { def: 7, min: 1, max: 365, label: 'Remind me to follow up when there is no reply after applying (days)' },
   reminderGhostDays: { def: 30, min: 1, max: 365, label: 'Suggest marking as ghosted after silence (days)' },
-  reminderDeadlineDays: { def: 2, min: 0, max: 30, label: 'Warn me before an assignment or offer deadline (days)' },
 }
 export const isDaySetting = (key, value) => Boolean(DAY_SETTINGS[key]) && Number.isInteger(value) && value >= DAY_SETTINGS[key].min && value <= DAY_SETTINGS[key].max
 export const daySetting = (settings, key) => (isDaySetting(key, settings?.[key]) ? settings[key] : DAY_SETTINGS[key].def)

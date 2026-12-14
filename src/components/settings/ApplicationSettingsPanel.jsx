@@ -156,12 +156,7 @@ export default function ApplicationSettingsPanel() {
               <span className="ml-2 text-xs text-stone-500">{spec.min}–{spec.max}, default {spec.def}</span>
             </div>
           ))}
-          <p className="text-xs text-stone-500">
-            Rejected and Ghosted are counted from the day the outcome was last changed, not from the last note or contact; after that they show under "Closed" below the board,
-            nothing is changed or deleted, and a larger number brings them back. Withdrawn, Position closed and Offer outcomes go to Closed at once.
-            The reminder days count from the last message sent or received, stage change, outcome change or follow-up date you set, never from a contact, note or CV change.
-            A value that is not a whole number in its range is not saved.
-          </p>
+          <p className="text-xs text-stone-500">Rejected and Ghosted move to Closed after the first number of days; the ghost suggestion shows after the second.</p>
         </div>
 
         <Notify when={error} kind="failed" title="Failed to save application settings">{error}</Notify>

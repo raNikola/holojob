@@ -11,18 +11,18 @@
 
 import { FIRST_STAGE } from './applicationEnums.js'
 import { addDays, daysBetween, foldApplication, liveEvents } from './foldApplication.js'
+import { DEADLINE_WARNING_DAYS, NO_REPLY_DAYS } from './reminderConfig.js'
 import { daySetting, isInterviewStage, workStages } from './stageRegistry.js'
 
 /**
- * The calendar-day thresholds, read from the tracker settings (Settings > Applications; the plan's numbers are only the defaults, and a
- * settings file without the keys reads them): no reply after applying, silence before the ghost suggestion, and how many days before
- * a deadline it is warned about.
+ * The calendar-day thresholds: no reply after applying and the deadline warning are fixed (`reminderConfig.js`); the silence before the
+ * ghost suggestion is a setting (Settings > Applications; a file without it reads 30).
  */
 export function reminderDays(settings) {
   return {
-    noReply: daySetting(settings, 'reminderNoReplyDays'),
+    noReply: NO_REPLY_DAYS,
     ghost: daySetting(settings, 'reminderGhostDays'),
-    deadline: daySetting(settings, 'reminderDeadlineDays'),
+    deadline: DEADLINE_WARNING_DAYS,
   }
 }
 

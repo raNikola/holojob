@@ -324,19 +324,44 @@ describe('the thresholds are settings (owner decision 2026-12-14)', () => {
     expect(rules(a, '2026-12-14')).toContain('N2')
     expect(rules(young, '2026-12-14')).not.toContain('N2')
     expect(rules(young, '2026-12-14', { ...settings, reminderGhostDays: 20 })).toContain('N2')
-    expect(rules(app('2026-12-10'), '2026-12-14', { ...settings, reminderNoReplyDays: 3 })).toEqual(['N1'])
-    expect(rules(app('2026-12-10'), '2026-12-14', { ...settings, reminderNoReplyDays: 5 })).toEqual([])
   })
   it('the server saves a valid value, refuses the rest, and logs the change', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'days-'))
     try {
       const at = () => new Date('2026-12-14T09:00:00.000Z')
-      for (const [key, bad] of [['reminderNoReplyDays', 0], ['reminderGhostDays', 366], ['reminderDeadlineDays', 31], ['reminderGhostDays', null], ['reminderRuleN9', 3]]) {
+      for (const [key, bad] of [['reminderGhostDays', 366], ['reminderNoReplyDays', 3], ['reminderThankYouDays', 1], ['reminderDeadlineDays', 5], ['reminderNextStepsDays', 7], ['closedAfterDays', 1.5], ['reminderDeadlineDays', 31], ['reminderGhostDays', null], ['reminderRuleN9', 3]]) {
         await expect(Promise.resolve().then(() => store.changeSettings(root, { [key]: bad }, { now: at }))).rejects.toThrow()
       }
       const saved = await store.changeSettings(root, { reminderGhostDays: 45, closedAfterDays: 0 }, { now: at })
       expect(saved.settings).toMatchObject({ reminderGhostDays: 45, closedAfterDays: 0 })
       expect(saved.settings.changes.map((c) => [c.key, c.old, c.new])).toEqual([['closedAfterDays', 7, 0], ['reminderGhostDays', 30, 45]])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the two settings only (owner decision 2026-12-14)', () => {
+  it('exactly closed days and ghost days are settings; no reply 7 and the deadline warning 2 are fixed', () => {
+    expect(Object.keys(DAY_SETTINGS)).toEqual(['closedAfterDays', 'reminderGhostDays'])
+    expect(reminderDays(settings)).toEqual({ noReply: 7, ghost: 30, deadline: 2 })
+  })
+  it('keys of the removed settings in a file are ignored: valid, not read, and not stripped by a later save', async () => {
+    const old = { ...defaultSettings(), reminderNoReplyDays: 3, reminderDeadlineDays: 999, reminderThankYouDays: -4, reminderNextStepsDays: 'x' }
+    expect(settingsProblem(old)).toBeNull()
+    expect(reminderDays(old)).toEqual({ noReply: 7, ghost: 30, deadline: 2 })
+    expect(rules(app('2026-12-10'), '2026-12-14', old)).toEqual([]) // 4 days: the old 3 does not apply
+    expect(rules(app('2026-12-07'), '2026-12-14', old)).toEqual(['N1']) // 7 days: the fixed number
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oldkeys-'))
+    try {
+      const file = path.join(root, 'data/applications/settings.json')
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, JSON.stringify(old), { mode: 0o600 })
+      const before = fs.readFileSync(file, 'utf8')
+      expect(store.readSettings(root).settings.reminderNoReplyDays).toBe(3) // reading does not rewrite
+      expect(fs.readFileSync(file, 'utf8')).toBe(before)
+      const saved = await store.changeSettings(root, { reminderGhostDays: 40 }, { now: () => new Date('2026-12-14T09:00:00.000Z') })
+      expect(saved.settings).toMatchObject({ reminderGhostDays: 40, reminderNoReplyDays: 3, reminderThankYouDays: -4 })
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
