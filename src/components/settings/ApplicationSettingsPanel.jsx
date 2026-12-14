@@ -4,7 +4,7 @@ import Card from '../ui/Card'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import { changeStages, changeSwitches } from '../../modules/applications/applicationsClient'
-import { activeStages, DAY_SETTINGS, daySetting, isDaySetting, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
+import { activeStages, DAY_SETTINGS, dayRangeText, daySetting, isDaySetting, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
 import { buildBoard } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import { Notify } from '../../context/ToastContext'
@@ -34,7 +34,8 @@ export default function ApplicationSettingsPanel() {
   const [overKey, setOverKey] = useState(null)
   const [pendingKey, setPendingKey] = useState(null)
   const [rowError, setRowError] = useState(null)
-  const [dayDrafts, setDayDrafts] = useState({})
+  // Local draft of the two switches and the two numbers; one Save writes it once. Keys absent from it show the saved value.
+  const [form, setForm] = useState({})
 
   const { settings } = applications
   // counted from the cached store, so a move made on the board is already in it
@@ -48,7 +49,24 @@ export default function ApplicationSettingsPanel() {
   }
   if (!settings) return <Card title="Applications"><p className="text-sm text-stone-500">Loading…</p></Card>
 
-  const enabled = settings.trackingEnabled
+  const savedEnabled = settings.trackingEnabled
+  const switchValue = (key) => (form[key] !== undefined ? form[key] : key === 'followUpReminders' ? settings.followUpReminders !== false : settings[key])
+  const enabled = switchValue('trackingEnabled')
+  const reminders = switchValue('followUpReminders')
+  const dayText = (key) => (form[key] !== undefined ? form[key] : String(daySetting(settings, key)))
+  const dayValue = (key) => (dayText(key).trim() === '' ? NaN : Number(dayText(key)))
+  const dayInvalid = (key) => !isDaySetting(key, dayValue(key))
+  const saved = (key) => (key === 'followUpReminders' ? settings.followUpReminders !== false : DAY_SETTINGS[key] ? daySetting(settings, key) : settings[key])
+  const changes = {}
+  for (const key of ['trackingEnabled', 'followUpReminders', ...Object.keys(DAY_SETTINGS)]) {
+    if (form[key] === undefined) continue
+    const value = DAY_SETTINGS[key] ? dayValue(key) : form[key]
+    if (value !== saved(key)) changes[key] = value
+  }
+  const dirty = Object.keys(changes).length > 0
+  const invalidDay = Object.keys(DAY_SETTINGS).some((key) => form[key] !== undefined && dayInvalid(key))
+  // Stage actions write at once and the server refuses them while tracking is off, so they follow the saved switch as well.
+  const stagesOn = enabled && savedEnabled
   const active = activeStages(settings)
   const retired = retiredStages(settings)
 
@@ -76,7 +94,11 @@ export default function ApplicationSettingsPanel() {
     }
   }
 
-  const decide = (toKey) => dragKey && reorderDecision(settings, dragKey, toKey, { busy, trackingEnabled: enabled })
+  const save = async () => {
+    if (await run(() => changeSwitches(changes))) setForm({})
+  }
+
+  const decide = (toKey) => dragKey && reorderDecision(settings, dragKey, toKey, { busy, trackingEnabled: stagesOn })
 
   const endDrag = () => {
     setDragKey(null)
@@ -85,7 +107,7 @@ export default function ApplicationSettingsPanel() {
 
   // The order on screen changes only as the server answers each single-step move.
   const reorder = async (fromKey, toKey) => {
-    const decision = reorderDecision(settings, fromKey, toKey, { busy, trackingEnabled: enabled })
+    const decision = reorderDecision(settings, fromKey, toKey, { busy, trackingEnabled: stagesOn })
     if (decision.action !== 'move') return
     setBusy(true)
     setPendingKey(fromKey)
@@ -113,7 +135,7 @@ export default function ApplicationSettingsPanel() {
             type="checkbox"
             checked={enabled}
             disabled={busy}
-            onChange={(e) => run(() => changeSwitches({ trackingEnabled: e.target.checked }))}
+            onChange={(e) => setForm((d) => ({ ...d, trackingEnabled: e.target.checked }))}
             className="mt-0.5 rounded border-stone-300 text-teal-600 focus:ring-teal-500"
           />
           <span>
@@ -125,9 +147,9 @@ export default function ApplicationSettingsPanel() {
         <label className="flex items-start gap-2 text-sm text-stone-700 dark:text-stone-300">
           <input
             type="checkbox"
-            checked={settings.followUpReminders !== false}
-            disabled={busy}
-            onChange={(e) => run(() => changeSwitches({ followUpReminders: e.target.checked }))}
+            checked={reminders}
+            disabled={busy || !enabled}
+            onChange={(e) => setForm((d) => ({ ...d, followUpReminders: e.target.checked }))}
             className="mt-0.5 rounded border-stone-300 text-teal-600 focus:ring-teal-500"
           />
           <span>
@@ -138,26 +160,33 @@ export default function ApplicationSettingsPanel() {
 
         <div className="space-y-3">
           <h3 className="text-sm font-medium text-stone-800 dark:text-stone-200">Days</h3>
-          {Object.entries(DAY_SETTINGS).map(([key, spec]) => (
-            <div key={key}>
-              <label htmlFor={`day-setting-${key}`} className="block text-sm text-stone-700 dark:text-stone-300">{spec.label}</label>
-              <input
-                id={`day-setting-${key}`} type="number" min={spec.min} max={spec.max} step={1}
-                value={dayDrafts[key] ?? daySetting(settings, key)} disabled={busy}
-                onChange={(e) => setDayDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
-                onBlur={() => {
-                  const typed = dayDrafts[key]
-                  setDayDrafts((prev) => ({ ...prev, [key]: undefined }))
-                  const n = typed === undefined || typed === '' ? null : Number(typed)
-                  if (n !== null && isDaySetting(key, n) && n !== daySetting(settings, key)) run(() => changeSwitches({ [key]: n }))
-                }}
-                className="mt-1 w-24 rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50"
-              />
-              <span className="ml-2 text-xs text-stone-500">{spec.min}–{spec.max}, default {spec.def}</span>
-            </div>
-          ))}
+          {Object.entries(DAY_SETTINGS).map(([key, spec]) => {
+            const off = busy || !enabled || (key === 'reminderGhostDays' && !reminders)
+            const bad = form[key] !== undefined && dayInvalid(key)
+            return (
+              <div key={key}>
+                <label htmlFor={`day-setting-${key}`} className="block text-sm text-stone-700 dark:text-stone-300">{spec.label}</label>
+                <input
+                  id={`day-setting-${key}`} type="number" min={spec.min} max={spec.max} step={1}
+                  value={dayText(key)} disabled={off}
+                  aria-invalid={bad || undefined}
+                  onChange={(e) => setForm((d) => ({ ...d, [key]: e.target.value }))}
+                  className="mt-1 w-24 rounded-lg border border-stone-300 px-3 py-2 text-sm disabled:opacity-50 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50"
+                />
+                <span className="ml-2 text-xs text-stone-500">{spec.min}–{spec.max}, default {spec.def}</span>
+                {bad && <p role="alert" className="text-xs text-red-700 dark:text-red-300">Enter {dayRangeText(key)}.</p>}
+              </div>
+            )
+          })}
           <p className="text-xs text-stone-500">Rejected and Ghosted move to Closed after the first number of days; the ghost suggestion shows after the second.</p>
         </div>
+
+        <div className="flex items-center gap-3">
+          <Button disabled={busy || !dirty || invalidDay} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+          {dirty && <span className="text-xs text-stone-500">Unsaved changes</span>}
+          {dirty && !busy && <Button variant="ghost" onClick={() => setForm({})}>Discard</Button>}
+        </div>
+        {enabled && !savedEnabled && <p className="text-xs text-stone-500">Save to switch tracking on; the columns can be changed after that.</p>}
 
         <Notify when={error} kind="failed" title="Failed to save application settings">{error}</Notify>
         {offerRestore && (
@@ -168,7 +197,7 @@ export default function ApplicationSettingsPanel() {
 
         <div>
           <h3 className="mb-2 text-sm font-medium text-stone-800 dark:text-stone-200">Board columns</h3>
-          {!enabled && <p className="mb-2 text-xs text-stone-500">Switch tracking on to change the columns.</p>}
+          {!stagesOn && !(enabled && !savedEnabled) && <p className="mb-2 text-xs text-stone-500">Switch tracking on to change the columns.</p>}
           <ul className="space-y-2">
             <FixedRow label="Applied" />
             {active.map((stage, i) => {
@@ -198,7 +227,7 @@ export default function ApplicationSettingsPanel() {
                   <span
                     role="img"
                     aria-label={`Drag ${stage.label} to reorder`}
-                    draggable={!busy && enabled}
+                    draggable={!busy && stagesOn}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = 'move'
                       e.dataTransfer.setData('text/plain', stage.key)
@@ -206,7 +235,7 @@ export default function ApplicationSettingsPanel() {
                       setDragKey(stage.key)
                     }}
                     onDragEnd={endDrag}
-                    className={busy || !enabled ? 'text-stone-300 dark:text-stone-700' : 'cursor-grab text-stone-500'}
+                    className={busy || !stagesOn ? 'text-stone-300 dark:text-stone-700' : 'cursor-grab text-stone-500'}
                   >
                     <GripVertical className="h-4 w-4" />
                   </span>
@@ -214,15 +243,15 @@ export default function ApplicationSettingsPanel() {
                     aria-label={`Name of the ${stage.label} column`}
                     className={INPUT}
                     value={draft}
-                    disabled={busy || !enabled}
+                    disabled={busy || !stagesOn}
                     onChange={(e) => setDrafts((d) => ({ ...d, [stage.key]: e.target.value }))}
                     onKeyDown={(e) => e.key === 'Enter' && rename(stage)}
                   />
-                  <Button variant="secondary" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !enabled || draft.trim() === stage.label} onClick={() => rename(stage)}>Rename</Button>
-                  <Button variant="ghost" className="!min-h-0 !px-2 !py-1.5" aria-label={`Move ${stage.label} up`} disabled={busy || !enabled || i === 0} onClick={() => run(() => changeStages({ op: 'move', key: stage.key, dir: 'up' }))}><ArrowUp className="h-4 w-4" /></Button>
-                  <Button variant="ghost" className="!min-h-0 !px-2 !py-1.5" aria-label={`Move ${stage.label} down`} disabled={busy || !enabled || i === active.length - 1} onClick={() => run(() => changeStages({ op: 'move', key: stage.key, dir: 'down' }))}><ArrowDown className="h-4 w-4" /></Button>
+                  <Button variant="secondary" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !stagesOn || draft.trim() === stage.label} onClick={() => rename(stage)}>Rename</Button>
+                  <Button variant="ghost" className="!min-h-0 !px-2 !py-1.5" aria-label={`Move ${stage.label} up`} disabled={busy || !stagesOn || i === 0} onClick={() => run(() => changeStages({ op: 'move', key: stage.key, dir: 'up' }))}><ArrowUp className="h-4 w-4" /></Button>
+                  <Button variant="ghost" className="!min-h-0 !px-2 !py-1.5" aria-label={`Move ${stage.label} down`} disabled={busy || !stagesOn || i === active.length - 1} onClick={() => run(() => changeStages({ op: 'move', key: stage.key, dir: 'down' }))}><ArrowDown className="h-4 w-4" /></Button>
                   <span className="w-24 text-right text-xs text-stone-500">{count} open</span>
-                  <Button variant="ghost" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !enabled} onClick={() => run(() => changeStages({ op: 'retire', key: stage.key }))}>Remove</Button>
+                  <Button variant="ghost" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !stagesOn} onClick={() => run(() => changeStages({ op: 'retire', key: stage.key }))}>Remove</Button>
                   {rowError?.key === stage.key && <p role="alert" className="w-full text-xs text-red-700 dark:text-red-300">{rowError.message}</p>}
                 </li>
               )
@@ -240,11 +269,11 @@ export default function ApplicationSettingsPanel() {
               className={INPUT}
               placeholder="New column name"
               value={newLabel}
-              disabled={busy || !enabled}
+              disabled={busy || !stagesOn}
               onChange={(e) => setNewLabel(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && newLabel.trim() && add()}
             />
-            <Button variant="secondary" disabled={busy || !enabled || !newLabel.trim()} onClick={add}>Add column</Button>
+            <Button variant="secondary" disabled={busy || !stagesOn || !newLabel.trim()} onClick={add}>Add column</Button>
           </div>
         </div>
 
@@ -255,7 +284,7 @@ export default function ApplicationSettingsPanel() {
               {retired.map((stage) => (
                 <li key={stage.key} className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
                   <span className="flex-1">{stage.label}</span>
-                  <Button variant="ghost" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !enabled} onClick={() => run(() => changeStages({ op: 'unretire', key: stage.key }))}>Restore</Button>
+                  <Button variant="ghost" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !stagesOn} onClick={() => run(() => changeStages({ op: 'unretire', key: stage.key }))}>Restore</Button>
                 </li>
               ))}
             </ul>
