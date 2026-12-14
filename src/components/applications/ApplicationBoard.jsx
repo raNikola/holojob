@@ -8,7 +8,8 @@ import Badge from '../ui/Badge'
 import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { Notify } from '../../context/ToastContext'
 import DueNowPanel from './DueNowPanel'
-import ClosedStrip from './ClosedStrip'
+import ClosedList from './ClosedList'
+import SegmentedControl from '../ui/SegmentedControl'
 import FollowUpNotice from './FollowUpNotice'
 import InterviewRoundDialog from './InterviewRoundDialog'
 import { followUpNoticeFor } from '../../modules/applications/outcomeNotice'
@@ -68,6 +69,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   const [dragging, setDragging] = useState(null)
   const [overColumn, setOverColumn] = useState(null)
   const [followUp, setFollowUp] = useState(false) // the follow-up email notice, after a saved manual Ghosted or Rejected
+  const [segment, setSegment] = useState('active') // Active (the columns), Due now, Closed
   const [asking, setAsking] = useState(null) // { card, toStage|null }: a move into Interview, or Add round, waiting for the round's name and date and time
 
   const board = useMemo(
@@ -139,12 +141,17 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   }
 
   const footnote = boardFootnote(board)
+  const segments = [
+    { id: 'active', label: 'Active' },
+    { id: 'due', label: `Due now (${due.count})` },
+    { id: 'closed', label: `Closed (${board.closed})` },
+  ]
   return (
     <div className="space-y-3">
-      {board.total === 0 && <p className="text-sm text-stone-600 dark:text-stone-400">No applications in the tracker yet. Open a job and use Mark applied.</p>}
-      {applications.settings.followUpReminders === false
-        ? <p className="text-xs text-stone-500">Follow-up reminders are off, so nothing is listed as due. Switch them on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>.</p>
-        : <DueNowPanel due={due} today={today()} onWritten={(result) => { if (followUpNoticeFor([result])) setFollowUp(true) }} onOpen={(entry) => handleOpen(entry)} />}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <SegmentedControl options={segments} value={segment} onChange={setSegment} label="Which part of the board" />
+        {footnote && <span className="ml-auto text-xs text-stone-500">{footnote}</span>}
+      </div>
       {asking && (
         <InterviewRoundDialog
           title={asking.toStage ? 'First interview round' : 'Add round'}
@@ -161,37 +168,42 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
       )}
       {followUp && <FollowUpNotice onDismiss={() => setFollowUp(false)} />}
       <Notify when={notice} token={notice} kind="edited" title="Application">{notice}</Notify>
-      <div className="flex gap-3 overflow-x-auto pb-2">
-        {board.columns.map((column) => (
-          <section
-            key={column.key}
-            aria-label={column.label}
-            onDragOver={(e) => {
-              if (decide(column)?.action !== 'move') return
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'move'
-              if (overColumn !== column.key) setOverColumn(column.key)
-            }}
-            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && overColumn === column.key) setOverColumn(null) }}
-            onDrop={(e) => handleDrop(e, column)}
-            className={`min-w-[16rem] flex-1 rounded-xl border p-3 ${overColumn === column.key
-              ? 'border-teal-500 bg-teal-50 ring-2 ring-teal-300 dark:border-teal-500 dark:bg-teal-950/30 dark:ring-teal-700'
-              : 'border-stone-200 bg-stone-50 dark:border-stone-800 dark:bg-stone-950/40'}`}
-          >
-            <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-stone-400">
-              {column.label}
-              <span className="rounded-tag bg-stone-200 px-2 py-0.5 text-stone-700 dark:bg-stone-800 dark:text-stone-300">{column.cards.length}</span>
-            </h3>
-            <ul className="space-y-2">
-              {column.cards.map((card) => (
-                <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onMove={handleMove} onAddRound={handleAddRound} onDragStart={handleDragStart} onDragEnd={endDrag} />
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-      {footnote && <p className="text-xs text-stone-500">{footnote}</p>}
-      <ClosedStrip closedList={board.closedList} onOpen={handleOpen} />
+      {segment === 'due' && (applications.settings.followUpReminders === false
+        ? <p className="text-xs text-stone-500">Follow-up reminders are off, so nothing is listed as due. Switch them on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>.</p>
+        : <DueNowPanel due={due} today={today()} onWritten={(result) => { if (followUpNoticeFor([result])) setFollowUp(true) }} onOpen={(entry) => handleOpen(entry)} />)}
+      {segment === 'closed' && <ClosedList closedList={board.closedList} onOpen={handleOpen} />}
+      {segment === 'active' && board.total === 0 && <p className="text-sm text-stone-600 dark:text-stone-400">No applications in the tracker yet. Open a job and use Mark applied.</p>}
+      {segment === 'active' && (
+        <div className="flex gap-3 overflow-x-auto pb-2">
+          {board.columns.map((column) => (
+            <section
+              key={column.key}
+              aria-label={column.label}
+              onDragOver={(e) => {
+                if (decide(column)?.action !== 'move') return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                if (overColumn !== column.key) setOverColumn(column.key)
+              }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && overColumn === column.key) setOverColumn(null) }}
+              onDrop={(e) => handleDrop(e, column)}
+              className={`min-w-[16rem] flex-1 rounded-xl border p-3 ${overColumn === column.key
+                ? 'border-teal-500 bg-teal-50 ring-2 ring-teal-300 dark:border-teal-500 dark:bg-teal-950/30 dark:ring-teal-700'
+                : 'border-stone-200 bg-stone-50 dark:border-stone-800 dark:bg-stone-950/40'}`}
+            >
+              <h3 className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-stone-600 dark:text-stone-400">
+                {column.label}
+                <span className="rounded-tag bg-stone-200 px-2 py-0.5 text-stone-700 dark:bg-stone-800 dark:text-stone-300">{column.cards.length}</span>
+              </h3>
+              <ul className="space-y-2">
+                {column.cards.map((card) => (
+                  <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onMove={handleMove} onAddRound={handleAddRound} onDragStart={handleDragStart} onDragEnd={endDrag} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

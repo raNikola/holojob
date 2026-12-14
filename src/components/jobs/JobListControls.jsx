@@ -1,4 +1,5 @@
 import ListOptionsModal from './ListOptionsModal'
+import SegmentedControl from '../ui/SegmentedControl'
 import { fitTabs } from '../../modules/jobs/fitTabs'
 
 // Before the first answer: the tabs are there, their counters say "…" (a control's presence depends on the mode only, never on loading).
@@ -65,21 +66,7 @@ export default function JobListControls({ mode, onMode, recent, onRecent, window
   return (
     <div className="mb-3 space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {tabs && (
-          <div role="group" aria-label="Which jobs to list" className="inline-flex overflow-hidden rounded-lg border border-stone-300 dark:border-stone-700">
-            {MODES.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={mode === id}
-                onClick={() => onMode(id)}
-                className={`px-4 py-1.5 text-sm font-semibold ${mode === id ? 'bg-teal-600 text-white' : 'bg-white text-stone-700 hover:bg-stone-50 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        {tabs && <SegmentedControl options={MODES} value={mode} onChange={onMode} label="Which jobs to list" />}
         {tabs && mode === 'active' && (
           <>
             <span aria-hidden="true" className="h-5 w-px bg-stone-300 dark:bg-stone-700" />

@@ -127,8 +127,6 @@ export default function ApplicationHome() {
 
   return (
     <div className="space-y-6">
-      <ApplicationAIInsights />
-
       <Tabs tabs={APPLICATION_TABS} active={tab} onChange={setTab} />
 
       {tab === 'records' && (storeReady
@@ -155,6 +153,9 @@ export default function ApplicationHome() {
           {!storeReady && applications.status === 'error' && (
             <p className="text-sm text-red-700 dark:text-red-300">Statistics from the tracker are unavailable: {applications.error}</p>
           )}
+
+          {/* the AI call is made only by its own button; nothing here runs it */}
+          <ApplicationAIInsights />
 
           <Card title="Application tracker">
             {stageOptions.length > 0 && (

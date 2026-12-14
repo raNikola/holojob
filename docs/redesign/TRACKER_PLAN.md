@@ -539,7 +539,7 @@ four Closed-panel outcomes change only from Job Details, by the same two events.
 - **The clock:** the day of the last outcome change (`folded.outcomeDate`, the latest `outcome_set`), not the last activity. The day of the outcome and the N-1 after it are on the board; from day N it is Closed (own reading of "for N days", flagged). A note, a contact edit or a view changes nothing. Rejected -> Ghosted is a new outcome change (`outcome_cleared` + `outcome_set`), so the days start again. A backdated outcome can go straight to Closed. `boardColumn` is unchanged (statistics and the server read it).
 - **Setting:** `closedAfterDays` in `settings.json`, whole number 0..365, default 7. A file without the key is valid and reads as 7 (the real file has none). Edited in Settings > Applications (`POST /api/applications/settings`, logged in `changes`).
 - **Way back:** an active outcome (`outcome_cleared`, by the move or the stage select) puts it on the board; raising N brings it back while it qualifies.
-- **UI:** a collapsed "Closed (n)" strip below the Board, newest closed first (company, role, outcome, closing date); a click opens Job Details. "All records" is unchanged. The footnote no longer counts closed ones.
+- **UI (revised 2026-12-14, see 3.2a):** the Closed segment of the Board, an open list with an empty state, newest closed first (company, role, outcome, closing date); a click opens Job Details. "All records" is unchanged. The footnote no longer counts closed ones.
 
 ## 2. Migration from `applicationTracking`, and what happens to `mergeStatusOnImport`
 
@@ -907,6 +907,17 @@ are in 1.9:
 | Reopen a closed application | A rejected or ghosted application becomes open again, e.g. a "ghosted" company replies | `outcome_cleared`, plus `stage_changed` if moved to another column (via `/move`). 409 when a later open attempt for the same posting would be duplicated (6c) | A move out of Rejected/Ghosted (VERIFIED). ApplyPack's **Reopen button** is something else: it resets the *inbox* status to NEW and never touches the stage (VERIFIED). Holojob has no counterpart, and none is planned |
 | Restore a voided application | A record voided by mistake comes back, same id and history | `application_restored`, 409 on a duplicate (6c, 6e) | No void; "Not in funnel" then picking a stage again is the nearest (VERIFIED) |
 | New attempt | A separate application to the same posting | New `app-` id with `previousApplicationId` and `distinctReason` (6c) | Not possible: one record per job (VERIFIED) |
+
+### 3.2a Applications page layout (owner brief 2026-12-14, built; UI by Claude, no product behaviour changed)
+
+- **Header tabs:** Board, Statistics, All records. Nothing sits above them.
+- **Inside Board** a segmented switch, the Jobs toolbar's Active / History component (`ui/SegmentedControl.jsx`, extracted from `JobListControls`, same markup and classes): **Active | Due now (n) | Closed (n)**, Active selected on every visit.
+  - **Active:** the columns only. A card keeps its one-line next action. Own decisions: the "N unfiled" note sits at the right of the switch row, and the "No applications yet" sentence shows above the (empty) columns only while the tracker is empty.
+  - **Due now:** the Due now list unchanged (overdue, due today, coming up, suggestions; Sent / Not needed / Snooze; the "reminders are off" sentence).
+  - **Closed:** the computed Closed list (1.10) as an open list, with an empty state that says when something lands here. The old strip under the board and the old Due now panel above it are gone.
+  - The follow-up email notice (5.3) stays outside the segment body, so a manual Ghosted from the Due now list shows it too.
+- **AI application insights** moved from the top of the page to Statistics, after the counts and before the tracker table. Same behaviour: only "Analyze application history" makes the AI call.
+- **One count:** the Due now label reads `dueNow(...).count` (overdue + due today), the same derivation as the Dashboard / Statistics "Follow-ups due" figure and the Jobs row badge (`followUpDue` of `trackingFromApplication`, both from `nextAction`). With reminders off both are 0. No screen links to Due now today, so none needed a new target.
 
 ### 3.3 Smallest first slice (S1 + S2, one release)
 

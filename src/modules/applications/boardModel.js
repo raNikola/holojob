@@ -103,7 +103,7 @@ export function dropDecision(settings, card, toColumn, { busy = false, trackingE
   return { action: 'move', toStage: toColumn }
 }
 
-/** "1 unfiled", or '' when there is none. Closed applications have their own strip below the board. */
+/** "1 unfiled", or '' when there is none. Closed applications have their own segment of the Board. */
 export function boardFootnote({ unfiled }) {
   return unfiled ? `${unfiled} unfiled` : ''
 }

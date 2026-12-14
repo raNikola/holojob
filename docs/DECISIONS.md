@@ -3694,3 +3694,11 @@ Plan sections: `redesign/TRACKER_PLAN.md` 1.2, 1.4, 1.10, 3.5, 5.1. What is buil
 - **Interview rounds** replace the single interview time: `interview_set {stage, at, name}`, both name and date-time required at the move and in Add round, edit = void + new. The latest round (greatest date and time) silences N1 and N2 until it passes and N2 counts from it; N0 and N5 are not silenced; the next action reads "Next: [name] on [date time]" for the soonest round ahead. A due N0 or N5 takes the entry before the "Next:" line (own decision). Own design, flagged: the round is an event of the application, not a separate record (CareerPulse keeps `interview_rounds`).
 - **Follow-up email notice** after a manually saved Ghosted, Rejected or Position closed; none for automatic Closed, Withdrawn, Offer declined, Offer accepted; shown only after the save succeeded.
 
+## Applications page layout (owner brief 2026-12-14, list-cleanup, not deployed)
+
+Plan: `redesign/TRACKER_PLAN.md` 3.2a. UI only; no product rule, store, scoring or paid step changed.
+- **Tabs and segments:** header tabs Board, Statistics, All records. Board holds a segmented switch Active | Due now (n) | Closed (n) (the Jobs Active / History component, now `ui/SegmentedControl.jsx`). Active shows the columns only; Due now and Closed are the existing content moved into segments (the old strip under the board and the old panel above it are removed). Closed is an open list with an empty state.
+- **AI application insights** is on Statistics, after the counts, before the tracker table; still only the button calls the AI.
+- **Counts:** nothing new computed. Due now is `dueNow().count`, the same `nextAction` derivation as the Dashboard and Statistics "Follow-ups due" figure and the Jobs badge; reminders off gives 0 everywhere. No Dashboard card, Jobs badge or nav item links to Due now (checked), so no landing target was added.
+- **Edge cases decided (own, flagged):** the unfiled note moves to the switch row; the empty-tracker sentence shows above the empty columns only when there is no application at all; the follow-up email notice renders between the switch and the segment, whichever segment is open.
+
