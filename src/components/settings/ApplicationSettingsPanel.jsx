@@ -4,7 +4,7 @@ import Card from '../ui/Card'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import { changeStages, changeSwitches } from '../../modules/applications/applicationsClient'
-import { activeStages, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
+import { activeStages, closedAfterDays, isClosedAfterDays, MAX_CLOSED_AFTER_DAYS, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
 import { buildBoard } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import { Notify } from '../../context/ToastContext'
@@ -34,6 +34,7 @@ export default function ApplicationSettingsPanel() {
   const [overKey, setOverKey] = useState(null)
   const [pendingKey, setPendingKey] = useState(null)
   const [rowError, setRowError] = useState(null)
+  const [closedDraft, setClosedDraft] = useState(null)
 
   const { settings } = applications
   // counted from the cached store, so a move made on the board is already in it
@@ -134,6 +135,22 @@ export default function ApplicationSettingsPanel() {
             <span className="block text-xs text-stone-500">Shows what to do next on the Board and in "Due now" (follow up after 7 days without a reply, thank-you after an interview, stalled, deadlines, your own follow-up dates). In the app only: nothing is sent and nothing is written. Off hides them; switching it on again shows the same reminders.</span>
           </span>
         </label>
+
+        <div>
+          <label htmlFor="closed-after-days" className="block text-sm text-stone-700 dark:text-stone-300">Keep Rejected and Ghosted on the board for (days)</label>
+          <input
+            id="closed-after-days" type="number" min={0} max={MAX_CLOSED_AFTER_DAYS} step={1}
+            value={closedDraft ?? closedAfterDays(settings)} disabled={busy}
+            onChange={(e) => setClosedDraft(e.target.value)}
+            onBlur={() => {
+              const n = closedDraft === null || closedDraft === '' ? null : Number(closedDraft)
+              setClosedDraft(null)
+              if (n !== null && isClosedAfterDays(n) && n !== closedAfterDays(settings)) run(() => changeSwitches({ closedAfterDays: n }))
+            }}
+            className="mt-1 w-24 rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50"
+          />
+          <span className="mt-1 block text-xs text-stone-500">Counted from the day the outcome was last changed, not from the last note or contact. After that they show under "Closed" below the board; nothing is changed or deleted, and a larger number brings them back. Withdrawn, Position closed and Offer outcomes go to Closed at once. Default 7.</span>
+        </div>
 
         <Notify when={error} kind="failed" title="Failed to save application settings">{error}</Notify>
         {offerRestore && (

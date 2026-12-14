@@ -19,6 +19,12 @@ import {
 } from './applicationEnums.js'
 
 export const SETTINGS_VERSION = 1
+/** Days a Rejected or Ghosted application stays a board column after its last outcome change (owner brief 2026-12-14). */
+export const DEFAULT_CLOSED_AFTER_DAYS = 7
+export const MAX_CLOSED_AFTER_DAYS = 365
+export const isClosedAfterDays = (value) => Number.isInteger(value) && value >= 0 && value <= MAX_CLOSED_AFTER_DAYS
+/** The setting, 7 when it is missing or not a whole number 0..365 (a settings file written before it existed has none). */
+export const closedAfterDays = (settings) => (isClosedAfterDays(settings?.closedAfterDays) ? settings.closedAfterDays : DEFAULT_CLOSED_AFTER_DAYS)
 export const MAX_CHANGES = 50
 
 const FIXED_LABELS = {
@@ -43,6 +49,7 @@ export function defaultSettings() {
     updatedAt: null,
     trackingEnabled: true,
     followUpReminders: true,
+    closedAfterDays: DEFAULT_CLOSED_AFTER_DAYS,
     stages: { work: DEFAULT_WORK_STAGES.map((s) => ({ ...s })) },
     changes: [],
   }
@@ -54,6 +61,8 @@ export function settingsProblem(settings) {
   if (settings.version !== SETTINGS_VERSION) return `unknown version ${settings.version}`
   if (typeof settings.trackingEnabled !== 'boolean') return 'trackingEnabled must be true or false'
   if (typeof settings.followUpReminders !== 'boolean') return 'followUpReminders must be true or false'
+  // a file written before this setting has none: that is allowed and reads as the default
+  if (settings.closedAfterDays !== undefined && !isClosedAfterDays(settings.closedAfterDays)) return `closedAfterDays must be a whole number 0..${MAX_CLOSED_AFTER_DAYS}`
   const work = settings.stages?.work
   if (!Array.isArray(work)) return 'stages.work must be a list'
   const keys = new Set()

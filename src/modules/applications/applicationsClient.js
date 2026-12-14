@@ -112,7 +112,7 @@ export async function changeStages(op) {
   return result
 }
 
-/** The tracking switch (and the reminders switch, which no screen uses yet). */
+/** The tracking switch, the reminders switch and the days Rejected / Ghosted stay on the board (`closedAfterDays`). */
 export async function changeSwitches(body) {
   const result = await request('POST', '/api/applications/settings', body)
   replaceSettings(result)

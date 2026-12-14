@@ -8,6 +8,7 @@ import Badge from '../ui/Badge'
 import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { Notify } from '../../context/ToastContext'
 import DueNowPanel from './DueNowPanel'
+import ClosedStrip from './ClosedStrip'
 import { dueNow } from '../../modules/applications/nudges'
 import { todayLocal as today } from '../../modules/applications/localDay'
 
@@ -149,6 +150,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
         ))}
       </div>
       {footnote && <p className="text-xs text-stone-500">{footnote}</p>}
+      <ClosedStrip closedList={board.closedList} onOpen={handleOpen} />
     </div>
   )
 }

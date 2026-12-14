@@ -4,7 +4,7 @@
  * missing and the screen says so. Pure: no I/O, no clock.
  */
 
-import { CHANNELS } from './applicationEnums.js'
+import { CHANNELS, OUTCOME_LABELS } from './applicationEnums.js'
 import { daysInStage, foldApplication } from './foldApplication.js'
 import { boardColumn, labelFor, retiredStages } from './stageRegistry.js'
 import { applicationsForJob, latestActiveApplication } from './trackingView.js'
@@ -21,14 +21,7 @@ export const CHANNEL_LABELS = {
   other: 'Other',
 }
 
-export const OUTCOME_LABELS = {
-  offer_accepted: 'Offer accepted',
-  offer_declined: 'Offer declined',
-  rejected: 'Rejected',
-  withdrawn: 'Withdrawn',
-  ghosted: 'Ghosted',
-  position_closed: 'Position closed',
-}
+export { OUTCOME_LABELS }
 
 const DAY = 86400000
 const dayMs = (iso) => Date.parse(`${iso}T00:00:00Z`)

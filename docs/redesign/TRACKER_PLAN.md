@@ -531,6 +531,14 @@ four Closed-panel outcomes change only from Job Details, by the same two events.
 8. **Accidental duplicate:** A is open. Mark Applied on P again with the same channel and no reason: 409 naming A.
    The dialog offers "add an event to A".
 
+### 1.10 Closed strip and the N days (owner brief 2026-12-14, built)
+
+- **Computed, never stored:** no new status, no migration, nothing written. `buildBoard` (`boardModel.js`) puts an application in `closedList` when its column is the Closed panel (withdrawn, position closed, offer declined, offer accepted: at once, as before), or when it is Rejected / Ghosted and `agedOut`.
+- **The clock:** the day of the last outcome change (`folded.outcomeDate`, the latest `outcome_set`), not the last activity. The day of the outcome and the N-1 after it are on the board; from day N it is Closed (own reading of "for N days", flagged). A note, a contact edit or a view changes nothing. Rejected -> Ghosted is a new outcome change (`outcome_cleared` + `outcome_set`), so the days start again. A backdated outcome can go straight to Closed. `boardColumn` is unchanged (statistics and the server read it).
+- **Setting:** `closedAfterDays` in `settings.json`, whole number 0..365, default 7. A file without the key is valid and reads as 7 (the real file has none). Edited in Settings > Applications (`POST /api/applications/settings`, logged in `changes`).
+- **Way back:** an active outcome (`outcome_cleared`, by the move or the stage select) puts it on the board; raising N brings it back while it qualifies.
+- **UI:** a collapsed "Closed (n)" strip below the Board, newest closed first (company, role, outcome, closing date); a click opens Job Details. "All records" is unchanged. The footnote no longer counts closed ones.
+
 ## 2. Migration from `applicationTracking`, and what happens to `mergeStatusOnImport`
 
 ### 2.1 Where it runs

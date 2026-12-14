@@ -24,6 +24,15 @@ export const STAGE_KEY = /^[a-z0-9_]{1,40}$/
 
 export const OUTCOMES = ['offer_accepted', 'offer_declined', 'rejected', 'withdrawn', 'ghosted', 'position_closed']
 
+export const OUTCOME_LABELS = {
+  offer_accepted: 'Offer accepted',
+  offer_declined: 'Offer declined',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+  ghosted: 'Ghosted',
+  position_closed: 'Position closed',
+}
+
 export const CHANNELS = ['company_site', 'job_board', 'linkedin', 'email', 'referral', 'recruiter_inbound', 'agency', 'other']
 
 export const DISTINCT_REASONS = ['reapply_after_outcome', 'different_channel', 'resubmitted_new_cv']

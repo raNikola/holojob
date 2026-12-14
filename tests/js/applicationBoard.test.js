@@ -9,7 +9,7 @@ import * as client from '../../src/modules/applications/applicationsClient.js'
 import { foldApplication } from '../../src/modules/applications/foldApplication.js'
 import { boardFootnote, buildBoard, dropDecision, moveChoices } from '../../src/modules/applications/boardModel.js'
 import { applicationStatistics, columnByJobId, median, stageFilterOptions, weekStart } from '../../src/modules/applications/applicationStatistics.js'
-import { boardColumn, defaultSettings } from '../../src/modules/applications/stageRegistry.js'
+import { boardColumn, closedAfterDays, defaultSettings } from '../../src/modules/applications/stageRegistry.js'
 import { newRequestId } from '../../src/modules/applications/trackerController.js'
 
 const id16 = (n) => crypto.createHash('sha256').update(`board-${n}`).digest('hex').slice(0, 16)
@@ -95,14 +95,14 @@ describe('board model', () => {
     await client.addEvent(b.id, { type: 'application_voided', date: '2026-11-02', data: { reason: 'test' } })
     const out = board()
     expect(out).toMatchObject({ closed: 1, unfiled: 0, total: 2 })
-    expect(boardFootnote(out)).toBe('1 closed (other outcomes)')
+    expect(boardFootnote(out)).toBe('')
     expect(column(out, 'applied').cards.map((x) => x.appId)).toEqual([c.id])
     // an application on a stage the registry no longer shows is unfiled, not lost
     const retired = { ...defaultSettings(), stages: { work: defaultSettings().stages.work.map((s) => (s.key === 'screen' ? { ...s, retired: true } : s)) } }
     await move(c, 'screen')
     const withRetired = buildBoard(cache().store, retired, '2026-11-03')
     expect(withRetired.unfiled).toBe(1)
-    expect(boardFootnote(withRetired)).toBe('1 closed (other outcomes) · 1 unfiled')
+    expect(boardFootnote(withRetired)).toBe('1 unfiled')
     expect(boardColumn(foldApplication(cache().store.applications[c.id]), retired)).toBe('unfiled')
   })
 
@@ -232,5 +232,66 @@ describe('dropDecision (drag and drop on the board)', () => {
       const dropped = [...offered, col, 'x'].filter((k) => dropDecision(settings, { appId: 'z', column: col }, k).action === 'move')
       expect(dropped.sort()).toEqual([...offered].sort())
     }
+  })
+})
+
+describe('Closed (owner brief 2026-12-14): computed from the last outcome change, nothing stored', () => {
+  const closedIds = (out) => out.closedList.map((x) => x.appId)
+  const rejectOn = async (app, date) => client.addEvent(app.id, { type: 'outcome_set', date, data: { outcome: 'rejected' } })
+
+  it('Rejected stays a column for N days from the outcome, then shows as Closed; the other outcomes are Closed at once', async () => {
+    const a = await apply(1)
+    const b = await apply(2)
+    const c = await apply(3)
+    await rejectOn(a, '2026-11-02')
+    await client.addEvent(b.id, { type: 'outcome_set', date: '2026-11-03', data: { outcome: 'withdrawn' } })
+    expect(column(board('2026-11-08'), 'rejected').cards.map((x) => x.appId)).toEqual([a.id])
+    expect(closedIds(board('2026-11-08'))).toEqual([b.id])
+    const later = board('2026-11-09')
+    expect(column(later, 'rejected').cards).toEqual([])
+    expect(later.closedList.map((x) => [x.appId, x.outcomeLabel, x.closedDate])).toEqual([[b.id, 'Withdrawn', '2026-11-03'], [a.id, 'Rejected', '2026-11-02']])
+    expect(column(later, 'applied').cards.map((x) => x.appId)).toEqual([c.id])
+    expect(later.total).toBe(3)
+  })
+
+  it('a note, a contact or a view never moves a Closed application back; the clock is the last outcome change, not activity', async () => {
+    const a = await apply(1)
+    await rejectOn(a, '2026-10-20')
+    await client.addEvent(a.id, { type: 'note_added', data: { text: 'later note' } })
+    await client.addEvent(a.id, { type: 'contact_added', data: { name: 'Someone' } })
+    expect(closedIds(board('2026-11-03'))).toEqual([a.id])
+    // Rejected -> Ghosted is a new outcome change, so the days start again
+    clock = new Date('2026-11-03T10:00:00.000Z')
+    await move(a, 'ghosted')
+    expect(column(board('2026-11-03'), 'ghosted').cards.map((x) => x.appId)).toEqual([a.id])
+    expect(closedIds(board('2026-11-03'))).toEqual([])
+  })
+
+  it('comes back when the outcome becomes active, or when N is raised so that it qualifies again', async () => {
+    const a = await apply(1)
+    const b = await apply(2)
+    await rejectOn(a, '2026-10-20')
+    await rejectOn(b, '2026-10-20')
+    expect(closedIds(board())).toHaveLength(2)
+    await move(a, 'screen')
+    expect(column(board(), 'screen').cards.map((x) => x.appId)).toEqual([a.id])
+    await store.changeSettings(root, { closedAfterDays: 30 }, { now })
+    await client.refreshApplications()
+    expect(column(board(), 'rejected').cards.map((x) => x.appId)).toEqual([b.id])
+    await store.changeSettings(root, { closedAfterDays: 0 }, { now })
+    await client.refreshApplications()
+    expect(closedIds(board())).toEqual([b.id])
+  })
+
+  it('the setting defaults to 7 when a settings file has none, and the server refuses a bad value', async () => {
+    expect(closedAfterDays({})).toBe(7)
+    expect(closedAfterDays(defaultSettings())).toBe(7)
+    for (const bad of [-1, 1.5, '7', 366, null]) await expect(Promise.resolve().then(() => store.changeSettings(root, { closedAfterDays: bad }, { now }))).rejects.toThrow()
+  })
+
+  it('a closed application has no next action, in its first days on the board either', async () => {
+    const a = await apply(1)
+    await rejectOn(a, '2026-11-03')
+    expect(column(board(), 'rejected').cards[0].next).toBeNull()
   })
 })

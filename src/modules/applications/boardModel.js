@@ -4,10 +4,10 @@
  * list, so an application whose job left discovery still has its card.
  */
 
-import { CLOSED_COLUMNS, FIRST_STAGE, UNFILED } from './applicationEnums.js'
-import { daysInCurrentStage, foldApplication } from './foldApplication.js'
+import { CLOSED_COLUMNS, FIRST_STAGE, OUTCOME_LABELS, UNFILED } from './applicationEnums.js'
+import { daysBetween, daysInCurrentStage, foldApplication } from './foldApplication.js'
 import { nextAction } from './nudges.js'
-import { activeStages, boardColumn, labelFor, moveTargets } from './stageRegistry.js'
+import { activeStages, boardColumn, closedAfterDays, labelFor, moveTargets } from './stageRegistry.js'
 
 /** Days in a non-closed stage after which a card is marked stale (display only). */
 export const STALE_AFTER_DAYS = 14
@@ -21,23 +21,47 @@ export function boardColumns(settings) {
 }
 
 /**
- * @returns {{ columns: {key, label, cards: object[]}[], closed: number, unfiled: number, total: number }}
- * `closed` counts open-outcome applications that are on no column (withdrawn, offer accepted ...),
- * `unfiled` those on a retired or unknown stage. Voided applications appear nowhere.
+ * Whether a Rejected or Ghosted application has stayed on the board long enough to be shown as Closed instead. Counted from the day of
+ * the LAST OUTCOME CHANGE (`outcomeDate`: the latest `outcome_set`, so a reopen and a new outcome starts it again), never from the last
+ * activity: a note, a contact or a History view cannot move it. A day on the board is the day of the outcome and the N-1 after it; it is
+ * Closed from day N. Computed on every call, nothing is stored: raising N brings it back, an active outcome clears it.
+ */
+export function agedOut(folded, settings, today) {
+  if (!folded.outcome) return false
+  const days = daysBetween(folded.outcomeDate, today)
+  // no usable date (not expected: every outcome_set has one) counts as long ago, as a backdated outcome does
+  return days === null || days >= closedAfterDays(settings)
+}
+
+/**
+ * @returns {{ columns: {key, label, cards: object[]}[], closedList: object[], closed: number, unfiled: number, total: number }}
+ * `closedList` is every application that is on no column: the four outcomes that never have one (withdrawn, position closed, offer
+ * declined, offer accepted) at once, Rejected and Ghosted once they are `agedOut`; newest closed first. `closed` is its length.
+ * `unfiled` counts those on a retired or unknown stage. Voided applications appear nowhere.
  */
 export function buildBoard(store, settings, today) {
   const columns = boardColumns(settings).map((c) => ({ ...c, cards: [] }))
   const byKey = new Map(columns.map((c) => [c.key, c]))
-  let closed = 0
+  const closedList = []
   let unfiled = 0
   let total = 0
   for (const app of Object.values(store?.applications ?? {})) {
     const folded = foldApplication(app)
-    const column = boardColumn(folded, settings)
+    let column = boardColumn(folded, settings)
     if (column === null) continue
     total += 1
-    if (column === 'closed') closed += 1
-    else if (column === UNFILED) unfiled += 1
+    if (CLOSED_COLUMNS.includes(column) && agedOut(folded, settings, today)) column = 'closed'
+    if (column === 'closed') {
+      closedList.push({
+        appId: app.id,
+        jobId: app.posting?.jobId ?? null,
+        company: app.posting?.company || '',
+        title: app.posting?.title || '',
+        outcome: folded.outcome,
+        outcomeLabel: OUTCOME_LABELS[folded.outcome] ?? folded.outcome,
+        closedDate: folded.outcomeDate ?? null,
+      })
+    } else if (column === UNFILED) unfiled += 1
     else {
       const days = daysInCurrentStage(folded, today)
       byKey.get(column)?.cards.push({
@@ -55,7 +79,8 @@ export function buildBoard(store, settings, today) {
   }
   // the longest wait first; a card with no known date goes last
   for (const column of columns) column.cards.sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || (a.appId < b.appId ? -1 : 1))
-  return { columns, closed, unfiled, total }
+  closedList.sort((a, b) => (b.closedDate ?? '').localeCompare(a.closedDate ?? '') || (a.appId < b.appId ? -1 : 1))
+  return { columns, closedList, closed: closedList.length, unfiled, total }
 }
 
 /** The "Move to" options for a card in `column`: every board column but its own. */
@@ -76,7 +101,7 @@ export function dropDecision(settings, card, toColumn, { busy = false, trackingE
   return { action: 'move', toStage: toColumn }
 }
 
-/** "3 closed · 1 unfiled", or '' when there is neither. */
-export function boardFootnote({ closed, unfiled }) {
-  return [closed && `${closed} closed (other outcomes)`, unfiled && `${unfiled} unfiled`].filter(Boolean).join(' · ')
+/** "1 unfiled", or '' when there is none. Closed applications have their own strip below the board. */
+export function boardFootnote({ unfiled }) {
+  return unfiled ? `${unfiled} unfiled` : ''
 }

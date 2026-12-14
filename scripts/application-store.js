@@ -30,9 +30,12 @@ import { foldApplication, isActive } from '../src/modules/applications/foldAppli
 import { cleanAtApply } from '../src/modules/applications/atApply.js'
 import {
   RegistryError,
+  MAX_CLOSED_AFTER_DAYS,
   applyStageOperation,
   boardColumn,
+  closedAfterDays,
   defaultSettings,
+  isClosedAfterDays,
   mergeBackupSettings,
   moveTargets,
   selectableStageKeys,
@@ -900,17 +903,21 @@ export function readSettings(root) {
 export function changeSettings(root, body, { now = () => new Date() } = {}) {
   return withLock(root, () => {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new StoreError(400, 'Body must be an object')
-    const switches = ['trackingEnabled', 'followUpReminders']
+    const switches = ['trackingEnabled', 'followUpReminders', 'closedAfterDays']
     for (const key of Object.keys(body)) {
       if (!switches.includes(key)) throw new StoreError(400, `Settings do not take "${key}"`)
-      if (typeof body[key] !== 'boolean') throw new StoreError(400, `${key} must be true or false`)
+      if (key === 'closedAfterDays') {
+        if (!isClosedAfterDays(body[key])) throw new StoreError(400, `closedAfterDays must be a whole number 0..${MAX_CLOSED_AFTER_DAYS}`)
+      } else if (typeof body[key] !== 'boolean') throw new StoreError(400, `${key} must be true or false`)
     }
     if (!Object.keys(body).length) throw new StoreError(400, 'Nothing to change')
     let settings = loadSettings(root)
     const stamp = now().toISOString()
     let changed = false
-    for (const key of switches.filter((k) => body[k] !== undefined && body[k] !== settings[k])) {
-      settings = withChange({ ...settings, [key]: body[key] }, { action: 'switch', key, old: settings[key], new: body[key] }, stamp)
+    const current = (key) => (key === 'closedAfterDays' ? closedAfterDays(settings) : settings[key])
+    for (const key of switches.filter((k) => body[k] !== undefined && body[k] !== current(k))) {
+      const old = current(key)
+      settings = withChange({ ...settings, [key]: body[key] }, { action: 'switch', key, old, new: body[key] }, stamp)
       changed = true
     }
     // the counts are read before the write, so a failure here leaves the settings as they were
