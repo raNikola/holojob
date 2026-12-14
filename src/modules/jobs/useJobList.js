@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { composeJobList } from './allAds'
 import { getMutes, mutedKeySet, refreshMutes, subscribe as subscribeMutes } from '../mutes/mutesStore'
-import { recommendedCountOf, viewTotalOf, windowFor } from './jobListQuery'
+import { recommendedParts, viewTotalOf, windowFor } from './jobListQuery'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification'
 import { isClosedAd } from './jobHistory'
 import { fitBandCounts, validMinFitScore } from './fitTier'
@@ -244,10 +244,11 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     () => (serverShown ? null : windowFor(localActiveRows, { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds })),
     [serverShown, localActiveRows, localRanking, reference, localMinFitScore, appliedIds],
   )
-  const localRecommended = useMemo(
-    () => (composed ? recommendedCountOf(localActiveRows, { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds, windowIds: localWindow }) : null),
+  const localSplit = useMemo(
+    () => (composed ? recommendedParts(localActiveRows, { ranking: localRanking, reference, minFitScore: localMinFitScore, appliedIds, windowIds: localWindow }) : null),
     [composed, localActiveRows, localRanking, reference, localMinFitScore, appliedIds, localWindow],
   )
+  const localRecommended = localSplit?.total ?? null
   const localStats = useMemo(
     // The tracker cards count applications from the store, whether or not their ad still has a row.
     () => ({
@@ -255,9 +256,10 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
       total: localActiveRows.length, // the whole Active list, as the server counts it
       ...statusCounts(localActiveRows),
       ...trackerStats(applications.status === 'ready' ? applications.store : null, applications.settings),
-      ...(localRecommended !== null ? { recommended: localRecommended } : {}),
+      ...(localRecommended !== null ? { recommended: localRecommended, recommendedWindow: localSplit.inWindow, recommendedExtras: localSplit.extras } : {}),
+      matchTarget: Number.isInteger(localRanking?.matchTarget) && localRanking.matchTarget >= 1 ? localRanking.matchTarget : null,
     }),
-    [localActiveRows, localLine, localRanking, reference, applications.status, applications.store, applications.settings, localRecommended],
+    [localActiveRows, localLine, localRanking, reference, applications.status, applications.store, applications.settings, localRecommended, localSplit],
   )
   const stats = serverShown && serverCounts ? serverCounts.stats : localStats
   const matching = useMemo(() => !serverShown && hasMatches(baseRows), [serverShown, baseRows])

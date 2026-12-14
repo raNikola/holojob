@@ -108,9 +108,9 @@ describe('createJob', () => {
     expect('sourceUrl' in buildManualJob({ ...FORM, sourceUrl: ' ' })).toBe(false)
   })
 
-  it('shows status new as Unreviewed', () => {
-    expect(jobStatusLabel('new')).toBe('Unreviewed')
-    expect(jobStatusLabel(undefined)).toBe('Unreviewed')
+  it('shows the default status new with no label (owner brief 2026-12-14)', () => {
+    expect(jobStatusLabel('new')).toBe('')
+    expect(jobStatusLabel(undefined)).toBe('')
     expect(jobStatusLabel('applied_manually')).toBe('Applied')
   })
 })

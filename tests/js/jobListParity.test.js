@@ -263,7 +263,11 @@ function checkParity(input, frozenOrFor, seed, rounds = 120) {
     const recommended = recommendedList.fitView.applied ? recommendedList.total : 0
     // One definition (listFigures.js): the stats and the figures count the WHOLE Active list, not the stored file and not the filtered rows.
     const activeRows = overlayTracking(withServerState(ref.composed.active, input.jobStateDoc), ref.store, ref.settings).map((row) => (row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row))
-    expect(counts.stats).toEqual({ ...computeJobStats(activeRows, { minFitScore: min }), total: activeRows.length, ...statusCounts(activeRows), ...trackerStats(ref.store, ref.settings), recommended })
+    // The Activity screen's split of that same list (owner brief 2026-12-14): the window's own ads, and the Saved / Keep ads beside it. Worked out here from the list's ids and the window.
+    const windowIds = windowFor(activeRows, { minFitScore: query.minFitScore, reference: NOW, appliedIds: appliedJobIds(ref.store) })
+    const listedIds = recommended ? queryJobList({ ...frozen, reference: NOW, activeWindowDays: query.windowDays, minFitScore: query.minFitScore, mode: 'active', filters: { fitView: 'recommended' }, offset: 0, limit: recommended, today }).rows.map((row) => row.jobId) : []
+    const recommendedWindow = listedIds.filter((id) => windowIds.has(id)).length
+    expect(counts.stats).toEqual({ ...computeJobStats(activeRows, { minFitScore: min }), total: activeRows.length, ...statusCounts(activeRows), ...trackerStats(ref.store, ref.settings), recommended, recommendedWindow, recommendedExtras: recommended - recommendedWindow, matchTarget: null })
     expect(counts.figures.active.total).toBe(ref.composed.active.length)
     expect(CATEGORY_IDS.reduce((sum, id) => sum + counts.figures.active[id], 0)).toBe(counts.figures.active.total) // every row in exactly one category
     expect(counts.figures.active.recommended).toBe(recommended)

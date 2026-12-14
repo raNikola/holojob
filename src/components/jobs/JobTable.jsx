@@ -131,7 +131,7 @@ function ProviderBadge({ job }) {
 }
 
 const ACTION_ICON = {
-  new: { Icon: CircleDot, label: 'Clear the mark' },
+  new: { Icon: CircleDot, label: 'Mark as new' },
   saved: { Icon: Bookmark, label: 'Save' },
   rejected: { Icon: X, label: 'Reject' },
   applied_manually: { Icon: SquareCheckBig, label: 'Mark as applied' },
