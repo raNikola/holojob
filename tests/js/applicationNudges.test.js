@@ -87,22 +87,59 @@ describe('explicit follow-up date (N0), snooze and done', () => {
 describe('interview rules and the ghost suggestion', () => {
   const interview = (date) => ({ type: 'stage_changed', date, data: { stage: 'interview' } })
   // a stage into an interview, with its time as the move route writes it (the time is its own event, never a field of stage_changed)
-  const interviewed = (stageDate, at, extra = []) => [interview(stageDate), { type: 'interview_set', date: stageDate, data: { stage: 'interview', at } }, ...extra]
+  const round = (at, name = 'Technical', date = '2026-12-01') => ({ type: 'interview_set', date, data: { stage: 'interview', at, name } })
+  const interviewed = (stageDate, at, extra = []) => [interview(stageDate), round(at, 'Technical', stageDate), ...extra]
   const msg = (date) => ({ type: 'message_sent', date, data: { via: 'email' } })
   const R = (a, today) => rules(a, today, withInterview)
 
-  it('before the interview time: no reminder of any kind, and the next action says when it is; it is listed but never counted', () => {
-    const a = app('2026-11-01', interviewed('2026-12-01', '2026-12-20T14:30'))
-    expect(R(a, '2026-12-14')).toEqual([])
+  it('before the latest round: N1 and N2 are silent, the next action reads "Next: [name] on [date time]", listed but never counted', () => {
+    const a = app('2026-10-01', interviewed('2026-12-01', '2026-12-20T14:30'))
+    expect(R(a, '2026-12-14')).toEqual([]) // 74 days since applying would be a ghost suggestion without the round
     expect(R(a, '2026-12-20T14:29')).toEqual([])
-    const next = nextAction(a, '2026-12-14T09:00', withInterview)
-    expect(next).toMatchObject({ state: 'upcoming', rule: null, label: 'Interview on 2026-12-20 14:30' })
+    expect(nextAction(a, '2026-12-14T09:00', withInterview)).toMatchObject({ state: 'upcoming', rule: null, label: 'Next: Technical on 2026-12-20 14:30' })
     const due = dueNow({ applications: { [a.id]: a } }, withInterview, '2026-12-14T09:00')
     expect(due.count).toBe(0)
-    expect(due.soon.map((e) => e.label)).toEqual(['Interview on 2026-12-20 14:30'])
+    expect(due.soon.map((e) => e.label)).toEqual(['Next: Technical on 2026-12-20 14:30'])
     expect(trackingFromApplication(a, withInterview, '2026-12-14T09:00').followUpDue).toBe(false)
     expect(nextAction(a, '2026-12-20T14:29', withInterview).state).toBe('upcoming')
     expect(nextAction(a, '2026-12-20T14:31', withInterview).state).toBe('waiting')
+  })
+  it('N0 (own follow-up date) and N5 (deadlines) are not silenced before a round', () => {
+    const own = app('2026-11-01', [...interviewed('2026-12-01', '2026-12-20T14:30'), { type: 'follow_up_set', date: '2026-12-10', data: { dueDate: '2026-12-12' } }])
+    expect(R(own, '2026-12-14')).toEqual(['N0'])
+    expect(nextAction(own, '2026-12-14T09:00', withInterview)).toMatchObject({ state: 'due', rule: 'N0' })
+    const deadline = app('2026-11-01', [...interviewed('2026-12-01', '2026-12-20T14:30'), { type: 'assignment_due', date: '2026-12-10', data: { dueDate: '2026-12-15' } }])
+    expect(R(deadline, '2026-12-14')).toEqual(['N5'])
+    expect(R(deadline, '2026-12-12')).toEqual([])
+    // the "Assignment" round name has no link to N5: it is only a name
+    const named = app('2026-11-01', [interview('2026-12-01'), round('2026-12-14T09:00', 'Assignment')])
+    expect(R(named, '2026-12-13')).toEqual([])
+  })
+  it('the latest round is the one with the latest date and time, not the last one created', () => {
+    const a = app('2026-10-01', [interview('2026-12-01'), round('2026-12-30T10:00', 'CTO/CEO'), round('2026-12-18T10:00', 'HR/Recruiter')])
+    const folded = foldApplication(a)
+    expect(folded.interviewAt).toBe('2026-12-30T10:00')
+    expect(folded.rounds.map((r) => r.name)).toEqual(['CTO/CEO', 'HR/Recruiter'])
+    // silent until the LATEST (30th); the label names the soonest one ahead (18th)
+    expect(R(a, '2026-12-20')).toEqual([])
+    expect(nextAction(a, '2026-12-14T09:00', withInterview).label).toBe('Next: HR/Recruiter on 2026-12-18 10:00')
+    expect(nextAction(a, '2026-12-20T09:00', withInterview).label).toBe('Next: CTO/CEO on 2026-12-30 10:00')
+    expect(R(a, '2027-01-05')).toEqual([])
+    expect(R(a, '2027-01-28')).toEqual([])
+    expect(R(a, '2027-01-29')).toEqual(['N2']) // 30 days after the 30th, the latest round
+  })
+  it('a round without a name (stored before names existed) still folds and reads "Interview"', () => {
+    const a = app('2026-11-01', [interview('2026-12-01'), { type: 'interview_set', date: '2026-12-01', data: { stage: 'interview', at: '2026-12-20T10:00' } }])
+    expect(nextAction(a, '2026-12-14T09:00', withInterview).label).toBe('Next: Interview on 2026-12-20 10:00')
+    expect(timeline(a, withInterview)[0].detail).toBe('Interview · 2026-12-20 10:00')
+  })
+  it('editing a round is a new event plus a void; the voided one no longer counts', () => {
+    const a = app('2026-11-01', [interview('2026-12-01'), round('2026-12-20T10:00'),
+      round('2026-12-22T11:00', 'Technical'), { type: 'event_voided', date: '2026-12-02', data: { eventId: '' } }])
+    const withVoid = { ...a, events: a.events.map((e) => (e.type === 'event_voided' ? { ...e, data: { eventId: `${a.id}:3` } } : e)) }
+    const folded = foldApplication(withVoid)
+    expect(folded.rounds.map((r) => r.at)).toEqual(['2026-12-22T11:00'])
+    expect(folded.interviewEventId).toBe(`${a.id}:4`)
   })
   it('there is no thank-you or next-steps reminder any more, whatever the interview and the silence after it', () => {
     const a = app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00'))
@@ -411,18 +448,19 @@ describe('the ghost suggestion is a button, never automatic (owner decision 2026
   })
 })
 
-describe('the Job Details form and the interview time', () => {
-  it('a stage move into an interview stage needs the time; an edit adds the new event first, then voids the old', () => {
+describe('the Job Details form and the interview round', () => {
+  it('a move into Interview needs the round name and the date and time; the move carries both', () => {
     const a = app('2026-12-01')
-    const draft = { ...draftFrom(a, settings), stage: 'interview', interviewAt: '' }
-    expect(() => planSave(a, draft, withInterview)).toThrow(/interview date and time/)
-    expect(planSave(a, { ...draft, interviewAt: '2026-12-10T10:00' }, withInterview)).toEqual([{ kind: 'move', body: { toStage: 'interview', interviewAt: '2026-12-10T10:00' } }])
-    const inTech = app('2026-12-01', [
-      { type: 'stage_changed', date: '2026-12-02', data: { stage: 'interview' } },
-      { type: 'interview_set', date: '2026-12-02', data: { stage: 'interview', at: '2026-12-10T10:00' } }])
-    const edit = planSave(inTech, { ...draftFrom(inTech, withInterview), interviewAt: '2026-12-11T11:00' }, withInterview)
-    expect(edit.map((c) => c.event.type)).toEqual(['interview_set', 'event_voided'])
-    expect(edit[1].event.data.eventId).toBe(`${inTech.id}:3`)
-    expect(planSave(inTech, draftFrom(inTech, withInterview), withInterview)).toEqual([])
+    const draft = { ...draftFrom(a), stage: 'interview' }
+    expect(() => planSave(a, draft, withInterview)).toThrow(/round name and the interview date and time/)
+    expect(() => planSave(a, { ...draft, roundName: 'Technical' }, withInterview)).toThrow()
+    expect(() => planSave(a, { ...draft, interviewAt: '2026-12-10T10:00' }, withInterview)).toThrow()
+    expect(() => planSave(a, { ...draft, roundName: '   ', interviewAt: '2026-12-10T10:00' }, withInterview)).toThrow()
+    expect(planSave(a, { ...draft, roundName: '  Panel with the CEO ', interviewAt: '2026-12-10T10:00' }, withInterview))
+      .toEqual([{ kind: 'move', body: { toStage: 'interview', interviewName: 'Panel with the CEO', interviewAt: '2026-12-10T10:00' } }])
+    // a stage that is not Interview asks for nothing
+    expect(planSave(a, { ...draft, stage: 'offer' }, withInterview)).toEqual([{ kind: 'move', body: { toStage: 'offer' } }])
+    // an unchanged draft sends nothing, and the round fields never stick to it
+    expect(planSave(a, draftFrom(a), withInterview)).toEqual([])
   })
 })

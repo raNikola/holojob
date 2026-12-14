@@ -13,7 +13,7 @@ const SECTIONS = [
 ]
 
 function whenText(entry) {
-  if (entry.state === 'upcoming') return 'no reminders until then'
+  if (entry.state === 'upcoming') return ''
   if (entry.when === 'overdue') return `${entry.daysOverdue} day${entry.daysOverdue === 1 ? '' : 's'} overdue`
   if (entry.when === 'today') return 'due today'
   return `due ${entry.dueDate}`

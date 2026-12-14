@@ -43,6 +43,8 @@ export function foldApplication(app) {
     offerDeadline: null,
     snoozed: {},
     dismissed: [],
+    // the interview rounds of the current stage entry, as written; `interviewAt` and `interviewEventId` are the LATEST by date and time
+    rounds: [],
     interviewAt: null,
     interviewEventId: null,
     lastActivityDate: null,
@@ -64,6 +66,7 @@ export function foldApplication(app) {
       case 'stage_changed':
         state.stage = data.stage
         // an interview time belongs to the stage entry it was set for
+        state.rounds = []
         state.interviewAt = null
         state.interviewEventId = null
         state.stageSince = event.date
@@ -111,9 +114,12 @@ export function foldApplication(app) {
         state.snoozed[data.rule] = data.until
         break
       case 'interview_set':
-        if (data.stage === state.stage) {
-          state.interviewAt = data.at
-          state.interviewEventId = event.id
+        if (data.stage === state.stage && typeof data.at === 'string') {
+          state.rounds.push({ id: event.id, at: data.at, name: typeof data.name === 'string' ? data.name : '' })
+          // the latest round is the one with the latest date and time, not the last one written; a tie goes to the later event
+          const latest = state.rounds.reduce((a, b) => (b.at >= a.at ? b : a))
+          state.interviewAt = latest.at
+          state.interviewEventId = latest.id
         }
         break
       case 'nudge_dismissed':

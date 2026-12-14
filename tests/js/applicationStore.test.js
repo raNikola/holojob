@@ -1097,6 +1097,82 @@ describe('tracking switch', () => {
 
 // --- move and the way back (1.9) ---------------------------------------------------------------
 
+describe('interview rounds (owner decision 2026-12-14)', () => {
+  const AT = '2026-10-20T14:30' // before the clock: a past time is allowed
+  const withInterviewStage = async () => {
+    expect((await stageOp({ op: 'add', label: 'Interview' })).status).toBe(200)
+    return (await create()).json.application.id
+  }
+
+  it('a move into Interview needs the round name AND a real local date and time; nothing is written without both', async () => {
+    const id = await withInterviewStage()
+    const before = storeBytes()
+    const long = 'x'.repeat(61)
+    for (const body of [
+      { toStage: 'interview' }, { toStage: 'interview', interviewAt: AT }, { toStage: 'interview', interviewName: 'Technical' },
+      { toStage: 'interview', interviewName: '   ', interviewAt: AT }, { toStage: 'interview', interviewName: long, interviewAt: AT },
+      { toStage: 'interview', interviewName: 'Tech\nnical', interviewAt: AT }, { toStage: 'interview', interviewName: 5, interviewAt: AT },
+      { toStage: 'interview', interviewName: 'Technical', interviewAt: '2026-10-20' }, { toStage: 'interview', interviewName: 'Technical', interviewAt: '2026-02-30T10:00' },
+      { toStage: 'offer', interviewName: 'Technical', interviewAt: AT },
+    ]) expect((await move(id, body)).status).toBe(400)
+    expect(storeBytes()).toEqual(before)
+    // the generic event route cannot bypass it, and the old flag-less default stages ask for nothing
+    expect((await addEvent(id, { type: 'stage_changed', data: { stage: 'interview' } })).status).toBe(400)
+    expect((await move(id, { toStage: 'tech' })).status).toBe(200)
+    expect(storeBytes()).not.toEqual(before)
+  })
+
+  it('the first round is written with the stage change in one save, with a trimmed name, a past time and no calendar or interview file', async () => {
+    const id = await withInterviewStage()
+    const tree = () => fs.readdirSync(path.join(root, 'data'), { recursive: true }).sort()
+    const filesBefore = tree()
+    const res = await move(id, { toStage: 'interview', interviewName: '  Panel with the CEO ', interviewAt: AT })
+    expect(res.status).toBe(200)
+    expect(res.json.events.map((e) => [e.type, e.data])).toEqual([['stage_changed', { stage: 'interview' }], ['interview_set', { stage: 'interview', at: AT, name: 'Panel with the CEO' }]])
+    expect(tree()).toEqual(filesBefore)
+    expect(await foldedOf(id)).toMatchObject({ stage: 'interview', interviewAt: AT })
+  })
+
+  it('Add round appends more rounds as long as the application is in Interview; the user decides how many; closed refuses', async () => {
+    const id = await withInterviewStage()
+    await move(id, { toStage: 'interview', interviewName: 'HR/Recruiter', interviewAt: '2026-10-10T09:00' })
+    for (const [name, at] of [['Technical', '2026-10-25T10:00'], ['Assignment', '2026-10-15T12:00'], ['Custom team chat', '2026-11-20T16:00']]) {
+      expect((await addEvent(id, { type: 'interview_set', data: { stage: 'interview', at, name } })).status).toBe(201)
+    }
+    const folded = await foldedOf(id)
+    expect(folded.rounds.map((r) => r.name)).toEqual(['HR/Recruiter', 'Technical', 'Assignment', 'Custom team chat'])
+    expect(folded.interviewAt).toBe('2026-11-20T16:00') // the latest by date, not the last written
+    // a name is required for a new round; a time without a name, a bad name and a stage the application is not in are refused
+    for (const data of [{ stage: 'interview', at: AT }, { stage: 'interview', at: AT, name: '' }, { stage: 'interview', at: AT, name: ' x' }, { stage: 'interview', at: 'tomorrow', name: 'x' }, { stage: 'screen', at: AT, name: 'x' }]) {
+      expect((await addEvent(id, { type: 'interview_set', data })).status).toBe(400)
+    }
+    await addEvent(id, { type: 'outcome_set', data: { outcome: 'rejected' } })
+    expect((await addEvent(id, { type: 'interview_set', data: { stage: 'interview', at: AT, name: 'Technical' } })).status).toBe(400)
+  })
+
+  it('editing is a new round plus a void of the old one: append-only, and History keeps both', async () => {
+    const id = await withInterviewStage()
+    await move(id, { toStage: 'interview', interviewName: 'Technical', interviewAt: AT })
+    const first = (await foldedOf(id)).interviewEventId
+    const bytes = storeBytes()
+    expect((await addEvent(id, { type: 'interview_set', data: { stage: 'interview', at: '2026-10-21T09:00', name: 'Lead/Head' } })).status).toBe(201)
+    expect((await addEvent(id, { type: 'event_voided', data: { eventId: first, reason: 'round edited' } })).status).toBe(201)
+    expect(storeBytes().length).toBeGreaterThan(bytes.length)
+    const folded = await foldedOf(id)
+    expect(folded.rounds.map((r) => [r.name, r.at])).toEqual([['Lead/Head', '2026-10-21T09:00']])
+    expect((await eventTypes(id)).filter((t) => t === 'interview_set')).toHaveLength(2) // the old one stays in the log
+  })
+
+  it('a round is not activity: it never moves the no-reply clock or the ghost clock by itself', async () => {
+    const id = await withInterviewStage()
+    await move(id, { toStage: 'interview', interviewName: 'Technical', interviewAt: AT })
+    const app = (await getStore()).applications[id]
+    const { ACTIVITY_EVENTS } = await import('../../src/modules/applications/nudges.js')
+    expect(ACTIVITY_EVENTS).not.toContain('interview_set')
+    expect(app.events.map((e) => e.type)).toContain('interview_set')
+  })
+})
+
 describe('move', () => {
   it('writes the events the table names, in one save', async () => {
     const id = (await create()).json.application.id

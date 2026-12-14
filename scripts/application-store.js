@@ -29,6 +29,7 @@ import { checkDocumentVerdict } from './document-verdicts.js'
 import { foldApplication, isActive } from '../src/modules/applications/foldApplication.js'
 import { cleanAtApply } from '../src/modules/applications/atApply.js'
 import { isInterviewAt } from '../src/modules/applications/localDay.js'
+import { cleanRoundName } from '../src/modules/applications/interviewRounds.js'
 import {
   RegistryError,
   DAY_SETTINGS,
@@ -632,7 +633,8 @@ const USER_EVENT_DATA = {
   follow_up_done: { required: [], optional: ['how'] },
   nudge_snoozed: { required: ['rule', 'until'], optional: [] },
   nudge_dismissed: { required: ['rule', 'anchor'], optional: [] },
-  interview_set: { required: ['stage', 'at'], optional: [] },
+  // `name` is required for a new round; an event stored before names existed has none and still reads (the fold never validates)
+  interview_set: { required: ['stage', 'at', 'name'], optional: [] },
   assignment_due: { required: ['dueDate'], optional: [] },
   offer_deadline: { required: ['dueDate'], optional: [] },
   event_voided: { required: ['eventId', 'reason'], optional: [] },
@@ -690,6 +692,7 @@ function validateEventData(app, type, data, settings, today) {
   }
   if (type === 'interview_set') {
     if (!isInterviewAt(data.at)) throw new StoreError(400, 'at must be a local date and time, YYYY-MM-DDTHH:mm')
+    if (cleanRoundName(data.name) !== data.name) throw new StoreError(400, 'name must be the round name: trimmed text of 1 to 60 characters')
     if (folded.outcome) throw new StoreError(400, 'A closed application has no interview to schedule; reopen it first')
     if (data.stage !== folded.stage || !isInterviewStage(settings, data.stage)) {
       throw new StoreError(400, 'An interview time belongs to the interview stage the application is in now')
@@ -700,7 +703,7 @@ function validateEventData(app, type, data, settings, today) {
       throw new StoreError(400, `${JSON.stringify(data.stage)} is not an active stage`)
     }
     if (isInterviewStage(settings, data.stage)) {
-      throw new StoreError(400, 'A move into an interview stage asks for the interview date and time: use the move route with interviewAt')
+      throw new StoreError(400, 'A move into an interview stage asks for the interview date and time: use the move route with the round name and interviewAt')
     }
     if (folded.outcome) throw new StoreError(400, 'A closed application cannot change stage; reopen it first')
   }
@@ -846,10 +849,10 @@ export function appendEvent(root, appId, body, { now = () => new Date() } = {}) 
 // --- move (3.1) ------------------------------------------------------------------------------
 
 /**
- * The board's drag and quick-move and the Job Details stage select. Body { toStage, date?, interviewAt? }: the
+ * The board's drag and quick-move and the Job Details stage select. Body { toStage, date?, interviewAt?, interviewName? }: the
  * server builds the events (stage_changed, or outcome_set / outcome_cleared) and appends them in
- * ONE save. A move that writes a stage_changed into an interview-flagged stage needs `interviewAt`
- * (local `YYYY-MM-DDTHH:mm`, a past time is fine) and writes an `interview_set` with it; a reopen into the
+ * ONE save. A move that writes a stage_changed into an interview-flagged stage needs `interviewName` and `interviewAt`
+ * (the round name; local `YYYY-MM-DDTHH:mm`, a past time is fine) and writes the first round, an `interview_set`; a reopen into the
  * stage the application already has may bring one too. `interviewAt` for any other stage is refused. Moving to the column the application is already in writes nothing.
  * Returns { status: 200, application, events, changed }.
  */
@@ -859,7 +862,7 @@ export function moveApplication(root, appId, body, { now = () => new Date() } = 
     if (!isAppId(appId)) throw new StoreError(400, 'Invalid application id')
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new StoreError(400, 'Body must be an object')
     for (const key of Object.keys(body)) {
-      if (!['toStage', 'date', 'interviewAt'].includes(key)) throw new StoreError(400, `A move body cannot carry "${key}"`)
+      if (!['toStage', 'date', 'interviewAt', 'interviewName'].includes(key)) throw new StoreError(400, `A move body cannot carry "${key}"`)
     }
     const store = loadStore(root)
     const app = store.applications[appId]
@@ -873,7 +876,12 @@ export function moveApplication(root, appId, body, { now = () => new Date() } = 
     const at = now()
     const date = eventDay(body, localDay(at))
     const interview = !CLOSED_COLUMNS.includes(toStage) && isInterviewStage(settings, toStage)
-    if (body.interviewAt !== undefined && !interview) throw new StoreError(400, 'interviewAt is only for a move into an interview stage')
+    const hasRound = body.interviewAt !== undefined || body.interviewName !== undefined
+    if (hasRound && !interview) throw new StoreError(400, 'A round is only for a move into the Interview stage')
+    if (hasRound && (body.interviewAt === undefined || body.interviewName === undefined)) throw new StoreError(400, 'A round needs both its name and its date and time', { code: 'interview_round_required' })
+    // the name is stored trimmed; empty, over 60 characters or with control characters is refused
+    const roundName = body.interviewName === undefined ? null : cleanRoundName(body.interviewName)
+    if (body.interviewName !== undefined && roundName === null) throw new StoreError(400, 'interviewName must be text of 1 to 60 characters')
     if (body.interviewAt !== undefined && !isInterviewAt(body.interviewAt)) throw new StoreError(400, 'interviewAt must be a local date and time, YYYY-MM-DDTHH:mm')
 
     const plan = []
@@ -891,11 +899,11 @@ export function moveApplication(root, appId, body, { now = () => new Date() } = 
     }
     if (interview) {
       const movesIn = plan.some(([type]) => type === 'stage_changed')
-      if (movesIn && body.interviewAt === undefined) {
-        throw new StoreError(400, 'A move into an interview stage needs the interview date and time (interviewAt)', { code: 'interview_time_required' })
+      if (movesIn && !hasRound) {
+        throw new StoreError(400, 'A move into the Interview stage needs the round name and its date and time (interviewName, interviewAt)', { code: 'interview_round_required' })
       }
       // a time is written with a move or a reopen only; a move to the stage it is in stays a no-op (edit the time as its own event)
-      if (body.interviewAt !== undefined && plan.length) plan.push(['interview_set', { stage: toStage, at: body.interviewAt }])
+      if (hasRound && plan.length) plan.push(['interview_set', { stage: toStage, at: body.interviewAt, name: roundName }])
     }
     if (!plan.length) return { status: 200, application: app, events: [], changed: false }
 

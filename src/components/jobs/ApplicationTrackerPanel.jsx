@@ -8,6 +8,8 @@ import { CHANNEL_LABELS } from '../../modules/applications/applicationStatistics
 import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { foldApplication } from '../../modules/applications/foldApplication'
 import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
+import RoundFields from '../applications/RoundFields'
+import InterviewRounds from './InterviewRounds'
 import {
   EXTERNAL_CV,
   cvOptions,
@@ -41,7 +43,7 @@ const titleCase = (value) => value.replace(/_/g, ' ').replace(/^./, (c) => c.toU
 
 const messageOf = describeError
 const FIELD_NAMES = {
-  stage: 'stage', appliedDate: 'applied date', followUpDate: 'follow-up date', interviewAt: 'interview time',
+  stage: 'stage', appliedDate: 'applied date', followUpDate: 'follow-up date', roundName: 'round name', interviewAt: 'round date and time',
   recruiterName: 'recruiter name', recruiterEmail: 'recruiter email', recruiterLinkedIn: 'recruiter LinkedIn',
 }
 
@@ -225,16 +227,10 @@ function TrackedForm({ app, settings, onVoid }) {
             {stageOptions(settings, folded).map((o) => <option key={o.value} value={o.value}>{stageLabel(o.value)}</option>)}
           </select>
         </div>
-        {isInterviewStage(settings, draft.stage) && (
-          <div>
-            <Input
-              label="Interview date and time" type="datetime-local" value={draft.interviewAt} onChange={set('interviewAt')}
-              required={draft.stage !== folded.stage}
-            />
-            <p className="mt-1 text-xs text-stone-500">
-              {draft.stage !== folded.stage ? 'Required to move into this stage; a past time is fine. ' : folded.interviewAt ? 'Changing it keeps the old time in History. ' : 'Not recorded: reminders count from the day it moved here. '}
-              Only a note of when; no calendar entry is made.
-            </p>
+        {isInterviewStage(settings, draft.stage) && draft.stage !== folded.stage && (
+          <div className="sm:col-span-2">
+            <RoundFields value={{ name: draft.roundName, at: draft.interviewAt }} onChange={(r) => setDraft((d) => ({ ...d, roundName: r.name, interviewAt: r.at }))} idPrefix="tracker-round" />
+            <p className="mt-1 text-xs text-stone-500">The first round, required to move into Interview; a past time is fine. Only a record of when: no calendar entry is made.</p>
           </div>
         )}
         <Input label="Applied date" type="date" value={draft.appliedDate} onChange={set('appliedDate')} />
@@ -265,6 +261,7 @@ function TrackedForm({ app, settings, onVoid }) {
         <Button variant="secondary" onClick={save} disabled={busy}>Save application</Button>
         <Button variant="secondary" onClick={onVoid} disabled={busy}>Void (entered by mistake)</Button>
       </div>
+      <InterviewRounds app={app} settings={settings} />
       <ApplicationTimeline app={app} settings={settings} />
     </div>
   )

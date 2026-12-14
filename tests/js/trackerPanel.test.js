@@ -10,7 +10,7 @@ import * as client from '../../src/modules/applications/applicationsClient.js'
 import { foldApplication, isActive } from '../../src/modules/applications/foldApplication.js'
 import {
   draftFrom, markApplied, newRequestId, panelMode, planSave, saveDraft, scheduleFollowUp, stageOptions,
-  restoreApplication, voidApplication,
+  addRound, editRound, removeRound, restoreApplication, voidApplication,
 } from '../../src/modules/applications/trackerController.js'
 import { applicationsForJob, overlayTracking, trackingFromApplication } from '../../src/modules/applications/trackingView.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
@@ -343,5 +343,41 @@ describe('recruiters entered through the store are redacted for the AI features'
     fs.mkdirSync(path.join(root, 'data/applications'), { recursive: true })
     fs.writeFileSync(storeFile(), '{broken')
     expect(() => store.knownContactIdentity(root)).toThrow()
+  })
+})
+
+describe('interview rounds through the real routes (owner decision 2026-12-14)', () => {
+  const fresh = async () => {
+    await client.changeStages({ op: 'add', label: 'Interview' })
+    const made = await markApplied(slim(FRESH), cache(), form())
+    const appId = made.id ?? made.application?.id ?? Object.keys(cache().store.applications)[0]
+    await client.moveApplication(appId, { toStage: 'interview', interviewName: 'HR/Recruiter', interviewAt: '2026-11-02T09:00' })
+    return appId
+  }
+  const appOf = (id) => cache().store.applications[id]
+
+  it('add writes one more round; edit writes the new one then voids the old; remove only voids; the order of writing never decides the latest', async () => {
+    const id = await fresh()
+    await addRound(appOf(id), { name: 'Technical', at: '2026-11-20T10:00' })
+    await addRound(appOf(id), { name: '  Custom chat ', at: '2026-11-10T10:00' })
+    let folded = foldApplication(appOf(id))
+    expect(folded.rounds.map((r) => r.name)).toEqual(['HR/Recruiter', 'Technical', 'Custom chat'])
+    expect(folded.interviewAt).toBe('2026-11-20T10:00')
+
+    const round = folded.rounds.find((r) => r.name === 'Technical')
+    const bytes = storeBytes()
+    expect(await editRound(appOf(id), round, { name: 'Technical', at: round.at })).toBe(0) // nothing changed: nothing written
+    expect(storeBytes()).toEqual(bytes)
+    await editRound(appOf(id), round, { name: 'Lead/Head', at: '2026-11-25T15:00' })
+    const types = appOf(id).events.map((e) => e.type)
+    expect(types.slice(-2)).toEqual(['interview_set', 'event_voided'])
+    folded = foldApplication(appOf(id))
+    expect(folded.rounds.map((r) => r.name)).toEqual(['HR/Recruiter', 'Custom chat', 'Lead/Head'])
+    expect(folded.interviewAt).toBe('2026-11-25T15:00')
+
+    await removeRound(appOf(id), folded.rounds.find((r) => r.name === 'Lead/Head'))
+    expect(foldApplication(appOf(id)).interviewAt).toBe('2026-11-10T10:00')
+    await expect(addRound(appOf(id), { name: '', at: '2026-11-30T10:00' })).rejects.toThrow()
+    await expect(addRound(appOf(id), { name: 'Technical', at: '30.11.2026' })).rejects.toThrow()
   })
 })

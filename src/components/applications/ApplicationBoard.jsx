@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import Alert from '../ui/Alert'
-import { moveApplication } from '../../modules/applications/applicationsClient'
+import { addEvent, moveApplication } from '../../modules/applications/applicationsClient'
 import { boardFootnote, buildBoard, dropDecision, moveChoices } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import SettingsLink from '../settings/SettingsLink'
@@ -9,14 +9,14 @@ import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { Notify } from '../../context/ToastContext'
 import DueNowPanel from './DueNowPanel'
 import ClosedStrip from './ClosedStrip'
-import InterviewTimeDialog from './InterviewTimeDialog'
+import InterviewRoundDialog from './InterviewRoundDialog'
 import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
 import { dueNow } from '../../modules/applications/nudges'
 import { nowLocal, todayLocal as today } from '../../modules/applications/localDay'
 
 const NO_IDS = new Set()
 
-function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onDragStart, onDragEnd }) {
+function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onAddRound, onDragStart, onDragEnd }) {
   return (
     <li
       draggable={!busy}
@@ -39,6 +39,9 @@ function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onDragSta
         {card.days === null ? 'Days in stage unknown (no date recorded)' : `${card.days} day${card.days === 1 ? '' : 's'} in stage`}
         {card.stale && ' · stale'}
       </p>
+      {isInterviewStage(settings, card.column) && (
+        <button type="button" disabled={busy} onClick={() => onAddRound(card)} className="mt-2 text-xs font-medium text-teal-700 hover:underline disabled:opacity-60 dark:text-teal-300">Add round</button>
+      )}
       <select
         aria-label={`Move ${card.company || 'application'} to`}
         value=""
@@ -62,7 +65,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   const [notice, setNotice] = useState(null)
   const [dragging, setDragging] = useState(null)
   const [overColumn, setOverColumn] = useState(null)
-  const [asking, setAsking] = useState(null) // a move into an interview stage waiting for its date and time
+  const [asking, setAsking] = useState(null) // { card, toStage|null }: a move into Interview, or Add round, waiting for the round's name and date and time
 
   const board = useMemo(
     () => (applications.status === 'ready' ? buildBoard(applications.store, applications.settings, nowLocal()) : null),
@@ -77,18 +80,26 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
 
   const due = dueNow(applications.store, applications.settings, nowLocal())
 
-  const handleMove = async (card, toStage, interviewAt) => {
-    // an interview-flagged stage needs its date and time first (the server refuses without one)
-    if (isInterviewStage(applications.settings, toStage) && card.column !== toStage && !interviewAt) {
+  // `round` is { name, at }: the first round of a move into the Interview stage (the server refuses such a move without one)
+  const handleMove = async (card, toStage, round) => {
+    if (isInterviewStage(applications.settings, toStage) && card.column !== toStage && !round) {
       setAsking({ card, toStage })
       return
     }
+    await guarded(card, () => moveApplication(card.appId, { toStage, ...(round ? { interviewName: round.name, interviewAt: round.at } : {}) }))
+  }
+
+  // Add round on a card in the Interview stage: one more `interview_set` event for the stage it is in
+  const handleAddRound = (card) => setAsking({ card, toStage: null })
+  const addRound = (card, round) => guarded(card, () => addEvent(card.appId, { type: 'interview_set', data: { stage: card.column, at: round.at, name: round.name } }))
+
+  // a write for one card: busy while it runs; a failure is shown on the card and the cache stays as it was
+  const guarded = async (card, write) => {
     setBusy((b) => ({ ...b, [card.appId]: true }))
     setErrors((e) => ({ ...e, [card.appId]: null }))
     try {
-      await moveApplication(card.appId, { toStage, ...(interviewAt ? { interviewAt } : {}) })
+      await write()
     } catch (e) {
-      // the cache is untouched on failure, so the card stays where it was
       setErrors((prev) => ({ ...prev, [card.appId]: e.message }))
     } finally {
       setBusy((b) => ({ ...b, [card.appId]: false }))
@@ -130,10 +141,17 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
         ? <p className="text-xs text-stone-500">Follow-up reminders are off, so nothing is listed as due. Switch them on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>.</p>
         : <DueNowPanel due={due} today={today()} onOpen={(entry) => handleOpen(entry)} />}
       {asking && (
-        <InterviewTimeDialog
-          stageLabel={labelFor(asking.toStage, applications.settings)} company={asking.card.company}
+        <InterviewRoundDialog
+          title={asking.toStage ? 'First interview round' : 'Add round'}
+          intro={`${asking.card.company ? `${asking.card.company}: ` : ''}${asking.toStage ? `moving to ${labelFor(asking.toStage, applications.settings)}. ` : ''}A past time is fine.`}
+          confirmLabel={asking.toStage ? 'Move' : 'Add round'}
           onCancel={() => setAsking(null)}
-          onConfirm={(at) => { const { card, toStage } = asking; setAsking(null); handleMove(card, toStage, at) }}
+          onConfirm={(round) => {
+            const { card, toStage } = asking
+            setAsking(null)
+            if (toStage) handleMove(card, toStage, round)
+            else addRound(card, round)
+          }}
         />
       )}
       <Notify when={notice} token={notice} kind="edited" title="Application">{notice}</Notify>
@@ -160,7 +178,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
             </h3>
             <ul className="space-y-2">
               {column.cards.map((card) => (
-                <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onMove={handleMove} onDragStart={handleDragStart} onDragEnd={endDrag} />
+                <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onMove={handleMove} onAddRound={handleAddRound} onDragStart={handleDragStart} onDragEnd={endDrag} />
               ))}
             </ul>
           </section>

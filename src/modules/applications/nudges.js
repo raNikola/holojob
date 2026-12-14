@@ -11,6 +11,7 @@
 
 import { FIRST_STAGE } from './applicationEnums.js'
 import { addDays, daysBetween, foldApplication, liveEvents } from './foldApplication.js'
+import { roundText } from './interviewRounds.js'
 import { DEADLINE_WARNING_DAYS, NO_REPLY_DAYS } from './reminderConfig.js'
 import { daySetting, isInterviewStage, workStages } from './stageRegistry.js'
 
@@ -97,8 +98,8 @@ function replay(app, settings) {
 const splitNow = (now) => ({ today: String(now).slice(0, 10), time: String(now).length >= 16 ? String(now).slice(11, 16) : null })
 
 /**
- * The interview the application is waiting for, or null: it is in an interview-flagged stage whose recorded time (`interview_set`) is
- * still ahead. With only a date given for `now`, an interview today counts as past (no time to compare with).
+ * The time of the LATEST interview round (by date and time, not the last one written) while it is still ahead, else null; only in the
+ * Interview stage. With only a date given for `now`, a round today counts as past (no time to compare with).
  */
 export function upcomingInterview(folded, settings, now) {
   if (folded.voided || folded.outcome || !folded.interviewAt || !isInterviewStage(settings, folded.stage)) return null
@@ -108,13 +109,13 @@ export function upcomingInterview(folded, settings, now) {
 }
 
 /**
- * Every nudge that fires for `app` at `now`, in `NUDGE_PRIORITY` order; none when it is closed, voided, reminders are off, or an
- * interview is still ahead (no reminder of any kind before the interview time).
+ * Every nudge that fires for `app` at `now`, in `NUDGE_PRIORITY` order; none when it is closed, voided or reminders are off. While the
+ * latest interview round is still ahead, N1 and N2 stay silent; the own follow-up date (N0) and deadlines (N5) do not.
  */
 export function nudges(app, now, settings, folded = foldApplication(app)) {
   if (folded.voided || folded.outcome || settings?.followUpReminders === false) return []
-  if (upcomingInterview(folded, settings, now)) return []
   const { today } = splitNow(now)
+  const roundAhead = Boolean(upcomingInterview(folded, settings, now))
   const { n1Broken, deadlines, appliedEventId, followUpEventId, lastActivity } = replay(app, settings)
   const days = reminderDays(settings)
   const found = []
@@ -143,14 +144,14 @@ export function nudges(app, now, settings, folded = foldApplication(app)) {
   if (interviewDay && interviewDay <= today) starts.push({ date: interviewDay, id: interviewId, rank: 2 })
   const base = starts.sort((x, y) => (x.date === y.date ? x.rank - y.rank : x.date < y.date ? -1 : 1)).pop() ?? null
 
-  if (base) {
+  if (base && !roundAhead) {
     // N2 ghost check: no activity for `days.ghost` days in any open stage. A suggestion only (the button is the owner's click).
     const ghostOn = addDays(base.date, days.ghost)
     if (today >= ghostOn) found.push(nudge('N2', NUDGE_LABELS.N2, ghostOn, today, `No activity for ${daysBetween(base.date, today)} days`, base.id))
   }
 
   // N1 no reply: nothing in `ACTIVITY_EVENTS` has happened since applying (a migrated record without a date never fires it)
-  if (!n1Broken && folded.appliedDate && folded.stage === FIRST_STAGE) {
+  if (!roundAhead && !n1Broken && folded.appliedDate && folded.stage === FIRST_STAGE) {
     const noReplyOn = addDays(folded.appliedDate, days.noReply)
     if (today >= noReplyOn) found.push(nudge('N1', NUDGE_LABELS.N1, noReplyOn, today, `No reply in ${daysBetween(folded.appliedDate, today)} days`, appliedEventId))
   }
@@ -165,23 +166,30 @@ export function nudges(app, now, settings, folded = foldApplication(app)) {
 
 /**
  * The one thing to do next, or the state of waiting. `null` for a closed or voided application.
- * `{ state: 'due', ...nudge }` for the highest nudge; `{ state: 'upcoming', label: 'Interview on ...' }` while an interview is ahead; otherwise `{ state: 'waiting', label: 'Waiting for response', ... }`, muted,
+ * `{ state: 'due', ...nudge }` for the highest nudge; `{ state: 'upcoming', label: 'Next: [round] on [date time]' }` when nothing is due and a round is ahead; otherwise `{ state: 'waiting', label: 'Waiting for response', ... }`, muted,
  * never counted or listed as a task (`followUpDate` says when an explicit follow-up is planned).
  */
 export function nextAction(app, now, settings, folded = foldApplication(app)) {
   if (folded.voided || folded.outcome) return null
-  // the interview is ahead: no reminder, the next action says when it is (listed under Coming up, never counted, no controls)
-  const interviewAt = upcomingInterview(folded, settings, now)
-  if (interviewAt) {
-    return { state: 'upcoming', rule: null, kind: 'info', label: `Interview on ${interviewAt.slice(0, 10)} ${interviewAt.slice(11, 16)}`, when: 'soon', dueDate: interviewAt.slice(0, 10), daysOverdue: 0, interviewAt }
-  }
   const found = nudges(app, now, settings, folded)
   const [first] = found
   if (first) {
     const ghost = found.find((n) => n.rule === 'N2')
     return { state: 'due', ...first, ...(ghost && first.rule !== 'N2' ? { ghostCheck: ghost.detail, ghostAnchor: ghost.anchor } : {}) }
   }
+  // nothing is due and a round is ahead: say which (the soonest one), listed under Coming up, never counted, no controls
+  const round = upcomingInterview(folded, settings, now) ? nextRound(folded, now) : null
+  if (round) {
+    return { state: 'upcoming', rule: null, kind: 'info', label: `Next: ${roundText(round)}`, when: 'soon', dueDate: round.at.slice(0, 10), daysOverdue: 0, interviewAt: round.at, roundId: round.id }
+  }
   return { state: 'waiting', label: 'Waiting for response', followUpDate: folded.followUpDate ?? null }
+}
+
+/** The soonest round that is still ahead at `now` (a day-only `now` compares days). */
+function nextRound(folded, now) {
+  const { today, time } = splitNow(now)
+  const ahead = (r) => (time ? r.at > `${today}T${time}` : r.at.slice(0, 10) > today)
+  return folded.rounds.filter(ahead).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))[0] ?? null
 }
 
 const BY_WHEN = { overdue: 0, today: 1, soon: 2 }

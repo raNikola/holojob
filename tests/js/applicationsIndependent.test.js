@@ -170,12 +170,15 @@ describe('AI contexts', () => {
     // a second contact, and the derived next action: none of them is in a context
     await client.addEvent(a.id, { type: 'contact_added', data: { role: 'hiring manager', name: 'SECOND-CONTACT-CANARY', email: 'second@contact.example' } })
     await client.addEvent(a.id, { type: 'follow_up_set', data: { dueDate: '2020-01-01' } })
+    // a Custom round name is free text the owner typed: it stays out of every AI context
+    await client.changeStages({ op: 'add', label: 'Interview' })
+    await client.moveApplication(a.id, { toStage: 'interview', interviewName: 'ROUND-NAME-CANARY', interviewAt: '2026-10-20T10:00' })
     save([])
     const context = buildApplicationContext()
     expect(context.applied.map((j) => j.jobId)).toEqual([id16(1)])
     expect(context.applied[0]).toMatchObject({ title: 'Role 1', company: 'Company 1', description: 'AD-TEXT-1' })
     const text = JSON.stringify(context)
-    for (const canary of ['NOTE-CANARY', 'SECOND-CONTACT-CANARY', 'second@contact.example', 'followUpDue', 'nextAction', 'RECRUITER-CANARY', 'canary@recruiter.example', 'APPLY-URL-CANARY', 'https://c1.example']) expect(text).not.toContain(canary)
+    for (const canary of ['ROUND-NAME-CANARY', 'interview_set', 'NOTE-CANARY', 'SECOND-CONTACT-CANARY', 'second@contact.example', 'followUpDue', 'nextAction', 'RECRUITER-CANARY', 'canary@recruiter.example', 'APPLY-URL-CANARY', 'https://c1.example']) expect(text).not.toContain(canary)
   })
 
   it('jobStats count it', async () => {

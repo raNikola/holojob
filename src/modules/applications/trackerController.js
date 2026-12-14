@@ -9,6 +9,8 @@ import { atApplyOf } from './atApply.js'
 import * as client from './applicationsClient.js'
 import { foldApplication } from './foldApplication.js'
 import { legacyKind, legacyProblem } from './legacyTracking.js'
+import { cleanRoundName } from './interviewRounds.js'
+import { isInterviewAt } from './localDay.js'
 import { isInterviewStage, labelFor, moveTargets } from './stageRegistry.js'
 import { applicationsForJob, latestActiveApplication } from './trackingView.js'
 
@@ -124,7 +126,7 @@ const EVENT_TITLES = {
   follow_up_done: 'Follow-up done',
   nudge_snoozed: 'Reminder snoozed',
   nudge_dismissed: 'Reminder dismissed (not needed)',
-  interview_set: 'Interview time set',
+  interview_set: 'Interview round',
   assignment_due: 'Assignment due date',
   offer_deadline: 'Offer deadline',
   event_voided: 'Entry voided',
@@ -147,7 +149,7 @@ export function describeEvent(event, settings) {
     case 'note_added': detail = d.text ?? ''; break
     case 'contact_added': case 'contact_updated': detail = [d.role, d.name].filter(Boolean).join(' · '); break
     case 'message_sent': case 'reply_received': detail = d.via ?? ''; break
-    case 'interview_set': detail = [d.stage ? labelFor(d.stage, settings) : '', d.at ?? ''].filter(Boolean).join(' · '); break
+    case 'interview_set': detail = [d.name || 'Interview', d.at ? `${d.at.slice(0, 10)} ${d.at.slice(11, 16)}` : ''].filter(Boolean).join(' · '); break
     case 'nudge_dismissed': detail = d.rule ?? ''; break
     case 'nudge_snoozed': detail = d.until ? `${d.rule} until ${d.until}` : ''; break
     case 'event_voided': detail = d.reason ?? ''; break
@@ -251,8 +253,9 @@ export function draftFrom(app) {
     stage: stageValue(folded),
     appliedDate: folded.appliedDate ?? '',
     followUpDate: folded.followUpDate ?? '',
-    // the interview date and time of the stage the application is in (YYYY-MM-DDTHH:mm), '' when none is recorded
-    interviewAt: folded.interviewAt ?? '',
+    // the first round, asked for only on a move into the Interview stage (a name and YYYY-MM-DDTHH:mm); later rounds are added in their own list
+    roundName: '',
+    interviewAt: '',
     recruiterName: recruiter?.name ?? '',
     recruiterEmail: recruiter?.email ?? '',
     recruiterLinkedIn: recruiter?.linkedin ?? '',
@@ -274,17 +277,14 @@ export function planSave(app, draft, settings) {
       calls.push({ kind: 'event', event: { type: 'outcome_set', data: { outcome: draft.stage.slice(8) } } })
     } else {
       const body = { toStage: draft.stage }
-      if (interviewing(draft.stage)) {
-        // a move into an interview stage needs the time; a reopen into the stage the application already has may keep its own
-        if (!draft.interviewAt && draft.stage !== folded.stage) throw new client.ClientError(400, 'Enter the interview date and time to move into this stage')
-        if (draft.interviewAt) body.interviewAt = draft.interviewAt
+      if (interviewing(draft.stage) && draft.stage !== folded.stage) {
+        // a move into the Interview stage creates its first round: both the name and the date and time are required
+        if (!cleanRoundName(draft.roundName) || !isInterviewAt(draft.interviewAt)) throw new client.ClientError(400, 'Enter the round name and the interview date and time to move into this stage')
+        body.interviewName = cleanRoundName(draft.roundName)
+        body.interviewAt = draft.interviewAt
       }
       calls.push({ kind: 'move', body })
     }
-  } else if (!folded.outcome && interviewing(folded.stage) && draft.interviewAt && draft.interviewAt !== (folded.interviewAt ?? '')) {
-    // editing the time: the new one first, then the old one is voided (a failure leaves two, never none)
-    calls.push({ kind: 'event', event: { type: 'interview_set', data: { stage: folded.stage, at: draft.interviewAt } } })
-    if (folded.interviewEventId) calls.push({ kind: 'event', event: { type: 'event_voided', data: { eventId: folded.interviewEventId, reason: 'interview time changed' } } })
   }
   if (draft.appliedDate && draft.appliedDate !== (folded.appliedDate ?? '')) {
     calls.push({ kind: 'event', event: { type: 'applied_date_corrected', data: { appliedDate: draft.appliedDate } } })
@@ -308,7 +308,7 @@ export function planSave(app, draft, settings) {
 const CALL_NAMES = {
   stage_changed: 'the stage', applied_date_corrected: 'the applied date', follow_up_set: 'the follow-up date', follow_up_done: 'the follow-up date',
   contact_added: 'the recruiter', contact_updated: 'the recruiter', note_added: 'the note', outcome_set: 'the outcome',
-  interview_set: 'the interview time', event_voided: 'the interview time',
+  interview_set: 'the interview round', event_voided: 'the interview round',
 }
 const callName = (call) => (call.kind === 'move' ? 'the stage' : CALL_NAMES[call.event.type] ?? call.event.type)
 
@@ -384,4 +384,32 @@ export function newRequestId() {
   const bytes = c.getRandomValues(new Uint8Array(16))
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+
+/**
+ * Interview rounds of the application's current Interview stage (owner decision 2026-12-14). A round is an `interview_set` event with a
+ * name and an exact local date and time, both required; the server checks them. Editing writes the new round first and then voids the
+ * old one (a failure in between leaves two, never none); removing voids it. Nothing else is written: no calendar, no interview record.
+ */
+export async function addRound(app, { name, at }) {
+  const folded = foldApplication(app)
+  const data = { stage: folded.stage, at, name: cleanRoundName(name) }
+  if (!data.name || !isInterviewAt(at)) throw new client.ClientError(400, 'Enter the round name and the interview date and time')
+  await client.addEvent(app.id, { type: 'interview_set', data })
+  return 1
+}
+
+export async function editRound(app, round, { name, at }) {
+  const next = cleanRoundName(name)
+  if (!next || !isInterviewAt(at)) throw new client.ClientError(400, 'Enter the round name and the interview date and time')
+  if (next === round.name && at === round.at) return 0
+  await client.addEvent(app.id, { type: 'interview_set', data: { stage: foldApplication(app).stage, at, name: next } })
+  await client.addEvent(app.id, { type: 'event_voided', data: { eventId: round.id, reason: 'round edited' } })
+  return 1
+}
+
+export async function removeRound(app, round) {
+  await client.addEvent(app.id, { type: 'event_voided', data: { eventId: round.id, reason: 'round removed' } })
+  return 1
 }
