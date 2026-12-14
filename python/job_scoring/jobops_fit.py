@@ -417,7 +417,7 @@ def plan(rows: list[dict], entries: dict, ctx: Context, active_ids: set[str] | N
         if rescrape and job_id in stored_jobs:
             out["staleKept"] += 1
             continue
-        mine = same_posting.keys(row)
+        mine = same_posting.paid_keys(row)
         if key in seen or mine & postings:
             out["samePosting"] += 1  # one copy of a posting is asked; the others get its answer
             continue

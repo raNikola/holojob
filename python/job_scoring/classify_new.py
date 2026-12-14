@@ -187,16 +187,16 @@ def plan(rows: list[dict], entries: dict, roles: dict, comps: list[dict], retrie
             if cls:
                 out["classed"] += 1
             elif int((retries.get(key) or {}).get("count") or 0) < max_retries:
-                if key not in seen and not same_posting.keys(row) & postings:
+                if key not in seen and not same_posting.paid_keys(row) & postings:
                     seen.add(key)
-                    postings |= same_posting.keys(row)
+                    postings |= same_posting.paid_keys(row)
                     out["retry"].add(key)
                     out["todo"].append((key, row))
             else:
                 out["anchoringFailed"].append(str(row.get("jobId")))
-        elif key not in seen and not same_posting.keys(row) & postings:
+        elif key not in seen and not same_posting.paid_keys(row) & postings:
             seen.add(key)
-            postings |= same_posting.keys(row)  # one copy of a posting is asked; the others get its answer
+            postings |= same_posting.paid_keys(row)  # one copy of a posting is asked; the others get its answer
             out["todo"].append((key, row))
     return out
 

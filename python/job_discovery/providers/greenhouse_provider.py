@@ -82,7 +82,7 @@ class GreenhouseProvider(JobProvider):
 
         updated = posting.get("updated_at") or posting.get("first_published") or ""
 
-        return build_canonical_job(
+        job = build_canonical_job(
             provider="greenhouse",
             source=board,
             title=posting.get("title") or "",
@@ -95,6 +95,11 @@ class GreenhouseProvider(JobProvider):
             search_term=search_term,
             search_location=search_location,
         )
+        # The board's own requisition number: one position posted in several cities shares it (`same_posting.requisition_key`). Absent stays absent.
+        requisition = str(posting.get("requisition_id") or "").strip()
+        if requisition:
+            job["requisitionId"] = requisition
+        return job
 
     def fetch_jobs(
         self,

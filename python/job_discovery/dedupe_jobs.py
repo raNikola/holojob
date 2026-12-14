@@ -63,10 +63,21 @@ def posting_key(job: dict) -> str | None:
     company = _company_name(job.get("company"))
     if not title or not company or _employer_key.is_placeholder(job.get("company")):  # an ad with no employer ("Unknown") is never the same posting as another
         return None
-    text = " ".join(_WORD.findall(_TAG.sub(" ", html.unescape(job.get("description") or "")).lower()))
+    text = _words(job)
     if len(text) < MIN_SAME_TEXT_CHARS:
         return None
     return f"tx:{title}|{company}|{hashlib.sha1(text.encode('utf-8')).hexdigest()[:16]}"
+
+
+def _words(job: dict) -> str:
+    """The ad text as words: markup, case and punctuation ignored."""
+    return " ".join(_WORD.findall(_TAG.sub(" ", html.unescape(job.get("description") or "")).lower()))
+
+
+def text_hash(job: dict) -> str | None:
+    """Hash of the ad text alone (the words, whatever the markup); None for an ad with no text."""
+    text = _words(job)
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16] if text else None
 
 
 def _rank(job: dict) -> tuple:

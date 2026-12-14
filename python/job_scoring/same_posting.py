@@ -29,17 +29,36 @@ def keys(row: dict) -> set[str]:
     return {f"{key}|loc:{place}" for key in out if key}
 
 
+def requisition_key(row: dict) -> str | None:
+    """One Greenhouse position posted in several cities (owner decision 2026-12-14): provider + board + the board's requisition id, and only with the same ad text
+    (a copy whose text differs, e.g. the Staff and the Senior level word, is its own posting). The requisition id alone is never the key: another company can reuse it.
+    No location in the key: every row stays in the list with its own place; only the paid answer is shared. None without a requisition id, a board or a text:
+    the rule above stays as it was."""
+    requisition, board = str(row.get("requisitionId") or "").strip(), str(row.get("source") or "").strip().lower()
+    text = _dedupe.text_hash(row)
+    if row.get("provider") != "greenhouse" or not requisition or not board or not text:
+        return None
+    return f"req:greenhouse|{board}|{requisition.lower()}|{text}"
+
+
+def paid_keys(row: dict) -> set[str]:
+    """What the paid steps group by: `keys` and the requisition key. `keys` alone stays the posting-in-one-place rule (deferred fetch, the engine's cache)."""
+    found = keys(row)
+    extra = requisition_key(row)
+    return {*found, extra} if extra else found
+
+
 class Index:
     def __init__(self, rows) -> None:
         self._by_key: dict[str, dict[str, dict]] = {}
         for row in rows:
-            for key in keys(row):
+            for key in paid_keys(row):
                 self._by_key.setdefault(key, {})[str(row.get("jobId"))] = row
 
     def siblings(self, row: dict) -> list[dict]:
         """The other ads of this row's posting."""
         mine = str(row.get("jobId"))
-        found = {i: other for key in keys(row) for i, other in self._by_key.get(key, {}).items() if i != mine}
+        found = {i: other for key in paid_keys(row) for i, other in self._by_key.get(key, {}).items() if i != mine}
         return [found[i] for i in sorted(found)]
 
 
@@ -58,7 +77,7 @@ def one_each(items: list, row_of) -> tuple[list, list[tuple]]:
     owner: dict[str, object] = {}
     first, copies = [], []
     for item in items:
-        mine = keys(row_of(item))
+        mine = paid_keys(row_of(item))
         held = next((owner[k] for k in mine if k in owner), None)
         if held is None:
             first.append(item)
