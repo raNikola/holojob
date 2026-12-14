@@ -13,7 +13,7 @@ import { resetProfileOnDisk } from '../../scripts/profile-reset.js'
 import { PROFILE_PATH, saveProfileToDisk } from '../../scripts/save-profile.js'
 import { writeCoverLetter, writeInterviewPrep, writeSkillGap } from '../../scripts/run-ai.js'
 import { writeContactsFile } from '../../scripts/run-outreach.js'
-import { INTELLIGENCE_PATH, saveIntelligenceToDisk, writeIntelligenceFile } from '../../scripts/save-intelligence.js'
+import { saveIntelligenceToDisk, writeIntelligenceFile } from '../../scripts/save-intelligence.js'
 
 const require = createRequire(import.meta.url)
 const AdmZip = require('adm-zip')
@@ -212,13 +212,10 @@ describe('candidate intelligence', () => {
     expect(modeOf('intelligence')).toBe(0o755)
   })
 
-  it('the route saves through the same modes', () => {
-    // The path is fixed under the repo, so the writes are intercepted and never reach the real file.
-    const mkdir = vi.spyOn(fs, 'mkdirSync').mockImplementation(() => {})
-    const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {})
-    saveIntelligenceToDisk({ meta: {} })
-    expect(mkdir).toHaveBeenCalledWith(path.dirname(INTELLIGENCE_PATH), { recursive: true, mode: 0o700 })
-    expect(write).toHaveBeenCalledWith(INTELLIGENCE_PATH, expect.any(String), { encoding: 'utf-8', mode: 0o600 })
+  it('the route saves through the same modes, into a temp directory', () => {
+    saveIntelligenceToDisk({ meta: {} }, abs('intelligence/candidate-intelligence.json'))
+    expect(modeOf('intelligence/candidate-intelligence.json')).toBe(0o600)
+    expect(modeOf('intelligence')).toBe(0o700)
   })
 })
 

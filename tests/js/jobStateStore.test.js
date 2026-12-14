@@ -45,20 +45,20 @@ describe('batch status write', () => {
     ]) await expect(patchStateBatch(root, body, { now })).rejects.toMatchObject({ status: 400 })
     expect(fs.existsSync(stateFile())).toBe(false)
     await patchState(root, { key: KEPT.key, jobId: 'job1', patch: { keep: true } }, { now })
-    await expect(patchStateBatch(root, { items, patch: { status: 'saved' }, baseSha256: 'none' }, { now })).rejects.toMatchObject({ status: 409 })
+    await expect(patchStateBatch(root, { items: items.map((i) => ({ ...i, base: null })), patch: { status: 'saved' } }, { now })).rejects.toMatchObject({ status: 409 })
   })
 })
 
 describe('single-entry writes', () => {
-  it('merges status and keep, creates the file privately, and a stale base answers 409 without writing', async () => {
+  it('merges status and keep, creates the file privately, and a changed entry answers 409 without writing', async () => {
     const first = await patchState(root, { key: KEPT.key, jobId: KEPT.jobId, patch: { keep: true } }, { now })
     expect(first.entry).toMatchObject({ status: 'new', keep: true })
     expect(fs.statSync(stateFile()).mode & 0o777).toBe(0o600)
     const bytes = fs.readFileSync(stateFile())
-    await expect(patchState(root, { key: SAVED.key, jobId: SAVED.jobId, patch: { status: 'saved' }, baseSha256: 'none' }, { now }))
+    await expect(patchState(root, { key: SAVED.key, jobId: SAVED.jobId, patch: { status: 'saved' }, baseEntry: { jobId: SAVED.jobId, status: 'rejected', statusAt: null, keep: false } }, { now }))
       .rejects.toMatchObject({ status: 409, extra: { code: 'stale' } })
     expect(fs.readFileSync(stateFile())).toEqual(bytes)
-    const ok = await patchState(root, { key: SAVED.key, jobId: SAVED.jobId, patch: { status: 'saved' }, baseSha256: first.sha256 }, { now })
+    const ok = await patchState(root, { key: SAVED.key, jobId: SAVED.jobId, patch: { status: 'saved' }, baseEntry: null }, { now })
     expect(ok.entry.statusAt).not.toBeNull()
   })
 

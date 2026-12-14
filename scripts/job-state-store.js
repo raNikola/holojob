@@ -4,8 +4,10 @@
  *   data/jobs/job-state.json   { version: 1, updatedAt, jobs: { "<matchKey>": { jobId, status, statusAt, keep } } }
  *
  * Only `status` (new | saved | rejected) and `keep` live here. "Applied" is never stored: it is derived from the application store.
- * The pipeline never reads or writes this file. The version of the file is the sha256 of its bytes (`none` when it does not exist);
- * a write that names a `baseSha256` which is no longer current answers 409 `stale`.
+ * The pipeline never reads or writes this file. The version of the file is the sha256 of its bytes (`none` when it does not exist); it is
+ * returned for display. A per-ad write (single or batch) carries the entry the client saw for that key (`baseEntry`, `null` when it saw none;
+ * batch: `base` on each item). The write is refused with 409 `stale` only when THAT entry has changed, so two clicks on different ads never
+ * collide and a change to the same ad from another tab is still caught. The whole-file hash stays on the whole-file routes (import: `previewSha`).
  *
  * Moving the browser's statuses and Keep flags here is a union and never automatic: export the browser state, preview (writes
  * nothing), confirm with the preview's hash, backup first, then write. An entry already on the server always wins and nothing is deleted.
@@ -45,6 +47,13 @@ function canonicalJson(value) {
     return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`
   }
   return JSON.stringify(value)
+}
+
+/** True when a per-ad precondition was given and the entry on the server is no longer the one the client saw. */
+function entryChanged(doc, key, hasBase, base) {
+  if (!hasBase) return false
+  const now = doc.jobs[key] ?? null
+  return canonicalJson(now) !== canonicalJson(base ?? null)
 }
 
 const locks = new Map()
@@ -93,10 +102,10 @@ export function assertUnionOnly(prev, next) {
 
 // --- one entry --------------------------------------------------------------------------------
 
-/** Merge `patch` (status and/or keep) into one entry under the lock. A stale `baseSha256` answers 409 and writes nothing. */
+/** Merge `patch` (status and/or keep) into one entry under the lock. A changed `baseEntry` (the entry the client saw) answers 409 and writes nothing. */
 export function patchState(root, body, { now = () => new Date() } = {}) {
   return withLock(root, () => {
-    const { key, jobId, patch, baseSha256 } = body ?? {}
+    const { key, jobId, patch } = body ?? {}
     if (typeof key !== 'string' || !MATCH_KEY.test(key)) throw new StateError(400, 'key must be a job match key')
     if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) throw new StateError(400, 'jobId is not valid')
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new StateError(400, 'patch must be an object')
@@ -108,8 +117,8 @@ export function patchState(root, body, { now = () => new Date() } = {}) {
     if ('keep' in patch && typeof patch.keep !== 'boolean') throw new StateError(400, 'keep must be true or false')
 
     const { doc, sha256: current } = loadState(root)
-    if (baseSha256 !== undefined && baseSha256 !== current) {
-      throw new StateError(409, 'job-state.json changed since it was read', { code: 'stale', current: { sha256: current } })
+    if (entryChanged(doc, key, 'baseEntry' in body, body.baseEntry)) {
+      throw new StateError(409, 'this ad changed since it was read', { code: 'stale', current: { entry: doc.jobs[key] ?? null } })
     }
     const at = now().toISOString()
     const before = doc.jobs[key]
@@ -126,11 +135,11 @@ const MAX_BATCH = 5000
 
 /**
  * The same status write for many ads under one lock and one file write: `items` is `[{ key, jobId }]`, `patch` the one status (batch writes
- * only a status, never Keep). Every item is checked before anything is written, so a bad one writes nothing. A stale `baseSha256` answers 409.
+ * only a status, never Keep; an item may carry `base`, the entry the client saw). Every item is checked before anything is written, so a bad one writes nothing. An item whose entry changed answers 409.
  */
 export function patchStateBatch(root, body, { now = () => new Date() } = {}) {
   return withLock(root, () => {
-    const { items, patch, baseSha256 } = body ?? {}
+    const { items, patch } = body ?? {}
     if (!Array.isArray(items) || items.length === 0 || items.length > MAX_BATCH) throw new StateError(400, `items must be 1 to ${MAX_BATCH} ads`)
     if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).length !== 1 || !('status' in patch)) throw new StateError(400, 'patch may hold only status')
     if (!STATE_STATUSES.includes(patch.status)) throw new StateError(400, patch.status === 'applied_manually' ? 'Applied is recorded in the application tracker, not as a status' : 'status is not valid')
@@ -142,9 +151,8 @@ export function patchStateBatch(root, body, { now = () => new Date() } = {}) {
       seen.add(item.key)
     }
     const { doc, sha256: current } = loadState(root)
-    if (baseSha256 !== undefined && baseSha256 !== current) {
-      throw new StateError(409, 'job-state.json changed since it was read', { code: 'stale', current: { sha256: current } })
-    }
+    const stale = items.find((item) => entryChanged(doc, item.key, 'base' in item, item.base))
+    if (stale) throw new StateError(409, 'an ad changed since it was read', { code: 'stale', current: { entry: doc.jobs[stale.key] ?? null } })
     const at = now().toISOString()
     const jobs = { ...doc.jobs }
     const entries = {}

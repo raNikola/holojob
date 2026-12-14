@@ -172,7 +172,9 @@ export async function writeJobState(job, patch, { optimistic = false } = {}) {
   // `optimistic`: the row shows the change at once. A failed write takes it off again (the icon rolls back); a written one stays until the caller has read the list again (`clearPending`).
   if (optimistic) markPending(job, patch)
   try {
-    const result = await request('POST', '/api/jobs/state', { key: jobMatchKey(job), jobId: job.jobId, patch, ...(state.sha256 ? { baseSha256: state.sha256 } : {}) })
+    const key = jobMatchKey(job)
+    // The precondition is this ad's entry as the cache holds it (null: none yet), not the whole file: a click on another ad does not make this one stale.
+    const result = await request('POST', '/api/jobs/state', { key, jobId: job.jobId, patch, ...(state.doc ? { baseEntry: state.doc.jobs?.[key] ?? null } : {}) })
     publish({ ...state, status: 'ready', doc: { ...(state.doc ?? { version: 1, updatedAt: null, jobs: {} }), jobs: { ...(state.doc?.jobs ?? {}), [jobMatchKey(job)]: result.entry } }, sha256: result.sha256, error: null })
     return result
   } catch (e) {
@@ -187,9 +189,12 @@ export async function writeJobState(job, patch, { optimistic = false } = {}) {
  * and updates the cache; rejects, changing nothing, on any failure. Writes nothing in the browser.
  */
 export async function writeJobStates(jobs, patch) {
-  const items = jobs.map((job) => ({ key: job.key ?? jobMatchKey(job), jobId: job.jobId }))
+  const items = jobs.map((job) => {
+    const key = job.key ?? jobMatchKey(job)
+    return { key, jobId: job.jobId, ...(state.doc ? { base: state.doc.jobs?.[key] ?? null } : {}) }
+  })
   try {
-    const result = await request('POST', '/api/jobs/state/batch', { items, patch, ...(state.sha256 ? { baseSha256: state.sha256 } : {}) })
+    const result = await request('POST', '/api/jobs/state/batch', { items, patch })
     publish({ ...state, status: 'ready', doc: { ...(state.doc ?? { version: 1, updatedAt: null, jobs: {} }), jobs: { ...(state.doc?.jobs ?? {}), ...result.entries } }, sha256: result.sha256, error: null })
     return result
   } catch (e) {

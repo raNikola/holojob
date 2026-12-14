@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
-from audit_utils import AUDITS_ROOT, now_iso
+from audit_utils import AUDITS_ROOT, ROOT, now_iso
+
+_SCORING = str(ROOT / "python" / "job_scoring")
+if _SCORING not in sys.path:
+    sys.path.insert(0, _SCORING)
+
+from atomic_write import write_text_atomic  # noqa: E402
 
 
 def ensure_audits_dir() -> Path:
@@ -19,7 +26,7 @@ def export_reports(audit_result: dict) -> dict[str, str]:
     paths: dict[str, str] = {}
 
     system_path = AUDITS_ROOT / "system_audit_report.json"
-    system_path.write_text(json.dumps(audit_result, indent=2), encoding="utf-8")
+    write_text_atomic(system_path, json.dumps(audit_result, indent=2))
     paths["system"] = str(system_path)
 
     job_audits = audit_result.get("jobAudits") or []
@@ -41,7 +48,7 @@ def export_reports(audit_result: dict) -> dict[str, str]:
         "averageScore": audit_result.get("summary", {}).get("resumeQualityAverage"),
     }
     resume_path = AUDITS_ROOT / "resume_quality_report.json"
-    resume_path.write_text(json.dumps(resume_report, indent=2), encoding="utf-8")
+    write_text_atomic(resume_path, json.dumps(resume_report, indent=2))
     paths["resume"] = str(resume_path)
 
     cover_report = {
@@ -61,7 +68,7 @@ def export_reports(audit_result: dict) -> dict[str, str]:
         "averageScore": audit_result.get("summary", {}).get("coverLetterAverage"),
     }
     cover_path = AUDITS_ROOT / "cover_letter_quality_report.json"
-    cover_path.write_text(json.dumps(cover_report, indent=2), encoding="utf-8")
+    write_text_atomic(cover_path, json.dumps(cover_report, indent=2))
     paths["coverLetter"] = str(cover_path)
 
     lead_report = {
@@ -80,7 +87,7 @@ def export_reports(audit_result: dict) -> dict[str, str]:
         "averageScore": audit_result.get("summary", {}).get("leadQualityAverage"),
     }
     lead_path = AUDITS_ROOT / "job_lead_quality_report.json"
-    lead_path.write_text(json.dumps(lead_report, indent=2), encoding="utf-8")
+    write_text_atomic(lead_path, json.dumps(lead_report, indent=2))
     paths["jobLead"] = str(lead_path)
 
     ats_report = {
@@ -101,7 +108,7 @@ def export_reports(audit_result: dict) -> dict[str, str]:
         "averageScore": audit_result.get("summary", {}).get("atsAverage"),
     }
     ats_path = AUDITS_ROOT / "ats_score_report.json"
-    ats_path.write_text(json.dumps(ats_report, indent=2), encoding="utf-8")
+    write_text_atomic(ats_path, json.dumps(ats_report, indent=2))
     paths["ats"] = str(ats_path)
 
     return paths

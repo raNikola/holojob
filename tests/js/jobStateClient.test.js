@@ -52,12 +52,12 @@ describe('writes go to the server first', () => {
     expect(getJobState()).toBe(before)
   })
 
-  it('a successful write puts the server entry in the cache and sends the base hash', async () => {
+  it('a successful write puts the server entry in the cache and sends the entry of that ad as its base', async () => {
     respond(200, { doc: docOf([]), sha256: 'aa' })
     await refreshJobState()
     const spy = respond(200, { entry: entry(1, { status: 'saved' }), sha256: 'bb' })
     await writeJobState(job(1), { status: 'saved' })
-    expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ key: jobMatchKey(job(1)), jobId: 'job1', patch: { status: 'saved' }, baseSha256: 'aa' })
+    expect(JSON.parse(spy.mock.calls[0][1].body)).toMatchObject({ key: jobMatchKey(job(1)), jobId: 'job1', patch: { status: 'saved' }, baseEntry: null })
     expect(getJobState().doc.jobs[jobMatchKey(job(1))].status).toBe('saved')
     expect(getJobState().sha256).toBe('bb')
   })

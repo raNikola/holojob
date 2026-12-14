@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file.js'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { assertSafeToReplace, readExistingJson } from './save-guard.js'
 
@@ -15,15 +15,21 @@ const ROOT = path.resolve(__dirname, '..')
 export const INTELLIGENCE_PATH = path.join(ROOT, 'data/intelligence/candidate-intelligence.json')
 
 /**
- * The one Node write of the intelligence file. The modes apply only when the file or folder is created.
- * Before the write: the save guard may refuse it (SaveRefused, 409) and the automatic backup is made (BackupError, no write without it).
+ * The one Node write of the intelligence file. The modes apply only when the file or folder is created. The file is replaced whole (temp file,
+ * fsync, rename), so an interrupted write leaves the old file.
+ * An incoming copy whose content equals the file's writes nothing and makes no backup (returns false): the Re-scrape start sends the browser's
+ * copy every time, and an identical one must not touch the file. Otherwise the save guard may refuse the write (SaveRefused, 409) and the
+ * automatic backup is made first (BackupError, no write without it); returns true.
  */
 export function writeIntelligenceFile(intelligence, file = INTELLIGENCE_PATH, options = {}) {
   const text = JSON.stringify(intelligence, null, 2)
-  assertSafeToReplace('intelligence', readExistingJson(file), intelligence)
+  const existing = readExistingJson(file)
+  if (existing && JSON.stringify(existing, null, 2) === text) return false
+  assertSafeToReplace('intelligence', existing, intelligence)
   backupBeforeWrite(file, text, options)
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: PRIVATE_DIR_MODE })
-  fs.writeFileSync(file, text, { encoding: 'utf-8', mode: PRIVATE_FILE_MODE })
+  replaceFileAtomic(file, text, { mode: PRIVATE_FILE_MODE })
+  return true
 }
 
 export function saveIntelligenceToDisk(intelligence, file = INTELLIGENCE_PATH, options = {}) {

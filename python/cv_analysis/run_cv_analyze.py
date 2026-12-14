@@ -21,6 +21,7 @@ for sub in ("cv_analysis", "job_scoring"):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+from atomic_write import write_text_atomic  # noqa: E402
 from analysis import CV_SCHEMA, PROMPT_VERSION, build_prompt, fingerprint, verify  # noqa: E402
 from llm_client import LlmRefused, LlmUnavailable, active_provider, complete_json, judge_model  # noqa: E402
 import ai_gate  # noqa: E402 (on the path through llm_client)
@@ -41,7 +42,7 @@ def _load_cache() -> dict:
 
 def _save_cache(cache: dict) -> None:
     CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    write_text_atomic(CACHE_PATH, json.dumps(cache, ensure_ascii=False))
 
 
 def main() -> int:

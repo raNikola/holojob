@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file.js'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { discoverContactsForJob } from '../src/modules/outreach/recruiterDiscovery.js'
 import { scrapeLinkedInContacts, resolveLiAt } from './linkedin-scraper-bridge.js'
 import { maskSecrets } from './secret-mask.js'
@@ -23,7 +23,7 @@ export function writeContactsFile(jobId, data, root = OUTREACH_ROOT) {
   const dir = path.join(root, path.basename(jobId || 'unknown'))
   fs.mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
   const contactsPath = path.join(dir, 'contacts.json')
-  fs.writeFileSync(contactsPath, JSON.stringify(data, null, 2), { mode: PRIVATE_FILE_MODE })
+  replaceFileAtomic(contactsPath, JSON.stringify(data, null, 2), { mode: PRIVATE_FILE_MODE })
   return contactsPath
 }
 
