@@ -302,6 +302,7 @@ class PaidBudget:
         self.excluded_file = scratch / "muted-ads.json"  # the ads of muted companies: left out of every paid step (prepare_excluded)
         self.protected: set[str] = set()  # job-ops and engine fill: their `protected` pass
         self.first_file = scratch / "first-ads.json"
+        self.window_excluded_file = scratch / "window-excluded-ads.json"  # Rejected, closed and expired ads: no new read or match (prepare_window_excluded)
         self.first: set[str] = set()  # reading: its `protected` pass, scored or not
         self.refused: dict[str, set[str]] = {}  # per step: ads its privacy check did not send
 
@@ -348,6 +349,22 @@ class PaidBudget:
         os.chmod(self.excluded_file, 0o600)
         os.environ[self.rb.EXCLUDED_ENV] = str(self.excluded_file)  # the steps inherit it (`pipeline_lock.child_env` starts from os.environ)
         record["mutedCompanies"] = {"companies": len(keys), "adsLeftOut": len(ids)}
+
+    def prepare_window_excluded(self, record: dict) -> None:
+        """Owner decision 2026-12-14: the Matching walk and the Recommended window are one rule. An ad the window leaves out for its state (Rejected, closed, expired:
+        `windowExcluded` of `list-active-groups.js --detail`, the screen's own `windowExclusionOf`) is read and matched by no step of this run and takes no place of the walk's target.
+        The ids go to a file the reading step reads through `HOLOJOB_WINDOW_EXCLUDED_IDS` (`run_budget.window_excluded_ids`). Applied, Saved and Keep ads are never named
+        (the writer's `windowExcluded` is null for them). Without the Active list nothing is left out and the record says so. The count goes in the record."""
+        if not self.active_ok:
+            run_log.add_issue(record, "warning", "Recommended window: the Active list could not be built, so Rejected, closed and expired ads were not left out of reading and matching this run")
+            return
+        active = json.loads(self.active_file.read_text(encoding="utf-8"))
+        ids = {str(r.get("id")) for r in active if r.get("windowExcluded")}
+        self.window_excluded_file.write_text(json.dumps(sorted(ids)), encoding="utf-8")
+        os.chmod(self.window_excluded_file, 0o600)
+        os.environ[self.rb.WINDOW_EXCLUDED_ENV] = str(self.window_excluded_file)  # the steps inherit it (`pipeline_lock.child_env` starts from os.environ)
+        record["windowExcluded"] = {"ads": len(ids), "rejected": sum(1 for r in active if r.get("windowExcluded") == "rejected"),
+                                    "closedOrExpired": sum(1 for r in active if r.get("windowExcluded") in ("closed", "expired"))}
 
     def first_pass(self, name: str) -> tuple[set[str], Path]:
         """(the ids of the step's `protected` pass, the file that names them)."""
@@ -509,6 +526,7 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
             budget.prepare_backlog(record)
         budget.prepare_protected()
         budget.prepare_excluded(record)
+        budget.prepare_window_excluded(record)
         scored_view = Path(scratch) / "scored-for-engine.json"
         view_ready = False
         stale = True  # the view must be (re)made before the next engine pass

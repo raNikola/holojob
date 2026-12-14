@@ -8,7 +8,8 @@
  *
  * `--root DIR` is the folder that holds `data/` (default: $HOLOJOB_ROOT, else /srv/holojob; Re-scrape passes its own root).
  * `--detail` writes one object per ad instead of a pair, with the marks the paid backlog pass (`run_budget.backlog_candidates`) needs and nothing else:
- * { id, group, historyState, protectedAd, worked, manualEntry, filtered, closed, ownerProtected }. `worked` is the owner's work on the ad (any status but new, Keep,
+ * { id, group, historyState, protectedAd, worked, manualEntry, filtered, closed, ownerProtected, windowExcluded }. `windowExcluded` is the reason code of the Recommended window's own exclusion
+ * (`windowExclusionOf`: rejected, closed, expired) or null: reading and matching leave such an ad out and never count it (owner decision 2026-12-14). `worked` is the owner's work on the ad (any status but new, Keep,
  * an application, notes, assets), as `hasUserData` and the application overlay already say it. No text, title or company is written.
  * `--protected` writes instead every Applied, Saved or Keep ad, History included, as { id, title, company, closed }: the end-of-run check of Re-scrape
  * (`protected_audit.py`) names the ads it lists on the Activity screen. It stays on the server.
@@ -23,6 +24,7 @@ import { hasUserData, importJobsFromFile, jobMatchKey } from '../src/modules/job
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { listGroupOf } from '../src/modules/jobs/fitTier.js'
 import { isClosedAd } from '../src/modules/jobs/jobHistory.js'
+import { windowExclusionOf } from '../src/modules/jobs/recommendedWindow.js'
 
 const argv = process.argv.slice(2)
 const rootAt = argv.indexOf('--root')
@@ -51,7 +53,10 @@ const appliedIds = appliedJobIds(store) // non-voided applications only: a voide
 const PROTECTED = new Set(['saved', 'applied_manually'])
 const ownerProtected = (row) => {
   const state = stateDoc?.jobs?.[jobMatchKey(row)]
-  return appliedIds.has(row.jobId) || state?.keep === true || row.keptByUser === true || PROTECTED.has(state?.status ?? row.status)
+  if (appliedIds.has(row.jobId)) return true
+  // Rejected wins over Keep and Saved for the window and the walk (owner decision 2026-12-14): a Dismissed ad takes no paid step; Undo brings it back.
+  if ((state?.status ?? row.status) === 'rejected') return false
+  return state?.keep === true || row.keptByUser === true || PROTECTED.has(state?.status ?? row.status)
 }
 const detail = (row) => ({
   id: row.jobId,
@@ -63,6 +68,7 @@ const detail = (row) => ({
   filtered: row.serverOnly === true && row.from === 'filtered',
   closed: isClosedAd(row),
   ownerProtected: ownerProtected(row),
+  windowExcluded: ownerProtected(row) ? null : windowExclusionOf(row),
   applied: appliedIds.has(row.jobId), // the expiry check asks after Saved and Keep ads, not Applied ones
 })
 const out = PROTECTED_ONLY

@@ -13,9 +13,23 @@ import { isBlockedRow, validMinFitScore } from './fitTier.js'
 import { fitScoreOf } from './listRanking.js'
 import { matchBandOf } from './qualification.js'
 
+/**
+ * The state that keeps an ad out of the window AND out of every new paid step of the walk (owner decision 2026-12-14: one definition for the Matching walk and
+ * Recommended): Rejected (Dismissed), closed, expired, or left out by the ranking layer. The reason code, or null. Python states the same in
+ * `window_exclusion` (python/job_scoring/recommended_window.py); the shared fixture runs through both. Saved, Keep and Applied are not decided here: they take no place
+ * (`protectedAd`) and the walk reads them in its own first pass.
+ */
+export function windowExclusionOf(row) {
+  if (row?.status === 'rejected') return 'rejected'
+  if (isClosedAd(row)) return 'closed'
+  if (row?.historyState === 'expired') return 'expired'
+  if (row?.rankExcluded === true) return 'rank_excluded'
+  return null
+}
+
 /** Does the row belong in the main list the way the walk counts it? */
 export function countsInWindow(row, { matching, line }) {
-  if (row?.status === 'rejected' || row?.protectedAd === true || isClosedAd(row) || row?.historyState === 'expired' || row?.rankExcluded === true || isBlockedRow(row)) return false
+  if (windowExclusionOf(row) || row?.protectedAd === true || isBlockedRow(row)) return false
   const score = fitScoreOf(row)
   if (score === null || (line !== null && score < line)) return false
   if (matching) return ['high', 'main'].includes(matchBandOf(row))

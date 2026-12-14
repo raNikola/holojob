@@ -603,10 +603,10 @@ def scored_rows(path: Path) -> list[dict]:
 
 
 def active_ids_of(path: Path | None) -> set[str] | None:
-    """The open Active ads from `scripts/list-active-groups.js --detail` (closed group left out), or None without the file (every open scored ad)."""
+    """The open Active ads from `scripts/list-active-groups.js --detail` (closed group and the ads the Recommended window leaves out for their state left out), or None without the file (every open scored ad)."""
     if path is None:
         return None
-    return {str(x["id"]) for x in json.loads(path.read_text(encoding="utf-8")) if x.get("group") != "closed"}
+    return {str(x["id"]) for x in json.loads(path.read_text(encoding="utf-8")) if x.get("group") != "closed" and not x.get("windowExcluded")}  # Rejected / closed / expired: the window's own rule (2026-12-14)
 
 
 def main(argv=None) -> int:

@@ -708,8 +708,13 @@ def _plan_rescrape(args: argparse.Namespace, pending: list[tuple[int, dict]], he
     unread = {str(job.get("jobId")) for _, job in pending}
     below, keep, skipped = 0, [], 0
     args.below_line = None if only is None else 0
+    args.window_left_out = 0
+    window_excluded = run_budget.window_excluded_ids()
     for index, job in [*pending, *held]:
         job_id = str(job.get("jobId"))
+        if job_id in window_excluded:  # Rejected, closed or expired (the Recommended window's own rule): no new read or match, no place of the target
+            args.window_left_out += 1
+            continue
         before = prior.get(job_id)
         # A block that needs no reading (a place outside the allowed ones) is settled. A row that was read before and carries a block may owe it to that
         # reading (sponsorship, language); its text has changed since, so it is read again.

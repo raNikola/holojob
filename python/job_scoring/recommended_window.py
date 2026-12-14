@@ -29,8 +29,23 @@ def match_band(row: dict, cuts: tuple[int, int] = DEFAULT_CUTS) -> str | None:
     return "high" if percent >= high else "main" if percent >= main else "low"
 
 
+def window_exclusion(row: dict) -> str | None:
+    """The state that keeps an ad out of the window AND out of every new paid step of the walk (owner decision 2026-12-14, one definition): Rejected, closed,
+    expired, or left out by the ranking layer. The reason code or None; `windowExclusionOf` in src/modules/jobs/recommendedWindow.js says the same. Saved, Keep and
+    Applied are not decided here (they take no place and the walk reads them in its own first pass)."""
+    if row.get("status") == "rejected":
+        return "rejected"
+    if (row.get("class") == "closed") if row.get("class") else row.get("isClosed") is True:  # `isClosedAd` (jobHistory.js)
+        return "closed"
+    if row.get("historyState") == "expired":
+        return "expired"
+    if row.get("rankExcluded"):
+        return "rank_excluded"
+    return None
+
+
 def counts_in_window(row: dict, *, matching: bool, line: int | None, cuts: tuple[int, int] = DEFAULT_CUTS) -> bool:
-    if row.get("status") == "rejected" or row.get("protectedAd") or row.get("isClosed") or row.get("historyState") == "expired" or row.get("rankExcluded") or _blocked(row):
+    if window_exclusion(row) or row.get("protectedAd") or _blocked(row):
         return False
     score = row.get("jobopsScore")
     if not isinstance(score, int) or isinstance(score, bool) or (line is not None and score < line):

@@ -105,24 +105,38 @@ def protected_ids(active: list[dict]) -> set[str]:
 
 
 EXCLUDED_ENV = "HOLOJOB_EXCLUDED_IDS"
-_excluded_cache: dict = {"key": None, "ids": frozenset()}
+WINDOW_EXCLUDED_ENV = "HOLOJOB_WINDOW_EXCLUDED_IDS"
+_id_file_cache: dict[str, tuple] = {}
+
+
+def _ids_in_file(env_name: str) -> frozenset[str]:
+    """The ids in the JSON list the environment variable names, read again when the file changes. No file, or one that cannot be read, is no ids."""
+    path = os.environ.get(env_name)
+    if not path:
+        return frozenset()
+    try:
+        stamp = (path, os.stat(path).st_mtime_ns)
+        cached = _id_file_cache.get(env_name)
+        if cached is None or cached[0] != stamp:
+            found = json.loads(Path(path).read_text(encoding="utf-8"))
+            cached = _id_file_cache[env_name] = (stamp, frozenset(str(i) for i in found) if isinstance(found, list) else frozenset())
+        return cached[1]
+    except (OSError, ValueError):
+        return frozenset()
 
 
 def excluded_ids() -> frozenset[str]:
     """The ads every paid step of this Re-scrape leaves out: those of a company the owner muted (`company_mutes.excluded_ids`, written by `run_rescrape.PaidBudget`
     to the file the environment names). Never an Applied, Saved or Kept ad, never a hand-entered one: the writer takes those out. No file, or one that cannot be read, excludes
     nothing: a mute is the owner's saving, never a reason to skip an ad silently."""
-    path = os.environ.get(EXCLUDED_ENV)
-    if not path:
-        return frozenset()
-    try:
-        stamp = (path, os.stat(path).st_mtime_ns)
-        if _excluded_cache["key"] != stamp:
-            found = json.loads(Path(path).read_text(encoding="utf-8"))
-            _excluded_cache.update(key=stamp, ids=frozenset(str(i) for i in found) if isinstance(found, list) else frozenset())
-        return _excluded_cache["ids"]
-    except (OSError, ValueError):
-        return frozenset()
+    return _ids_in_file(EXCLUDED_ENV)
+
+
+def window_excluded_ids() -> frozenset[str]:
+    """The ads reading and matching leave out because the window does (owner decision 2026-12-14): Rejected, closed, expired (`recommended_window.window_exclusion`,
+    written by `run_rescrape.PaidBudget.prepare_window_excluded` from the Active list's own marks). They take no place of the walk's target and are queued for no new read or
+    match; one already read costs nothing and is simply not counted. Never an Applied, Saved or Kept ad. Undo clears the state, and the next run's file no longer names it."""
+    return _ids_in_file(WINDOW_EXCLUDED_ENV)
 
 
 def in_group(job: dict, group: str | None, prior: dict[str, dict], run_start: str | None, protected: set[str] | None = None) -> bool:

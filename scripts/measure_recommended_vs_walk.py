@@ -75,7 +75,10 @@ def main() -> int:
         print("no profile or intelligence: the walk's side cannot be read")
         return 1
     jobops_fit.stamp(rows, ctx, jobops_fit.read_store(argsns.store))
-    active_open = {i for i, d in detail.items() if d.get("group") != "closed"}
+    active_before = {i for i, d in detail.items() if d.get("group") != "closed"}  # the walk's old rule: only closed was left out
+    active_open = {i for i, d in detail.items() if d.get("group") != "closed" and not d.get("windowExcluded")}  # one rule with the window (owner decision 2026-12-14)
+    by_reason = Counter(d.get("windowExcluded") for d in detail.values() if d.get("windowExcluded"))
+    print(f"the window's own state exclusion in the Active list: {dict(by_reason)}")
     rank_ids = jobops_fit.reading_rank_ids(rows, line, active_open)
     by_id = {str(r.get("jobId")): r for r in rows}
     queue = [(n, by_id[i]) for n, i in enumerate(rank_ids) if i not in protected]  # the `rank` group: protected ads went first and take no place
@@ -92,6 +95,14 @@ def main() -> int:
         if matching.counts(job):
             walk_counted.append(str(job["jobId"]))
     first = walk_counted[:target] if target >= 1 else walk_counted
+    # the old rule, for the before / after: the same walk over the rank list that only left closed ads out
+    old_queue = [(n, by_id[i]) for n, i in enumerate(jobops_fit.reading_rank_ids(rows, line, active_before)) if i not in protected]
+    old_counted = [str(j["jobId"]) for _, j in old_queue if enrich_jobs.has_current_facts(j) and matching.counts(j)]
+    old_first = old_counted[:target] if target >= 1 else old_counted
+    print(f"WALK BEFORE (old rule, closed only left out): queue {len(old_queue)}, counted {len(old_counted)}, first {target}: {len(old_first)}; of those counted, in a window-excluded state: "
+          f"{dict(Counter(detail[i].get('windowExcluded') for i in old_counted if detail.get(i, {}).get('windowExcluded')))}")
+    unread_new = len([1 for _, j in queue if not enrich_jobs.has_current_facts(j)])
+    print(f"WALK queue unread ads (a read each when reached): after {unread_new}, before {len([1 for _, j in old_queue if not enrich_jobs.has_current_facts(j)])}")
     print()
     print(f"WALK: rank list {len(rank_ids)} ads (open, at or above {line}, Active); without protected ads {len(rank_ids) - len([i for i in rank_ids if i in protected])}; one copy per posting {len(queue)} ({len(copies)} copies left out)")
     print(f"WALK: with current facts {read}, without {unread}; counted toward the target (matched high or main): {len(walk_counted)}; the walk stops at the first {target}: {len(first)}")
