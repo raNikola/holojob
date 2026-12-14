@@ -102,20 +102,93 @@ describe('row icons through the real route (Recommended view)', () => {
     expect(showing()).toBe(TARGET + 1)
   })
 
-  // Dismiss (status Rejected) is written and shown like Save. What a Rejected ad then does to Recommended is NOT defined anywhere in the code or the docs (a Rejected ad is
-  // archived after the Settings period like any other, and counts in the window until then); it is an open decision in the report, so this test does not pin either way.
-  it('Dismiss: the icon switches at once, the server holds Rejected, and the row still says Rejected after a reload', async () => {
+  // Dismiss (Rejected) takes the ad out of Recommended (owner decision 2026-12-14): it leaves at once, the counters follow, the next ranked ad fills the window when the
+  // list is read again, and the ad stays in All active. Real screen, real list route, real job-state store; the server's answer and the list read are held.
+  const badge = () => /Recommended \((\d+)\)/.exec(screen.text())?.[1]
+
+  it('Dismiss in the window: the icon switches at once, the row, the counter and the badge go before any server answer; the window refills to N and stays after a reload', async () => {
     screen = await mountScreen({ stored: [] }); await settle()
+    expect(badge()).toBe(String(TARGET))
     const release = hold()
+    const lists = holdLists()
     await click('b', 'Reject')
-    expect(has('b', 'Reject')).toBe(false)
-    expect(rowOf('b').textContent).toMatch(/rejected/i)
+    expect(shown()).toEqual(['a', 'c']) // gone at once, nothing has come back from the server
+    expect(showing()).toBe(TARGET - 1)
+    expect(badge()).toBe(String(TARGET - 1))
     expect(entryOf('b')).toBeUndefined()
     release()
     await settle(); await settle()
     expect(entryOf('b')).toMatchObject({ status: 'rejected' })
+    expect(shown()).toEqual(['a', 'c']) // the list read that follows is still out: no ad has come back, none is added yet
+    lists.stop()
+    await settle(); await settle()
+    expect(shown()).toEqual(['a', 'c', 'd']) // refilled by the next ranked ad, b did not flicker back
+    expect(showing()).toBe(TARGET)
+    expect(badge()).toBe(String(TARGET))
     await reload()
-    if (rowOf('b')) expect(rowOf('b').textContent).toMatch(/rejected/i)
+    expect(shown()).toEqual(['a', 'c', 'd'])
+    expect(showing()).toBe(TARGET)
+    await open(/^All active/)
+    expect(rowOf('b').textContent).toMatch(/rejected/i) // it stays in All active
+  })
+
+  it('Dismiss outside the window changes nothing in Recommended; the ad stays in All active as Rejected', async () => {
+    screen = await mountScreen({ stored: [] }); await settle()
+    await open(/^All active/)
+    await click('e', 'Reject')
+    await settle(); await settle()
+    expect(entryOf('e')).toMatchObject({ status: 'rejected' })
+    expect(rowOf('e').textContent).toMatch(/rejected/i)
+    await open(/^Recommended/)
+    expect(shown()).toEqual(['a', 'b', 'c'])
+    expect(showing()).toBe(TARGET)
+    expect(badge()).toBe(String(TARGET))
+  })
+
+  it('undoing a Dismiss puts the ad back by its rank, and the window is N again', async () => {
+    screen = await mountScreen({ stored: [] }); await settle()
+    await click('b', 'Reject')
+    await settle(); await settle()
+    expect(shown()).toEqual(['a', 'c', 'd'])
+    await open(/^All active/)
+    await click('b', 'Mark as new')
+    await settle(); await settle()
+    await open(/^Recommended/)
+    expect(shown()).toEqual(['a', 'b', 'c'])
+    expect(showing()).toBe(TARGET)
+    expect(badge()).toBe(String(TARGET))
+  })
+
+  it('a Saved ad that is Dismissed leaves Recommended (one status: it is no longer Saved), and the window is N again', async () => {
+    screen = await mountScreen({ stored: [] }); await settle()
+    await open(/^All active/)
+    await click('e', 'Save')
+    await settle(); await settle()
+    await open(/^Recommended/)
+    expect(shown()).toEqual(['a', 'b', 'c', 'e'])
+    await click('e', 'Reject')
+    expect(shown()).toEqual(['a', 'b', 'c'])
+    expect(badge()).toBe(String(TARGET))
+    await settle(); await settle()
+    await reload()
+    expect(shown()).toEqual(['a', 'b', 'c'])
+    expect(showing()).toBe(TARGET)
+  })
+
+  it('a kept ad that is Dismissed leaves Recommended too (the Dismiss is the later, explicit action); Keep still stands on the server', async () => {
+    screen = await mountScreen({ stored: [] }); await settle()
+    await open(/^All active/)
+    await click('e', 'Keep this ad')
+    await settle(); await settle()
+    await open(/^Recommended/)
+    expect(shown()).toEqual(['a', 'b', 'c', 'e'])
+    await click('e', 'Reject')
+    await settle(); await settle()
+    expect(shown()).toEqual(['a', 'b', 'c'])
+    expect(entryOf('e')).toMatchObject({ status: 'rejected', keep: true })
+    await reload()
+    expect(shown()).toEqual(['a', 'b', 'c'])
+    expect(badge()).toBe(String(TARGET))
   })
 
   it('un-saving takes the ad out of Recommended again', async () => {

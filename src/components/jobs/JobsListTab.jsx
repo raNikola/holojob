@@ -23,7 +23,7 @@ import { historySearchNoteSeen, markHistorySearchNoteSeen } from '../../modules/
  */
 export default function JobsListTab({ list, wait, actions, state, profile, pipelineApiAvailable, autoLoadNote, onFilterChange, onApply, onJobSelect, onAddFromRow }) {
   const {
-    listMode, setListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, serverList, serverShown, facets, viewTotal, useComposed,
+    listMode, setListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, serverList, serverShown, listTotal, facets, viewTotal, useComposed,
     baseRows, sites, providers, filteredJobs, fitState, filtersShown, selectedJobIds, hasJobs, routeEnabled, activeWindowDays, applicationStore, tableSort,
     onTableSort, statusError, pending, serverOn, allAds,
   } = list
@@ -65,7 +65,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
               windowDays={serverShown ? serverList.activeWindowDays : activeWindowDays}
               fit={fitState}
               onFitView={(view) => onFilterChange({ fitView: view })}
-              shownText={shownCountText(serverShown ? serverList.total : filteredJobs.length, viewTotal, { loading })}
+              shownText={shownCountText(serverShown ? listTotal : filteredJobs.length, viewTotal, { loading })}
               note={autoLoadNote}
             />
           )}
@@ -101,7 +101,7 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
           onJobSelect={onJobSelect}
           server={serverShown ? {
             loading: serverList.status === 'loading',
-            total: serverList.total,
+            total: listTotal,
             pageSize: serverList.limit ?? serverList.rows.length,
             loadingMore: serverList.loadingMore,
             sort: tableSort,

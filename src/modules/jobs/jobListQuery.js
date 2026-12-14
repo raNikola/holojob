@@ -22,7 +22,7 @@ import { isClosedAd } from './jobHistory.js'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification.js'
 import { listFigures, statusCounts } from './listFigures.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
-import { recommendedWindowIds } from './recommendedWindow.js'
+import { alwaysShown, recommendedWindowIds } from './recommendedWindow.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
@@ -142,8 +142,11 @@ export function queryJobList({
   // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).
   const noOwnerFilters = narrowsNothing(mode === 'all' ? { ...effective, showNotOnBoard: false } : effective) && (mode === 'active' || (new Set(classes).size === 0 && !recent))
   const activeRecommended = !withCounts ? null : recommendedCountOf(activeRows, { ranking, reference, minFitScore: min, appliedIds, windowIds })
+  // Display only: which page rows are in Recommended now (the window or an always-shown Saved / Keep ad), so a Dismiss can take the row out and the counts down at once.
+  const page = ordered.slice(offset, offset + limit)
+  const rows = mode === 'active' && windowIds ? page.map((row) => (windowIds.has(row.jobId) || alwaysShown(row, appliedIds) ? { ...row, inRecommended: true } : row)) : page
   return {
-    rows: ordered.slice(offset, offset + limit),
+    rows,
     total: ordered.length,
     offset,
     limit,

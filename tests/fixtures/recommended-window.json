@@ -12,6 +12,7 @@
     { "jobId": "i-below-line", "jobopsScore": 60, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99 },
     { "jobId": "j-unmatched", "jobopsScore": 95, "firstSeen": "2026-12-05" },
     { "jobId": "k-no-score", "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99 },
+    { "jobId": "m-rejected", "jobopsScore": 99, "firstSeen": "2026-12-05", "qualification": "matched", "matchPercent": 99, "status": "rejected" },
     { "jobId": "l-unread", "jobopsScore": 85, "firstSeen": "2026-12-05", "aiEnrichment": "missing" }
   ],
   "cases": [

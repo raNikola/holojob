@@ -3,6 +3,8 @@
 // not Saved / Keep / Applied (those take no place and are always shown), and either matched at the lower match threshold or more, or, while no ad is matched
 // at all, read. The walk only visits ads with a job-ops score at or above Settings minFitScore, so the window applies the same line. No padding: fewer
 // qualifying ads, fewer shown. A better new ad enters and pushes the weakest out of the window (it stays in All active); a closed ad leaves it.
+// A Dismissed (Rejected) ad leaves it too (owner decision 2026-12-14): it takes no place, the next ranked ad fills it, and it stays in All active until the Settings
+// archive period. Rejected wins over Keep for this window (a Saved ad is no longer Saved once it is Dismissed: one status); Keep still protects it from archiving.
 //
 // The Python side states the same rule over the same stamped rows (`recommended_window_ids` in python/job_scoring/recommended_window.py); the shared
 // fixture tests/fixtures/recommended-window.json runs through both.
@@ -13,7 +15,7 @@ import { matchBandOf } from './qualification.js'
 
 /** Does the row belong in the main list the way the walk counts it? */
 export function countsInWindow(row, { matching, line }) {
-  if (row?.protectedAd === true || isClosedAd(row) || row?.historyState === 'expired' || row?.rankExcluded === true || isBlockedRow(row)) return false
+  if (row?.status === 'rejected' || row?.protectedAd === true || isClosedAd(row) || row?.historyState === 'expired' || row?.rankExcluded === true || isBlockedRow(row)) return false
   const score = fitScoreOf(row)
   if (score === null || (line !== null && score < line)) return false
   if (matching) return ['high', 'main'].includes(matchBandOf(row))
@@ -46,4 +48,4 @@ export function recommendedWindowIds(rows, { matching, target = null, line = nul
 }
 
 /** Saved and Keep ads are always in Recommended and take no place; an Applied ad is in History only. */
-export const alwaysShown = (row, appliedIds) => row?.protectedAd === true && !(appliedIds && appliedIds.has(row.jobId))
+export const alwaysShown = (row, appliedIds) => row?.protectedAd === true && row?.status !== 'rejected' && !(appliedIds && appliedIds.has(row.jobId))

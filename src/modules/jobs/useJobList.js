@@ -26,6 +26,7 @@ import { overlayTracking, trackerStats } from '../applications/trackingView'
 import { useApplications } from '../../hooks/useApplications'
 import { useJobState } from '../../hooks/useJobState'
 import { pendingRows, settlePending, withPending, withServerState } from './jobStateClient'
+import { countsWithout, leavingRecommended } from './recommendedLeaving'
 import { withProfileSalaryDefaults } from './jobSalary'
 import { importLatestRun, serverNotices } from './screenLoad'
 import { listFigures, statusCounts } from './listFigures'
@@ -121,7 +122,18 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
   // browser are shown with the notice and a way to try again, as the route's list always did: a list that failed is never an empty one.
   const serverShown = serverOn && (serverList.status === 'ready' || serverList.status === 'loading')
   // The owner's change not yet read back (a Save, Dismiss or Keep just clicked) is laid over the rows, so the icon switches at once.
-  const serverRows = useMemo(() => (serverShown ? withPending(listRows(serverList.rows, state.jobs), jobState.pending) : null), [serverShown, serverList.rows, state.jobs, jobState.pending])
+  const serverView = serverList.fitView?.view ?? 'all'
+  const serverBase = useMemo(() => (serverShown ? listRows(serverList.rows, state.jobs) : null), [serverShown, serverList.rows, state.jobs])
+  // A Dismiss takes the ad out of Recommended at once (owner decision 2026-12-14): the row leaves that view and the counters follow, before the list is read again.
+  const leaving = useMemo(() => (serverShown ? leavingRecommended(serverBase, jobState.pending) : new Set()), [serverShown, serverBase, jobState.pending])
+  const inRecommendedView = serverView === 'recommended'
+  const serverRows = useMemo(() => {
+    if (!serverShown) return null
+    const rows = withPending(serverBase, jobState.pending)
+    return inRecommendedView && leaving.size ? rows.filter((row) => !leaving.has(row.jobId)) : rows
+  }, [serverShown, serverBase, jobState.pending, leaving, inRecommendedView])
+  const serverCounts = useMemo(() => countsWithout(serverList.counts, leaving.size, { inRecommendedView }), [serverList.counts, leaving, inRecommendedView])
+  const listTotal = serverShown ? Math.max(0, (serverList.total ?? 0) - (inRecommendedView ? leaving.size : 0)) : null
   const facets = serverShown ? serverList.counts?.facets ?? null : null
   const refreshList = useCallback(() => (serverOn ? serverList.refresh() : refetchAllAds()), [serverOn, serverList.refresh, refetchAllAds]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -247,36 +259,36 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     }),
     [localActiveRows, localLine, localRanking, reference, applications.status, applications.store, applications.settings, localRecommended],
   )
-  const stats = serverShown && serverList.counts ? serverList.counts.stats : localStats
+  const stats = serverShown && serverCounts ? serverCounts.stats : localStats
   const matching = useMemo(() => !serverShown && hasMatches(baseRows), [serverShown, baseRows])
   const localCut = useMemo(() => ({ matching, windowIds: localWindow, appliedIds }), [matching, localWindow, appliedIds])
   // The "M" of "Showing N of M jobs": the selected view before the owner's filters. The server counts it with the list; here it is worked out the same way.
   const viewTotal = useMemo(() => {
-    if (serverShown) return serverList.counts?.viewTotal ?? null
+    if (serverShown) return serverCounts?.viewTotal ?? null
     const filterRows = useComposed
       ? (f) => filterComposed(composedRows, f, { appliedJobIds: appliedIds })
       : (f) => filterJobs((routeEnabled ? viewJobs.filter((job) => !isClosedAd(job)) : viewJobs).filter(notApplied), f, { appliedJobIds: appliedIds })
     return viewTotalOf({ filterRows, fitView, mode: listMode, ranking: localRanking, reference, minFitScore: localMinFitScore, matching, windowIds: localWindow, appliedIds })
-  }, [serverShown, serverList.counts, useComposed, composedRows, viewJobs, routeEnabled, appliedIds, fitView, listMode, localRanking, reference, localMinFitScore, matching, localWindow])
+  }, [serverShown, serverCounts, useComposed, composedRows, viewJobs, routeEnabled, appliedIds, fitView, listMode, localRanking, reference, localMinFitScore, matching, localWindow])
   const filteredJobs = useMemo(
     () => (serverShown ? serverRows ?? [] : fitViewCut(beforeFitView, fitView, validMinFitScore(localMinFitScore), localCut)),
     [serverShown, serverRows, beforeFitView, fitView, localMinFitScore, localCut],
   )
   const fitState = useMemo(() => {
-    if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, line: serverList.fitView?.line ?? null, percentile: serverList.fitView?.percentile ?? null, matchCuts: serverList.fitView?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: serverList.counts?.fit ?? null }
+    if (serverShown) return { view: serverList.fitView?.view ?? fitView, applied: Boolean(serverList.fitView?.applied), minFitScore: serverList.fitView?.minFitScore ?? null, line: serverList.fitView?.line ?? null, percentile: serverList.fitView?.percentile ?? null, matchCuts: serverList.fitView?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: serverCounts?.fit ?? null }
     const min = validMinFitScore(localMinFitScore)
     const matched = matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)) } : {}
     const recommended = fitViewApplies('recommended', min, matching) ? { recommended: fitViewCut(beforeFitView, 'recommended', min, localCut).length } : {}
     return { view: fitView, applied: fitViewApplies(fitView, min, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, matchCuts: localRanking?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched, ...recommended } }
-  }, [serverShown, serverList.fitView, serverList.counts, fitView, localMinFitScore, localLine, localCut, localRanking, matching, layer, beforeFitView, filteredJobs.length])
+  }, [serverShown, serverList.fitView, serverCounts, fitView, localMinFitScore, localLine, localCut, localRanking, matching, layer, beforeFitView, filteredJobs.length])
   // The two numbers, kept apart (owner brief 2026-12-09): the whole Active list, and the rows shown after the owner's filters.
   const figures = useMemo(() => {
-    if (serverShown && serverList.counts?.figures) return serverList.counts.figures
+    if (serverShown && serverCounts?.figures) return serverCounts.figures
     return listFigures({
       active: localActiveRows, filtered: listMode === 'active' ? beforeFitView : null, cuts: localRanking?.matchCuts ?? null,
       recommended: localRecommended, filteredRecommended: fitState.counts?.recommended ?? null,
     })
-  }, [serverShown, serverList.counts, localActiveRows, listMode, beforeFitView, localRanking, localRecommended, fitState])
+  }, [serverShown, serverCounts, localActiveRows, listMode, beforeFitView, localRanking, localRecommended, fitState])
   // Ads the default list leaves out because the board no longer lists them (the notice says how many, and where to find them).
   const notOnBoardHidden = useMemo(
     () => (serverShown ? serverList.counts?.notOnBoardHidden ?? 0 : (useComposed && listMode === 'active' ? shownRows.filter((job) => hiddenAsNotOnBoard(job, effectiveFilters)).length : 0)),
@@ -298,5 +310,5 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     ? state.jobs.length > 0 || serverList.status === 'loading' || serverList.total > 0 || (serverList.counts?.baseTotal ?? 0) > 0
     : state.jobs.length > 0 || Boolean(allAds.rows?.length && routeEnabled)
 
-  return { setSelection, listMode, setListMode: changeListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, viewTotal, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs, figures }
+  return { setSelection, listMode, setListMode: changeListMode, seenRecentlyOnly, setSeenRecentlyOnly, reference, routeEnabled, serverOn, activeWindowDays, allAds, refetchAllAds, applications, jobState, statusError, setStatusError, pending, applicationStore, listed, tableSort, onTableSort, serverList, serverShown, serverRows, listTotal, facets, refreshList, composed, useComposed, composedRows, baseRows, sites, providers, fitView, viewTotal, stats, filteredJobs, fitState, filterKey, notices, filtersShown, selectedJobIds, hasJobs, figures }
 }
