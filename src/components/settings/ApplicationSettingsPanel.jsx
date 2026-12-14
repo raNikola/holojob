@@ -4,7 +4,7 @@ import Card from '../ui/Card'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import { changeStages, changeSwitches } from '../../modules/applications/applicationsClient'
-import { activeStages, closedAfterDays, isClosedAfterDays, MAX_CLOSED_AFTER_DAYS, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
+import { activeStages, DAY_SETTINGS, daySetting, isDaySetting, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
 import { buildBoard } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import { Notify } from '../../context/ToastContext'
@@ -34,7 +34,7 @@ export default function ApplicationSettingsPanel() {
   const [overKey, setOverKey] = useState(null)
   const [pendingKey, setPendingKey] = useState(null)
   const [rowError, setRowError] = useState(null)
-  const [closedDraft, setClosedDraft] = useState(null)
+  const [dayDrafts, setDayDrafts] = useState({})
 
   const { settings } = applications
   // counted from the cached store, so a move made on the board is already in it
@@ -136,20 +136,32 @@ export default function ApplicationSettingsPanel() {
           </span>
         </label>
 
-        <div>
-          <label htmlFor="closed-after-days" className="block text-sm text-stone-700 dark:text-stone-300">Keep Rejected and Ghosted on the board for (days)</label>
-          <input
-            id="closed-after-days" type="number" min={0} max={MAX_CLOSED_AFTER_DAYS} step={1}
-            value={closedDraft ?? closedAfterDays(settings)} disabled={busy}
-            onChange={(e) => setClosedDraft(e.target.value)}
-            onBlur={() => {
-              const n = closedDraft === null || closedDraft === '' ? null : Number(closedDraft)
-              setClosedDraft(null)
-              if (n !== null && isClosedAfterDays(n) && n !== closedAfterDays(settings)) run(() => changeSwitches({ closedAfterDays: n }))
-            }}
-            className="mt-1 w-24 rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50"
-          />
-          <span className="mt-1 block text-xs text-stone-500">Counted from the day the outcome was last changed, not from the last note or contact. After that they show under "Closed" below the board; nothing is changed or deleted, and a larger number brings them back. Withdrawn, Position closed and Offer outcomes go to Closed at once. Default 7.</span>
+        <div className="space-y-3">
+          <h3 className="text-sm font-medium text-stone-800 dark:text-stone-200">Days</h3>
+          {Object.entries(DAY_SETTINGS).map(([key, spec]) => (
+            <div key={key}>
+              <label htmlFor={`day-setting-${key}`} className="block text-sm text-stone-700 dark:text-stone-300">{spec.label}</label>
+              <input
+                id={`day-setting-${key}`} type="number" min={spec.min} max={spec.max} step={1}
+                value={dayDrafts[key] ?? daySetting(settings, key)} disabled={busy}
+                onChange={(e) => setDayDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
+                onBlur={() => {
+                  const typed = dayDrafts[key]
+                  setDayDrafts((prev) => ({ ...prev, [key]: undefined }))
+                  const n = typed === undefined || typed === '' ? null : Number(typed)
+                  if (n !== null && isDaySetting(key, n) && n !== daySetting(settings, key)) run(() => changeSwitches({ [key]: n }))
+                }}
+                className="mt-1 w-24 rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50"
+              />
+              <span className="ml-2 text-xs text-stone-500">{spec.min}–{spec.max}, default {spec.def}</span>
+            </div>
+          ))}
+          <p className="text-xs text-stone-500">
+            Rejected and Ghosted are counted from the day the outcome was last changed, not from the last note or contact; after that they show under "Closed" below the board,
+            nothing is changed or deleted, and a larger number brings them back. Withdrawn, Position closed and Offer outcomes go to Closed at once.
+            The reminder days count from the last message sent or received, stage change, outcome change or follow-up date you set, never from a contact, note or CV change.
+            A value that is not a whole number in its range is not saved.
+          </p>
         </div>
 
         <Notify when={error} kind="failed" title="Failed to save application settings">{error}</Notify>

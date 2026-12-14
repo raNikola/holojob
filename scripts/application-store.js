@@ -30,12 +30,13 @@ import { foldApplication, isActive } from '../src/modules/applications/foldAppli
 import { cleanAtApply } from '../src/modules/applications/atApply.js'
 import {
   RegistryError,
-  MAX_CLOSED_AFTER_DAYS,
+  DAY_SETTINGS,
+  dayRangeText,
+  daySetting,
+  isDaySetting,
   applyStageOperation,
   boardColumn,
-  closedAfterDays,
   defaultSettings,
-  isClosedAfterDays,
   mergeBackupSettings,
   moveTargets,
   selectableStageKeys,
@@ -907,18 +908,18 @@ export function readSettings(root) {
 export function changeSettings(root, body, { now = () => new Date() } = {}) {
   return withLock(root, () => {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new StoreError(400, 'Body must be an object')
-    const switches = ['trackingEnabled', 'followUpReminders', 'closedAfterDays']
+    const switches = ['trackingEnabled', 'followUpReminders', ...Object.keys(DAY_SETTINGS)]
     for (const key of Object.keys(body)) {
       if (!switches.includes(key)) throw new StoreError(400, `Settings do not take "${key}"`)
-      if (key === 'closedAfterDays') {
-        if (!isClosedAfterDays(body[key])) throw new StoreError(400, `closedAfterDays must be a whole number 0..${MAX_CLOSED_AFTER_DAYS}`)
+      if (DAY_SETTINGS[key]) {
+        if (!isDaySetting(key, body[key])) throw new StoreError(400, `${key} must be ${dayRangeText(key)}`)
       } else if (typeof body[key] !== 'boolean') throw new StoreError(400, `${key} must be true or false`)
     }
     if (!Object.keys(body).length) throw new StoreError(400, 'Nothing to change')
     let settings = loadSettings(root)
     const stamp = now().toISOString()
     let changed = false
-    const current = (key) => (key === 'closedAfterDays' ? closedAfterDays(settings) : settings[key])
+    const current = (key) => (DAY_SETTINGS[key] ? daySetting(settings, key) : settings[key])
     for (const key of switches.filter((k) => body[k] !== undefined && body[k] !== current(k))) {
       const old = current(key)
       settings = withChange({ ...settings, [key]: body[key] }, { action: 'switch', key, old, new: body[key] }, stamp)

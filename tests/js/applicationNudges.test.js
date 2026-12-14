@@ -5,10 +5,10 @@ import os from 'node:os'
 import path from 'node:path'
 import * as store from '../../scripts/application-store.js'
 import { foldApplication } from '../../src/modules/applications/foldApplication.js'
-import { dismissEvent, doneEvent, doneLabel, dueNow, nextAction, nudges, snoozeEvent } from '../../src/modules/applications/nudges.js'
+import { dismissEvent, doneEvent, doneLabel, dueNow, nextAction, nudges, reminderDays, snoozeEvent } from '../../src/modules/applications/nudges.js'
 import { overlayTracking, trackingFromApplication } from '../../src/modules/applications/trackingView.js'
 import { isFollowUpDue } from '../../src/modules/jobs/followUps.js'
-import { defaultSettings } from '../../src/modules/applications/stageRegistry.js'
+import { DAY_SETTINGS, defaultSettings, settingsProblem } from '../../src/modules/applications/stageRegistry.js'
 import { todayLocal } from '../../src/modules/applications/localDay.js'
 
 // Derived next action (owner brief 2026-12-14; thresholds of plan section 5). Synthetic applications only.
@@ -159,7 +159,7 @@ describe('the same activity set resets the ghost check and the next-steps remind
     { type: 'note_added', date: '2026-12-12', data: { text: 'n' } },
     { type: 'cv_recorded', date: '2026-12-13', data: { kind: 'external' } },
   ]
-  it('contact, note and CV changes never move the N2 clock (the 21-day default is still in force here)', () => {
+  it('contact, note and CV changes never move the N2 clock ', () => {
     expect(rules(app('2026-11-10', noise), '2026-12-14')).toContain('N2')
     expect(rules(app('2026-11-10', [{ type: 'message_sent', date: '2026-12-10', data: { via: 'email' } }]), '2026-12-14')).not.toContain('N2')
     expect(rules(app('2026-11-10', [{ type: 'stage_changed', date: '2026-12-10', data: { stage: 'screen' } }]), '2026-12-14')).not.toContain('N2')
@@ -247,6 +247,41 @@ describe('dismissal persistence through the store (reload from disk)', () => {
     // a message sent after it anchors a new cycle for the application: the dismissal does not block what comes next
     await store.appendEvent(root, id, { type: 'message_sent', date: '2026-12-14', data: { via: 'email' } }, { now })
     expect(nudges(reload(id), '2026-12-14', settings)).toEqual([])
-    expect(nudges(reload(id), '2027-01-10', settings).map((n) => n.rule)).toContain('N2')
+    expect(nudges(reload(id), '2027-02-01', settings).map((n) => n.rule)).toContain('N2')
+  })
+})
+
+describe('the thresholds are settings (owner decision 2026-12-14)', () => {
+  it('default to 7 / 30 / 1 / 7 / 2, and a settings file without the keys reads the defaults and is valid', () => {
+    expect(reminderDays({})).toEqual({ noReply: 7, ghost: 30, thankYou: 1, nextSteps: 7, deadline: 2 })
+    expect(reminderDays(defaultSettings())).toEqual(reminderDays({}))
+    const old = defaultSettings()
+    for (const key of Object.keys(DAY_SETTINGS)) delete old[key]
+    expect(settingsProblem(old)).toBeNull()
+    expect(reminderDays(old).ghost).toBe(30)
+    expect(settingsProblem({ ...defaultSettings(), reminderGhostDays: 0 })).toMatch(/reminderGhostDays/)
+  })
+  it('nudges() reads them: the ghost suggestion waits for 30 days by default and follows a changed value', () => {
+    const a = app('2026-11-10') // 34 days on 2026-12-14
+    const young = app('2026-11-24') // 20 days
+    expect(rules(a, '2026-12-14')).toContain('N2')
+    expect(rules(young, '2026-12-14')).not.toContain('N2')
+    expect(rules(young, '2026-12-14', { ...settings, reminderGhostDays: 20 })).toContain('N2')
+    expect(rules(app('2026-12-10'), '2026-12-14', { ...settings, reminderNoReplyDays: 3 })).toEqual(['N1'])
+    expect(rules(app('2026-12-10'), '2026-12-14', { ...settings, reminderNoReplyDays: 5 })).toEqual([])
+  })
+  it('the server saves a valid value, refuses the rest, and logs the change', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'days-'))
+    try {
+      const at = () => new Date('2026-12-14T09:00:00.000Z')
+      for (const [key, bad] of [['reminderNoReplyDays', 0], ['reminderGhostDays', 366], ['reminderThankYouDays', 1.5], ['reminderNextStepsDays', '7'], ['reminderDeadlineDays', 31], ['reminderGhostDays', null], ['reminderRuleN9', 3]]) {
+        await expect(Promise.resolve().then(() => store.changeSettings(root, { [key]: bad }, { now: at }))).rejects.toThrow()
+      }
+      const saved = await store.changeSettings(root, { reminderGhostDays: 45, reminderThankYouDays: 0 }, { now: at })
+      expect(saved.settings).toMatchObject({ reminderGhostDays: 45, reminderThankYouDays: 0, reminderNoReplyDays: 7, closedAfterDays: 7 })
+      expect(saved.settings.changes.map((c) => [c.key, c.old, c.new])).toEqual([['reminderGhostDays', 30, 45], ['reminderThankYouDays', 1, 0]])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 })

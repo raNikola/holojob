@@ -19,12 +19,26 @@ import {
 } from './applicationEnums.js'
 
 export const SETTINGS_VERSION = 1
-/** Days a Rejected or Ghosted application stays a board column after its last outcome change (owner brief 2026-12-14). */
-export const DEFAULT_CLOSED_AFTER_DAYS = 7
-export const MAX_CLOSED_AFTER_DAYS = 365
-export const isClosedAfterDays = (value) => Number.isInteger(value) && value >= 0 && value <= MAX_CLOSED_AFTER_DAYS
-/** The setting, 7 when it is missing or not a whole number 0..365 (a settings file written before it existed has none). */
-export const closedAfterDays = (settings) => (isClosedAfterDays(settings?.closedAfterDays) ? settings.closedAfterDays : DEFAULT_CLOSED_AFTER_DAYS)
+/**
+ * The whole-number day settings of the tracker (owner briefs 2026-12-14), labelled in Settings by what they do. A settings file written
+ * before a key existed has none: that is valid and reads as the default. Closed days: how long a Rejected or Ghosted application stays a
+ * board column after its last outcome change.
+ */
+export const DAY_SETTINGS = {
+  closedAfterDays: { def: 7, min: 0, max: 365, label: 'Keep Rejected and Ghosted on the board for (days)' },
+  reminderNoReplyDays: { def: 7, min: 1, max: 365, label: 'Remind me to follow up when there is no reply after applying (days)' },
+  reminderGhostDays: { def: 30, min: 1, max: 365, label: 'Suggest marking as ghosted after silence (days)' },
+  reminderThankYouDays: { def: 1, min: 0, max: 30, label: 'Remind me to send a thank-you after an interview (days)' },
+  reminderNextStepsDays: { def: 7, min: 1, max: 365, label: 'Remind me to ask about next steps after an interview (days)' },
+  reminderDeadlineDays: { def: 2, min: 0, max: 30, label: 'Warn me before an assignment or offer deadline (days)' },
+}
+export const isDaySetting = (key, value) => Boolean(DAY_SETTINGS[key]) && Number.isInteger(value) && value >= DAY_SETTINGS[key].min && value <= DAY_SETTINGS[key].max
+export const daySetting = (settings, key) => (isDaySetting(key, settings?.[key]) ? settings[key] : DAY_SETTINGS[key].def)
+export const dayRangeText = (key) => `a whole number ${DAY_SETTINGS[key].min}..${DAY_SETTINGS[key].max}`
+export const DEFAULT_CLOSED_AFTER_DAYS = DAY_SETTINGS.closedAfterDays.def
+export const MAX_CLOSED_AFTER_DAYS = DAY_SETTINGS.closedAfterDays.max
+export const isClosedAfterDays = (value) => isDaySetting('closedAfterDays', value)
+export const closedAfterDays = (settings) => daySetting(settings, 'closedAfterDays')
 export const MAX_CHANGES = 50
 
 const FIXED_LABELS = {
@@ -49,7 +63,7 @@ export function defaultSettings() {
     updatedAt: null,
     trackingEnabled: true,
     followUpReminders: true,
-    closedAfterDays: DEFAULT_CLOSED_AFTER_DAYS,
+    ...Object.fromEntries(Object.entries(DAY_SETTINGS).map(([key, spec]) => [key, spec.def])),
     stages: { work: DEFAULT_WORK_STAGES.map((s) => ({ ...s })) },
     changes: [],
   }
@@ -62,7 +76,9 @@ export function settingsProblem(settings) {
   if (typeof settings.trackingEnabled !== 'boolean') return 'trackingEnabled must be true or false'
   if (typeof settings.followUpReminders !== 'boolean') return 'followUpReminders must be true or false'
   // a file written before this setting has none: that is allowed and reads as the default
-  if (settings.closedAfterDays !== undefined && !isClosedAfterDays(settings.closedAfterDays)) return `closedAfterDays must be a whole number 0..${MAX_CLOSED_AFTER_DAYS}`
+  for (const key of Object.keys(DAY_SETTINGS)) {
+    if (settings[key] !== undefined && !isDaySetting(key, settings[key])) return `${key} must be ${dayRangeText(key)}`
+  }
   const work = settings.stages?.work
   if (!Array.isArray(work)) return 'stages.work must be a list'
   const keys = new Set()

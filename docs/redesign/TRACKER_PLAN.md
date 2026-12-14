@@ -1001,13 +1001,13 @@ writes a backup first, as the migration does.
 ## 5. Follow-up nudges (deterministic, no AI)
 
 `nudges(app, today)` is a pure function over the folded application. `today` is passed in, as a date in the server's
-local zone, `Europe/Belgrade`. Thresholds are code constants and are counted in calendar days.
+local zone, `Europe/Belgrade`. Thresholds are settings (Settings > Applications; defaults in the table below, N2 30 days since 2026-12-14) and are counted in calendar days.
 
 | Rule | Fires when | Nudge |
 |---|---|---|
 | N0 explicit | an open `follow_up_set` with `dueDate <= today` and no later `follow_up_done` | "Follow-up due" (wins over N1-N5) |
 | N1 no response | applied 7 days ago or more with no activity since (the activity set below) | "No reply in N days: follow up" |
-| N2 ghost check | no activity for 21 days in any open stage | "Consider marking as ghosted" (only a suggestion) |
+| N2 ghost check | no activity for 30 days in any open stage (setting, default 30; was 21) | "Consider marking as ghosted" (only a suggestion) |
 | N3 post-interview | `stage_changed` to a stage with `interview: true` (1.6), with no `message_sent` within 1 day | "Send a thank-you" |
 | N4 stalled after interview | current stage has `interview: true`, no activity for 7 days | "Ask about next steps" |
 | N5 deadlines | `assignment_due` or `offer_deadline` within 2 days, or past and not followed by a stage later in the registry order or an outcome | "Assignment due ..." / "Offer deadline ..." |
@@ -1043,7 +1043,7 @@ Revised:
 ### 5.1 As built (2026-12-14, owner brief)
 
 `src/modules/applications/nudges.js`: `nudges()`, `nextAction()`, `dueNow()`, `doneEvent()`, `snoozeEvent()`. Pure, no event ever written by them; no
-`next_action_set` event and no manual next action. Order N0, N5, N3, N4, N1, N2 (unchanged); the 21-day ghost check rides on the
+`next_action_set` event and no manual next action. Order N0, N5, N3, N4, N1, N2 (unchanged); the ghost check (30 days by default) rides on the
 entry as a second line (`ghostCheck`) and is its own entry only when nothing above it fires. It never sets an outcome and has no button.
 - **Days:** the local calendar day of the browser (`localDay.js`), not UTC. Overdue = due date before today; due today is its own group;
   a deadline within two days (N5) is "Coming up". The badge counts overdue + due today. Suggestions (N2) and "Coming up" are listed, not counted.
@@ -1406,7 +1406,7 @@ The owner decided these on 2026-10-28. They are also recorded in the [DECISIONS.
 | 1 | **Master storage** is the server file `data/applications/applications.json`, not localStorage | 1.1, 3.1 |
 | 2 | **A mistaken application is voided only** (`application_voided` event), never physically deleted through the UI | 1.4, 3.1, 6e |
 | 3 | **Ghosted is a suggestion only**, never set automatically | 5 (N2) |
-| 4 | **Nudge thresholds** 7 / 21 / 1 / 7 / 2 days are accepted as code constants | 5 |
+| 4 | **Nudge thresholds** 7 / 21 / 1 / 7 / 2 days are accepted as code constants (superseded 2026-12-14: Settings > Applications, defaults 7 / 30 / 1 / 7 / 2) | 5 |
 | 5 | ~~**Stages** are a fixed enum plus a free label~~ **SUPERSEDED 2026-10-29 by decision 13.** The owner's requirements document ("Application Tracker v1", section 4.3) states that this decision "must be revised because it does not fully represent ApplyPack's configurable Kanban behavior". Kept here as history; nothing in the plan relies on it any more | 1.4, 1.6 |
 | 6 | **Outreach and tailored assets** are out of A2 scope | 2.3, 8 |
 | 7 | **CV copies:** an immutable copy of the CV file that was sent is stored, with its sha256 | 1.1, 1.2, 6a |

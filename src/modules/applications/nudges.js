@@ -11,15 +11,21 @@
 
 import { FIRST_STAGE } from './applicationEnums.js'
 import { addDays, daysBetween, foldApplication, liveEvents } from './foldApplication.js'
-import { workStages } from './stageRegistry.js'
+import { daySetting, workStages } from './stageRegistry.js'
 
-/** Calendar-day thresholds (plan section 5). */
-export const NUDGE_DAYS = {
-  noReply: 7, // N1: the application was the last activity this long ago
-  ghost: 21, // N2: no activity at all this long
-  thankYouWindow: 1, // N3: a thank-you is asked for on the day of the interview stage and the day after
-  stalledAfterInterview: 7, // N4
-  deadlineLead: 2, // N5: shown this many days before the deadline
+/**
+ * The calendar-day thresholds, read from the tracker settings (Settings > Applications; the plan's numbers are only the defaults, and a
+ * settings file without the keys reads them): no reply after applying, silence before the ghost suggestion, the thank-you after an
+ * interview, next steps after an interview, and how many days before a deadline it is warned about.
+ */
+export function reminderDays(settings) {
+  return {
+    noReply: daySetting(settings, 'reminderNoReplyDays'),
+    ghost: daySetting(settings, 'reminderGhostDays'),
+    thankYou: daySetting(settings, 'reminderThankYouDays'),
+    nextSteps: daySetting(settings, 'reminderNextStepsDays'),
+    deadline: daySetting(settings, 'reminderDeadlineDays'),
+  }
 }
 
 /**
@@ -97,6 +103,7 @@ function replay(app, settings) {
 export function nudges(app, today, settings, folded = foldApplication(app)) {
   if (folded.voided || folded.outcome || settings?.followUpReminders === false) return []
   const { lastMessage, n1Broken, deadlines, appliedEventId, followUpEventId, stageEventId, lastActivity } = replay(app, settings)
+  const days = reminderDays(settings)
   const interview = new Set(workStages(settings).filter((s) => s.interview).map((s) => s.key))
   const found = []
 
@@ -106,7 +113,7 @@ export function nudges(app, today, settings, folded = foldApplication(app)) {
   // N5 deadlines: from two days before, until a later stage or an outcome follows. The latest deadline of each kind counts.
   for (const kind of ['assignment', 'offer']) {
     const d = deadlines.filter((x) => x.kind === kind).pop()
-    if (d && !d.passed && daysBetween(today, d.dueDate) <= NUDGE_DAYS.deadlineLead) {
+    if (d && !d.passed && daysBetween(today, d.dueDate) <= days.deadline) {
       found.push(nudge('N5', `${kind === 'assignment' ? 'Assignment due' : 'Offer deadline'} ${d.dueDate}`, d.dueDate, today, '', d.eventId))
     }
   }
@@ -116,23 +123,23 @@ export function nudges(app, today, settings, folded = foldApplication(app)) {
   const lastId = lastActivity && lastActivity.date >= (folded.appliedDate ?? '') ? lastActivity.id : appliedEventId
 
   // N3 thank-you: in an interview stage, no message since the stage was entered, on that day and the next
-  if (interview.has(folded.stage) && folded.stageSince && today <= addDays(folded.stageSince, NUDGE_DAYS.thankYouWindow)
+  if (interview.has(folded.stage) && folded.stageSince && today <= addDays(folded.stageSince, days.thankYou)
     && !(lastMessage && lastMessage >= folded.stageSince)) {
     found.push(nudge('N3', NUDGE_LABELS.N3, folded.stageSince, today, '', stageEventId))
   }
 
   if (last) {
     // N2 ghost check: nothing at all for 21 days, in any open stage. A suggestion only.
-    const ghostOn = addDays(last, NUDGE_DAYS.ghost)
+    const ghostOn = addDays(last, days.ghost)
     if (today >= ghostOn) found.push(nudge('N2', NUDGE_LABELS.N2, ghostOn, today, `No activity for ${daysBetween(last, today)} days`, lastId))
     // N4 stalled after an interview
-    const stalledOn = addDays(last, NUDGE_DAYS.stalledAfterInterview)
+    const stalledOn = addDays(last, days.nextSteps)
     if (interview.has(folded.stage) && today >= stalledOn) found.push(nudge('N4', NUDGE_LABELS.N4, stalledOn, today, `No activity for ${daysBetween(last, today)} days`, lastId))
   }
 
   // N1 no reply: nothing in `ACTIVITY_EVENTS` has happened since applying (a migrated record without a date never fires it)
   if (!n1Broken && folded.appliedDate && folded.stage === FIRST_STAGE) {
-    const noReplyOn = addDays(folded.appliedDate, NUDGE_DAYS.noReply)
+    const noReplyOn = addDays(folded.appliedDate, days.noReply)
     if (today >= noReplyOn) found.push(nudge('N1', NUDGE_LABELS.N1, noReplyOn, today, `No reply in ${daysBetween(folded.appliedDate, today)} days`, appliedEventId))
   }
 

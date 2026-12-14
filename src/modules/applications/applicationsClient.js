@@ -112,7 +112,7 @@ export async function changeStages(op) {
   return result
 }
 
-/** The tracking switch, the reminders switch and the days Rejected / Ghosted stay on the board (`closedAfterDays`). */
+/** The tracking switch, the reminders switch and the whole-number day settings (`DAY_SETTINGS`: Closed days and the reminder thresholds). */
 export async function changeSwitches(body) {
   const result = await request('POST', '/api/applications/settings', body)
   replaceSettings(result)
