@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowRightLeft } from 'lucide-react'
 import Alert from '../ui/Alert'
 import { addEvent, moveApplication } from '../../modules/applications/applicationsClient'
-import { boardFootnote, buildBoard, dropDecision, moveChoices } from '../../modules/applications/boardModel'
+import { boardFootnote, buildBoard, dropDecision, moveDialogWrite } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import SettingsLink from '../settings/SettingsLink'
 import Badge from '../ui/Badge'
@@ -12,6 +13,7 @@ import ClosedList from './ClosedList'
 import SegmentedControl from '../ui/SegmentedControl'
 import FollowUpNotice from './FollowUpNotice'
 import InterviewRoundDialog from './InterviewRoundDialog'
+import MoveDialog from './MoveDialog'
 import { followUpNoticeFor } from '../../modules/applications/outcomeNotice'
 import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
 import { dueNow } from '../../modules/applications/nudges'
@@ -19,7 +21,7 @@ import { nowLocal, todayLocal as today } from '../../modules/applications/localD
 
 const NO_IDS = new Set()
 
-function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onAddRound, onDragStart, onDragEnd }) {
+function Card({ card, settings, busy, error, adClosed, onOpen, onMoveOpen, onAddRound, onDragStart, onDragEnd }) {
   return (
     <li
       draggable={!busy}
@@ -28,10 +30,24 @@ function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onAddRoun
       onDragEnd={onDragEnd}
       className={`rounded-lg border border-stone-200 bg-white p-3 text-sm shadow-sm dark:border-stone-700 dark:bg-stone-900 ${busy ? 'opacity-60' : 'cursor-grab'}`}
     >
-      <button type="button" onClick={() => onOpen(card)} className="block w-full text-left">
-        <span className="block font-medium text-stone-900 dark:text-stone-100">{card.company || '—'}</span>
-        <span className="block text-stone-600 dark:text-stone-400">{card.title || '—'}</span>
-      </button>
+      <div className="flex items-start justify-between gap-2">
+        <button type="button" onClick={() => onOpen(card)} className="block min-w-0 flex-1 text-left">
+          <span className="block font-medium text-stone-900 dark:text-stone-100">{card.company || '—'}</span>
+          <span className="block text-stone-600 dark:text-stone-400">{card.title || '—'}</span>
+        </button>
+        <button
+          type="button"
+          data-move-for={card.appId}
+          disabled={busy}
+          onClick={() => onMoveOpen(card)}
+          aria-label={`Move ${card.company || 'application'}`}
+          title="Move to another stage or outcome"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-stone-300 px-1.5 py-1 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
+        >
+          <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          {busy ? 'Moving…' : 'Move'}
+        </button>
+      </div>
       {adClosed && <p className="mt-1"><span title={AD_CLOSED_NOTE}><Badge variant="low">Ad closed</Badge></span></p>}
       {card.next && (
         <p className={`mt-1 text-xs ${card.next.state === 'due' ? 'font-medium text-amber-700 dark:text-amber-300' : card.next.state === 'upcoming' ? 'font-medium text-teal-700 dark:text-teal-300' : 'text-stone-400 dark:text-stone-500'}`}>
@@ -45,16 +61,6 @@ function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onAddRoun
       {isInterviewStage(settings, card.column) && (
         <button type="button" disabled={busy} onClick={() => onAddRound(card)} className="mt-2 text-xs font-medium text-teal-700 hover:underline disabled:opacity-60 dark:text-teal-300">Add round</button>
       )}
-      <select
-        aria-label={`Move ${card.company || 'application'} to`}
-        value=""
-        disabled={busy}
-        onChange={(e) => e.target.value && onMove(card, e.target.value)}
-        className="mt-2 w-full rounded-md border border-stone-300 px-2 py-1.5 text-xs dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50"
-      >
-        <option value="">{busy ? 'Moving…' : 'Move to…'}</option>
-        {moveChoices(settings, card.column).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
       {error && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{error}</p>}
     </li>
   )
@@ -70,12 +76,24 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   const [overColumn, setOverColumn] = useState(null)
   const [followUp, setFollowUp] = useState(false) // the follow-up email notice, after a saved manual Ghosted or Rejected
   const [segment, setSegment] = useState('active') // Active (the columns), Due now, Closed
+  const [moving, setMoving] = useState(null) // the card whose Move dialog is open
+  const [focusAfter, setFocusAfter] = useState(null) // the appId whose Move button gets the focus back once the dialog is closed and the card is settled
   const [asking, setAsking] = useState(null) // { card, toStage|null }: a move into Interview, or Add round, waiting for the round's name and date and time
 
   const board = useMemo(
     () => (applications.status === 'ready' ? buildBoard(applications.store, applications.settings, nowLocal()) : null),
     [applications.status, applications.store, applications.settings],
   )
+
+  // Focus returns to the card's Move button after its dialog closes. A confirmed move can re-seat the card in another column, so the button
+  // is found by its appId after the render, and only while nothing else holds the focus (a click elsewhere is never overridden).
+  useEffect(() => {
+    if (!focusAfter || moving) return
+    const el = [...document.querySelectorAll('[data-move-for]')].find((b) => b.dataset.moveFor === focusAfter)
+    if (!el || el.disabled) return
+    if (document.activeElement && document.activeElement !== document.body) setFocusAfter(null)
+    else { el.focus(); setFocusAfter(null) }
+  }, [focusAfter, moving, board, busy])
 
   if (applications.status === 'error') return <Alert variant="error" title="The application tracker could not be loaded">{applications.error}</Alert>
   if (!board) return <p className="text-sm text-stone-500">Loading the application tracker…</p>
@@ -92,6 +110,15 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
       return
     }
     await guarded(card, () => moveApplication(card.appId, { toStage, ...(round ? { interviewName: round.name, interviewAt: round.at } : {}) }))
+  }
+
+  const openMove = (card) => setMoving(card)
+  const closeMove = (card) => { setMoving(null); setFocusAfter(card.appId) }
+  // the Move dialog's choice: a stage move (its round, for Interview, was collected in the dialog) or a manual outcome event
+  const confirmMove = (card, choice, round) => {
+    closeMove(card)
+    const write = moveDialogWrite(applications.settings, card, choice, round)
+    guarded(card, () => (write.kind === 'event' ? addEvent(card.appId, write.event) : moveApplication(card.appId, write.body)))
   }
 
   // Add round on a card in the Interview stage: one more `interview_set` event for the stage it is in
@@ -152,6 +179,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
         <SegmentedControl options={segments} value={segment} onChange={setSegment} label="Which part of the board" />
         {footnote && <span className="ml-auto text-xs text-stone-500">{footnote}</span>}
       </div>
+      {moving && <MoveDialog card={moving} settings={applications.settings} onCancel={() => closeMove(moving)} onConfirm={(choice, round) => confirmMove(moving, choice, round)} />}
       {asking && (
         <InterviewRoundDialog
           title={asking.toStage ? 'First interview round' : 'Add round'}
@@ -197,7 +225,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
               </h3>
               <ul className="space-y-2">
                 {column.cards.map((card) => (
-                  <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onMove={handleMove} onAddRound={handleAddRound} onDragStart={handleDragStart} onDragEnd={endDrag} />
+                  <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onMoveOpen={openMove} onAddRound={handleAddRound} onDragStart={handleDragStart} onDragEnd={endDrag} />
                 ))}
               </ul>
             </section>
