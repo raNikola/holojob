@@ -23,9 +23,9 @@ const MESSAGES = {
   failed: 'The ad could not be re-scored. Its saved score is unchanged.',
 }
 
-/** @returns {Promise<{ ok: true, job: object } | { ok: false, reason: string, message: string }>} */
+/** @returns {Promise<{ ok: true, job: object, stored: boolean } | { ok: false, reason: string, message: string }>} */
 export async function pasteDescription(jobId, text, { fetchFn = globalThis.fetch } = {}) {
-  if (!getStoredJob(jobId)) return { ok: false, reason: 'missing', message: 'The ad is no longer in your list.' }
+  // No browser-list check: an ad only the server's ledger holds is pasted too, and the server's own `not_in_history` answers for an unknown id.
   let status = 0
   let data = {}
   try {
@@ -39,6 +39,9 @@ export async function pasteDescription(jobId, text, { fetchFn = globalThis.fetch
     const reason = status === 0 ? 'unreachable' : MESSAGES[data.error] ? data.error : MESSAGES[data.field] ? data.field : 'failed'
     return { ok: false, reason, message: MESSAGES[reason] }
   }
+  // Same as the employer refresh: the server already holds the text and the new score. A stored ad gets the scored fields mirrored; an ad only the
+  // server holds is never added to the browser list, so the page re-reads it from the server.
+  if (!getStoredJob(jobId)) return { ok: true, job: data.job, stored: false }
   const patched = patchJob(jobId, scoredPatch(data.job))
-  return patched.ok ? { ok: true, job: patched.job } : { ok: false, reason: 'missing', message: 'The ad is no longer in your list.' }
+  return patched.ok ? { ok: true, job: patched.job, stored: true } : { ok: true, job: data.job, stored: false }
 }

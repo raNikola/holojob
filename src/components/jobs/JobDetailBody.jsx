@@ -89,7 +89,7 @@ export function ConfidenceNote({ job }) {
   )
 }
 
-export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatusChange, includeTracker = true, includeAiTools = true, includeContacts = true, includeTailor = true, includeEmployerRefresh = true, onServerAdChanged }) {
+export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatusChange, includeTracker = true, includeAiTools = true, includeContacts = true, includeTailor = true, includeLedgerTools = true, onServerAdChanged }) {
   const showScores = hasMatchScores([job])
   const derived = useAdDerived(job.jobId, `${job.description?.length ?? 0}:${job.updatedAt ?? ''}`)
   const chips = labelChips(derived?.labels)
@@ -191,8 +191,8 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
       <JobDescription text={job.description} />
 
       <ManualJobSection job={job} onJobUpdated={onJobUpdated} apiAvailable={apiAvailable} />
-      <PasteDescriptionBox job={job} apiAvailable={apiAvailable} />
-      {includeEmployerRefresh && <EmployerRefreshBox job={job} apiAvailable={apiAvailable} onServerAdChanged={onServerAdChanged} />}
+      {includeLedgerTools && <PasteDescriptionBox job={job} apiAvailable={apiAvailable} onServerAdChanged={onServerAdChanged} />}
+      {includeLedgerTools && <EmployerRefreshBox job={job} apiAvailable={apiAvailable} onServerAdChanged={onServerAdChanged} />}
 
       {showScores && (
         <>
