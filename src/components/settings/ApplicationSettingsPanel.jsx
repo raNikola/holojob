@@ -132,7 +132,7 @@ export default function ApplicationSettingsPanel() {
           />
           <span>
             Follow-up reminders
-            <span className="block text-xs text-stone-500">Shows what to do next on the Board and in "Due now" (follow up after 7 days without a reply, thank-you after an interview, stalled, deadlines, your own follow-up dates). In the app only: nothing is sent and nothing is written. Off hides them; switching it on again shows the same reminders.</span>
+            <span className="block text-xs text-stone-500">Shows what to do next on the Board and in "Due now" (follow up after 7 days without a reply, a ghost suggestion after long silence, deadlines, your own follow-up dates). In the app only: nothing is sent and nothing is written. Off hides them; switching it on again shows the same reminders.</span>
           </span>
         </label>
 

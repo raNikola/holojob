@@ -12,11 +12,14 @@ export const RESERVED_STAGE_KEYS = [FIRST_STAGE, ...CLOSED_COLUMNS, UNFILED]
 
 /** Work stages used when the tracker settings file does not exist. */
 export const DEFAULT_WORK_STAGES = [
-  { key: 'screen', label: 'Screen', retired: false, interview: false },
-  { key: 'tech', label: 'Tech', retired: false, interview: true },
-  { key: 'onsite', label: 'Onsite', retired: false, interview: true },
-  { key: 'offer', label: 'Offer', retired: false, interview: false },
+  { key: 'screen', label: 'Screen', retired: false },
+  { key: 'tech', label: 'Tech', retired: false },
+  { key: 'onsite', label: 'Onsite', retired: false },
+  { key: 'offer', label: 'Offer', retired: false },
 ]
+
+/** The one work stage that is an interview stage (owner decision 2026-12-14): fixed by its key, not a per-stage setting. */
+export const INTERVIEW_STAGE = 'interview'
 
 export const MAX_ACTIVE_WORK_STAGES = 10
 export const MAX_STAGE_LABEL = 60
@@ -45,7 +48,9 @@ export const CV_KINDS = ['library', 'tailored', 'external', 'unknown']
 
 export const MESSAGE_VIA = ['email', 'linkedin', 'phone', 'other']
 
-export const NUDGE_RULES = ['N0', 'N1', 'N2', 'N3', 'N4', 'N5']
+/** The rules that can be written now. Stored events of the removed N3 and N4 (thank-you, next steps) are still read and shown. */
+export const NUDGE_RULES = ['N0', 'N1', 'N2', 'N5']
+export const REMOVED_NUDGE_RULES = ['N3', 'N4']
 
 export const CAPTURED_FROM = ['scored_jobs', 'job_history', 'browser', 'csv', 'manual']
 

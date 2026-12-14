@@ -11,6 +11,7 @@ import {
   CLOSED_COLUMNS,
   DEFAULT_WORK_STAGES,
   FIRST_STAGE,
+  INTERVIEW_STAGE,
   MAX_ACTIVE_WORK_STAGES,
   MAX_STAGE_LABEL,
   RESERVED_STAGE_KEYS,
@@ -28,8 +29,6 @@ export const DAY_SETTINGS = {
   closedAfterDays: { def: 7, min: 0, max: 365, label: 'Keep Rejected and Ghosted on the board for (days)' },
   reminderNoReplyDays: { def: 7, min: 1, max: 365, label: 'Remind me to follow up when there is no reply after applying (days)' },
   reminderGhostDays: { def: 30, min: 1, max: 365, label: 'Suggest marking as ghosted after silence (days)' },
-  reminderThankYouDays: { def: 1, min: 0, max: 30, label: 'Remind me to send a thank-you after an interview (days)' },
-  reminderNextStepsDays: { def: 7, min: 1, max: 365, label: 'Remind me to ask about next steps after an interview (days)' },
   reminderDeadlineDays: { def: 2, min: 0, max: 30, label: 'Warn me before an assignment or offer deadline (days)' },
 }
 export const isDaySetting = (key, value) => Boolean(DAY_SETTINGS[key]) && Number.isInteger(value) && value >= DAY_SETTINGS[key].min && value <= DAY_SETTINGS[key].max
@@ -89,9 +88,8 @@ export function settingsProblem(settings) {
     if (keys.has(stage.key)) return `duplicate stage key ${stage.key}`
     keys.add(stage.key)
     if (typeof stage.label !== 'string' || !stage.label.trim()) return `stage ${stage.key} has no label`
-    if (typeof stage.retired !== 'boolean' || typeof stage.interview !== 'boolean') {
-      return `stage ${stage.key} needs retired and interview as true or false`
-    }
+    // an `interview` flag from an older file is ignored (the Interview stage is fixed by its key), never required
+    if (typeof stage.retired !== 'boolean') return `stage ${stage.key} needs retired as true or false`
   }
   if (settings.changes !== undefined && !Array.isArray(settings.changes)) return 'changes must be a list'
   return null
@@ -109,8 +107,8 @@ export function retiredStages(settings) {
   return workStages(settings).filter((s) => s.retired)
 }
 
-/** Whether moving into `key` asks for an interview date and time (the stage's `interview` flag; Settings > Applications). */
-export const isInterviewStage = (settings, key) => workStages(settings).some((s) => s.key === key && s.interview && !s.retired)
+/** Whether moving into `key` asks for an interview round: the fixed Interview stage, while it is on the board. */
+export const isInterviewStage = (settings, key) => key === INTERVIEW_STAGE && activeStages(settings).some((s) => s.key === key)
 
 /** Keys a stage change may name: `applied` and the active work stages. */
 export function selectableStageKeys(settings) {
@@ -179,12 +177,6 @@ function requireUniqueLabel(settings, label, exceptKey) {
   if (clash) throw new RegistryError(409, `A stage labelled "${clash.label}" already exists`, { key: clash.key })
 }
 
-function optionalFlag(value) {
-  if (value === undefined) return undefined
-  if (typeof value !== 'boolean') throw new RegistryError(400, 'interview must be true or false')
-  return value
-}
-
 /**
  * Apply one registry operation to `settings`. Returns { work, change } where `work` is the new
  * ordered list and `change` the entry for the settings log, or `change: null` when nothing changes
@@ -208,29 +200,19 @@ export function applyStageOperation(settings, op, openCount = () => 0) {
         throw new RegistryError(400, `At most ${MAX_ACTIVE_WORK_STAGES} work stages`)
       }
       const key = keyForLabel(label, settings)
-      work.push({ key, label, retired: false, interview: optionalFlag(op.interview) ?? false })
+      work.push({ key, label, retired: false })
       return { settings: next, change: { action: 'add', key, old: null, new: label } }
     }
     case 'rename': {
       const stage = requireWorkStage(settings, op.key)
       if (stage.retired) throw new RegistryError(400, 'Restore a retired stage before renaming it')
-      const interview = optionalFlag(op.interview)
-      if (op.label === undefined && interview === undefined) {
-        throw new RegistryError(400, 'rename needs a label or an interview flag')
-      }
-      const label = op.label === undefined ? stage.label : cleanLabel(op.label)
+      if (op.interview !== undefined) throw new RegistryError(400, 'The interview mark is fixed: only the Interview stage is one')
+      if (op.label === undefined) throw new RegistryError(400, 'rename needs a label')
+      const label = cleanLabel(op.label)
       requireUniqueLabel(settings, label, stage.key)
-      const target = find(stage.key)
-      const before = { label: stage.label, interview: stage.interview }
-      target.label = label
-      if (interview !== undefined) target.interview = interview
-      if (target.label === before.label && target.interview === before.interview) return { settings, change: null }
-      return {
-        settings: next,
-        change: target.label !== before.label
-          ? { action: 'rename', key: stage.key, old: before.label, new: label }
-          : { action: 'interview', key: stage.key, old: before.interview, new: target.interview },
-      }
+      if (label === stage.label) return { settings, change: null }
+      find(stage.key).label = label
+      return { settings: next, change: { action: 'rename', key: stage.key, old: stage.label, new: label } }
     }
     case 'move': {
       const stage = requireWorkStage(settings, op.key)
@@ -247,6 +229,7 @@ export function applyStageOperation(settings, op, openCount = () => 0) {
     case 'retire': {
       const stage = requireWorkStage(settings, op.key)
       if (stage.retired) throw new RegistryError(400, 'The stage is already retired')
+      if (stage.key === INTERVIEW_STAGE) throw new RegistryError(400, 'The Interview stage is fixed and cannot be retired')
       if (activeStages(settings).length <= 1) throw new RegistryError(400, 'The last work stage cannot be retired')
       const count = openCount(stage.key)
       if (count > 0) {

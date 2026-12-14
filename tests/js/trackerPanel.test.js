@@ -109,12 +109,12 @@ describe('panel writes go to the store only', () => {
     clock = new Date('2026-11-05T10:00:00.000Z')
     const draft = {
       ...draftFrom(cache().store.applications[appId]),
-      stage: 'tech', interviewAt: '2026-11-02T10:00', appliedDate: '2026-10-30', followUpDate: '2026-11-12',
+      stage: 'tech', appliedDate: '2026-10-30', followUpDate: '2026-11-12',
       recruiterName: 'Jane Doe', recruiterEmail: 'jane@acme.example', recruiterLinkedIn: '', newNote: 'Intro call went well',
     }
     expect(await saveDraft(appId, draft)).toBe(5)
     const app = store.loadStore(root).applications[appId]
-    expect(app.events.map((e) => e.type)).toEqual(['applied', 'stage_changed', 'interview_set', 'applied_date_corrected', 'follow_up_set', 'contact_added', 'note_added'])
+    expect(app.events.map((e) => e.type)).toEqual(['applied', 'stage_changed', 'applied_date_corrected', 'follow_up_set', 'contact_added', 'note_added'])
     expect(cache().store.applications[appId]).toEqual(app)
     expect(foldApplication(app)).toMatchObject({ stage: 'tech', appliedDate: '2026-10-30', followUpDate: '2026-11-12' })
 
@@ -200,7 +200,7 @@ describe('an edit after the migration survives', () => {
     await client.refreshApplications()
     const appId = `mig-${LEGACY}`
     clock = new Date('2026-11-06T10:00:00.000Z')
-    await saveDraft(appId, { ...draftFrom(cache().store.applications[appId]), stage: 'onsite', interviewAt: '2026-11-02T10:00', newNote: 'edited after the migration' })
+    await saveDraft(appId, { ...draftFrom(cache().store.applications[appId]), stage: 'onsite', newNote: 'edited after the migration' })
     const bytes = storeBytes()
 
     // a re-import that lacks the job, then one that carries it changed
@@ -216,7 +216,7 @@ describe('an edit after the migration survives', () => {
     expect(run.counts).toMatchObject({ created: 0, alreadyMigrated: 1 })
     expect(storeBytes()).toEqual(bytes)
     const app = store.loadStore(root).applications[appId]
-    expect(app.events.map((e) => e.type).slice(-3)).toEqual(['stage_changed', 'interview_set', 'note_added'])
+    expect(app.events.map((e) => e.type).slice(-2)).toEqual(['stage_changed', 'note_added'])
     expect(app.events.at(-1).data.text).toBe('edited after the migration')
     expect(applicationsForJob(store.loadStore(root), LEGACY)).toHaveLength(1)
   })
@@ -291,7 +291,7 @@ describe('what the older screens read', () => {
   it('derives the old tracking shape from the store, and voided means no tracking', async () => {
     const job = slim(FRESH)
     const appId = (await markApplied(job, cache(), form())).application.id
-    await saveDraft(appId, { ...draftFrom(cache().store.applications[appId]), stage: 'tech', interviewAt: '2026-11-02T10:00', followUpDate: '2020-01-01', recruiterName: 'Jane', newNote: 'a' })
+    await saveDraft(appId, { ...draftFrom(cache().store.applications[appId]), stage: 'tech', followUpDate: '2020-01-01', recruiterName: 'Jane', newNote: 'a' })
     await client.addEvent(appId, { type: 'note_added', data: { text: 'b' } })
     const tracking = trackingFromApplication(cache().store.applications[appId], cache().settings)
     expect(tracking).toMatchObject({ applied: true, appliedDate: '2026-11-01', applicationUrl: 'https://acme.example/apply', recruiterName: 'Jane', notes: 'a\nb', followUpDate: '2020-01-01', interviewStage: 'Tech' })

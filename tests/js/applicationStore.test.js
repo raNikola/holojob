@@ -197,11 +197,12 @@ describe('data integrity', () => {
     const id = (await create()).json.application.id
     let prev = (await getStore()).applications[id]
     const bodies = [
-      { type: 'stage_changed', data: { stage: 'offer' } },
+      { type: 'stage_changed', data: { stage: 'screen' } },
       { type: 'note_added', data: { text: 'Call went well' } },
       { type: 'contact_added', data: { role: 'recruiter', name: 'Ana Example', email: 'ana@example.com' } },
       { type: 'message_sent', data: { via: 'email', contactId: 'c1' } },
       { type: 'follow_up_set', data: { dueDate: '2026-11-10' } },
+      { type: 'stage_changed', data: { stage: 'tech' } },
     ]
     for (const body of bodies) {
       expect((await addEvent(id, body)).status).toBe(201)
@@ -426,7 +427,7 @@ describe('void and restore', () => {
   async function voidedFixture() {
     clock = new Date('2026-11-20T09:00:00.000Z')
     const v = (await create({ attempt: { appliedDate: '2026-11-01' } })).json.application.id
-    await move(v, { toStage: 'tech', date: '2026-11-05', interviewAt: '2026-11-05T10:00' })
+    await addEvent(v, { type: 'stage_changed', date: '2026-11-05', data: { stage: 'tech' } })
     await addEvent(v, { type: 'outcome_set', date: '2026-11-12', data: { outcome: 'offer_accepted' } })
     await addEvent(v, { type: 'follow_up_set', date: '2026-11-12', data: { dueDate: '2026-11-19' } })
     const s = (await create({
@@ -441,8 +442,8 @@ describe('void and restore', () => {
   it('a voided application is kept with its history and counts nowhere', async () => {
     const { v, s, withoutVoid } = await voidedFixture()
     const all = (await getStore()).applications
-    expect(all[v].events).toHaveLength(6)
-    expect(all[v].events.slice(0, 5)).toEqual(withoutVoid.events)
+    expect(all[v].events).toHaveLength(5)
+    expect(all[v].events.slice(0, 4)).toEqual(withoutVoid.events)
     expect(() => store.assertAppendOnly(withoutVoid, all[v])).not.toThrow()
     expect(activeIds({ applications: all })).toEqual([s])
     expect(stats(Object.values(all))).toEqual(stats([all[s]]))
@@ -465,8 +466,8 @@ describe('void and restore', () => {
     expect(Object.keys(all)).toHaveLength(2)
     expect(all[v].posting).toEqual(voided.posting)
     expect(all[v].attempt).toEqual(voided.attempt)
-    expect(all[v].events.slice(0, 6)).toEqual(voided.events)
-    expect(all[v].events[6].type).toBe('application_restored')
+    expect(all[v].events.slice(0, 5)).toEqual(voided.events)
+    expect(all[v].events[5].type).toBe('application_restored')
     expect(() => store.assertAppendOnly(voided, all[v])).not.toThrow()
     expect(activeIds({ applications: all }).filter((id) => id === v)).toHaveLength(1)
     expect(stats(Object.values(all))).toEqual(stats([all[s], withoutVoid]))
@@ -503,7 +504,7 @@ describe('void and restore', () => {
 
   it('a correction is an event, not a rewrite', async () => {
     const id = (await create()).json.application.id
-    await addEvent(id, { type: 'stage_changed', data: { stage: 'offer' } })
+    await addEvent(id, { type: 'stage_changed', data: { stage: 'onsite' } })
     expect((await addEvent(id, { type: 'event_voided', data: { eventId: `${id}:2`, reason: 'wrong app' } })).status).toBe(201)
     const app = (await getStore()).applications[id]
     expect(app.events.map((e) => e.type)).toEqual(['applied', 'stage_changed', 'event_voided'])
@@ -715,10 +716,10 @@ describe('stage registry', () => {
     expect(status).toBe(200)
     expect(json.settings).toMatchObject({ trackingEnabled: true, followUpReminders: true })
     expect(json.settings.stages.work).toEqual([
-      { key: 'screen', label: 'Screen', retired: false, interview: false },
-      { key: 'tech', label: 'Tech', retired: false, interview: true },
-      { key: 'onsite', label: 'Onsite', retired: false, interview: true },
-      { key: 'offer', label: 'Offer', retired: false, interview: false },
+      { key: 'screen', label: 'Screen', retired: false },
+      { key: 'tech', label: 'Tech', retired: false },
+      { key: 'onsite', label: 'Onsite', retired: false },
+      { key: 'offer', label: 'Offer', retired: false },
     ])
     expect(json.counts).toEqual({ applied: 0, screen: 0, tech: 0, onsite: 0, offer: 0, rejected: 0, ghosted: 0, closed: 0, unfiled: 0 })
     await stageOp({ op: 'move', key: 'screen', dir: 'up' })
@@ -727,9 +728,9 @@ describe('stage registry', () => {
 
   it('rename keeps every reference', async () => {
     const open = (await create()).json.application.id
-    await move(open, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    await move(open, { toStage: 'tech' })
     const closed = (await createOther(1)).json.application.id
-    await move(closed, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    await move(closed, { toStage: 'tech' })
     await move(closed, { toStage: 'rejected' })
     const before = storeBytes()
     const foldedBefore = [await foldedOf(open), await foldedOf(closed)]
@@ -749,13 +750,13 @@ describe('stage registry', () => {
 
   it('add and reorder change no application', async () => {
     const id = (await create()).json.application.id
-    await move(id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'onsite' })
     const before = storeBytes()
     const foldedBefore = await foldedOf(id)
 
     const added = await stageOp({ op: 'add', label: 'Take-home' })
     expect(added.status).toBe(200)
-    expect(added.json.settings.stages.work.at(-1)).toEqual({ key: 'take_home', label: 'Take-home', retired: false, interview: false })
+    expect(added.json.settings.stages.work.at(-1)).toEqual({ key: 'take_home', label: 'Take-home', retired: false })
     for (let i = 0; i < 3; i += 1) expect((await stageOp({ op: 'move', key: 'take_home', dir: 'up' })).status).toBe(200)
     expect(activeKeys((await getSettings()).settings)).toEqual(['screen', 'take_home', 'tech', 'onsite', 'offer'])
     expect(storeBytes()).toEqual(before)
@@ -769,9 +770,9 @@ describe('stage registry', () => {
 
   it('retire refuses an occupied column and keeps the label for closed applications', async () => {
     const open = (await create()).json.application.id
-    await move(open, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
+    await move(open, { toStage: 'onsite' })
     const closed = (await createOther(1)).json.application.id
-    await move(closed, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
+    await move(closed, { toStage: 'onsite' })
     await move(closed, { toStage: 'rejected' })
     await stageOp({ op: 'rename', key: 'screen', label: 'Recruiter call' })
     const settingsBefore = settingsBytes()
@@ -795,7 +796,7 @@ describe('stage registry', () => {
 
   it('a voided or closed application does not block a retire', async () => {
     const id = (await create()).json.application.id
-    await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'tech' })
     await addEvent(id, { type: 'application_voided', data: { reason: 'mistake' } })
     expect((await stageOp({ op: 'retire', key: 'tech' })).status).toBe(200)
   })
@@ -803,7 +804,7 @@ describe('stage registry', () => {
   it('retire races a move: never an open application on a retired stage', async () => {
     const id = (await create()).json.application.id
     for (let i = 0; i < 50; i += 1) {
-      const [moved, retired] = await Promise.all([move(id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' }), stageOp({ op: 'retire', key: 'onsite' })])
+      const [moved, retired] = await Promise.all([move(id, { toStage: 'onsite' }), stageOp({ op: 'retire', key: 'onsite' })])
       expect([moved.status, retired.status].sort()).toEqual(retired.status === 200 ? [200, 400] : [200, 409])
       const { settings } = await getSettings()
       const folded = await foldedOf(id)
@@ -823,7 +824,7 @@ describe('stage registry', () => {
 
   it('unretire brings a stage back at the end with its label', async () => {
     const id = (await create()).json.application.id
-    await move(id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'onsite' })
     await move(id, { toStage: 'ghosted' })
     const storeBefore = storeBytes()
     expect((await stageOp({ op: 'retire', key: 'onsite' })).status).toBe(200)
@@ -885,13 +886,13 @@ describe('stage registry', () => {
     expect((await stageOp({ op: 'add', label: 'One too many' })).status).toBe(400)
   })
 
-  it('the interview flag is set per stage and only on that stage', async () => {
-    const res = await stageOp({ op: 'rename', key: 'screen', interview: true })
-    expect(res.json.settings.stages.work.map((s) => [s.key, s.interview])).toEqual([
-      ['screen', true], ['tech', true], ['onsite', true], ['offer', false],
-    ])
-    expect(res.json.settings.stages.work[0].label).toBe('Screen')
-    expect(res.json.settings.changes.at(-1)).toMatchObject({ action: 'interview', key: 'screen', old: false, new: true })
+  it('the interview mark is fixed: no operation sets it, a flag in an older file is ignored, and the Interview stage cannot be retired', async () => {
+    expect((await stageOp({ op: 'rename', key: 'screen', interview: true })).status).toBe(400)
+    expect((await stageOp({ op: 'add', label: 'Panel', interview: true })).status).toBe(200)
+    expect((await getSettings()).settings.stages.work.some((s) => s.interview !== undefined)).toBe(false)
+    // the one Interview stage: refuse to retire it
+    expect((await stageOp({ op: 'add', label: 'Interview' })).status).toBe(200)
+    expect((await stageOp({ op: 'retire', key: 'interview' })).status).toBe(400)
   })
 
   it('a stage change names the active registry only', async () => {
@@ -911,7 +912,7 @@ describe('stage registry', () => {
 
   it('unfiled catches an open application whose stage the registry lacks', async () => {
     const id = (await create()).json.application.id
-    await move(id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'onsite' })
     fs.writeFileSync(settingsFile(), JSON.stringify({
       version: 1, updatedAt: null, trackingEnabled: true, followUpReminders: true, changes: [],
       stages: { work: [{ key: 'screen', label: 'Screen', retired: false, interview: false }, { key: 'offer', label: 'Offer', retired: false, interview: false }] },
@@ -932,7 +933,7 @@ describe('stage registry', () => {
       for (const res of [
         await create({ jobId: OTHER_BOARD_JOB.jobId }),
         await addEvent(id, { type: 'note_added', data: { text: 'x' } }),
-        await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' }),
+        await move(id, { toStage: 'tech' }),
         await stageOp({ op: 'add', label: 'X' }),
         await call('POST', '/api/applications/settings', { trackingEnabled: false }),
         await call('GET', '/api/applications/settings'),
@@ -978,7 +979,7 @@ describe('tracking switch', () => {
     const refused = [
       await create({ jobId: OTHER_BOARD_JOB.jobId }),
       await addEvent(id, { type: 'note_added', data: { text: 'x' } }),
-      await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' }),
+      await move(id, { toStage: 'tech' }),
       await stageOp({ op: 'add', label: 'X' }),
     ]
     for (const res of refused) {
@@ -1031,20 +1032,20 @@ describe('tracking switch', () => {
   it('the interview flag creates nothing but the move events', async () => {
     const id = (await create()).json.application.id
     const before = dataTree()
-    expect((await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(200)
-    expect((await move(id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })).status).toBe(200)
+    expect((await move(id, { toStage: 'tech' })).status).toBe(200)
+    expect((await move(id, { toStage: 'onsite' })).status).toBe(200)
     const after = dataTree()
     expect(Object.keys(after)).toEqual(Object.keys(before))
     const changed = Object.keys(after).filter((name) => after[name] !== before[name])
     expect(changed).toEqual(['data/applications/applications.json'])
     expect(fs.existsSync(path.join(root, 'data/calendar'))).toBe(false)
     expect(fs.existsSync(path.join(root, 'data/interviews'))).toBe(false)
-    expect((await eventTypes(id))).toEqual(['applied', 'stage_changed', 'interview_set', 'stage_changed', 'interview_set'])
+    expect((await eventTypes(id))).toEqual(['applied', 'stage_changed', 'stage_changed'])
   })
 
   it('a restart reloads the same store and settings', async () => {
     const id = (await create()).json.application.id
-    await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'tech' })
     await stageOp({ op: 'rename', key: 'tech', label: 'Technical' })
     const before = {
       store: store.loadStore(root), settings: store.readSettings(root), get: await call('GET', '/api/applications'), bytes: storeBytes(),
@@ -1078,7 +1079,7 @@ describe('tracking switch', () => {
       const created = await store.createApplication(root, createBody(), { now })
       const id = created.application.id
       await store.appendEvent(root, id, { type: 'note_added', data: { text: 'x' } }, { now })
-      await store.moveApplication(root, id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' }, { now })
+      await store.moveApplication(root, id, { toStage: 'tech' }, { now })
       await store.moveApplication(root, id, { toStage: 'rejected' }, { now })
       await store.changeSettings(root, { followUpReminders: false }, { now })
       await store.changeStageRegistry(root, { op: 'add', label: 'Extra' }, { now })
@@ -1096,64 +1097,16 @@ describe('tracking switch', () => {
 
 // --- move and the way back (1.9) ---------------------------------------------------------------
 
-describe('interview date and time (owner decision 2026-12-14)', () => {
-  const AT = '2026-10-20T14:30' // before the clock: a past time is allowed
-
-  it('a move into an interview stage needs a real local date and time; nothing is written without one', async () => {
-    const id = (await create()).json.application.id
-    const before = storeBytes()
-    for (const body of [{ toStage: 'tech' }, { toStage: 'tech', interviewAt: '' }, { toStage: 'tech', interviewAt: '2026-10-20' },
-      { toStage: 'tech', interviewAt: '2026-10-20T25:00' }, { toStage: 'tech', interviewAt: '2026-02-30T10:00' }, { toStage: 'tech', interviewAt: 5 }]) {
-      expect((await move(id, body)).status).toBe(400)
-    }
-    expect(storeBytes()).toEqual(before)
-    // the generic event route cannot bypass it
-    expect((await addEvent(id, { type: 'stage_changed', data: { stage: 'tech' } })).status).toBe(400)
-    expect(storeBytes()).toEqual(before)
-  })
-
-  it('the time is stored append-only next to the stage change, in one save, and creates no calendar or interview record', async () => {
-    const id = (await create()).json.application.id
-    const tree = () => fs.readdirSync(path.join(root, 'data'), { recursive: true }).sort()
-    const filesBefore = tree()
-    const res = await move(id, { toStage: 'tech', interviewAt: AT })
-    expect(res.status).toBe(200)
-    expect(res.json.events.map((e) => [e.type, e.data])).toEqual([['stage_changed', { stage: 'tech' }], ['interview_set', { stage: 'tech', at: AT }]])
-    expect(await foldedOf(id)).toMatchObject({ stage: 'tech', interviewAt: AT })
-    expect(tree()).toEqual(filesBefore)
-  })
-
-  it('a stage that is not an interview refuses a time, and a plain move needs none', async () => {
-    const id = (await create()).json.application.id
-    expect((await move(id, { toStage: 'offer', interviewAt: AT })).status).toBe(400)
-    expect((await move(id, { toStage: 'offer' })).status).toBe(200)
-  })
-
-  it('editing is a new event and a void of the old one; never a rewrite, and not activity', async () => {
-    const id = (await create()).json.application.id
-    await move(id, { toStage: 'tech', interviewAt: AT })
-    const first = (await foldedOf(id)).interviewEventId
-    const bytes = storeBytes()
-    expect((await addEvent(id, { type: 'interview_set', data: { stage: 'tech', at: '2026-10-21T09:00' } })).status).toBe(201)
-    expect((await addEvent(id, { type: 'event_voided', data: { eventId: first, reason: 'interview time changed' } })).status).toBe(201)
-    expect(storeBytes().length).toBeGreaterThan(bytes.length)
-    expect(await foldedOf(id)).toMatchObject({ interviewAt: '2026-10-21T09:00' })
-    // a time for a stage the application is not in, or a malformed one, is refused
-    expect((await addEvent(id, { type: 'interview_set', data: { stage: 'onsite', at: AT } })).status).toBe(400)
-    expect((await addEvent(id, { type: 'interview_set', data: { stage: 'tech', at: 'tomorrow' } })).status).toBe(400)
-  })
-})
-
 describe('move', () => {
   it('writes the events the table names, in one save', async () => {
     const id = (await create()).json.application.id
-    const first = await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    const first = await move(id, { toStage: 'tech' })
     expect(first.status).toBe(200)
-    expect(first.json.events.map((e) => [e.type, e.data])).toEqual([['stage_changed', { stage: 'tech' }], ['interview_set', { stage: 'tech', at: '2026-11-02T10:00' }]])
+    expect(first.json.events.map((e) => [e.type, e.data])).toEqual([['stage_changed', { stage: 'tech' }]])
     expect(first.json.events[0]).toMatchObject({ id: `${id}:2`, seq: 2, source: 'user', date: '2026-11-03', at: clock.toISOString() })
 
     const bytes = storeBytes()
-    const same = await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    const same = await move(id, { toStage: 'tech' })
     expect(same.status).toBe(200)
     expect(same.json).toMatchObject({ changed: false, events: [] })
     expect(storeBytes()).toEqual(bytes)
@@ -1164,7 +1117,7 @@ describe('move', () => {
 
     const other = await move(id, { toStage: 'ghosted' })
     expect(other.json.events.map((e) => e.type)).toEqual(['outcome_cleared', 'outcome_set'])
-    expect(other.json.events.map((e) => e.seq)).toEqual([5, 6])
+    expect(other.json.events.map((e) => e.seq)).toEqual([4, 5])
     expect(other.json.events[0].data.reason).toBe('moved on the board')
     expect(await foldedOf(id)).toMatchObject({ stage: 'tech', outcome: 'ghosted' })
 
@@ -1192,15 +1145,15 @@ describe('move', () => {
   it('refuses a voided application, a bad target and a body with extra fields', async () => {
     const id = (await create()).json.application.id
     const before = storeBytes()
-    for (const body of [{}, { toStage: 'lunch' }, { toStage: 'unfiled' }, { toStage: 'tech', interviewAt: '2026-11-02T10:00', events: [] }, { toStage: 'tech', interviewAt: '2026-11-02T10:00', date: '2026-11-04' }, { toStage: 'tech', interviewAt: '2026-11-02T10:00', date: 'x' }, []]) {
+    for (const body of [{}, { toStage: 'lunch' }, { toStage: 'unfiled' }, { toStage: 'tech', events: [] }, { toStage: 'tech', date: '2026-11-04' }, { toStage: 'tech', date: 'x' }, []]) {
       expect((await move(id, body)).status).toBe(400)
     }
-    expect((await move('app-0000000000000000', { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(404)
-    expect((await move('nope', { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(400)
+    expect((await move('app-0000000000000000', { toStage: 'tech' })).status).toBe(404)
+    expect((await move('nope', { toStage: 'tech' })).status).toBe(400)
     expect(storeBytes()).toEqual(before)
     await addEvent(id, { type: 'application_voided', data: { reason: 'r' } })
     const voided = storeBytes()
-    expect((await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(400)
+    expect((await move(id, { toStage: 'tech' })).status).toBe(400)
     expect(storeBytes()).toEqual(voided)
   })
 
@@ -1208,9 +1161,9 @@ describe('move', () => {
     const id = (await create()).json.application.id
     const before = storeBytes()
     vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('disk full') })
-    expect((await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(500)
+    expect((await move(id, { toStage: 'tech' })).status).toBe(500)
     expect(storeBytes()).toEqual(before)
-    expect((await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(200)
+    expect((await move(id, { toStage: 'tech' })).status).toBe(200)
   })
 
   it('a stage change or outcome on the wrong state is refused', async () => {
@@ -1272,7 +1225,7 @@ describe('closed applications and the way back', () => {
     const { a, b } = await rejectedWithReapply()
     expect((await getStore()).applications[b].attempt.distinctReason).toBe('reapply_after_outcome')
     const before = storeBytes()
-    const viaMove = await move(a, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    const viaMove = await move(a, { toStage: 'tech' })
     expect(viaMove.status).toBe(409)
     expect(viaMove.json.conflictingId).toBe(b)
     const viaEvents = await addEvent(a, { type: 'outcome_cleared', data: { reason: 'r' } })
@@ -1282,7 +1235,7 @@ describe('closed applications and the way back', () => {
     expect(await foldedOf(a)).toMatchObject({ outcome: 'rejected' })
 
     await move(b, { toStage: 'rejected' })
-    expect((await move(a, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(200)
+    expect((await move(a, { toStage: 'tech' })).status).toBe(200)
     expect(await foldedOf(a)).toMatchObject({ outcome: null, stage: 'tech' })
   })
 
@@ -1290,7 +1243,7 @@ describe('closed applications and the way back', () => {
     const a = (await create()).json.application.id
     await move(a, { toStage: 'rejected' })
     expect((await create({ attempt: { channel: 'referral' } })).status).toBe(201)
-    expect((await move(a, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(200)
+    expect((await move(a, { toStage: 'tech' })).status).toBe(200)
   })
 
   it('example 4: a restore that competes is refused and the application stays voided', async () => {
@@ -1311,7 +1264,7 @@ describe('closed applications and the way back', () => {
     const b = (await create()).json.application.id
     expect((await addEvent(a, { type: 'application_restored', data: { reason: 'it was real' } })).status).toBe(201)
     expect(boardColumn(await foldedOf(a), (await getSettings()).settings)).toBe('rejected')
-    const res = await move(a, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    const res = await move(a, { toStage: 'tech' })
     expect(res.status).toBe(409)
     expect(res.json.conflictingId).toBe(b)
   })
@@ -1336,7 +1289,7 @@ describe('closed applications and the way back', () => {
       attempt: { cv: { kind: 'library', cvLibraryId: CV_B } }, newAttempt: { distinctReason: 'resubmitted_new_cv' },
     })).json.application.id
     await move(a, { toStage: 'rejected' })
-    expect((await move(a, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).status).toBe(200)
+    expect((await move(a, { toStage: 'tech' })).status).toBe(200)
     expect(activeIds(await getStore())).toEqual([a, b].sort())
   })
 
@@ -1362,11 +1315,11 @@ describe('fold: stage history and corrections', () => {
     clock = new Date('2026-11-05T10:00:00.000Z')
     await move(id, { toStage: 'screen' })
     clock = new Date('2026-11-10T10:00:00.000Z')
-    await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'tech' })
     clock = new Date('2026-11-20T10:00:00.000Z')
     await move(id, { toStage: 'rejected' })
     clock = new Date('2026-11-25T10:00:00.000Z')
-    await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'tech' })
     const folded = await foldedOf(id)
     expect(folded.stageSince).toBe('2026-11-10')
     expect(folded.stageHistory).toEqual([
@@ -1384,7 +1337,7 @@ describe('fold: stage history and corrections', () => {
     async function tracked() {
       const id = (await create({ attempt: { appliedDate: '2026-11-01' } })).json.application.id
       at('2026-11-05'); await move(id, { toStage: 'screen' })
-      at('2026-11-10'); await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+      at('2026-11-10'); await move(id, { toStage: 'tech' })
       return id
     }
 
@@ -1392,7 +1345,7 @@ describe('fold: stage history and corrections', () => {
       const id = await tracked()
       at('2026-11-20'); await move(id, { toStage: 'rejected' })
       expect(daysInCurrentStage(await foldedOf(id), '2026-11-30')).toBe(10) // closed: ends on the day it closed
-      at('2026-11-25'); await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+      at('2026-11-25'); await move(id, { toStage: 'tech' })
       const folded = await foldedOf(id)
       expect(folded.stageSince).toBe('2026-11-10')
       expect(daysInCurrentStage(folded, '2026-11-30')).toBe(5)
@@ -1401,7 +1354,7 @@ describe('fold: stage history and corrections', () => {
     it('reopening into a different stage counts from the reopen day', async () => {
       const id = await tracked()
       at('2026-11-20'); await move(id, { toStage: 'ghosted' })
-      at('2026-11-25'); await move(id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
+      at('2026-11-25'); await move(id, { toStage: 'onsite' })
       const folded = await foldedOf(id)
       expect(folded.stage).toBe('onsite')
       expect(folded.stageSince).toBe('2026-11-25')
@@ -1425,7 +1378,7 @@ describe('fold: stage history and corrections', () => {
       expect((await addEvent(id, { type: 'outcome_cleared', data: { reason: 'they wrote back' } })).status).toBe(201)
       expect(daysInCurrentStage(await foldedOf(id), '2026-11-30')).toBe(5) // reopened in tech on 11-25
       at('2026-11-27')
-      expect((await addEvent(id, { type: 'stage_changed', data: { stage: 'offer' } })).status).toBe(201)
+      expect((await addEvent(id, { type: 'stage_changed', data: { stage: 'onsite' } })).status).toBe(201)
       const folded = await foldedOf(id)
       expect(folded.stageSince).toBe('2026-11-27')
       expect(daysInCurrentStage(folded, '2026-11-30')).toBe(3)
@@ -1434,7 +1387,7 @@ describe('fold: stage history and corrections', () => {
 
   it('a voided stage change leaves no trace in the history', async () => {
     const id = (await create({ attempt: { appliedDate: '2026-11-01' } })).json.application.id
-    await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'tech' })
     await addEvent(id, { type: 'event_voided', data: { eventId: `${id}:2`, reason: 'wrong card' } })
     const folded = await foldedOf(id)
     expect(folded.stageHistory).toEqual([{ stage: 'applied', from: '2026-11-01', to: null }])
@@ -1467,7 +1420,7 @@ describe('outcomes set through /events', () => {
   for (const outcome of ['rejected', 'ghosted']) {
     it(`${outcome} closes the application: out of the open columns, refusing stage and outcome until reopened`, async () => {
       const id = (await create()).json.application.id
-      await move(id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
+      await move(id, { toStage: 'tech' })
       expect((await getSettings()).counts).toMatchObject({ tech: 1, [outcome]: 0 })
       expect((await addEvent(id, { type: 'outcome_set', data: { outcome } })).status).toBe(201)
 
@@ -1632,7 +1585,7 @@ describe('backup of the stage settings', () => {
 
   it('an open application on a key the board lacks shows under Unfiled after a restore', async () => {
     const id = (await create()).json.application.id
-    await move(id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
+    await move(id, { toStage: 'onsite' })
     fs.writeFileSync(settingsFile(), backupSettings([stage('screen', 'Screen'), stage('offer', 'Offer')]))
     const { settings } = await getSettings()
     expect(boardColumn(await foldedOf(id), settings)).toBe('unfiled')
