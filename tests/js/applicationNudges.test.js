@@ -5,7 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import * as store from '../../scripts/application-store.js'
 import { foldApplication } from '../../src/modules/applications/foldApplication.js'
-import { dismissEvent, doneEvent, doneLabel, dueNow, nextAction, nudges, reminderDays, snoozeEvent } from '../../src/modules/applications/nudges.js'
+import { buildBoard } from '../../src/modules/applications/boardModel.js'
+import { dismissEvent, dismissGhostEvent, doneEvent, ghostEvent, doneLabel, dueNow, nextAction, nudges, reminderDays, snoozeEvent } from '../../src/modules/applications/nudges.js'
 import { overlayTracking, trackingFromApplication } from '../../src/modules/applications/trackingView.js'
 import { isFollowUpDue } from '../../src/modules/jobs/followUps.js'
 import { DAY_SETTINGS, defaultSettings, settingsProblem } from '../../src/modules/applications/stageRegistry.js'
@@ -283,5 +284,48 @@ describe('the thresholds are settings (owner decision 2026-12-14)', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the ghost suggestion is a button, never automatic (owner decision 2026-12-14)', () => {
+  let root
+  const at = new Date('2026-12-14T09:00:00.000Z')
+  const now = () => at
+  beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-')) })
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
+  const file = () => path.join(root, 'data/applications/applications.json')
+  const reload = (id) => JSON.parse(fs.readFileSync(file(), 'utf8')).applications[id]
+
+  it('shows after the threshold, writes nothing by itself, and writes Ghosted only on the click; then Closed follows the days setting', async () => {
+    const { application } = await store.createApplication(root, {
+      requestId: crypto.randomUUID(), posting: { title: 'PM', company: 'Acme', description: 'x' },
+      attempt: { channel: 'linkedin', appliedDate: '2026-11-01', cv: { kind: 'unknown' } },
+    }, { now })
+    const id = application.id
+    const entry = nextAction(reload(id), '2026-12-14', settings)
+    expect(entry).toMatchObject({ rule: 'N1', ghostCheck: expect.any(String), ghostAnchor: `${id}:1` })
+    // looking at it, over and over, writes nothing
+    for (let i = 0; i < 3; i += 1) { nextAction(reload(id), '2026-12-14', settings); dueNow({ applications: { [id]: reload(id) } }, settings, '2026-12-14') }
+    const before = fs.readFileSync(file(), 'utf8')
+    expect(foldApplication(reload(id)).outcome).toBeNull()
+    expect(ghostEvent()).toEqual({ type: 'outcome_set', data: { outcome: 'ghosted' } })
+    expect(dismissGhostEvent(entry)).toEqual({ type: 'nudge_dismissed', data: { rule: 'N2', anchor: `${id}:1` } })
+    expect(fs.readFileSync(file(), 'utf8')).toBe(before)
+    // the click
+    await store.appendEvent(root, id, ghostEvent(), { now })
+    const folded = foldApplication(reload(id))
+    expect(folded).toMatchObject({ outcome: 'ghosted', outcomeDate: '2026-12-14' })
+    expect(nextAction(reload(id), '2026-12-14', settings)).toBeNull()
+    const board = (day) => buildBoard({ applications: { [id]: reload(id) } }, settings, day)
+    expect(board('2026-12-20').columns.find((c) => c.key === 'ghosted').cards).toHaveLength(1)
+    expect(board('2026-12-21').closedList.map((c) => c.outcome)).toEqual(['ghosted'])
+  })
+
+  it('the ghost line can be dismissed on its own, and then does not come back for that silence', () => {
+    const base = app('2026-11-01')
+    const entry = nextAction(base, '2026-12-14', settings)
+    const dismissed = { ...base, events: [...base.events, { id: `${base.id}:2`, seq: 2, type: 'nudge_dismissed', date: '2026-12-14', data: dismissGhostEvent(entry).data }] }
+    expect(nextAction(dismissed, '2026-12-14', settings)).toMatchObject({ rule: 'N1' })
+    expect(nextAction(dismissed, '2026-12-14', settings).ghostCheck).toBeUndefined()
   })
 })

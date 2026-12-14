@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Button from '../ui/Button'
 import Badge from '../ui/Badge'
 import { addEvent } from '../../modules/applications/applicationsClient'
-import { dismissEvent, doneEvent, doneLabel, snoozeEvent } from '../../modules/applications/nudges'
+import { dismissEvent, dismissGhostEvent, doneEvent, doneLabel, ghostEvent, snoozeEvent } from '../../modules/applications/nudges'
 import { addDays } from '../../modules/applications/foldApplication'
 
 const SECTIONS = [
@@ -24,6 +24,8 @@ function Row({ entry, today, onOpen }) {
   const [error, setError] = useState(null)
   const done = doneEvent(entry)
   const dismiss = dismissEvent(entry)
+  const ghostable = entry.rule === 'N2' || Boolean(entry.ghostCheck)
+  const dismissGhost = dismissGhostEvent(entry)
   const snooze = snoozeEvent(entry, until, today)
 
   const write = async (event) => {
@@ -45,11 +47,13 @@ function Row({ entry, today, onOpen }) {
           <span className="block font-medium text-stone-900 dark:text-stone-100">{entry.company || '—'} · {entry.title || '—'}</span>
           <span className="block text-stone-700 dark:text-stone-300">{entry.label}{entry.detail ? ` — ${entry.detail}` : ''}</span>
           <span className="block text-xs text-stone-500">{whenText(entry)}</span>
-          {entry.ghostCheck && <span className="block text-xs text-stone-500">Consider marking as ghosted ({entry.ghostCheck.toLowerCase()}). Nothing is changed for you.</span>}
+          {entry.ghostCheck && <span className="block text-xs text-stone-500">Consider marking as ghosted ({entry.ghostCheck.toLowerCase()}). Nothing is changed unless you click.</span>}
         </button>
         <div className="flex flex-wrap items-center gap-2">
           {done && <Button variant="secondary" disabled={busy} onClick={() => write(done)} title={entry.rule === 'N0' ? 'Marks the follow-up date done' : 'Records the message you sent'}>{doneLabel(entry)}</Button>}
           {dismiss && <Button variant="secondary" disabled={busy} onClick={() => write(dismiss)} title="Hides this reminder for good. Nothing is recorded as sent; a new message, date or stage change can bring a new one.">Not needed</Button>}
+          {ghostable && <Button variant="secondary" disabled={busy} onClick={() => write(ghostEvent())} title="Sets the outcome Ghosted. It stays on the board for the number of days in Settings, then shows under Closed.">Mark as ghosted</Button>}
+          {dismissGhost && <Button variant="ghost" disabled={busy} onClick={() => write(dismissGhost)} title="Hides only the ghost suggestion">Ghost check not needed</Button>}
           <label className="sr-only" htmlFor={`snooze-${entry.appId}-${entry.rule}`}>Snooze until</label>
           <input
             id={`snooze-${entry.appId}-${entry.rule}`} type="date" value={until} min={addDays(today, 1)} onChange={(e) => setUntil(e.target.value)}

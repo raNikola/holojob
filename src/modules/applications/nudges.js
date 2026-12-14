@@ -162,7 +162,7 @@ export function nextAction(app, today, settings, folded = foldApplication(app)) 
   const [first] = found
   if (first) {
     const ghost = found.find((n) => n.rule === 'N2')
-    return { state: 'due', ...first, ...(ghost && first.rule !== 'N2' ? { ghostCheck: ghost.detail } : {}) }
+    return { state: 'due', ...first, ...(ghost && first.rule !== 'N2' ? { ghostCheck: ghost.detail, ghostAnchor: ghost.anchor } : {}) }
   }
   return { state: 'waiting', label: 'Waiting for response', followUpDate: folded.followUpDate ?? null }
 }
@@ -221,3 +221,12 @@ export function snoozeEvent(entry, until, today) {
   if (entry.rule === 'N0') return { type: 'follow_up_set', data: { dueDate: until } }
   return { type: 'nudge_snoozed', data: { rule: entry.rule, until } }
 }
+
+/**
+ * "Mark as ghosted": the Ghosted outcome, as an ordinary `outcome_set`. Only the owner's click on the button sends it; `nudges()` and
+ * `nextAction()` never write anything. After it the Closed rule applies (`closedAfterDays` from this outcome change).
+ */
+export const ghostEvent = () => ({ type: 'outcome_set', data: { outcome: 'ghosted' } })
+
+/** "Not needed" for the ghost line that rides on another entry: the same dismissal, anchored where the ghost check hangs. */
+export const dismissGhostEvent = (entry) => (entry.ghostAnchor ? { type: 'nudge_dismissed', data: { rule: 'N2', anchor: entry.ghostAnchor } } : null)
