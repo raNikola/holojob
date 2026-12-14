@@ -181,7 +181,7 @@ Data shape, API, UI, sequence and migration changes follow in 1.4-1.7, 3, 7 and 
         "previousApplicationId": "<appId>|null",
         "distinctReason": "<distinct reason enum>|null",  // section 6c
         "atApply": {                           // optional, FROZEN (2026-12-14); absent on older records, never backfilled
-          "fit": "<fitCategory>|null", "fitCurrent": "<boolean>|null",   // fitCurrent = the Fit answer was current when applying
+          "fit": "<fitCategory>|null", "fitCurrent": "<0..100>|null",     // the Fit number the list showed when applying (job-ops fit score), no later update
           "match": "<0..100>|null", "matchLabel": "<string>|null",
           "matchBand": "high|main|low|unclear|blocked|null",             // under the owner's thresholds at that moment
           "capturedAt": "<ISO timestamp, set by the server>"

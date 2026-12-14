@@ -31,7 +31,7 @@ export default function FollowUpPanel({ jobs = [], onSelectJob }) {
               <p className="text-xs text-stone-600 dark:text-stone-400">
                 {outreachInfo?.due
                   ? `Outreach follow-up · ${outreachInfo.daysSince} days since last message`
-                  : `CRM follow-up due · ${job.applicationTracking?.followUpDate}`}
+                  : `Follow-up due · ${[job.applicationTracking?.nextAction, job.applicationTracking?.followUpDate].filter(Boolean).join(' · ')}`}
               </p>
             </div>
             <Button variant="ghost" onClick={() => onSelectJob?.(job)}>Open</Button>

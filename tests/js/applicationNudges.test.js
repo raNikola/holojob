@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { doneEvent, dueNow, nextAction, nudges, snoozeEvent } from '../../src/modules/applications/nudges.js'
-import { trackingFromApplication } from '../../src/modules/applications/trackingView.js'
+import { overlayTracking, trackingFromApplication } from '../../src/modules/applications/trackingView.js'
 import { isFollowUpDue } from '../../src/modules/jobs/followUps.js'
 import { defaultSettings } from '../../src/modules/applications/stageRegistry.js'
 import { todayLocal } from '../../src/modules/applications/localDay.js'
@@ -112,6 +112,12 @@ describe('one count', () => {
     expect(dueNow(store, settings, '2026-12-14').count).toBe(1)
     expect(isFollowUpDue(trackingFromApplication(overdue, settings, '2026-12-14'))).toBe(true)
     expect(isFollowUpDue(trackingFromApplication(fresh, settings, '2026-12-14'))).toBe(false)
+  })
+  it('a Jobs row is overlaid from the store, so the badge counts an N1 follow-up that has no follow-up date', () => {
+    const linked = { ...app('2026-11-01'), posting: { jobId: 'a1b2c3d4e5f60718', company: 'Acme', title: 'PM' } }
+    const [row] = overlayTracking([{ jobId: 'a1b2c3d4e5f60718', status: 'new' }], { applications: { [linked.id]: linked } }, settings)
+    expect(row.applicationTracking.followUpDate).toBe('')
+    expect(isFollowUpDue(row.applicationTracking)).toBe(true)
   })
 })
 

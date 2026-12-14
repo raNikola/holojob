@@ -21,7 +21,7 @@ afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 
 describe('attempt.atApply', () => {
   it('is kept on the stored attempt, with capturedAt stamped by the server and a client value refused', async () => {
-    const atApply = { fit: 'Strong', fitCurrent: false, match: 84, matchLabel: 'Good match', matchBand: 'main' }
+    const atApply = { fit: 'Strong', fitCurrent: 77, match: 84, matchLabel: 'Good match', matchBand: 'main' }
     const { application } = await store.createApplication(root, body({ atApply }), { now })
     expect(application.attempt.atApply).toEqual({ ...atApply, capturedAt: '2026-12-14T09:00:00.000Z' })
     const reread = JSON.parse(fs.readFileSync(path.join(root, 'data/applications/applications.json'), 'utf8'))
@@ -31,7 +31,7 @@ describe('attempt.atApply', () => {
 
   it('is left out when the client sends none, and malformed values are refused', async () => {
     expect((await store.createApplication(root, body(), { now })).application.attempt).not.toHaveProperty('atApply')
-    for (const bad of [{ match: 101 }, { match: 'x' }, { matchBand: 'great' }, { fitCurrent: 'no' }, { extra: 1 }]) {
+    for (const bad of [{ match: 101 }, { match: 'x' }, { matchBand: 'great' }, { fitCurrent: true }, { fitCurrent: 101 }, { extra: 1 }]) {
       await expect(store.createApplication(root, body({ atApply: bad }), { now })).rejects.toThrow()
     }
   })
@@ -44,8 +44,8 @@ describe('attempt.atApply', () => {
 
 describe('atApplyOf', () => {
   it('reads Fit, Match and the band under the given thresholds; an ad without them gives nulls', () => {
-    const job = { fitCategory: 'Strong', fitCurrent: true, matchPercent: 80, qualification: 'matched', matchLabel: 'Good' }
-    expect(atApplyOf(job, { high: 90, main: 65 })).toEqual({ fit: 'Strong', fitCurrent: true, match: 80, matchLabel: 'Good', matchBand: 'main' })
+    const job = { fitCategory: 'Strong', matchScore: 77, matchPercent: 80, qualification: 'matched', matchLabel: 'Good' }
+    expect(atApplyOf(job, { high: 90, main: 65 })).toEqual({ fit: 'Strong', fitCurrent: 77, match: 80, matchLabel: 'Good', matchBand: 'main' })
     expect(atApplyOf(job, { high: 75, main: 65 }).matchBand).toBe('high')
     expect(atApplyOf({}, null)).toEqual({ fit: null, fitCurrent: null, match: null, matchLabel: null, matchBand: null })
   })

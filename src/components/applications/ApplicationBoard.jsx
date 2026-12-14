@@ -118,7 +118,9 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   return (
     <div className="space-y-3">
       {board.total === 0 && <p className="text-sm text-stone-600 dark:text-stone-400">No applications in the tracker yet. Open a job and use Mark applied.</p>}
-      <DueNowPanel due={due} today={today()} onOpen={(entry) => handleOpen(entry)} />
+      {applications.settings.followUpReminders === false
+        ? <p className="text-xs text-stone-500">Follow-up reminders are off, so nothing is listed as due. Switch them on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>.</p>
+        : <DueNowPanel due={due} today={today()} onOpen={(entry) => handleOpen(entry)} />}
       <Notify when={notice} token={notice} kind="edited" title="Application">{notice}</Notify>
       <div className="flex gap-3 overflow-x-auto pb-2">
         {board.columns.map((column) => (
