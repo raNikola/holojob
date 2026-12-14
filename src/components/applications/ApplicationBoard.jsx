@@ -9,7 +9,9 @@ import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { Notify } from '../../context/ToastContext'
 import DueNowPanel from './DueNowPanel'
 import ClosedStrip from './ClosedStrip'
+import FollowUpNotice from './FollowUpNotice'
 import InterviewRoundDialog from './InterviewRoundDialog'
+import { followUpNoticeFor } from '../../modules/applications/outcomeNotice'
 import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
 import { dueNow } from '../../modules/applications/nudges'
 import { nowLocal, todayLocal as today } from '../../modules/applications/localDay'
@@ -65,6 +67,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   const [notice, setNotice] = useState(null)
   const [dragging, setDragging] = useState(null)
   const [overColumn, setOverColumn] = useState(null)
+  const [followUp, setFollowUp] = useState(false) // the follow-up email notice, after a saved manual Ghosted or Rejected
   const [asking, setAsking] = useState(null) // { card, toStage|null }: a move into Interview, or Add round, waiting for the round's name and date and time
 
   const board = useMemo(
@@ -97,8 +100,10 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   const guarded = async (card, write) => {
     setBusy((b) => ({ ...b, [card.appId]: true }))
     setErrors((e) => ({ ...e, [card.appId]: null }))
+    setFollowUp(false)
     try {
-      await write()
+      // the notice is decided from the server's answer: a refused or failed write has none
+      if (followUpNoticeFor([await write()])) setFollowUp(true)
     } catch (e) {
       setErrors((prev) => ({ ...prev, [card.appId]: e.message }))
     } finally {
@@ -139,7 +144,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
       {board.total === 0 && <p className="text-sm text-stone-600 dark:text-stone-400">No applications in the tracker yet. Open a job and use Mark applied.</p>}
       {applications.settings.followUpReminders === false
         ? <p className="text-xs text-stone-500">Follow-up reminders are off, so nothing is listed as due. Switch them on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>.</p>
-        : <DueNowPanel due={due} today={today()} onOpen={(entry) => handleOpen(entry)} />}
+        : <DueNowPanel due={due} today={today()} onWritten={(result) => { if (followUpNoticeFor([result])) setFollowUp(true) }} onOpen={(entry) => handleOpen(entry)} />}
       {asking && (
         <InterviewRoundDialog
           title={asking.toStage ? 'First interview round' : 'Add round'}
@@ -154,6 +159,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
           }}
         />
       )}
+      {followUp && <FollowUpNotice onDismiss={() => setFollowUp(false)} />}
       <Notify when={notice} token={notice} kind="edited" title="Application">{notice}</Notify>
       <div className="flex gap-3 overflow-x-auto pb-2">
         {board.columns.map((column) => (

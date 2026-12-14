@@ -10,8 +10,11 @@ import * as client from '../../src/modules/applications/applicationsClient.js'
 import { foldApplication, isActive } from '../../src/modules/applications/foldApplication.js'
 import {
   draftFrom, markApplied, newRequestId, panelMode, planSave, saveDraft, scheduleFollowUp, stageOptions,
-  addRound, editRound, removeRound, restoreApplication, voidApplication,
+  saveDraftDetailed, addRound, editRound, removeRound, restoreApplication, voidApplication,
 } from '../../src/modules/applications/trackerController.js'
+import { FOLLOW_UP_NOTICE, followUpNoticeFor } from '../../src/modules/applications/outcomeNotice.js'
+import { buildBoard } from '../../src/modules/applications/boardModel.js'
+import { ghostEvent } from '../../src/modules/applications/nudges.js'
 import { applicationsForJob, overlayTracking, trackingFromApplication } from '../../src/modules/applications/trackingView.js'
 import { computeJobStats } from '../../src/modules/jobs/jobStats.js'
 import { importJobsFromFile, updateJobRecord } from '../../src/modules/jobs/jobStorage.js'
@@ -379,5 +382,64 @@ describe('interview rounds through the real routes (owner decision 2026-12-14)',
     expect(foldApplication(appOf(id)).interviewAt).toBe('2026-11-10T10:00')
     await expect(addRound(appOf(id), { name: '', at: '2026-11-30T10:00' })).rejects.toThrow()
     await expect(addRound(appOf(id), { name: 'Technical', at: '30.11.2026' })).rejects.toThrow()
+  })
+})
+
+describe('the follow-up email notice (owner decision 2026-12-14)', () => {
+  const applied = async (n = 1) => {
+    const made = await markApplied(slim(id16(`notice-${n}`)), cache(), form())
+    return made.id ?? made.application?.id ?? Object.keys(cache().store.applications).at(-1)
+  }
+  const draftTo = (id, stage) => ({ ...draftFrom(cache().store.applications[id]), stage })
+
+  it('says what it says, and writes nothing on its own', () => {
+    expect(FOLLOW_UP_NOTICE).toBe('Consider sending a short follow-up email before closing this out')
+    expect(followUpNoticeFor([])).toBe(false)
+    expect(followUpNoticeFor(undefined)).toBe(false)
+  })
+
+  it('shows after each manual way to set Ghosted, Rejected or Position closed, from the saved answer', async () => {
+    // the Mark as ghosted button (an event), board drag and Move to (the move route), the Job Details select (a move or an outcome event)
+    const a = await applied(1)
+    expect(followUpNoticeFor([await client.addEvent(a, ghostEvent())])).toBe(true)
+    const b = await applied(2)
+    expect(followUpNoticeFor([await client.moveApplication(b, { toStage: 'rejected' })])).toBe(true)
+    expect(followUpNoticeFor([await client.moveApplication(b, { toStage: 'ghosted' })])).toBe(true) // rejected -> ghosted is a manual outcome change too
+    const c = await applied(3)
+    expect(followUpNoticeFor([await client.moveApplication(c, { toStage: 'ghosted' })])).toBe(true)
+    const d = await applied(4)
+    expect(followUpNoticeFor((await saveDraftDetailed(d, draftTo(d, 'rejected'))).results)).toBe(true)
+    const e = await applied(5)
+    expect(followUpNoticeFor((await saveDraftDetailed(e, draftTo(e, 'outcome:position_closed'))).results)).toBe(true)
+  })
+
+  it('never shows for Withdrawn, Offer declined or Offer accepted, nor for a move that changes nothing', async () => {
+    for (const [n, outcome] of [[6, 'withdrawn'], [7, 'offer_declined'], [8, 'offer_accepted']]) {
+      const id = await applied(n)
+      expect(followUpNoticeFor((await saveDraftDetailed(id, draftTo(id, `outcome:${outcome}`))).results)).toBe(false)
+      expect(followUpNoticeFor([await client.addEvent(await applied(n + 10), { type: 'outcome_set', data: { outcome } })])).toBe(false)
+    }
+    const id = await applied(9)
+    await client.moveApplication(id, { toStage: 'rejected' })
+    expect(followUpNoticeFor([await client.moveApplication(id, { toStage: 'rejected' })])).toBe(false) // already there: no events
+    const plain = await applied(10)
+    expect(followUpNoticeFor([await client.moveApplication(plain, { toStage: 'screen' })])).toBe(false)
+  })
+
+  it('never shows when the save failed: the call throws and there is no answer to read', async () => {
+    const id = await applied(11)
+    await voidApplication(id, 'by mistake')
+    await expect(client.moveApplication(id, { toStage: 'rejected' })).rejects.toThrow()
+    await expect(client.addEvent(id, ghostEvent())).rejects.toThrow()
+    await expect(saveDraftDetailed(id, draftTo(id, 'rejected'))).rejects.toThrow()
+  })
+
+  it('never shows for the automatic move to Closed: aging a Rejected card into Closed writes nothing and asks nothing', async () => {
+    const id = await applied(12)
+    await client.moveApplication(id, { toStage: 'rejected', date: '2026-10-01' })
+    const bytes = storeBytes()
+    const board = buildBoard(cache().store, cache().settings, '2026-12-14')
+    expect(board.closedList.map((c) => c.outcome)).toEqual(['rejected'])
+    expect(storeBytes()).toEqual(bytes) // computed on read, no event, so there is no answer for a notice to read
   })
 })

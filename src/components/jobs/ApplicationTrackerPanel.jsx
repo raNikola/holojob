@@ -8,6 +8,8 @@ import { CHANNEL_LABELS } from '../../modules/applications/applicationStatistics
 import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { foldApplication } from '../../modules/applications/foldApplication'
 import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
+import FollowUpNotice from '../applications/FollowUpNotice'
+import { followUpNoticeFor } from '../../modules/applications/outcomeNotice'
 import RoundFields from '../applications/RoundFields'
 import InterviewRounds from './InterviewRounds'
 import {
@@ -23,7 +25,7 @@ import {
   rebaseDraft,
   recordCv,
   restoreApplication,
-  saveDraft,
+  saveDraftDetailed,
   stageOptions,
   voidApplication,
   frozenFileUrl,
@@ -178,6 +180,7 @@ function TrackedForm({ app, settings, onVoid }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [followUp, setFollowUp] = useState(false) // the follow-up email notice, after a saved manual Ghosted, Rejected or Position closed
   // The form stays mounted across events (it is keyed by application only), so an event written elsewhere on the
   // panel (a recorded CV, a stage move) must not wipe what is typed: untouched fields follow the server, edited ones stay.
   const base = useRef(draftFrom(app))
@@ -204,8 +207,10 @@ function TrackedForm({ app, settings, onVoid }) {
     setBusy(true)
     setError(null)
     setNotice(null)
+    setFollowUp(false)
     try {
-      const made = await saveDraft(app.id, draft)
+      const { count: made, results } = await saveDraftDetailed(app.id, draft)
+      setFollowUp(followUpNoticeFor(results))
       if (made === 0) setNotice('Nothing to save: no field differs from the saved application.')
       else {
         setDraft((prev) => ({ ...prev, newNote: '' }))
@@ -257,6 +262,7 @@ function TrackedForm({ app, settings, onVoid }) {
       )}
       <Notify when={error} kind="failed" title="Failed to save application">{error && messageOf(error)}</Notify>
       <Notify when={notice} kind="edited" title="Application">{notice}</Notify>
+      {followUp && <FollowUpNotice onDismiss={() => setFollowUp(false)} />}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" onClick={save} disabled={busy}>Save application</Button>
         <Button variant="secondary" onClick={onVoid} disabled={busy}>Void (entered by mistake)</Button>

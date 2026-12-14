@@ -19,7 +19,7 @@ function whenText(entry) {
   return `due ${entry.dueDate}`
 }
 
-function Row({ entry, today, onOpen }) {
+function Row({ entry, today, onOpen, onWritten }) {
   const [until, setUntil] = useState(addDays(today, 3))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -34,7 +34,8 @@ function Row({ entry, today, onOpen }) {
     setBusy(true)
     setError(null)
     try {
-      await addEvent(entry.appId, event)
+      const result = await addEvent(entry.appId, event)
+      onWritten?.(result)
     } catch (e) {
       setError(e.message)
       setBusy(false)
@@ -69,7 +70,7 @@ function Row({ entry, today, onOpen }) {
 }
 
 /** The Board's "Due now" list: overdue and due-today tasks, a deadline coming up, and ghost suggestions apart. In-app only. */
-export default function DueNowPanel({ due, today, onOpen }) {
+export default function DueNowPanel({ due, today, onOpen, onWritten }) {
   const shown = SECTIONS.filter((s) => due[s.key].length)
   return (
     <section aria-label="Due now" className="rounded-xl border border-stone-200 bg-white p-3 dark:border-stone-800 dark:bg-stone-950/40">
@@ -82,7 +83,7 @@ export default function DueNowPanel({ due, today, onOpen }) {
         <div key={section.key} className="mb-2">
           <h4 className={`mb-1 text-xs font-semibold uppercase tracking-wide ${section.tone}`}>{section.title} ({due[section.key].length})</h4>
           <ul className="space-y-2">
-            {due[section.key].map((entry) => <Row key={`${entry.appId}:${entry.rule}`} entry={entry} today={today} onOpen={onOpen} />)}
+            {due[section.key].map((entry) => <Row key={`${entry.appId}:${entry.rule}`} entry={entry} today={today} onOpen={onOpen} onWritten={onWritten} />)}
           </ul>
         </div>
       ))}

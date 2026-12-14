@@ -316,22 +316,26 @@ const callName = (call) => (call.kind === 'move' ? 'the stage' : CALL_NAMES[call
  * Send the planned calls in order; stops at the first failure. The error names the step that failed and how many
  * landed before it (`extra.saved`), so a half-saved form is never silent. Returns the number of calls made.
  */
-export async function saveDraft(appId, draft, cache = client.getApplicationsState()) {
+/** Saves the draft and returns the number of writes and the server's answer to each (the follow-up notice reads them). */
+export async function saveDraftDetailed(appId, draft, cache = client.getApplicationsState()) {
   const app = cache.store?.applications?.[appId]
   if (!app) throw new client.ClientError(404, 'Application not found')
   const calls = planSave(app, draft, cache.settings)
-  let saved = 0
+  const results = []
   for (const call of calls) {
     try {
-      if (call.kind === 'move') await client.moveApplication(appId, call.body)
-      else await client.addEvent(appId, call.event)
+      results.push(call.kind === 'move' ? await client.moveApplication(appId, call.body) : await client.addEvent(appId, call.event))
     } catch (e) {
+      const saved = results.length
       const where = `Saving ${callName(call)} failed${saved ? ` (${saved} of ${calls.length} changes were saved)` : ''}: ${e.message}`
       throw new client.ClientError(e.status ?? 0, where, { ...(e.extra ?? {}), saved, planned: calls.length })
     }
-    saved += 1
   }
-  return calls.length
+  return { count: calls.length, results }
+}
+
+export async function saveDraft(appId, draft, cache = client.getApplicationsState()) {
+  return (await saveDraftDetailed(appId, draft, cache)).count
 }
 
 /**
