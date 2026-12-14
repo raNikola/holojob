@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import Alert from '../ui/Alert'
 import Button from '../ui/Button'
@@ -8,12 +8,8 @@ import { LoadingState } from '../ui/Loading'
 import { Notify } from '../../context/ToastContext'
 import { fetchSources, migrateLegacyDiscoveryOptions, saveSources } from '../../modules/sources/sourcesClient'
 import {
-  BOARD_HELP, CONSENT_LABEL, PERFORMANCE_COLUMNS, boardLabel, boardSubtext, canSave, changesFrom, consentSummary, draftFrom, performanceRows, turningOn,
+  BOARD_HELP, CONSENT_LABEL, PERFORMANCE_COLUMNS, PERFORMANCE_PERIODS, boardLabel, boardSubtext, canSave, changesFrom, consentSummary, draftFrom, figureText, performanceColumnInfo, performanceRows, turningOn,
 } from '../../modules/sources/jobBoards'
-
-const LABELS = {
-  collected: 'Collected', unique: 'Unique', duplicates: 'Duplicates', passedFilters: 'Passed filters', recommended: 'Recommended', saved: 'Saved', rejected: 'Rejected', applied: 'Applied',
-}
 
 const SWITCH = 'relative inline-flex h-5 w-9 flex-none items-center rounded-full border transition-colors disabled:opacity-50'
 const SWITCH_ON = 'border-teal-600 bg-teal-600'
@@ -24,8 +20,9 @@ const SWITCH_OFF = 'border-stone-300 bg-stone-200 dark:border-stone-600 dark:bg-
  * Run full pipeline searches, the switch for it (the same settings as the old Settings > Sources > Job boards): a board switched off is skipped and its ads stay as they are.
  * An opt-in board keeps its notice and its tooltip, and switching one on asks for the "I have read the terms" tick under the table before it can be saved.
  */
-export function SourcePerformanceTable({ rows, boards, draft, consent, onToggle, onConsent, disabled = false }) {
+export function SourcePerformanceTable({ rows, boards, draft, consent, onToggle, onConsent, disabled = false, minFitScore = null }) {
   const pending = turningOn(draft, boards)
+  const info = performanceColumnInfo(minFitScore)
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto">
@@ -34,7 +31,11 @@ export function SourcePerformanceTable({ rows, boards, draft, consent, onToggle,
             <tr className="text-left text-xs text-stone-500">
               <th className="py-1 pr-3">Source</th>
               <th className="px-2">Search it</th>
-              {PERFORMANCE_COLUMNS.map((key) => <th key={key} className="px-2 text-right">{LABELS[key]}</th>)}
+              {PERFORMANCE_COLUMNS.map((key) => (
+                <th key={key} className="px-2 align-bottom text-right">
+                  <span className="inline-flex items-center justify-end gap-1">{info[key].label}<InfoTip text={info[key].help} label={`About ${info[key].label}`} /></span>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -66,7 +67,7 @@ export function SourcePerformanceTable({ rows, boards, draft, consent, onToggle,
                       </button>
                     ) : <span className="text-stone-400" title="Not a source Run full pipeline searches, so there is nothing to switch">—</span>}
                   </td>
-                  {PERFORMANCE_COLUMNS.map((key) => <td key={key} className="px-2 py-1.5 text-right tabular-nums">{row.figures ? row.figures[key] : '—'}</td>)}
+                  {PERFORMANCE_COLUMNS.map((key) => <td key={key} className="px-2 py-1.5 text-right tabular-nums">{row.figures ? figureText(row.figures[key]) : '—'}</td>)}
                 </tr>
               )
             })}
@@ -100,6 +101,8 @@ export default function SourcePerformanceScreen() {
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [days, setDays] = useState(30)
+  const daysRef = useRef(30)
 
   const applyBoards = useCallback((answer) => {
     setBoards(answer.boards || [])
@@ -108,17 +111,32 @@ export default function SourcePerformanceScreen() {
     setBoardsError(answer.error || null)
   }, [])
 
+  // The figures follow the period; the switches are the owner's unsaved edits, so a period change reads the figures only.
+  const loadFigures = useCallback(async () => {
+    const period = daysRef.current
+    setError(null)
+    await fetch(period === null ? '/api/source-analytics' : `/api/source-analytics?days=${period}`).then((r) => r.json()).then((d) => (d.ok ? setData(d) : setError(d.error || 'The source performance could not be read.'))).catch((e) => setError(e.message))
+  }, [])
+
   const load = useCallback(async () => {
     setBusy(true)
-    setError(null)
-    const figures = fetch('/api/source-analytics').then((r) => r.json()).then((d) => (d.ok ? setData(d) : setError(d.error || 'The source performance could not be read.'))).catch((e) => setError(e.message))
+    const figures = loadFigures()
     const switches = fetchSources().then((result) => {
       if (result.ok) applyBoards(result.data)
       else setBoardsError(result.data?.error || 'Pipeline API offline: the source switches cannot be read or changed.')
     })
     await Promise.all([figures, switches])
     setBusy(false)
-  }, [applyBoards])
+  }, [applyBoards, loadFigures])
+
+  const changePeriod = async (value) => {
+    const period = value === 'all' ? null : Number(value)
+    daysRef.current = period
+    setDays(period)
+    setBusy(true)
+    await loadFigures()
+    setBusy(false)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -150,25 +168,39 @@ export default function SourcePerformanceScreen() {
     <div className="space-y-4">
       <Card
         title="Source performance"
-        description="What each source gave you: ads collected, how many were new, and what became of them. Read from the run records and the ledger; nothing here costs anything. The switch says whether Run full pipeline searches the source (Process pending jobs does no search); a source switched off is skipped and its ads stay as they are."
+        description="What each source gave you: ads fetched, how many were new, and what became of them. Read from the run records, the ledger and the Jobs list's own Recommended window; nothing here costs anything. Hover the (i) beside a column for its definition; the period applies to the columns that say so. The switch says whether Run full pipeline searches the source (Process pending jobs does no search); a source switched off is skipped and its ads stay as they are."
         action={
-          <Button variant="secondary" onClick={load} disabled={busy}>
-            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-1 text-sm text-stone-600 dark:text-stone-300">
+              Period
+              <select
+                value={days === null ? 'all' : String(days)}
+                onChange={(e) => changePeriod(e.target.value)}
+                disabled={busy}
+                className="rounded border border-stone-300 bg-white px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-900"
+              >
+                {PERFORMANCE_PERIODS.map((p) => <option key={String(p.days)} value={p.days === null ? 'all' : String(p.days)}>{p.label}</option>)}
+              </select>
+            </label>
+            <Button variant="secondary" onClick={load} disabled={busy}>
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              Refresh
+            </Button>
+          </div>
         }
       >
         {error && <Alert variant="error" title="Not available">{error}</Alert>}
         {!error && !data && !rows && <LoadingState label="Reading the ledger…" />}
         {rows && (
           <>
-            {data && <p className="mb-2 text-xs text-stone-500 dark:text-stone-400">Here Recommended means a JobOps score of {data.minFitScore} or more (your current line). The Jobs list shows a fixed window of the best matched ads instead, so its number can be smaller.</p>}
+            {data && <p className="mb-2 text-xs text-stone-500 dark:text-stone-400">Fit {data.minFitScore} or more counts ads by their JobOps score alone. The Jobs list shows a fixed window of the best matched ads instead; that is the In the Recommended window column.</p>}
             <SourcePerformanceTable
               rows={rows}
               boards={boards ?? []}
               draft={draft}
               consent={consent}
               disabled={saving || busy}
+              minFitScore={data?.minFitScore ?? null}
               onToggle={(name, on) => {
                 setDraft((d) => ({ ...d, [name]: on }))
                 if (!on) setConsent((c) => ({ ...c, [name]: false }))

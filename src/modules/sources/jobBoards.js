@@ -121,7 +121,35 @@ export function consentSummary(board) {
   return parts.join(' · ')
 }
 
-export const PERFORMANCE_COLUMNS = ['collected', 'unique', 'duplicates', 'passedFilters', 'recommended', 'saved', 'rejected', 'applied']
+export const PERFORMANCE_COLUMNS = ['fetched', 'passedFilters', 'seen', 'ledgerAds', 'newUnique', 'duplicates', 'fit', 'inWindow', 'boards', 'saved', 'rejected', 'applied']
+
+/** The periods of the "in period" columns, as the route takes them (`?days=`); `null` is all time. */
+export const PERFORMANCE_PERIODS = [{ days: 7, label: 'Last 7 days' }, { days: 30, label: 'Last 30 days' }, { days: 90, label: 'Last 90 days' }, { days: null, label: 'All time' }]
+
+/**
+ * The column labels and their one-line definitions (owner brief 2026-12-14; the long form, with the source of the data and how it is computed, is in docs/DECISIONS.md).
+ * `period` columns follow the period control; the others are all-time or as-of-now, which the label says.
+ */
+export function performanceColumnInfo(minFitScore) {
+  const line = Number.isInteger(minFitScore) ? minFitScore : 'the line'
+  return {
+    fetched: { label: 'Total fetched', period: true, help: 'Ads the source returned in the runs of the period, before any filter. The same ad read in two runs counts twice.' },
+    passedFilters: { label: 'Passed filters', period: true, help: 'Of those, the ads that passed the title, role and place filters, before duplicates are merged.' },
+    seen: { label: 'Distinct postings seen', period: true, help: 'Different ads of this source seen at least once in the period. An ad read in several runs counts once.' },
+    ledgerAds: { label: 'Ledger ads (all time)', period: false, help: 'Every ad the ledger holds whose first copy came from this source, whenever it was found.' },
+    newUnique: { label: 'New unique ads', period: true, help: 'Ads of this source first seen in the period.' },
+    duplicates: { label: 'Duplicates (all time)', period: false, help: 'Ads of this source that were merged into another source\'s copy of the same posting.' },
+    fit: { label: `Fit ${line} or more`, period: false, help: `Ledger ads of this source with a stored JobOps score of ${line} or more (your current line), as of now. Not the same as being in the Recommended window.` },
+    inWindow: { label: 'In the Recommended window', period: false, help: 'Ads of this source in the Jobs list\'s Recommended window right now (Saved and Keep ads take no place in it).' },
+    boards: { label: 'Boards scanned', period: true, help: 'Company boards read in the period (job-board platforms only), from the run records.' },
+    saved: { label: 'Saved', period: false, help: 'Ads of this source you have Saved (current status).' },
+    rejected: { label: 'Rejected', period: false, help: 'Ads of this source you have Dismissed (current status).' },
+    applied: { label: 'Applied', period: false, help: 'Ads of this source with an application that is not voided.' },
+  }
+}
+
+/** A figure for the table: a number, or a dash where the source has none (a source that reads no boards, a window the list could not give). */
+export const figureText = (value) => (Number.isInteger(value) ? String(value) : '—')
 
 /** The board a performance row's source name stands for: the board's own name ("jobspy") or its label ("LinkedIn"), case ignored. Null when it is neither. */
 export function boardOfSource(source, boards) {

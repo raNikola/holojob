@@ -269,6 +269,27 @@ export function clearListIndex() {
   caches.clear()
 }
 
+/**
+ * The ids in the Recommended window right now, by the list's own code (owner brief 2026-12-14, Source performance "In the Recommended window"): the window the route holds
+ * (`windowFor`), without the Saved and Keep ads, which are always shown and take no place. `null` when the list cannot be read: a caller says so and counts nothing.
+ */
+export async function recommendedWindowMembers({
+  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readSettings = null, now = Date.now,
+} = {}) {
+  try {
+    const settings = readSettings ? await readSettings() : await gateSettings()
+    const index = await indexFor({ root, python, spawnFn, ensureView })
+    const result = queryJobList({
+      stored: index.stored, server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
+      reference: now(), mode: 'active', filters: { fitView: 'recommended' }, recent: false, sort: null, offset: 0, limit: 100000, withIds: false, withCounts: false,
+      activeWindowDays: windowDaysOf(settings), minFitScore: minFitScoreOf(settings), ranking: rankingConfigOf(settings),
+    })
+    return result.rows.filter((row) => row.protectedAd !== true).map((row) => row.jobId)
+  } catch {
+    return null
+  }
+}
+
 /** The page size, from Settings through the gate. Refuses to guess when it is not a whole number of ads. */
 const gateSettings = async () => (await readAiUsage())?.settings
 
