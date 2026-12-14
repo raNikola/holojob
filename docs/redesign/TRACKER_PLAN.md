@@ -373,7 +373,7 @@ Rules, each with its source label:
 | **Reorder.** Move up or down one place; at an edge it changes nothing. Order is display order and the order used by nudge N5 ("a later stage") | VERIFIED (ApplyPack) for the move; PROPOSAL for N5 |
 | **Remove = retire.** A work stage is never deleted from the registry. Removing sets `retired: true`, which hides it from the board columns and the pickers but keeps its label for history. Refused (409, with the count) while any **open, non-voided** application's folded stage is that key, and refused for the last active work stage. A retired stage can be restored. Details in 1.6.1 | Decided (O1), adapted from VERIFIED (ApplyPack) |
 | **Refusals** (as built). `add` of a label that belongs to a retired stage → 409 with `{ retiredKey }`, and the owner restores that key instead. The `interview` flag of an existing stage is set through `rename` (`{ op: 'rename', key, interview }`, with or without a new `label`); `add` also accepts it for a new stage | Built (S1) |
-| **`interview` flag.** Marks the work stages that count as interviews for nudges N3 and N4 and for the "Interviewing" count. Defaults: `tech` and `onsite` true. Not in ApplyPack. The flag only drives those deterministic rules. It never creates an interview record, a calendar entry or a Google Calendar event. Real interviews, with date, time and an optional Google Calendar event, belong to the future Interviews / Calendar modules and are scheduled there, separately from stage moves | Decided (O2) |
+| **`interview` flag (superseded 2026-12-14: the Interview stage is fixed by its key, section 5.2).** Marked the work stages that counted as interviews for nudges N3 and N4 and for the "Interviewing" count. Defaults: `tech` and `onsite` true. Not in ApplyPack. The flag only drives those deterministic rules. It never creates an interview record, a calendar entry or a Google Calendar event. Real interviews, with date, time and an optional Google Calendar event, belong to the future Interviews / Calendar modules and are scheduled there, separately from stage moves | Decided (O2) |
 | **Invalid file.** An unreadable or malformed `settings.json` is an error: every write that needs the registry is refused, nothing is written over it. This is the store's rule (1.1), and it deliberately differs from ApplyPack, whose `parseStageConfig` silently falls back to the defaults, which could put cards in the wrong columns without notice | PROPOSAL |
 
 **Where the stage and the column come from.**
@@ -1002,22 +1002,19 @@ writes a backup first, as the migration does.
 ## 5. Follow-up nudges (deterministic, no AI)
 
 `nudges(app, today)` is a pure function over the folded application. `today` is passed in, as a date in the server's
-local zone, `Europe/Belgrade`. Thresholds are settings (Settings > Applications; defaults in the table below, N2 30 days since 2026-12-14) and are counted in calendar days.
+local zone, `Europe/Belgrade`. Two numbers are settings (Settings > Applications, owner decision 2026-12-14): days Rejected and Ghosted stay on the board (7) and days of silence before the ghost suggestion (30). No reply after applying (7) and the deadline warning (2) are fixed constants in `src/modules/applications/reminderConfig.js`; keys of the removed threshold settings in a settings file are ignored, with no migration and no rewrite. Days are calendar days.
 
 | Rule | Fires when | Nudge |
 |---|---|---|
 | N0 explicit | an open `follow_up_set` with `dueDate <= today` and no later `follow_up_done` | "Follow-up due" (wins over N1-N5) |
 | N1 no response | applied 7 days ago or more with no activity since (the activity set below) | "No reply in N days: follow up" |
 | N2 ghost check | no activity for 30 days in any open stage (setting, default 30; was 21) | "Consider marking as ghosted" (only a suggestion) |
-| N3 post-interview | in a stage with `interview: true` (1.6): thank-you days (1) after the interview time, no `message_sent` on or after the interview day. Stays until Sent or Not needed | "Send a thank-you" |
-| N4 stalled after interview | current stage has `interview: true`, next-steps days (7) after the interview time (or the last activity after it) with no activity since | "Ask about next steps" |
+| ~~N3 thank-you, N4 next steps~~ | **Removed 2026-12-14.** Stored `nudge_dismissed` / `nudge_snoozed` events of these rules still fold and show in History; new ones are refused | none |
 | N5 deadlines | `assignment_due` or `offer_deadline` within 2 days, or past and not followed by a stage later in the registry order or an outcome | "Assignment due ..." / "Offer deadline ..." |
 
 Revised:
-- **Inputs:** `nudges(app, today, registry)` takes the registry for N3, N4 and N5. The thresholds, the order and
-  "never write an event" are unchanged (decisions 3 and 4).
-- **The `interview` flag (O2)** selects the stages N3 and N4 apply to. A nudge is a reminder only; it creates no
-  interview and no calendar event.
+- **Inputs:** `nudges(app, now, settings)` reads the registry for the Interview stage and the two settings. "Never write an event" is unchanged (decisions 3 and 4).
+- **The Interview stage (O2, revised 2026-12-14)** is fixed by its key `interview`, not by a per-stage flag; the flag no longer drives anything (a flag in an older file is ignored). The stage cannot be retired. A nudge is a reminder only; it creates no interview and no calendar event.
 - **Folded applied date:** N1 counts from the folded `appliedDate` (O4).
 - **Reminders switch:** with `followUpReminders` false (1.7) no nudge is computed or shown. Nothing is written, and
   turning it on again shows the same nudges, since they are a pure function.
@@ -1027,13 +1024,13 @@ Revised:
 
 - **Activity:** any event except `note_added`, `nudge_snoozed`, `nudge_dismissed`, `event_voided`, `application_voided`, `application_restored`
   and (revised) `applied_date_corrected` and `cv_recorded`. A `message_sent` or
-  `reply_received` therefore resets N1, N2 and N4.
-- **One activity set for N1, N2 and N4 (owner decisions 2026-12-14, replace "any event except ..." above):** a message sent to or received
+  `reply_received` therefore resets N1 and N2.
+- **One activity set for N1 and N2 (owner decisions 2026-12-14, replace "any event except ..." above):** a message sent to or received
   from the employer (`message_sent`, `reply_received`), a stage change (an interview is one), an outcome change (`outcome_set`,
   `outcome_cleared`) and a manually set follow-up date (`follow_up_set`; N0 takes over from there). Adding or editing a contact,
   adding or editing a note, `cv_recorded`, `applied_date_corrected`, a snooze and a dismissal never count. N1 is the application with
-  none of them since applying; N2 and N4 count the days since the last of them (or since applying). `ACTIVITY_EVENTS` in `nudges.js`.
-- **One nudge per application:** the highest rule in the order N0, N5, N3, N4, N1, N2.
+  none of them since applying; N2 counts the days since the last of them (or since applying, or since the latest interview round once it is past). `ACTIVITY_EVENTS` in `nudges.js`.
+- **One nudge per application:** the highest rule in the order N0, N5, N1, N2.
 - **No nudges when:** an outcome is set, the application is voided (6e), or there is a `nudge_snoozed` for that rule with
   `until > today`.
 - **Nothing automatic:** nudges never write events. "Mark as ghosted" is a button that appends `outcome_set`.
@@ -1044,14 +1041,14 @@ Revised:
 ### 5.1 As built (2026-12-14, owner brief)
 
 `src/modules/applications/nudges.js`: `nudges()`, `nextAction()`, `dueNow()`, `doneEvent()`, `snoozeEvent()`. Pure, no event ever written by them; no
-`next_action_set` event and no manual next action. Order N0, N5, N3, N4, N1, N2 (unchanged); the ghost check (30 days by default) rides on the
+`next_action_set` event and no manual next action. Order N0, N5, N1, N2; the ghost check (30 days by default) rides on the
 entry as a second line (`ghostCheck`) and is its own entry only when nothing above it fires. It never sets an outcome and has no button.
 - **Days:** the local calendar day of the browser (`localDay.js`), not UTC. Overdue = due date before today; due today is its own group;
   a deadline within two days (N5) is "Coming up". The badge counts overdue + due today. Suggestions (N2) and "Coming up" are listed, not counted.
 - **Waiting for response** is the state when nothing fires: muted on the card, never in the list or the count.
 - **Closed or voided:** no nudge and no next action, whatever column a Rejected or Ghosted card is still on.
-- **Sent / Done / Not needed:** N0 -> "Done" (`follow_up_done`); N1, N3, N4 -> "Sent" (`message_sent`, the message actually sent, via `other`). Every rule, N2 and N5 included, has "Not needed": a `nudge_dismissed {rule, anchor}` event, no communication recorded, persistent across reloads. **Snooze:** N0 -> `follow_up_set` with the chosen day; others -> `nudge_snoozed {rule, until}` (server refuses a day that is not after today).
-- **N3** is due the thank-you days after the interview day, until a message sent on or after that day (or Not needed); **N1** needs the application to be the only activity.
+- **Sent / Done / Not needed:** N0 -> "Done" (`follow_up_done`); N1 -> "Sent" (`message_sent`, the message actually sent, via `other`). Every rule, N2 and N5 included, has "Not needed": a `nudge_dismissed {rule, anchor}` event, no communication recorded, persistent across reloads. **Snooze:** N0 -> `follow_up_set` with the chosen day; others -> `nudge_snoozed {rule, until}` (server refuses a day that is not after today).
+- **N1** needs the application to be the only activity.
 - **One count:** `trackingFromApplication` carries `followUpDue` from the derived action, and `isFollowUpDue` reads it, so the Dashboard, Applications home, Jobs badge and Follow-up panel agree. Only an old-format record never migrated falls back to its own date.
 - **Ghost suggestion (N2, owner decision 2026-12-14):** after the ghost threshold with no activity it shows "Consider marking as ghosted" with a **Mark as ghosted** button, on the entry that carries it. The button sends an `outcome_set` Ghosted, only on the click; nothing is written automatically (the pure functions never write). "Not needed" (`nudge_dismissed`, N2) stays. After the click the Closed rule applies: Ghosted is a board column for `closedAfterDays` from that outcome change, then Closed.
 - **Setting:** `followUpReminders` (Settings > Applications); off hides every nudge, nothing is deleted.
@@ -1466,10 +1463,14 @@ Two follow-ups were listed here, and both are closed:
 - **The S1 code** is committed as `6b418a1` (section 1.8).
 - **The data-shapes.md update** is done: Application store in [data-shapes.md](data-shapes.md).
 
-### 5.2 Interview date and time (owner decision 2026-12-14, as built)
+### 5.2 Interview rounds (owner decisions 2026-12-14, as built; replace the single interview time)
 
-- **Asked at the move.** Moving into an interview-flagged stage (board drag, the card's Move to, the Job Details stage select) asks for the exact date and time; required, a past time is fine. Nothing is written until it is given; Cancel leaves the card. The move route takes `interviewAt` and writes `stage_changed` + `interview_set` in one save; without it the server answers 400.
-- **Before the time:** no reminder of any kind for that application (N0 and N5 included). The next action reads "Interview on [date time]", listed under Coming up, not counted, with no Sent / Not needed / Snooze.
-- **After it:** N3 thank-you the thank-you days after the interview day unless a message went out on or after it; N4 next steps the next-steps days after the interview (or the last activity after it) with no activity since; N2 counts its silence from the interview too, so a far-booked interview does not read as ghosting. N3 and N4 anchor to the interview event, so a corrected time starts a new cycle.
-- **Records without a time** (before this change, or a stage set another way) fall back to the stage-change day. No migration, no backfill; "Interview date and time" can be added on Job Details.
-- **Sources.** JobSync `prisma/schema.prisma` `JobStage.occurredAt` (date and optional time, `src/actions/jobStage/mutations.ts:47`, `combineDateAndTime` in `src/lib/utils.ts:82`); CareerPulse `app/database.py:767` `interview_rounds.scheduled_at` and `app/routers/interviews.py`; career-ops `DATA_CONTRACT.md:51` (free text only); ApplyPack has no applicant-side scheduling. Deviations: time required (JobSync optional); append-only void + new instead of editing in place; no interview record (CareerPulse), no calendar.
+- **Rounds, nothing else.** A round is an `interview_set { stage, at, name }` event: a name (the dropdown HR/Recruiter, Technical, Assignment, CTO/CEO, Lead/Head, or Custom with a free text box; stored trimmed, 1 to 60 characters, no control characters) and the exact local date and time (`YYYY-MM-DDTHH:mm`, a past time is fine). Both are required for a new round; an event stored before names existed has none and reads "Interview". No interview record, calendar entry or Google Calendar event.
+- **Created at the move and by Add round.** Moving into the Interview stage (board drag, the card's Move to, the Job Details stage select) asks for the name and the date and time and creates the first round in the same save as the `stage_changed`; the move route takes `interviewName` + `interviewAt` and refuses a move without both. While the application is in Interview, **Add round** (on the card and in Job Details) adds more; the user decides how many. Edit = a new round, then a void of the old one (`event_voided`); Remove = a void. Rounds belong to the current Interview stage entry: the next `stage_changed` starts a new list.
+- **No new reminder logic.** The latest round is the one with the latest date and time, not the last one created. Before it: N1 and N2 are silent for that application; N0 (own follow-up date) and N5 (deadlines) still fire, and the "Assignment" name has no link to N5. After it: N2 counts its silence from that round. The next action reads "Next: [name] on [date time]" (the soonest round still ahead) under Coming up while a round is ahead and nothing else is due; it is not counted and has no Sent / Not needed / Snooze. A due N0 or N5 takes the entry first.
+- **Not activity:** a round never moves the N1 or N2 clock by itself; the stage change that came with the first one does.
+- **Sources.** JobSync `prisma/schema.prisma` `JobStage.occurredAt` (`src/actions/jobStage/mutations.ts:47`, `combineDateAndTime` in `src/lib/utils.ts:82`); CareerPulse `app/database.py:767` `interview_rounds.scheduled_at` and `app/routers/interviews.py`; career-ops `DATA_CONTRACT.md:51` (free text only); ApplyPack has none applicant-side. Deviations: both fields required (JobSync optional time); append-only void + new instead of editing in place; a round is an event of the application, not a separate interview record (CareerPulse); no calendar.
+
+### 5.3 Follow-up email notice (owner decision 2026-12-14)
+
+When the owner sets the outcome Ghosted, Rejected or Position closed by hand, a one-time dismissible message says "Consider sending a short follow-up email before closing this out". It writes nothing and has no setting. It shows on every manual path (the Mark as ghosted button, board drag and Move to, the Job Details stage select and outcome select), decided from the server's answer to the save, so a failed save shows none. It does not show for the automatic move to Closed (a day count on the board, no write) or for Withdrawn, Offer declined, Offer accepted. `outcomeNotice.js`.

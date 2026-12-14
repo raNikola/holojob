@@ -1526,7 +1526,7 @@ later than today). The client sends only `{ type, date?, data }`; the server ass
 | `message_sent`, `reply_received` | `{ via, contactId?, summary? }` | |
 | `follow_up_set`, `follow_up_done` | `{ dueDate }` / `{ how? }` | |
 | `nudge_snoozed` | `{ rule, until }` | |
-| `interview_set` | `{ stage, at }` | Interview date and time of the current interview stage, `at` local `YYYY-MM-DDTHH:mm`; written with the `stage_changed` by the move route; edit = new event + `event_voided`. Not activity; no calendar or interview record |
+| `interview_set` | `{ stage, at, name }` | One interview round of the current Interview stage entry: `at` local `YYYY-MM-DDTHH:mm` (past allowed), `name` trimmed free text 1..60 (dropdown names or Custom); required for a new round, absent on events stored before names existed. Written with the `stage_changed` by the move route (`interviewName`, `interviewAt`) and by Add round; edit = new event + `event_voided`. Not activity; no calendar or interview record |
 | `nudge_dismissed` | `{ rule, anchor }` | "Not needed": hides one nudge instance. `anchor` = id of an event of this application the nudge hangs on; a new anchoring event is a new instance. Not activity |
 | `assignment_due`, `offer_deadline` | `{ dueDate }` | |
 | `event_voided` | `{ eventId, reason }` | The only correction. Cannot target `applied`, `event_voided`, `application_voided` or `application_restored` |
