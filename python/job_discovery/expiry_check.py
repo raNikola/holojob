@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -52,7 +53,7 @@ def outcome_of(url: str, fetch) -> tuple:
         page = fetch(url)
         return ("page", page.url, page.html)
     except safe_fetch.FetchRefused as exc:
-        return ("refused", exc.code, exc.status)
+        return ("refused", exc.code, exc.status, exc.url)  # the 4th item is where the error came from (None when not an HTTP answer)
     except Exception:  # noqa: BLE001 - a fetcher that fails in any way is an error, never a gone
         return ("refused", "error", None)
 
@@ -78,9 +79,48 @@ def workable_rule(url: str, result: tuple) -> str:
     return LIVE if _same_page(url, result[1]) else UNCLEAR  # redirected elsewhere (a company page, a search): unclear, never gone
 
 
-# (provider, host) -> rule. A source appears here only after its "gone" signal was read on a real gone ad and a live one.
-RULES = {("workable", "jobs.workable.com"): workable_rule}
-SOURCE_NAMES = {("workable", "jobs.workable.com"): "workable"}
+LEVER_POSTING = re.compile(r"^/[^/]+/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/?$", re.I)
+
+
+def lever_rule(url: str, result: tuple) -> str:
+    """An ad of the Stapply dataset on jobs.lever.co (read 2026-12-14, `docs/DECISIONS.md`): Lever answers 404 on the page of a posting it no longer has (and its postings
+    API says "Document not found"), 200 on the same address for a live one, both in the same week. Gone only for a 404 that comes from the ad's own address, which is
+    a posting address (company, uuid): a 404 after a redirect, on another address, or on an address of another shape proves nothing. 403, 5xx, a login wall: unclear."""
+    shared = _common(result)
+    if shared:
+        return shared
+    if result[0] == "refused":
+        code, status, where = result[1], result[2], (result[3] if len(result) > 3 else None)
+        if code == "http_error" and status == 404 and where and _same_page(url, where) and LEVER_POSTING.match(urlsplit(url).path):
+            return GONE
+        return UNCLEAR
+    return LIVE if _same_page(url, result[1]) and result[2].strip() else UNCLEAR
+
+
+BUILTIN_POSTING = re.compile(r"^/job/[^/]+/\d+/?$")
+BUILTIN_REMOVED = re.compile(r"Sorry, this job was removed at\s+\d{1,2}:\d{2}")
+
+
+def builtin_rule(url: str, result: tuple) -> str:
+    """An ad of the Stapply dataset on builtin.com (read 2026-12-14): a removed ad still answers 200 on its own address, with the banner "Sorry, this job was removed at
+    10:08 p.m. (UTC) on <day>"; a live ad has none. Gone only when that banner (with its time) is in the page of the ad's own address. A page without it is live; an
+    empty page, another address, any HTTP error: unclear. If the site changes the wording the ad stays open (never the other way)."""
+    shared = _common(result)
+    if shared:
+        return shared
+    if result[0] == "refused" or not _same_page(url, result[1]) or not BUILTIN_POSTING.match(urlsplit(url).path) or not result[2].strip():
+        return UNCLEAR
+    return GONE if BUILTIN_REMOVED.search(result[2]) else LIVE
+
+
+# (provider, host) -> rule. A source appears here only after its "gone" signal was read on a real gone ad and a live one. A Stapply ad is asked host by host: the dataset
+# gathers 95 sources, and a 429 from one host says nothing about another, so each host is its own source here.
+RULES = {
+    ("workable", "jobs.workable.com"): workable_rule,
+    ("stapply", "jobs.lever.co"): lever_rule,
+    ("stapply", "builtin.com"): builtin_rule,
+}
+SOURCE_NAMES = {("workable", "jobs.workable.com"): "workable", ("stapply", "jobs.lever.co"): "stapply-lever", ("stapply", "builtin.com"): "stapply-builtin"}
 
 
 def rule_for(provider, url: str):

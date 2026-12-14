@@ -42,6 +42,7 @@ class FetchRefused(Exception):
         self.code = code
         self.message = message
         self.status = status
+        self.url: str | None = None  # the address that gave an HTTP error, after any redirect (set by `fetch_page`); lets a caller tell "this page" from "where it was sent"
 
 
 @dataclass
@@ -227,7 +228,9 @@ def fetch_page(url: str, *, resolver=socket.getaddrinfo, request=_request, now=t
             current = urljoin(current, headers["location"])
             continue
         if status >= 300:
-            raise _refuse("bot_check" if _bot_check(status, headers, body) else "http_error", status)
+            refusal = _refuse("bot_check" if _bot_check(status, headers, body) else "http_error", status)
+            refusal.url = current
+            raise refusal
         if _walled(current):
             raise _refuse("login_wall")
         content_type = headers.get("content-type", "")

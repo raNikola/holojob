@@ -129,7 +129,7 @@ def test_the_cap_and_the_interval_and_the_delay():
 
 
 def test_ats_boards_and_unsupported_sources_are_never_asked():
-    entries = {"g": ad("g", "greenhouse", "boards.greenhouse.io"), "l": ad("l", "jobspy", "www.linkedin.com"), "s": ad("s", "stapply", "builtin.com"), "w": ad("w", "workable", "apply.workable.com")}
+    entries = {"g": ad("g", "greenhouse", "boards.greenhouse.io"), "l": ad("l", "jobspy", "www.linkedin.com"), "s": ad("s", "stapply", "www.careers-page.com"), "w": ad("w", "workable", "apply.workable.com")}
     calls = []
     out = check(entries, lambda url: calls.append(url) or safe_fetch.Page(url, ""), window=("g", "l", "s", "w"))
     assert calls == [] and out["checked"] == 0 and all(e["closedAt"] is None for e in entries.values())
@@ -178,3 +178,126 @@ def test_the_ledger_says_why_it_closed():
     entry = {"job": {"jobId": "a"}, "firstSeen": "2026-12-01T00:00:00+00:00", "lastSeen": "2026-12-10T00:00:00+00:00", "closedAt": "2026-12-11T00:00:00+00:00", "closedReason": "expired at source"}
     row = job_history._annotate(entry["job"], entry, now=NOW, closed=True)
     assert row["isClosed"] is True and row["closedReason"] == "expired at source" and "closedAfterChecks" not in row
+
+
+# ---- Stapply ads (owner brief 2026-12-14): the real fetcher and the real rules, only the socket is faked ----------------------------------------------------
+import socket  # noqa: E402
+
+LEVER = "https://jobs.lever.co/acme/43a237c2-378c-46c8-ae92-d833341db792"
+BUILTIN = "https://builtin.com/job/product-manager/12829776"
+LIVE_BUILTIN = "<html><body><h1>Product Manager</h1><p>Apply now</p></body></html>"
+GONE_BUILTIN = "<html><body><h1>Product Manager</h1><span>Sorry, this job was removed at 10:08 p.m. (UTC) on Thursday, Dec 03, 2026</span></body></html>"
+
+
+def wire(answers):
+    """A fetch over the real `safe_fetch.fetch_page`; `answers` maps a request target to (status, headers, body) or an exception to raise. Nothing reaches the network."""
+    def request(scheme, host, ips, port, target, deadline, max_bytes):
+        answer = answers[f"{host}{target}"]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    resolver = lambda host, port, type=0: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]  # noqa: E731
+    return lambda url: safe_fetch.fetch_page(url, resolver=resolver, request=request)
+
+
+def html(body, status=200):
+    return (status, {"content-type": "text/html; charset=utf-8"}, body.encode())
+
+
+def stapply_ad(job_id, url, **extra):
+    return {"provider": "stapply", "job": {"jobId": job_id, "jobUrl": url}, "firstSeen": "2026-12-01", "lastSeen": "2026-12-01", "closedAt": None, **extra}
+
+
+def stapply_check(url, answers, **extra):
+    entries = {"a": stapply_ad("a", url, **extra)}
+    out = check(entries, wire({url.split("://")[1]: answers}))
+    return entries["a"], out
+
+
+def test_a_lever_posting_that_answers_404_on_its_own_address_closes_and_a_live_one_does_not():
+    gone, out = stapply_check(LEVER, html("<html>Sorry</html>", 404))
+    assert gone["closedAt"] and gone["closedReason"] == "expired at source" and out["bySource"]["stapply-lever"]["closed"] == 1
+    live, out = stapply_check(LEVER, html("<html>a posting</html>"))
+    assert live["closedAt"] is None and out["bySource"]["stapply-lever"] == {"checked": 1, "closed": 0, "unclear": 0, "errors": 0, "stopped": False}
+
+
+@pytest.mark.parametrize("answer", [
+    html("x", 403), html("x", 500), html("x", 502), html("x", 503), html("x", 410), html("x", 401),
+    (301, {"location": "https://jobs.lever.co/acme"}, b""),  # a redirect to the company page
+    (302, {"location": "https://www.lever.co/"}, b""),  # a redirect to a generic page
+    html(""),  # a 200 with no text
+    (200, {"content-type": "application/json"}, b"{}"),  # not a page
+    socket.timeout("slow"), ConnectionResetError("reset"),
+], ids=lambda a: "lever-unclear")
+def test_a_lever_answer_that_is_not_a_plain_404_never_closes(answer):
+    entry, out = stapply_check(LEVER, answer)
+    assert entry["closedAt"] is None and out["closed"] == 0
+
+
+def test_a_lever_404_after_a_redirect_or_on_an_address_of_another_shape_is_not_gone():
+    url = "https://jobs.lever.co/acme/43a237c2-378c-46c8-ae92-d833341db792"
+    entries = {"a": stapply_ad("a", url)}
+    out = check(entries, wire({"jobs.lever.co/acme/43a237c2-378c-46c8-ae92-d833341db792": (301, {"location": "https://jobs.lever.co/acme-new/43a237c2-378c-46c8-ae92-d833341db792"}, b""),
+                               "jobs.lever.co/acme-new/43a237c2-378c-46c8-ae92-d833341db792": html("x", 404)}))
+    assert entries["a"]["closedAt"] is None and out["unclear"] == 1, "the 404 came from another address"
+    odd = "https://jobs.lever.co/acme/not-a-posting-id"
+    entry, _ = stapply_check(odd, html("x", 404))
+    assert entry["closedAt"] is None
+
+
+def test_a_builtin_page_with_the_removed_banner_closes_and_one_without_it_does_not():
+    gone, out = stapply_check(BUILTIN, html(GONE_BUILTIN))
+    assert gone["closedAt"] and out["bySource"]["stapply-builtin"]["closed"] == 1
+    live, _ = stapply_check(BUILTIN, html(LIVE_BUILTIN))
+    assert live["closedAt"] is None and live["expiryCheckedAt"]
+
+
+@pytest.mark.parametrize("answer", [
+    html(GONE_BUILTIN, 404), html(GONE_BUILTIN, 403), html(GONE_BUILTIN, 500),  # an error page is never read for text
+    (301, {"location": "https://builtin.com/jobs"}, b""),  # a redirect to a list page
+    html(""), html("   "),  # empty text
+    html("<html>Sorry, this job was removed</html>"),  # the words without the banner's time
+    socket.timeout("slow"),
+], ids=lambda a: "builtin-unclear")
+def test_a_builtin_answer_that_is_not_the_banner_on_its_own_page_never_closes(answer):
+    entry, out = stapply_check(BUILTIN, answer)
+    assert entry["closedAt"] is None and out["closed"] == 0
+
+
+def test_a_builtin_banner_on_a_page_it_was_redirected_to_is_not_gone():
+    entries = {"a": stapply_ad("a", BUILTIN)}
+    out = check(entries, wire({"builtin.com/job/product-manager/12829776": (302, {"location": "https://builtin.com/job/other/1"}, b""), "builtin.com/job/other/1": html(GONE_BUILTIN)}))
+    assert entries["a"]["closedAt"] is None and out["unclear"] == 1
+
+
+@pytest.mark.parametrize("status,headers", [(429, {}), (403, {"cf-mitigated": "challenge"})], ids=["429", "bot-check"])
+def test_a_429_or_a_bot_check_stops_that_stapply_host_only(status, headers):
+    other = "https://builtin.com/job/product-manager/12829776"
+    entries = {"a": stapply_ad("a", LEVER), "b": stapply_ad("b", "https://jobs.lever.co/acme/b01aa2c5-6cf5-4b91-a406-62f6fd04cd9c"), "c": stapply_ad("c", other)}
+    answers = {"jobs.lever.co/acme/43a237c2-378c-46c8-ae92-d833341db792": (status, headers, b""), "builtin.com/job/product-manager/12829776": html(GONE_BUILTIN)}
+    out = check(entries, wire(answers), window=("a", "b", "c"))
+    assert entries["a"]["closedAt"] is None and entries["b"]["closedAt"] is None, "Lever was asked once and then left alone"
+    assert out["bySource"]["stapply-lever"]["stopped"] and out["skipped"][expiry_check.SKIP_RATE] == 2, "the ad that got the 429 and the one never asked"
+    assert entries["c"]["closedAt"], "a 429 from Lever says nothing about builtin.com"
+
+
+def test_other_stapply_hosts_are_never_asked():
+    urls = ["https://job-boards.greenhouse.io/affinidi/jobs/8223186003", "https://jobs.ashbyhq.com/apify/ecee61ce-2a26-4987-9edc-4d047a9e9868", "https://europa.eu/eures/portal/jv-se/jv-details/x"]
+    entries = {str(n): stapply_ad(str(n), u) for n, u in enumerate(urls)}
+    calls = []
+    out = check(entries, lambda url: calls.append(url) or safe_fetch.Page(url, "x"), window=tuple(entries))
+    assert calls == [] and out["checked"] == 0 and out["skipped"][expiry_check.SKIP_UNSUPPORTED] == 3
+
+
+def test_a_saved_or_keep_stapply_ad_found_gone_keeps_its_history_and_shows_the_closed_mark_in_the_list_the_route_serves():
+    import all_ads
+    saved = stapply_ad("s1", LEVER, llmFacts={"workMode": "remote"}, roleKey="r1", seenUnder="k", lastRunId="r1")
+    saved["job"].update(title="Product Manager", company="Acme", provider="stapply", site="lever", location="Remote")
+    entries = {"s1": saved}
+    before = {k: v for k, v in saved.items() if k not in ("closedAt", "closedReason", "expiryCheckedAt")}
+    out = check(entries, wire({LEVER.split("://")[1]: html("x", 404)}), window=(), protected=("s1",))
+    assert out["closedIds"] == ["s1"] and out["protectedLeft"] == []
+    assert {k: v for k, v in saved.items() if k not in ("closedAt", "closedReason", "expiryCheckedAt")} == before, "the ad's own history is untouched"
+    ledger = {"jobs": entries, "lastImport": {"runId": "r2", "meta": {"providers": ["stapply"]}}}
+    row = next(r for r in all_ads.build(ledger, None)["rows"] if r["jobId"] == "s1")
+    assert row["class"] == "closed" and row["reason"].startswith("Expired at source on ") and row["closedAt"]
