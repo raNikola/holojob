@@ -62,6 +62,7 @@ export const EVENT_TYPES = [
   'follow_up_set',
   'follow_up_done',
   'nudge_snoozed',
+  'nudge_dismissed',
   'assignment_due',
   'offer_deadline',
   'event_voided',
@@ -75,6 +76,7 @@ export const EVENT_TYPES = [
 export const NON_ACTIVITY_EVENTS = [
   'note_added',
   'nudge_snoozed',
+  'nudge_dismissed',
   'event_voided',
   'application_voided',
   'application_restored',

@@ -3676,3 +3676,5 @@ Plan sections: `redesign/TRACKER_PLAN.md` 1.2, 1.4, 1.10, 3.5, 5.1. What is buil
 - **Timeline, notes, contacts:** notes are edited by a new note plus a voided old one (append-only log). Every contact is listed. The AI context was checked: whitelists keep notes, contacts and the next action out; server redaction reads every contact and fails closed.
 - **Closed:** computed; N days from the last outcome change; no data written. Edge cases decided by the standing rule are listed in the report of this package.
 
+**Reminder actions (owner correction 2026-12-14).** A reminder about sending a message has "Sent" (records `message_sent`, as before) and "Not needed" (a new `nudge_dismissed {rule, anchor}` event: no communication recorded, no clock moved, persistent); "Not needed" also exists for N2, N5 and the explicit follow-up date, which keeps "Done" (`follow_up_done`). No dismiss event existed, so this is a new type, append-only like the others. `anchor` is the id of the event the nudge hangs on, so a dismissal hides one instance only and a new anchoring event (a message, a new follow-up date, a stage change) starts a new cycle. Snooze is unchanged.
+

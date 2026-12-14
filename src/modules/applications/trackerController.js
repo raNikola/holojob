@@ -123,6 +123,7 @@ const EVENT_TITLES = {
   follow_up_set: 'Follow-up set',
   follow_up_done: 'Follow-up done',
   nudge_snoozed: 'Reminder snoozed',
+  nudge_dismissed: 'Reminder dismissed (not needed)',
   assignment_due: 'Assignment due date',
   offer_deadline: 'Offer deadline',
   event_voided: 'Entry voided',
@@ -145,6 +146,7 @@ export function describeEvent(event, settings) {
     case 'note_added': detail = d.text ?? ''; break
     case 'contact_added': case 'contact_updated': detail = [d.role, d.name].filter(Boolean).join(' · '); break
     case 'message_sent': case 'reply_received': detail = d.via ?? ''; break
+    case 'nudge_dismissed': detail = d.rule ?? ''; break
     case 'nudge_snoozed': detail = d.until ? `${d.rule} until ${d.until}` : ''; break
     case 'event_voided': detail = d.reason ?? ''; break
     case 'application_voided': case 'application_restored': case 'outcome_cleared': detail = d.reason ?? ''; break

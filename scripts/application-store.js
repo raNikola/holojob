@@ -628,6 +628,7 @@ const USER_EVENT_DATA = {
   follow_up_set: { required: ['dueDate'], optional: [] },
   follow_up_done: { required: [], optional: ['how'] },
   nudge_snoozed: { required: ['rule', 'until'], optional: [] },
+  nudge_dismissed: { required: ['rule', 'anchor'], optional: [] },
   assignment_due: { required: ['dueDate'], optional: [] },
   offer_deadline: { required: ['dueDate'], optional: [] },
   event_voided: { required: ['eventId', 'reason'], optional: [] },
@@ -693,6 +694,9 @@ function validateEventData(app, type, data, settings, today) {
     throw new StoreError(400, `The application already has the outcome ${folded.outcome}; clear it first`)
   }
   if (type === 'outcome_cleared' && !folded.outcome) throw new StoreError(400, 'The application has no outcome to clear')
+  if (type === 'nudge_dismissed' && !app.events.some((e) => e.id === data.anchor)) {
+    throw new StoreError(400, `Unknown event ${JSON.stringify(data.anchor).slice(0, 60)} to anchor the dismissal on`)
+  }
   if (type === 'nudge_snoozed' && data.until <= today) throw new StoreError(400, 'A reminder is snoozed to a day after today')
   if (type === 'applied_date_corrected' && data.appliedDate > today) {
     throw new StoreError(400, 'appliedDate is in the future')

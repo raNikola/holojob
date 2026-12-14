@@ -232,6 +232,7 @@ Every event: `{ "id", "seq", "type", "at": "<ISO timestamp, when recorded>", "da
 | `follow_up_set` | `{ dueDate }` | Explicit reminder, overrides the computed nudge (section 5) |
 | `follow_up_done` | `{ how? }` | |
 | `nudge_snoozed` | `{ rule, until }` | |
+| `nudge_dismissed` | `{ rule, anchor }` | "Not needed" (2026-12-14): hides one nudge instance for good. `anchor` is the id of an event of this application, the one the nudge hangs on (N0 the `follow_up_set`, N1 the `applied` event, N2 and N4 the last activity event, N3 the `stage_changed`, N5 the deadline event). Not activity, not a message. A new anchoring event is a new instance, so it never blocks later nudges; voiding the dismissal brings the nudge back |
 | `assignment_due` | `{ dueDate }` | Take-home task deadline |
 | `offer_deadline` | `{ dueDate }` | |
 | `event_voided` | `{ eventId, reason }` | The only way to correct a mistake; the voided event stays in the file |
@@ -1023,7 +1024,7 @@ Revised:
   It never changes a stage. Holojob N1 already covers it at 7 days, with "no reply" rather than "no contact". This
   is no conflict: decision 4 stands. Holojob has no message channel, so nudges stay in-app.
 
-- **Activity:** any event except `note_added`, `nudge_snoozed`, `event_voided`, `application_voided`, `application_restored`
+- **Activity:** any event except `note_added`, `nudge_snoozed`, `nudge_dismissed`, `event_voided`, `application_voided`, `application_restored`
   and (revised) `applied_date_corrected` and `cv_recorded`. A `message_sent` or
   `reply_received` therefore resets N1, N2 and N4.
 - **One nudge per application:** the highest rule in the order N0, N5, N3, N4, N1, N2.
@@ -1043,7 +1044,7 @@ entry as a second line (`ghostCheck`) and is its own entry only when nothing abo
   a deadline within two days (N5) is "Coming up". The badge counts overdue + due today. Suggestions (N2) and "Coming up" are listed, not counted.
 - **Waiting for response** is the state when nothing fires: muted on the card, never in the list or the count.
 - **Closed or voided:** no nudge and no next action, whatever column a Rejected or Ghosted card is still on.
-- **Done:** N0 -> `follow_up_done`; N1, N3, N4 -> `message_sent` (via `other`); N2 and N5 have none. **Snooze:** N0 -> `follow_up_set` with the chosen day; others -> `nudge_snoozed {rule, until}` (server refuses a day that is not after today).
+- **Sent / Done / Not needed:** N0 -> "Done" (`follow_up_done`); N1, N3, N4 -> "Sent" (`message_sent`, the message actually sent, via `other`). Every rule, N2 and N5 included, has "Not needed": a `nudge_dismissed {rule, anchor}` event, no communication recorded, persistent across reloads. **Snooze:** N0 -> `follow_up_set` with the chosen day; others -> `nudge_snoozed {rule, until}` (server refuses a day that is not after today).
 - **N3** fires on the day of the interview stage and the day after, until a message; **N1** needs the application to be the only activity.
 - **One count:** `trackingFromApplication` carries `followUpDue` from the derived action, and `isFollowUpDue` reads it, so the Dashboard, Applications home, Jobs badge and Follow-up panel agree. Only an old-format record never migrated falls back to its own date.
 - **Setting:** `followUpReminders` (Settings > Applications); off hides every nudge, nothing is deleted.

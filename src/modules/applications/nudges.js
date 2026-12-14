@@ -40,13 +40,14 @@ export const NUDGE_LABELS = {
 /** Rules whose nudge is a suggestion to think about, not a task: it is listed apart and is not in the Due now count. */
 const SUGGESTIONS = new Set(['N2'])
 
-function nudge(rule, label, dueDate, today, detail = '') {
+function nudge(rule, label, dueDate, today, detail = '', anchor = null) {
   const late = daysBetween(dueDate, today)
   return {
     rule,
     kind: SUGGESTIONS.has(rule) ? 'suggestion' : 'task',
     label,
     detail,
+    anchor,
     dueDate,
     // overdue = the due date is before today; today is its own group; soon only for a deadline not yet reached (N5)
     when: late > 0 ? 'overdue' : late === 0 ? 'today' : 'soon',
@@ -54,72 +55,91 @@ function nudge(rule, label, dueDate, today, detail = '') {
   }
 }
 
-/** What happened in the history that the folded state does not keep: message dates, activity after the application, deadlines. */
+/**
+ * What breaks the "no reply" reminder (N1; owner decision 2026-12-14): a message sent to or received from the employer, an interview or
+ * any other stage change, an outcome change, and a manually set follow-up date (N0 takes over from there). Adding or editing a contact
+ * or a note, a recorded CV, a corrected applied date, a snooze or a dismissal do not.
+ */
+export const N1_BREAKING_EVENTS = ['message_sent', 'reply_received', 'stage_changed', 'outcome_set', 'outcome_cleared', 'follow_up_set']
+
+/**
+ * What happened in the history that the folded state does not keep: message dates, whether N1 was broken, deadlines, and the ids of the
+ * events each nudge hangs on (its `anchor`: a dismissal names it, so a new anchoring event starts a new cycle).
+ */
 function replay(app, settings) {
   const order = [FIRST_STAGE, ...workStages(settings).map((s) => s.key)]
   const rank = (key) => order.indexOf(key)
   let stage = FIRST_STAGE
-  let lastMessage = null
-  let otherActivity = false
-  const deadlines = []
+  const r = { lastMessage: null, n1Broken: false, deadlines: [], appliedEventId: null, followUpEventId: null, stageEventId: null, lastActivity: null }
   for (const event of liveEvents(app)) {
     const data = event.data ?? {}
+    if (event.type === 'applied') r.appliedEventId = event.id
     if (event.type === 'stage_changed') {
-      for (const d of deadlines) if (rank(data.stage) > d.rank) d.passed = true
+      for (const d of r.deadlines) if (rank(data.stage) > d.rank) d.passed = true
       stage = data.stage
+      r.stageEventId = event.id
     }
-    if (event.type === 'message_sent' && event.date && (!lastMessage || event.date > lastMessage)) lastMessage = event.date
-    if (event.type === 'assignment_due') deadlines.push({ kind: 'assignment', dueDate: data.dueDate, rank: rank(stage), passed: false })
-    if (event.type === 'offer_deadline') deadlines.push({ kind: 'offer', dueDate: data.dueDate, rank: rank(stage), passed: false })
-    if (event.type !== 'applied' && !NON_ACTIVITY_EVENTS.includes(event.type)) otherActivity = true
+    if (event.type === 'message_sent' && event.date && (!r.lastMessage || event.date > r.lastMessage)) r.lastMessage = event.date
+    if (event.type === 'follow_up_set') r.followUpEventId = event.id
+    if (event.type === 'follow_up_done') r.followUpEventId = null
+    if (event.type === 'assignment_due') r.deadlines.push({ kind: 'assignment', dueDate: data.dueDate, rank: rank(stage), passed: false, eventId: event.id })
+    if (event.type === 'offer_deadline') r.deadlines.push({ kind: 'offer', dueDate: data.dueDate, rank: rank(stage), passed: false, eventId: event.id })
+    if (event.type !== 'applied' && !NON_ACTIVITY_EVENTS.includes(event.type)) r.n1Broken = true
+    if (!NON_ACTIVITY_EVENTS.includes(event.type) && event.date && (!r.lastActivity || event.date >= r.lastActivity.date)) {
+      r.lastActivity = { date: event.date, id: event.id }
+    }
   }
-  return { lastMessage, otherActivity, deadlines }
+  return r
 }
 
 /** Every nudge that fires for `app` on `today`, in `NUDGE_PRIORITY` order; none when it is closed, voided or reminders are off. */
 export function nudges(app, today, settings, folded = foldApplication(app)) {
   if (folded.voided || folded.outcome || settings?.followUpReminders === false) return []
-  const { lastMessage, otherActivity, deadlines } = replay(app, settings)
+  const { lastMessage, n1Broken, deadlines, appliedEventId, followUpEventId, stageEventId, lastActivity } = replay(app, settings)
   const interview = new Set(workStages(settings).filter((s) => s.interview).map((s) => s.key))
   const found = []
 
   // N0 explicit follow-up date: wins over the computed ones. Only a date that is set and not done.
-  if (folded.followUpDate && folded.followUpDate <= today) found.push(nudge('N0', NUDGE_LABELS.N0, folded.followUpDate, today))
+  if (folded.followUpDate && folded.followUpDate <= today) found.push(nudge('N0', NUDGE_LABELS.N0, folded.followUpDate, today, '', followUpEventId))
 
   // N5 deadlines: from two days before, until a later stage or an outcome follows. The latest deadline of each kind counts.
   for (const kind of ['assignment', 'offer']) {
     const d = deadlines.filter((x) => x.kind === kind).pop()
     if (d && !d.passed && daysBetween(today, d.dueDate) <= NUDGE_DAYS.deadlineLead) {
-      found.push(nudge('N5', `${kind === 'assignment' ? 'Assignment due' : 'Offer deadline'} ${d.dueDate}`, d.dueDate, today))
+      found.push(nudge('N5', `${kind === 'assignment' ? 'Assignment due' : 'Offer deadline'} ${d.dueDate}`, d.dueDate, today, '', d.eventId))
     }
   }
 
+  // the last activity, and the event it is: a later corrected applied date stands for the application itself
   const last = [folded.lastActivityDate, folded.appliedDate].filter(Boolean).sort().pop() ?? null
+  const lastId = lastActivity && lastActivity.date >= (folded.appliedDate ?? '') ? lastActivity.id : appliedEventId
 
   // N3 thank-you: in an interview stage, no message since the stage was entered, on that day and the next
   if (interview.has(folded.stage) && folded.stageSince && today <= addDays(folded.stageSince, NUDGE_DAYS.thankYouWindow)
     && !(lastMessage && lastMessage >= folded.stageSince)) {
-    found.push(nudge('N3', NUDGE_LABELS.N3, folded.stageSince, today))
+    found.push(nudge('N3', NUDGE_LABELS.N3, folded.stageSince, today, '', stageEventId))
   }
 
   if (last) {
     // N2 ghost check: nothing at all for 21 days, in any open stage. A suggestion only.
     const ghostOn = addDays(last, NUDGE_DAYS.ghost)
-    if (today >= ghostOn) found.push(nudge('N2', NUDGE_LABELS.N2, ghostOn, today, `No activity for ${daysBetween(last, today)} days`))
+    if (today >= ghostOn) found.push(nudge('N2', NUDGE_LABELS.N2, ghostOn, today, `No activity for ${daysBetween(last, today)} days`, lastId))
     // N4 stalled after an interview
     const stalledOn = addDays(last, NUDGE_DAYS.stalledAfterInterview)
-    if (interview.has(folded.stage) && today >= stalledOn) found.push(nudge('N4', NUDGE_LABELS.N4, stalledOn, today, `No activity for ${daysBetween(last, today)} days`))
+    if (interview.has(folded.stage) && today >= stalledOn) found.push(nudge('N4', NUDGE_LABELS.N4, stalledOn, today, `No activity for ${daysBetween(last, today)} days`, lastId))
   }
 
-  // N1 no reply: the application itself is the last activity (a migrated record without a date never fires it)
-  if (!otherActivity && folded.appliedDate && folded.stage === FIRST_STAGE) {
+  // N1 no reply: nothing in `N1_BREAKING_EVENTS` has happened since applying (a migrated record without a date never fires it)
+  if (!n1Broken && folded.appliedDate && folded.stage === FIRST_STAGE) {
     const noReplyOn = addDays(folded.appliedDate, NUDGE_DAYS.noReply)
-    if (today >= noReplyOn) found.push(nudge('N1', NUDGE_LABELS.N1, noReplyOn, today, `No reply in ${daysBetween(folded.appliedDate, today)} days`))
+    if (today >= noReplyOn) found.push(nudge('N1', NUDGE_LABELS.N1, noReplyOn, today, `No reply in ${daysBetween(folded.appliedDate, today)} days`, appliedEventId))
   }
 
   const snoozed = (rule) => (folded.snoozed?.[rule] ?? '') > today
+  // a dismissal is for one nudge instance: the rule on the event it hangs on. A new anchoring event is a new instance.
+  const dismissed = (n) => (folded.dismissed ?? []).some((d) => d.rule === n.rule && d.anchor === n.anchor)
   return found
-    .filter((n) => !snoozed(n.rule))
+    .filter((n) => !snoozed(n.rule) && !dismissed(n))
     .sort((a, b) => NUDGE_PRIORITY.indexOf(a.rule) - NUDGE_PRIORITY.indexOf(b.rule))
 }
 
@@ -162,13 +182,26 @@ export function dueNow(store, settings, today) {
 
 /**
  * The event that marks a due entry done, or null when the rule has none. Each is an ordinary event, so the next action is recomputed:
- * N0 -> `follow_up_done`; N1, N3, N4 -> `message_sent` (it is activity, so it restarts those clocks). N2 (ghost suggestion) and
- * N5 (a deadline) have no "done": N2 is only snoozed, N5 ends when a later stage or an outcome follows.
+ * N0 -> `follow_up_done`; N1, N3, N4 -> `message_sent` (the message actually sent; it is activity, so it restarts those clocks).
+ * N2 (ghost suggestion) and N5 (a deadline) have no "done": they can be dismissed or snoozed.
  */
 export function doneEvent(entry) {
   if (entry.rule === 'N0') return { type: 'follow_up_done', data: {} }
   if (['N1', 'N3', 'N4'].includes(entry.rule)) return { type: 'message_sent', data: { via: 'other' } }
   return null
+}
+
+/** The button words of `doneEvent`: "Sent" when a message goes out (it is recorded as one), "Done" for the follow-up date. */
+export const doneLabel = (entry) => (entry.rule === 'N0' ? 'Done' : 'Sent')
+
+/**
+ * "Not needed": the reminder is dismissed and NO communication event is recorded. It is a `nudge_dismissed {rule, anchor}` event, where
+ * `anchor` is the id of the event the nudge hangs on (`nudges()` names it), so it hides that one instance for good, across reloads, and a
+ * new anchoring event (a message, a new follow-up date, a stage change) starts a new cycle. Not activity: it moves no other clock.
+ */
+export function dismissEvent(entry) {
+  if (!entry.anchor) return null
+  return { type: 'nudge_dismissed', data: { rule: entry.rule, anchor: entry.anchor } }
 }
 
 /**

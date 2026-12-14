@@ -1526,13 +1526,14 @@ later than today). The client sends only `{ type, date?, data }`; the server ass
 | `message_sent`, `reply_received` | `{ via, contactId?, summary? }` | |
 | `follow_up_set`, `follow_up_done` | `{ dueDate }` / `{ how? }` | |
 | `nudge_snoozed` | `{ rule, until }` | |
+| `nudge_dismissed` | `{ rule, anchor }` | "Not needed": hides one nudge instance. `anchor` = id of an event of this application the nudge hangs on; a new anchoring event is a new instance. Not activity |
 | `assignment_due`, `offer_deadline` | `{ dueDate }` | |
 | `event_voided` | `{ eventId, reason }` | The only correction. Cannot target `applied`, `event_voided`, `application_voided` or `application_restored` |
 | `application_voided`, `application_restored` | `{ reason }` | A restore that brings the application back open is refused (409) when it would compete with another open one |
 | `applied_date_corrected` | `{ appliedDate }` | `attempt.appliedDate` stays frozen; the fold reads the latest non-voided correction. Not in the future |
 | `cv_recorded` | `{ kind, cvLibraryId, label, fileName, sha256, reason? }` | The first record when `attempt.cv.kind` is `unknown`, otherwise a correction (`reason` required). The server copies the file into `files/<appId>/` under a name nobody has used (`<name>-2.pdf`, ...), never over an existing one, and sets `fileName` and `sha256` itself. `attempt.cv` and every earlier copy stay as they are |
 
-`note_added`, `nudge_snoozed`, `event_voided`, `application_voided`, `application_restored`, `applied_date_corrected`
+`note_added`, `nudge_snoozed`, `nudge_dismissed`, `event_voided`, `application_voided`, `application_restored`, `applied_date_corrected`
 and `cv_recorded` are not activity: they never reset a follow-up clock.
 
 Two applications **compete** when both are open and not voided, share the `postingKey` and the `attempt.channel`, and

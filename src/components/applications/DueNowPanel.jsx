@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Button from '../ui/Button'
 import Badge from '../ui/Badge'
 import { addEvent } from '../../modules/applications/applicationsClient'
-import { doneEvent, snoozeEvent } from '../../modules/applications/nudges'
+import { dismissEvent, doneEvent, doneLabel, snoozeEvent } from '../../modules/applications/nudges'
 import { addDays } from '../../modules/applications/foldApplication'
 
 const SECTIONS = [
@@ -23,6 +23,7 @@ function Row({ entry, today, onOpen }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const done = doneEvent(entry)
+  const dismiss = dismissEvent(entry)
   const snooze = snoozeEvent(entry, until, today)
 
   const write = async (event) => {
@@ -47,7 +48,8 @@ function Row({ entry, today, onOpen }) {
           {entry.ghostCheck && <span className="block text-xs text-stone-500">Consider marking as ghosted ({entry.ghostCheck.toLowerCase()}). Nothing is changed for you.</span>}
         </button>
         <div className="flex flex-wrap items-center gap-2">
-          {done && <Button variant="secondary" disabled={busy} onClick={() => write(done)}>Done</Button>}
+          {done && <Button variant="secondary" disabled={busy} onClick={() => write(done)} title={entry.rule === 'N0' ? 'Marks the follow-up date done' : 'Records the message you sent'}>{doneLabel(entry)}</Button>}
+          {dismiss && <Button variant="secondary" disabled={busy} onClick={() => write(dismiss)} title="Hides this reminder for good. Nothing is recorded as sent; a new message, date or stage change can bring a new one.">Not needed</Button>}
           <label className="sr-only" htmlFor={`snooze-${entry.appId}-${entry.rule}`}>Snooze until</label>
           <input
             id={`snooze-${entry.appId}-${entry.rule}`} type="date" value={until} min={addDays(today, 1)} onChange={(e) => setUntil(e.target.value)}

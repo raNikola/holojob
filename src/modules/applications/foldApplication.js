@@ -42,6 +42,7 @@ export function foldApplication(app) {
     assignmentDue: null,
     offerDeadline: null,
     snoozed: {},
+    dismissed: [],
     lastActivityDate: null,
     eventCount: events.length,
   }
@@ -103,6 +104,9 @@ export function foldApplication(app) {
         break
       case 'nudge_snoozed':
         state.snoozed[data.rule] = data.until
+        break
+      case 'nudge_dismissed':
+        state.dismissed.push({ rule: data.rule, anchor: data.anchor })
         break
       case 'assignment_due':
         state.assignmentDue = data.dueDate

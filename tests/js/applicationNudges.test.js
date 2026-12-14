@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { doneEvent, dueNow, nextAction, nudges, snoozeEvent } from '../../src/modules/applications/nudges.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import * as store from '../../scripts/application-store.js'
+import { foldApplication } from '../../src/modules/applications/foldApplication.js'
+import { dismissEvent, doneEvent, doneLabel, dueNow, nextAction, nudges, snoozeEvent } from '../../src/modules/applications/nudges.js'
 import { overlayTracking, trackingFromApplication } from '../../src/modules/applications/trackingView.js'
 import { isFollowUpDue } from '../../src/modules/jobs/followUps.js'
 import { defaultSettings } from '../../src/modules/applications/stageRegistry.js'
@@ -125,5 +131,85 @@ describe('the day', () => {
   it('is the local calendar day, not the UTC one', () => {
     expect(todayLocal(new Date(2026, 11, 14, 0, 30))).toBe('2026-12-14')
     expect(todayLocal(new Date(2026, 11, 14, 23, 59))).toBe('2026-12-14')
+  })
+})
+
+describe('Sent versus Not needed', () => {
+  it('Sent records the message, Not needed records no communication and moves no clock', () => {
+    const a = app('2026-12-01')
+    const entry = nextAction(a, '2026-12-14', settings)
+    expect(doneLabel(entry)).toBe('Sent')
+    expect(doneEvent(entry)).toEqual({ type: 'message_sent', data: { via: 'other' } })
+    expect(dismissEvent(entry)).toEqual({ type: 'nudge_dismissed', data: { rule: 'N1', anchor: `${a.id}:1` } })
+    // a dismissal is not activity and not a message
+    const withDismissal = { ...a, events: [...a.events, { id: `${a.id}:2`, seq: 2, type: 'nudge_dismissed', date: '2026-12-14', data: { rule: 'N1', anchor: `${a.id}:1` } }] }
+    const folded = foldApplication(withDismissal)
+    expect(folded.lastActivityDate).toBe('2026-12-01')
+    expect(withDismissal.events.some((e) => ['message_sent', 'reply_received'].includes(e.type))).toBe(false)
+  })
+  it('every rule can be dismissed, a deadline and the ghost suggestion included; N0 and N1 words differ', () => {
+    expect(['N0', 'N1', 'N2', 'N3', 'N4', 'N5'].map((rule) => dismissEvent({ rule, anchor: 'x:1' })?.type)).toEqual(Array(6).fill('nudge_dismissed'))
+    expect(doneLabel({ rule: 'N0' })).toBe('Done')
+    expect(dismissEvent({ rule: 'N2', anchor: null })).toBeNull()
+  })
+})
+
+describe('a dismissal is for one instance and stays', () => {
+  const dismiss = (a, rule, anchor) => ({ type: 'nudge_dismissed', date: '2026-12-14', data: { rule, anchor } })
+  it('hides that instance; the ghost suggestion then shows alone and can be dismissed too', () => {
+    const base = app('2026-11-10')
+    const anchor = `${base.id}:1`
+    const one = app('2026-11-10', [dismiss(base, 'N1', anchor)], base.id)
+    expect(nextAction(one, '2026-12-14', settings)).toMatchObject({ rule: 'N2', kind: 'suggestion' })
+    const both = app('2026-11-10', [dismiss(base, 'N1', anchor), dismiss(base, 'N2', anchor)], base.id)
+    expect(nudges(both, '2026-12-14', settings)).toEqual([])
+    expect(nextAction(both, '2026-12-14', settings).state).toBe('waiting')
+  })
+  it('a new anchoring event starts a new cycle: a new follow-up date, a new message and later stages can remind again', () => {
+    const id = 'app-0000000000000099'
+    const setA = { type: 'follow_up_set', date: '2026-12-02', data: { dueDate: '2026-12-10' } }
+    const first = app('2026-12-01', [setA, { type: 'nudge_dismissed', date: '2026-12-11', data: { rule: 'N0', anchor: `${id}:2` } }], id)
+    expect(rules(first, '2026-12-14')).toEqual([])
+    const again = app('2026-12-01', [...first.events.slice(1).map(({ id: _i, seq: _s, ...e }) => e), { type: 'follow_up_set', date: '2026-12-12', data: { dueDate: '2026-12-13' } }], id)
+    expect(rules(again, '2026-12-14')).toEqual(['N0'])
+  })
+  it('never blocks other nudges of the application, and a closed one still gets none', () => {
+    const id = 'app-0000000000000098'
+    const dismissedN1 = app('2026-11-30', [{ type: 'nudge_dismissed', date: '2026-12-08', data: { rule: 'N1', anchor: `${id}:1` } }, { type: 'follow_up_set', date: '2026-12-09', data: { dueDate: '2026-12-10' } }], id)
+    expect(rules(dismissedN1, '2026-12-14')).toEqual(['N0'])
+    const closed = app('2026-11-30', [{ type: 'outcome_set', date: '2026-12-13', data: { outcome: 'rejected' } }])
+    expect(nudges(closed, '2026-12-14', settings)).toEqual([])
+  })
+})
+
+describe('dismissal persistence through the store (reload from disk)', () => {
+  let root
+  const at = new Date('2026-12-14T09:00:00.000Z')
+  const now = () => at
+  beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'dismiss-')) })
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
+  const file = () => path.join(root, 'data/applications/applications.json')
+  const reload = (id) => JSON.parse(fs.readFileSync(file(), 'utf8')).applications[id]
+
+  it('is an append-only event the server validates, and is still there after a reload; a new message starts a new cycle', async () => {
+    const created = await store.createApplication(root, {
+      requestId: crypto.randomUUID(), posting: { title: 'PM', company: 'Acme', description: 'x' },
+      attempt: { channel: 'linkedin', appliedDate: '2026-11-20', cv: { kind: 'unknown' } },
+    }, { now })
+    const id = created.application.id
+    const entry = nextAction(reload(id), '2026-12-14', settings)
+    expect(entry).toMatchObject({ rule: 'N1', state: 'due' })
+    const before = fs.readFileSync(file(), 'utf8')
+    await expect(Promise.resolve().then(() => store.appendEvent(root, id, { type: 'nudge_dismissed', data: { rule: 'N1', anchor: 'nope:9' } }, { now }))).rejects.toThrow(/Unknown event/)
+    expect(fs.readFileSync(file(), 'utf8')).toBe(before)
+    await store.appendEvent(root, id, dismissEvent(entry), { now })
+    const reloaded = reload(id)
+    expect(reloaded.events.map((e) => e.type)).toEqual(['applied', 'nudge_dismissed'])
+    expect(nudges(reloaded, '2026-12-14', settings).map((n) => n.rule)).not.toContain('N1')
+    expect(nudges(reloaded, '2026-12-20', settings).map((n) => n.rule)).not.toContain('N1')
+    // a message sent after it anchors a new cycle for the application: the dismissal does not block what comes next
+    await store.appendEvent(root, id, { type: 'message_sent', date: '2026-12-14', data: { via: 'email' } }, { now })
+    expect(nudges(reload(id), '2026-12-14', settings)).toEqual([])
+    expect(nudges(reload(id), '2027-01-10', settings).map((n) => n.rule)).toContain('N2')
   })
 })
