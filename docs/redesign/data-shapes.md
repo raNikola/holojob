@@ -1489,7 +1489,7 @@ missing `settings.json` is the defaults, and it is first written by the first ch
         "coverLetter": { "fileName": "<string>|null", "sha256": "<hex>|null" },
         "previousApplicationId": "<appId>|null",
         "distinctReason": "reapply_after_outcome|different_channel|resubmitted_new_cv|null",
-        "atApply": { "fit": "<fitCategory>|null", "fitCurrent": "<0..100>|null", "match": "<0..100>|null", "matchLabel": "<string>|null",
+        "atApply": { "fit": "<0..100>|null", "fitCurrent": "<boolean>|null", "match": "<0..100>|null", "matchLabel": "<string>|null",
                      "matchBand": "high|main|low|unclear|blocked|null", "capturedAt": "<ISO timestamp>" }   // optional, frozen, not backfilled
       },
       "legacy": "<null>|<the old applicationTracking object>",

@@ -14,15 +14,14 @@ const MAX_TEXT = 60
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_TEXT) : null)
 
 /**
- * `fitCurrent` is the Fit number the list showed at that moment (`fitScoreOf`: the job-ops fit score, 0..100; no later update).
- * `fit` is the retired P3 fit answer's category (`fitCategory`), which only some ads still carry: its meaning is an open question
- * for the owner. `match` is the Match percentage, `matchLabel` the stored label, `matchBand` the band under the thresholds `cuts`.
- * A value the ad does not have is null. `capturedAt` is added by the server.
+ * `fit` is the JobOps Fit score the list showed at that moment (`fitScoreOf`, a number 0..100), `fitCurrent` whether that JobOps answer
+ * was current (`jobopsCurrent`; false = stale), `match` the Match percentage, `matchLabel` the stored label, `matchBand` the band under
+ * the thresholds `cuts`. A value the ad does not have is null. The retired P3 category is no longer written. `capturedAt` is added by the server.
  */
 export function atApplyOf(job, cuts) {
   return {
-    fit: text(job?.fitCategory),
-    fitCurrent: fitScoreOf(job),
+    fit: fitScoreOf(job),
+    fitCurrent: typeof job?.jobopsCurrent === 'boolean' ? job.jobopsCurrent : null,
     match: Number.isInteger(job?.matchPercent) ? job.matchPercent : null,
     matchLabel: text(job?.matchLabel),
     matchBand: matchBandOf(cuts ? { ...job, matchCuts: cuts } : job),
@@ -37,8 +36,8 @@ export function cleanAtApply(raw, capturedAt) {
     if (!AT_APPLY_KEYS.includes(key) || key === 'capturedAt') throw new Error(`atApply does not take "${key}"`)
   }
   const { fit = null, fitCurrent = null, match = null, matchLabel = null, matchBand = null } = raw
-  if (fit !== null && (typeof fit !== 'string' || fit.length > MAX_TEXT)) throw new Error('atApply.fit must be text')
-  if (fitCurrent !== null && !(Number.isFinite(fitCurrent) && fitCurrent >= 0 && fitCurrent <= 100)) throw new Error('atApply.fitCurrent must be a number 0..100')
+  if (fit !== null && !(Number.isFinite(fit) && fit >= 0 && fit <= 100)) throw new Error('atApply.fit must be a number 0..100')
+  if (fitCurrent !== null && typeof fitCurrent !== 'boolean') throw new Error('atApply.fitCurrent must be true or false')
   if (match !== null && !(Number.isInteger(match) && match >= 0 && match <= 100)) throw new Error('atApply.match must be a whole number 0..100')
   if (matchLabel !== null && (typeof matchLabel !== 'string' || matchLabel.length > MAX_TEXT)) throw new Error('atApply.matchLabel must be text')
   if (matchBand !== null && !MATCH_BANDS.includes(matchBand)) throw new Error('atApply.matchBand is not a known band')
