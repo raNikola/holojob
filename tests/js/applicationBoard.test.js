@@ -46,7 +46,7 @@ async function apply(n, { appliedDate = '2026-10-20', channel = 'company_site', 
   })
   return application
 }
-const move = (app, toStage) => client.moveApplication(app.id, { toStage })
+const move = (app, toStage) => client.moveApplication(app.id, { toStage, ...(['tech', 'onsite'].includes(toStage) ? { interviewAt: '2026-11-02T10:00' } : {}) })
 const board = (today = '2026-11-03') => buildBoard(cache().store, cache().settings, today)
 const column = (b, key) => b.columns.find((c) => c.key === key)
 
@@ -144,8 +144,8 @@ describe('statistics', () => {
   it('computes the median days per stage over every spell, running ones up to today', async () => {
     const a = await apply(1, { appliedDate: '2026-10-01' })
     const b = await apply(2, { appliedDate: '2026-10-10' })
-    await client.addEvent(a.id, { type: 'stage_changed', date: '2026-10-05', data: { stage: 'tech' } }) // applied 4 days
-    await client.addEvent(b.id, { type: 'stage_changed', date: '2026-10-20', data: { stage: 'tech' } }) // applied 10 days
+    await client.moveApplication(a.id, { toStage: 'tech', date: '2026-10-05', interviewAt: '2026-10-05T10:00' }) // applied 4 days
+    await client.moveApplication(b.id, { toStage: 'tech', date: '2026-10-20', interviewAt: '2026-10-20T10:00' }) // applied 10 days
     const stats = applicationStatistics(cache().store, cache().settings, '2026-11-03')
     expect(stats.medianDaysInStage.find((r) => r.key === 'applied')).toMatchObject({ median: 7, spells: 2 })
     // tech: a is 29 days in (running), b is 14 days in

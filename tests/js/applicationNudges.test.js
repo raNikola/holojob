@@ -10,6 +10,8 @@ import { dismissEvent, dismissGhostEvent, doneEvent, ghostEvent, doneLabel, dueN
 import { overlayTracking, trackingFromApplication } from '../../src/modules/applications/trackingView.js'
 import { isFollowUpDue } from '../../src/modules/jobs/followUps.js'
 import { DAY_SETTINGS, defaultSettings, settingsProblem } from '../../src/modules/applications/stageRegistry.js'
+import { planSave } from '../../src/modules/applications/trackerController.js'
+import { draftFrom } from '../../src/modules/applications/trackerController.js'
 import { todayLocal } from '../../src/modules/applications/localDay.js'
 
 // Derived next action (owner brief 2026-12-14; thresholds of plan section 5). Synthetic applications only.
@@ -82,14 +84,76 @@ describe('explicit follow-up date (N0), snooze and done', () => {
 
 describe('interview rules and the ghost suggestion', () => {
   const tech = (date) => ({ type: 'stage_changed', date, data: { stage: 'tech' } })
-  it('N3 thank-you on the day of an interview stage and the next, until a message', () => {
-    const a = app('2026-12-01', [tech('2026-12-10')])
-    expect(rules(a, '2026-12-11')).toEqual(['N3'])
-    expect(rules(a, '2026-12-12')).toEqual([])
-    expect(rules(app('2026-12-01', [tech('2026-12-10'), { type: 'message_sent', date: '2026-12-10', data: { via: 'email' } }]), '2026-12-10')).toEqual([])
+  // a stage into an interview, with its time as the move route writes it (the time is its own event, never a field of stage_changed)
+  const interviewed = (stageDate, at, extra = []) => [tech(stageDate), { type: 'interview_set', date: stageDate, data: { stage: 'tech', at } }, ...extra]
+  const msg = (date) => ({ type: 'message_sent', date, data: { via: 'email' } })
+
+  it('before the interview time: no reminder of any kind, and the next action says when it is; it is listed but never counted', () => {
+    const a = app('2026-11-01', interviewed('2026-12-01', '2026-12-20T14:30'))
+    expect(rules(a, '2026-12-14')).toEqual([])
+    expect(rules(a, '2026-12-20T14:29')).toEqual([])
+    const next = nextAction(a, '2026-12-14T09:00', settings)
+    expect(next).toMatchObject({ state: 'upcoming', rule: null, label: 'Interview on 2026-12-20 14:30' })
+    const due = dueNow({ applications: { [a.id]: a } }, settings, '2026-12-14T09:00')
+    expect(due.count).toBe(0)
+    expect(due.soon.map((e) => e.label)).toEqual(['Interview on 2026-12-20 14:30'])
+    expect(trackingFromApplication(a, settings, '2026-12-14T09:00').followUpDue).toBe(false)
+    // the same day, the time decides
+    expect(nextAction(a, '2026-12-20T14:29', settings).state).toBe('upcoming')
+    expect(nextAction(a, '2026-12-20T14:31', settings).state).toBe('waiting')
   })
-  it('N4 after 7 quiet days in an interview stage', () => {
-    expect(rules(app('2026-12-01', [tech('2026-12-03')]), '2026-12-10')).toEqual(['N4'])
+  it('N3 thank-you is due the thank-you days after the interview time, and stays until sent or not needed', () => {
+    const a = app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00'))
+    expect(rules(a, '2026-12-10T10:01')).toEqual([])
+    expect(nextAction(a, '2026-12-11T08:00', settings)).toMatchObject({ rule: 'N3', when: 'today', label: 'Send a thank-you' })
+    expect(rules(a, '2026-12-13T08:00')).toEqual(['N3'])
+    // the threshold is the setting
+    expect(rules(a, '2026-12-11', { ...settings, reminderThankYouDays: 3 })).toEqual([])
+    expect(rules(a, '2026-12-13', { ...settings, reminderThankYouDays: 3 })).toEqual(['N3'])
+    // a message on or after the interview day is the thank-you
+    expect(rules(app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00', [msg('2026-12-10')])), '2026-12-11')).toEqual([])
+    // a message before the interview day is not
+    expect(rules(app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00', [msg('2026-12-08')])), '2026-12-11')).toEqual(['N3'])
+  })
+  it('N4 next steps: the next-steps days after the interview with no activity since; a later activity moves it', () => {
+    const a = app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00'))
+    expect(rules(a, '2026-12-16')).toEqual(['N3'])
+    expect(rules(a, '2026-12-17')).toEqual(['N3', 'N4'])
+    const later = app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00', [msg('2026-12-14')]))
+    expect(rules(later, '2026-12-17')).toEqual([])
+    expect(rules(later, '2026-12-21')).toEqual(['N4'])
+    // a contact or a note after the interview is not activity
+    const noted = app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00', [{ type: 'note_added', date: '2026-12-15', data: { text: 'x' } }, { type: 'contact_added', date: '2026-12-15', data: { name: 'x' } }]))
+    expect(rules(noted, '2026-12-17')).toContain('N4')
+  })
+  it('N2 counts its silence from a past interview, not from the stage change booked weeks before', () => {
+    const a = app('2026-10-01', interviewed('2026-10-05', '2026-12-10T10:00'))
+    expect(rules(a, '2026-12-14')).not.toContain('N2')
+    expect(rules(a, '2026-12-25')).not.toContain('N2')
+    expect(rules(a, '2027-01-10')).toContain('N2')
+  })
+  it('a record without an interview time falls back to the day it moved into the stage (no migration)', () => {
+    expect(rules(app('2026-12-01', [tech('2026-12-10')]), '2026-12-11')).toEqual(['N3'])
+    expect(rules(app('2026-12-01', [tech('2026-12-10')]), '2026-12-17')).toEqual(['N3', 'N4'])
+    expect(rules(app('2026-12-01', [tech('2026-12-10'), msg('2026-12-10')]), '2026-12-11')).toEqual([])
+  })
+  it('a dismissal anchors to the interview-time event; a corrected time is a new cycle', () => {
+    const base = app('2026-11-01', interviewed('2026-12-01', '2026-12-10T10:00'))
+    const n3 = nudges(base, '2026-12-12', settings).find((x) => x.rule === 'N3')
+    expect(n3.anchor).toBe(`${base.id}:3`) // the interview_set event, not the stage change
+    const dismissed = { ...base, events: [...base.events, { id: `${base.id}:4`, seq: 4, type: 'nudge_dismissed', date: '2026-12-12', data: { rule: 'N3', anchor: n3.anchor } }] }
+    expect(rules(dismissed, '2026-12-13')).toEqual([])
+    const corrected = { ...dismissed, events: [...dismissed.events,
+      { id: `${base.id}:5`, seq: 5, type: 'interview_set', date: '2026-12-13', data: { stage: 'tech', at: '2026-12-11T10:00' } },
+      { id: `${base.id}:6`, seq: 6, type: 'event_voided', date: '2026-12-13', data: { eventId: `${base.id}:3` } }] }
+    expect(foldApplication(corrected).interviewAt).toBe('2026-12-11T10:00')
+    expect(rules(corrected, '2026-12-13')).toEqual(['N3'])
+  })
+  it('an interview time never counts as activity, and a move to a later stage drops the old time', () => {
+    const a = app('2026-12-01', interviewed('2026-12-01', '2026-12-03T10:00'))
+    expect(foldApplication(a).interviewAt).toBe('2026-12-03T10:00')
+    const moved = { ...a, events: [...a.events, { id: `${a.id}:4`, seq: 4, type: 'stage_changed', date: '2026-12-05', data: { stage: 'offer' } }] }
+    expect(foldApplication(moved)).toMatchObject({ interviewAt: null, interviewEventId: null })
   })
   it('N2 after 21 days only suggests: it rides on the follow-up entry, is its own entry only when nothing above fires, writes nothing', () => {
     const a = app('2026-11-10')
@@ -327,5 +391,21 @@ describe('the ghost suggestion is a button, never automatic (owner decision 2026
     const dismissed = { ...base, events: [...base.events, { id: `${base.id}:2`, seq: 2, type: 'nudge_dismissed', date: '2026-12-14', data: dismissGhostEvent(entry).data }] }
     expect(nextAction(dismissed, '2026-12-14', settings)).toMatchObject({ rule: 'N1' })
     expect(nextAction(dismissed, '2026-12-14', settings).ghostCheck).toBeUndefined()
+  })
+})
+
+describe('the Job Details form and the interview time', () => {
+  it('a stage move into an interview stage needs the time; an edit adds the new event first, then voids the old', () => {
+    const a = app('2026-12-01')
+    const draft = { ...draftFrom(a, settings), stage: 'tech', interviewAt: '' }
+    expect(() => planSave(a, draft, settings)).toThrow(/interview date and time/)
+    expect(planSave(a, { ...draft, interviewAt: '2026-12-10T10:00' }, settings)).toEqual([{ kind: 'move', body: { toStage: 'tech', interviewAt: '2026-12-10T10:00' } }])
+    const inTech = app('2026-12-01', [
+      { type: 'stage_changed', date: '2026-12-02', data: { stage: 'tech' } },
+      { type: 'interview_set', date: '2026-12-02', data: { stage: 'tech', at: '2026-12-10T10:00' } }])
+    const edit = planSave(inTech, { ...draftFrom(inTech, settings), interviewAt: '2026-12-11T11:00' }, settings)
+    expect(edit.map((c) => c.event.type)).toEqual(['interview_set', 'event_voided'])
+    expect(edit[1].event.data.eventId).toBe(`${inTech.id}:3`)
+    expect(planSave(inTech, draftFrom(inTech, settings), settings)).toEqual([])
   })
 })

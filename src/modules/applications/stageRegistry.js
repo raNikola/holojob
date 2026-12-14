@@ -109,6 +109,9 @@ export function retiredStages(settings) {
   return workStages(settings).filter((s) => s.retired)
 }
 
+/** Whether moving into `key` asks for an interview date and time (the stage's `interview` flag; Settings > Applications). */
+export const isInterviewStage = (settings, key) => workStages(settings).some((s) => s.key === key && s.interview && !s.retired)
+
 /** Keys a stage change may name: `applied` and the active work stages. */
 export function selectableStageKeys(settings) {
   return [FIRST_STAGE, ...activeStages(settings).map((s) => s.key)]

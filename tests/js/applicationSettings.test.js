@@ -54,7 +54,7 @@ describe('board columns through the settings routes', () => {
 
   it('rename changes the label only: the key, the cards and the stored applications stay', async () => {
     const a = await apply(1)
-    await client.moveApplication(a.id, { toStage: 'tech' })
+    await client.moveApplication(a.id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
     const before = sha(bytes())
     await client.changeStages({ op: 'rename', key: 'tech', label: 'Technical Interview' })
     expect(sha(bytes())).toBe(before)
@@ -79,7 +79,7 @@ describe('board columns through the settings routes', () => {
 
   it('remove retires: refused while open applications sit in it, then hides it and keeps the label', async () => {
     const a = await apply(1)
-    await client.moveApplication(a.id, { toStage: 'onsite' })
+    await client.moveApplication(a.id, { toStage: 'onsite', interviewAt: '2026-11-02T10:00' })
     await expect(client.changeStages({ op: 'retire', key: 'onsite' })).rejects.toMatchObject({ status: 409, extra: { count: 1 }, message: 'Move the 1 application out first' })
     expect(keys()).toContain('onsite')
     await client.moveApplication(a.id, { toStage: 'offer' })
@@ -114,11 +114,11 @@ describe('tracking switch', () => {
     await client.changeSwitches({ trackingEnabled: false })
     const before = sha(bytes())
     expect(cache().settings.trackingEnabled).toBe(false)
-    await expect(client.moveApplication(a.id, { toStage: 'tech' })).rejects.toMatchObject({ status: 409 })
+    await expect(client.moveApplication(a.id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })).rejects.toMatchObject({ status: 409 })
     await expect(client.changeStages({ op: 'rename', key: 'tech', label: 'T' })).rejects.toMatchObject({ status: 409 })
     expect(sha(bytes())).toBe(before)
     await client.changeSwitches({ trackingEnabled: true })
-    await client.moveApplication(a.id, { toStage: 'tech' })
+    await client.moveApplication(a.id, { toStage: 'tech', interviewAt: '2026-11-02T10:00' })
     expect(cache().settings.trackingEnabled).toBe(true)
   })
 })

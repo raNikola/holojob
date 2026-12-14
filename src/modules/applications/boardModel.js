@@ -39,7 +39,9 @@ export function agedOut(folded, settings, today) {
  * declined, offer accepted) at once, Rejected and Ghosted once they are `agedOut`; newest closed first. `closed` is its length.
  * `unfiled` counts those on a retired or unknown stage. Voided applications appear nowhere.
  */
-export function buildBoard(store, settings, today) {
+export function buildBoard(store, settings, now) {
+  // `now` is a local day, or a local day and time (an interview later today is still ahead); the day counts below use the day
+  const today = String(now).slice(0, 10)
   const columns = boardColumns(settings).map((c) => ({ ...c, cards: [] }))
   const byKey = new Map(columns.map((c) => [c.key, c]))
   const closedList = []
@@ -72,7 +74,7 @@ export function buildBoard(store, settings, today) {
         column,
         days,
         // the derived next action (nudges.js); null on a closed card, wherever its column is
-        next: nextAction(app, today, settings, folded),
+        next: nextAction(app, now, settings, folded),
         stale: !CLOSED_COLUMNS.includes(column) && days !== null && days > STALE_AFTER_DAYS,
       })
     }

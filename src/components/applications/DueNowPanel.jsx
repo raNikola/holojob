@@ -13,6 +13,7 @@ const SECTIONS = [
 ]
 
 function whenText(entry) {
+  if (entry.state === 'upcoming') return 'no reminders until then'
   if (entry.when === 'overdue') return `${entry.daysOverdue} day${entry.daysOverdue === 1 ? '' : 's'} overdue`
   if (entry.when === 'today') return 'due today'
   return `due ${entry.dueDate}`
@@ -49,7 +50,7 @@ function Row({ entry, today, onOpen }) {
           <span className="block text-xs text-stone-500">{whenText(entry)}</span>
           {entry.ghostCheck && <span className="block text-xs text-stone-500">Consider marking as ghosted ({entry.ghostCheck.toLowerCase()}). Nothing is changed unless you click.</span>}
         </button>
-        <div className="flex flex-wrap items-center gap-2">
+        {entry.state !== 'upcoming' && <div className="flex flex-wrap items-center gap-2">
           {done && <Button variant="secondary" disabled={busy} onClick={() => write(done)} title={entry.rule === 'N0' ? 'Marks the follow-up date done' : 'Records the message you sent'}>{doneLabel(entry)}</Button>}
           {dismiss && <Button variant="secondary" disabled={busy} onClick={() => write(dismiss)} title="Hides this reminder for good. Nothing is recorded as sent; a new message, date or stage change can bring a new one.">Not needed</Button>}
           {ghostable && <Button variant="secondary" disabled={busy} onClick={() => write(ghostEvent())} title="Sets the outcome Ghosted. It stays on the board for the number of days in Settings, then shows under Closed.">Mark as ghosted</Button>}
@@ -60,7 +61,7 @@ function Row({ entry, today, onOpen }) {
             className="rounded-md border border-stone-300 px-2 py-1.5 text-xs dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50"
           />
           <Button variant="ghost" disabled={busy || !snooze} onClick={() => write(snooze)}>Snooze</Button>
-        </div>
+        </div>}
       </div>
       {error && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{error}</p>}
     </li>

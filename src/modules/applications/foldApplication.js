@@ -43,6 +43,8 @@ export function foldApplication(app) {
     offerDeadline: null,
     snoozed: {},
     dismissed: [],
+    interviewAt: null,
+    interviewEventId: null,
     lastActivityDate: null,
     eventCount: events.length,
   }
@@ -61,6 +63,9 @@ export function foldApplication(app) {
     switch (event.type) {
       case 'stage_changed':
         state.stage = data.stage
+        // an interview time belongs to the stage entry it was set for
+        state.interviewAt = null
+        state.interviewEventId = null
         state.stageSince = event.date
         if (open().to === null) open().to = event.date
         history.push({ stage: data.stage, from: event.date, to: null })
@@ -104,6 +109,12 @@ export function foldApplication(app) {
         break
       case 'nudge_snoozed':
         state.snoozed[data.rule] = data.until
+        break
+      case 'interview_set':
+        if (data.stage === state.stage) {
+          state.interviewAt = data.at
+          state.interviewEventId = event.id
+        }
         break
       case 'nudge_dismissed':
         state.dismissed.push({ rule: data.rule, anchor: data.anchor })

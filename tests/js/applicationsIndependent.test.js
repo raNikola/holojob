@@ -88,7 +88,7 @@ describe('tracker stats come from the store', () => {
 
   it('counts stages, outcomes and follow-ups, each without a row', async () => {
     const a = await apply(1)
-    await saveDraft(a.id, { ...draftFrom(cache().store.applications[a.id]), stage: 'tech', followUpDate: '2020-01-01' })
+    await saveDraft(a.id, { ...draftFrom(cache().store.applications[a.id]), stage: 'tech', interviewAt: '2026-11-02T10:00', followUpDate: '2020-01-01' })
     const b = await apply(2)
     await saveDraft(b.id, { ...draftFrom(cache().store.applications[b.id]), stage: 'rejected' })
     expect(stats()).toEqual({ crmApplied: 2, crmInterviewing: 1, crmOffers: 0, crmRejected: 1, crmFollowUpsDue: 1 })

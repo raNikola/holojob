@@ -99,18 +99,39 @@ function replay(app, settings) {
   return r
 }
 
-/** Every nudge that fires for `app` on `today`, in `NUDGE_PRIORITY` order; none when it is closed, voided or reminders are off. */
-export function nudges(app, today, settings, folded = foldApplication(app)) {
+/** `now` is a local `YYYY-MM-DD` day, or a local `YYYY-MM-DDTHH:mm` when the time of day matters (an interview later today). */
+const splitNow = (now) => ({ today: String(now).slice(0, 10), time: String(now).length >= 16 ? String(now).slice(11, 16) : null })
+
+/**
+ * The interview the application is waiting for, or null: it is in an interview-flagged stage whose recorded time (`interview_set`) is
+ * still ahead. With only a date given for `now`, an interview today counts as past (no time to compare with).
+ */
+export function upcomingInterview(folded, settings, now) {
+  if (folded.voided || folded.outcome || !folded.interviewAt || !interviewKeys(settings).has(folded.stage)) return null
+  const { today, time } = splitNow(now)
+  const ahead = time ? folded.interviewAt > `${today}T${time}` : folded.interviewAt.slice(0, 10) > today
+  return ahead ? folded.interviewAt : null
+}
+
+const interviewKeys = (settings) => new Set(workStages(settings).filter((s) => s.interview).map((s) => s.key))
+
+/**
+ * Every nudge that fires for `app` at `now`, in `NUDGE_PRIORITY` order; none when it is closed, voided, reminders are off, or an
+ * interview is still ahead (no reminder of any kind before the interview time).
+ */
+export function nudges(app, now, settings, folded = foldApplication(app)) {
   if (folded.voided || folded.outcome || settings?.followUpReminders === false) return []
+  if (upcomingInterview(folded, settings, now)) return []
+  const { today } = splitNow(now)
   const { lastMessage, n1Broken, deadlines, appliedEventId, followUpEventId, stageEventId, lastActivity } = replay(app, settings)
   const days = reminderDays(settings)
-  const interview = new Set(workStages(settings).filter((s) => s.interview).map((s) => s.key))
+  const interview = interviewKeys(settings)
   const found = []
 
   // N0 explicit follow-up date: wins over the computed ones. Only a date that is set and not done.
   if (folded.followUpDate && folded.followUpDate <= today) found.push(nudge('N0', NUDGE_LABELS.N0, folded.followUpDate, today, '', followUpEventId))
 
-  // N5 deadlines: from two days before, until a later stage or an outcome follows. The latest deadline of each kind counts.
+  // N5 deadlines: from `days.deadline` days before, until a later stage or an outcome follows. The latest deadline of each kind counts.
   for (const kind of ['assignment', 'offer']) {
     const d = deadlines.filter((x) => x.kind === kind).pop()
     if (d && !d.passed && daysBetween(today, d.dueDate) <= days.deadline) {
@@ -118,23 +139,34 @@ export function nudges(app, today, settings, folded = foldApplication(app)) {
     }
   }
 
-  // the last activity (`ACTIVITY_EVENTS`, not the folded one, which also counts contacts) and the event it is; the application itself when nothing came after it
-  const last = [lastActivity?.date, folded.appliedDate].filter(Boolean).sort().pop() ?? null
-  const lastId = lastActivity && lastActivity.date >= (folded.appliedDate ?? '') ? lastActivity.id : appliedEventId
+  // The interview of the current stage: the day of its recorded time, else (a record from before the time was asked for) the day it moved here.
+  const inInterview = interview.has(folded.stage)
+  const interviewDay = inInterview ? (folded.interviewAt?.slice(0, 10) ?? folded.stageSince ?? null) : null
+  const interviewId = inInterview ? (folded.interviewEventId ?? stageEventId) : null
 
-  // N3 thank-you: in an interview stage, no message since the stage was entered, on that day and the next
-  if (interview.has(folded.stage) && folded.stageSince && today <= addDays(folded.stageSince, days.thankYou)
-    && !(lastMessage && lastMessage >= folded.stageSince)) {
-    found.push(nudge('N3', NUDGE_LABELS.N3, folded.stageSince, today, '', stageEventId))
+  // Where the silence counts from: the latest of applying, the last activity (`ACTIVITY_EVENTS`, never a contact or a note) and a past
+  // interview; on a tie the interview, then the activity. Its event is what N2 and N4 hang on (a later one is a new cycle).
+  const starts = []
+  if (folded.appliedDate) starts.push({ date: folded.appliedDate, id: appliedEventId, rank: 0 })
+  if (lastActivity) starts.push({ date: lastActivity.date, id: lastActivity.id, rank: 1 })
+  if (interviewDay && interviewDay <= today) starts.push({ date: interviewDay, id: interviewId, rank: 2 })
+  const base = starts.sort((x, y) => (x.date === y.date ? x.rank - y.rank : x.date < y.date ? -1 : 1)).pop() ?? null
+
+  // N3 thank-you: due `days.thankYou` days after the interview day, unless a message went out on or after that day; stays until sent or dismissed
+  if (interviewDay) {
+    const thankOn = addDays(interviewDay, days.thankYou)
+    if (today >= thankOn && !(lastMessage && lastMessage >= interviewDay)) {
+      found.push(nudge('N3', NUDGE_LABELS.N3, thankOn, today, `Interview on ${interviewDay}`, interviewId))
+    }
   }
 
-  if (last) {
-    // N2 ghost check: nothing at all for 21 days, in any open stage. A suggestion only.
-    const ghostOn = addDays(last, days.ghost)
-    if (today >= ghostOn) found.push(nudge('N2', NUDGE_LABELS.N2, ghostOn, today, `No activity for ${daysBetween(last, today)} days`, lastId))
-    // N4 stalled after an interview
-    const stalledOn = addDays(last, days.nextSteps)
-    if (interview.has(folded.stage) && today >= stalledOn) found.push(nudge('N4', NUDGE_LABELS.N4, stalledOn, today, `No activity for ${daysBetween(last, today)} days`, lastId))
+  if (base) {
+    // N2 ghost check: no activity for `days.ghost` days in any open stage. A suggestion only (the button is the owner's click).
+    const ghostOn = addDays(base.date, days.ghost)
+    if (today >= ghostOn) found.push(nudge('N2', NUDGE_LABELS.N2, ghostOn, today, `No activity for ${daysBetween(base.date, today)} days`, base.id))
+    // N4 next steps: `days.nextSteps` days after the interview (or the last activity after it) with nothing since
+    const stalledOn = addDays(base.date, days.nextSteps)
+    if (inInterview && today >= stalledOn) found.push(nudge('N4', NUDGE_LABELS.N4, stalledOn, today, `No activity for ${daysBetween(base.date, today)} days`, base.id))
   }
 
   // N1 no reply: nothing in `ACTIVITY_EVENTS` has happened since applying (a migrated record without a date never fires it)
@@ -153,12 +185,17 @@ export function nudges(app, today, settings, folded = foldApplication(app)) {
 
 /**
  * The one thing to do next, or the state of waiting. `null` for a closed or voided application.
- * `{ state: 'due', ...nudge }` for the highest nudge; otherwise `{ state: 'waiting', label: 'Waiting for response', ... }`, muted,
+ * `{ state: 'due', ...nudge }` for the highest nudge; `{ state: 'upcoming', label: 'Interview on ...' }` while an interview is ahead; otherwise `{ state: 'waiting', label: 'Waiting for response', ... }`, muted,
  * never counted or listed as a task (`followUpDate` says when an explicit follow-up is planned).
  */
-export function nextAction(app, today, settings, folded = foldApplication(app)) {
+export function nextAction(app, now, settings, folded = foldApplication(app)) {
   if (folded.voided || folded.outcome) return null
-  const found = nudges(app, today, settings, folded)
+  // the interview is ahead: no reminder, the next action says when it is (listed under Coming up, never counted, no controls)
+  const interviewAt = upcomingInterview(folded, settings, now)
+  if (interviewAt) {
+    return { state: 'upcoming', rule: null, kind: 'info', label: `Interview on ${interviewAt.slice(0, 10)} ${interviewAt.slice(11, 16)}`, when: 'soon', dueDate: interviewAt.slice(0, 10), daysOverdue: 0, interviewAt }
+  }
+  const found = nudges(app, now, settings, folded)
   const [first] = found
   if (first) {
     const ghost = found.find((n) => n.rule === 'N2')
@@ -173,11 +210,11 @@ const BY_WHEN = { overdue: 0, today: 1, soon: 2 }
  * The Board's "Due now" list: one entry per open application whose next action is due. `overdue` (due date before today) and `today`
  * are the tasks; `suggestions` (N2) and `soon` (a deadline within two days) are listed apart. `count` is overdue + today, the badge.
  */
-export function dueNow(store, settings, today) {
+export function dueNow(store, settings, now) {
   const out = { overdue: [], today: [], soon: [], suggestions: [], count: 0 }
   for (const app of Object.values(store?.applications ?? {})) {
-    const action = nextAction(app, today, settings)
-    if (action?.state !== 'due') continue
+    const action = nextAction(app, now, settings)
+    if (action?.state !== 'due' && action?.state !== 'upcoming') continue
     const entry = { appId: app.id, jobId: app.posting?.jobId ?? null, company: app.posting?.company ?? '', title: app.posting?.title ?? '', ...action }
     if (action.kind === 'suggestion') out.suggestions.push(entry)
     else out[action.when].push(entry)

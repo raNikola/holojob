@@ -7,7 +7,7 @@ import { CHANNELS } from '../../modules/applications/applicationEnums'
 import { CHANNEL_LABELS } from '../../modules/applications/applicationStatistics'
 import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { foldApplication } from '../../modules/applications/foldApplication'
-import { labelFor } from '../../modules/applications/stageRegistry'
+import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
 import {
   EXTERNAL_CV,
   cvOptions,
@@ -41,7 +41,7 @@ const titleCase = (value) => value.replace(/_/g, ' ').replace(/^./, (c) => c.toU
 
 const messageOf = describeError
 const FIELD_NAMES = {
-  stage: 'stage', appliedDate: 'applied date', followUpDate: 'follow-up date',
+  stage: 'stage', appliedDate: 'applied date', followUpDate: 'follow-up date', interviewAt: 'interview time',
   recruiterName: 'recruiter name', recruiterEmail: 'recruiter email', recruiterLinkedIn: 'recruiter LinkedIn',
 }
 
@@ -225,6 +225,18 @@ function TrackedForm({ app, settings, onVoid }) {
             {stageOptions(settings, folded).map((o) => <option key={o.value} value={o.value}>{stageLabel(o.value)}</option>)}
           </select>
         </div>
+        {isInterviewStage(settings, draft.stage) && (
+          <div>
+            <Input
+              label="Interview date and time" type="datetime-local" value={draft.interviewAt} onChange={set('interviewAt')}
+              required={draft.stage !== folded.stage}
+            />
+            <p className="mt-1 text-xs text-stone-500">
+              {draft.stage !== folded.stage ? 'Required to move into this stage; a past time is fine. ' : folded.interviewAt ? 'Changing it keeps the old time in History. ' : 'Not recorded: reminders count from the day it moved here. '}
+              Only a note of when; no calendar entry is made.
+            </p>
+          </div>
+        )}
         <Input label="Applied date" type="date" value={draft.appliedDate} onChange={set('appliedDate')} />
         <Input label="Follow-up date" type="date" value={draft.followUpDate} onChange={set('followUpDate')} />
         <div>

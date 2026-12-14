@@ -87,7 +87,7 @@ describe('the form after the application changed under it', () => {
     const edited = { ...base, recruiterEmail: 'jane@acme.example' }
 
     // a stage move written elsewhere: the untouched stage follows the server, the edited e-mail stays
-    await saveDraft(id, { ...base, stage: 'tech' })
+    await saveDraft(id, { ...base, stage: 'tech', interviewAt: '2026-11-02T10:00' })
     let next = draftFrom(current(id))
     let rebased = rebaseDraft(base, edited, next)
     expect(rebased).toMatchObject({ stage: 'tech', recruiterEmail: 'jane@acme.example' })

@@ -9,8 +9,10 @@ import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { Notify } from '../../context/ToastContext'
 import DueNowPanel from './DueNowPanel'
 import ClosedStrip from './ClosedStrip'
+import InterviewTimeDialog from './InterviewTimeDialog'
+import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
 import { dueNow } from '../../modules/applications/nudges'
-import { todayLocal as today } from '../../modules/applications/localDay'
+import { nowLocal, todayLocal as today } from '../../modules/applications/localDay'
 
 const NO_IDS = new Set()
 
@@ -29,7 +31,7 @@ function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onDragSta
       </button>
       {adClosed && <p className="mt-1"><span title={AD_CLOSED_NOTE}><Badge variant="low">Ad closed</Badge></span></p>}
       {card.next && (
-        <p className={`mt-1 text-xs ${card.next.state === 'due' ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-stone-400 dark:text-stone-500'}`}>
+        <p className={`mt-1 text-xs ${card.next.state === 'due' ? 'font-medium text-amber-700 dark:text-amber-300' : card.next.state === 'upcoming' ? 'font-medium text-teal-700 dark:text-teal-300' : 'text-stone-400 dark:text-stone-500'}`}>
           {card.next.label}{card.next.state === 'due' && card.next.when === 'overdue' ? ' · overdue' : ''}
         </p>
       )}
@@ -60,9 +62,10 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   const [notice, setNotice] = useState(null)
   const [dragging, setDragging] = useState(null)
   const [overColumn, setOverColumn] = useState(null)
+  const [asking, setAsking] = useState(null) // a move into an interview stage waiting for its date and time
 
   const board = useMemo(
-    () => (applications.status === 'ready' ? buildBoard(applications.store, applications.settings, today()) : null),
+    () => (applications.status === 'ready' ? buildBoard(applications.store, applications.settings, nowLocal()) : null),
     [applications.status, applications.store, applications.settings],
   )
 
@@ -72,13 +75,18 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
     return <Alert variant="info" title="Application tracking is off">Switch it on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>. Nothing was deleted.</Alert>
   }
 
-  const due = dueNow(applications.store, applications.settings, today())
+  const due = dueNow(applications.store, applications.settings, nowLocal())
 
-  const handleMove = async (card, toStage) => {
+  const handleMove = async (card, toStage, interviewAt) => {
+    // an interview-flagged stage needs its date and time first (the server refuses without one)
+    if (isInterviewStage(applications.settings, toStage) && card.column !== toStage && !interviewAt) {
+      setAsking({ card, toStage })
+      return
+    }
     setBusy((b) => ({ ...b, [card.appId]: true }))
     setErrors((e) => ({ ...e, [card.appId]: null }))
     try {
-      await moveApplication(card.appId, { toStage })
+      await moveApplication(card.appId, { toStage, ...(interviewAt ? { interviewAt } : {}) })
     } catch (e) {
       // the cache is untouched on failure, so the card stays where it was
       setErrors((prev) => ({ ...prev, [card.appId]: e.message }))
@@ -121,6 +129,13 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
       {applications.settings.followUpReminders === false
         ? <p className="text-xs text-stone-500">Follow-up reminders are off, so nothing is listed as due. Switch them on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>.</p>
         : <DueNowPanel due={due} today={today()} onOpen={(entry) => handleOpen(entry)} />}
+      {asking && (
+        <InterviewTimeDialog
+          stageLabel={labelFor(asking.toStage, applications.settings)} company={asking.card.company}
+          onCancel={() => setAsking(null)}
+          onConfirm={(at) => { const { card, toStage } = asking; setAsking(null); handleMove(card, toStage, at) }}
+        />
+      )}
       <Notify when={notice} token={notice} kind="edited" title="Application">{notice}</Notify>
       <div className="flex gap-3 overflow-x-auto pb-2">
         {board.columns.map((column) => (
