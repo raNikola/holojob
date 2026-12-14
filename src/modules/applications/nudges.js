@@ -84,7 +84,7 @@ function replay(app, settings) {
     if (event.type === 'follow_up_done') r.followUpEventId = null
     if (event.type === 'assignment_due') r.deadlines.push({ kind: 'assignment', dueDate: data.dueDate, rank: rank(stage), passed: false, eventId: event.id })
     if (event.type === 'offer_deadline') r.deadlines.push({ kind: 'offer', dueDate: data.dueDate, rank: rank(stage), passed: false, eventId: event.id })
-    if (event.type !== 'applied' && !NON_ACTIVITY_EVENTS.includes(event.type)) r.n1Broken = true
+    if (N1_BREAKING_EVENTS.includes(event.type)) r.n1Broken = true
     if (!NON_ACTIVITY_EVENTS.includes(event.type) && event.date && (!r.lastActivity || event.date >= r.lastActivity.date)) {
       r.lastActivity = { date: event.date, id: event.id }
     }

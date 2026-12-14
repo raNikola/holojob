@@ -3678,3 +3678,5 @@ Plan sections: `redesign/TRACKER_PLAN.md` 1.2, 1.4, 1.10, 3.5, 5.1. What is buil
 
 **Reminder actions (owner correction 2026-12-14).** A reminder about sending a message has "Sent" (records `message_sent`, as before) and "Not needed" (a new `nudge_dismissed {rule, anchor}` event: no communication recorded, no clock moved, persistent); "Not needed" also exists for N2, N5 and the explicit follow-up date, which keeps "Done" (`follow_up_done`). No dismiss event existed, so this is a new type, append-only like the others. `anchor` is the id of the event the nudge hangs on, so a dismissal hides one instance only and a new anchoring event (a message, a new follow-up date, a stage change) starts a new cycle. Snooze is unchanged.
 
+**N1 activity rule (owner decision 2026-12-14).** "No reply" (N1) is broken only by a message sent or received, a stage change (an interview is one), an outcome change and a manually set follow-up date. Contacts, notes and CV records no longer break it (`N1_BREAKING_EVENTS` in `nudges.js`; plan section 5 reworded). N2 and N4 keep the plan's wider activity list.
+

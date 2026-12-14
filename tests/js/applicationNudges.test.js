@@ -134,6 +134,23 @@ describe('the day', () => {
   })
 })
 
+describe('N1 is broken only by what the owner decided (2026-12-14)', () => {
+  const stillN1 = (events) => rules(app('2026-12-01', events), '2026-12-14').includes('N1')
+  it('a contact, a note, a CV record or a corrected applied date do not break it', () => {
+    expect(stillN1([{ type: 'contact_added', date: '2026-12-05', data: { name: 'X' } }])).toBe(true)
+    expect(stillN1([{ type: 'contact_added', date: '2026-12-05', data: { contactId: 'c1', name: 'X' } }, { type: 'contact_updated', date: '2026-12-06', data: { contactId: 'c1', email: 'x@y.example' } }])).toBe(true)
+    expect(stillN1([{ type: 'note_added', date: '2026-12-05', data: { text: 'n' } }])).toBe(true)
+    expect(stillN1([{ type: 'cv_recorded', date: '2026-12-05', data: { kind: 'external' } }])).toBe(true)
+  })
+  it('a message sent or received, a stage change and a manually set follow-up date do', () => {
+    expect(stillN1([{ type: 'message_sent', date: '2026-12-05', data: { via: 'email' } }])).toBe(false)
+    expect(stillN1([{ type: 'reply_received', date: '2026-12-05', data: { via: 'email' } }])).toBe(false)
+    expect(stillN1([{ type: 'stage_changed', date: '2026-12-05', data: { stage: 'screen' } }])).toBe(false)
+    expect(rules(app('2026-12-01', [{ type: 'follow_up_set', date: '2026-12-05', data: { dueDate: '2026-12-20' } }]), '2026-12-14')).toEqual([])
+    expect(rules(app('2026-12-01', [{ type: 'follow_up_set', date: '2026-12-05', data: { dueDate: '2026-12-12' } }]), '2026-12-14')).toEqual(['N0'])
+  })
+})
+
 describe('Sent versus Not needed', () => {
   it('Sent records the message, Not needed records no communication and moves no clock', () => {
     const a = app('2026-12-01')
