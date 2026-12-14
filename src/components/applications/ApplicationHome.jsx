@@ -29,6 +29,7 @@ import { closedAdIds, AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { useAllAds } from '../../modules/jobs/useAllAds'
 import { sortRows } from '../../modules/tableSort'
 import { useFullWidth } from '../layout/ShellWidth'
+import { HeaderPortal } from '../layout/HeaderSlot'
 
 const stageOf = (job) => {
   const t = normalizeApplicationTracking(job)
@@ -127,7 +128,9 @@ export default function ApplicationHome() {
 
   return (
     <div className="space-y-6">
-      <Tabs tabs={APPLICATION_TABS} active={tab} onChange={setTab} />
+      <HeaderPortal>
+        <Tabs tabs={APPLICATION_TABS} active={tab} onChange={setTab} compact />
+      </HeaderPortal>
 
       {tab === 'records' && (storeReady
         ? <ApplicationRecordsList store={applications.store} onOpenJob={openJob} />

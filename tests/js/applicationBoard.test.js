@@ -7,9 +7,8 @@ import crypto from 'node:crypto'
 import * as store from '../../scripts/application-store.js'
 import * as client from '../../src/modules/applications/applicationsClient.js'
 import { foldApplication } from '../../src/modules/applications/foldApplication.js'
-import { boardFootnote, buildBoard, dropDecision, moveChoices, moveDialogChoices, moveDialogReady, moveDialogWrite } from '../../src/modules/applications/boardModel.js'
+import { boardFootnote, buildBoard, dropDecision, moveChoices } from '../../src/modules/applications/boardModel.js'
 import { applicationStatistics, columnByJobId, median, stageFilterOptions, weekStart } from '../../src/modules/applications/applicationStatistics.js'
-import { followUpNoticeFor } from '../../src/modules/applications/outcomeNotice.js'
 import { boardColumn, closedAfterDays, defaultSettings } from '../../src/modules/applications/stageRegistry.js'
 import { newRequestId } from '../../src/modules/applications/trackerController.js'
 
@@ -294,58 +293,5 @@ describe('Closed (owner brief 2026-12-14): computed from the last outcome change
     const a = await apply(1)
     await rejectOn(a, '2026-11-03')
     expect(column(board(), 'rejected').cards[0].next).toBeNull()
-  })
-})
-
-describe('the Move dialog on a card (owner brief 2026-12-14): the same moves as the drag, the same Interview rule', () => {
-  const withInterview = () => {
-    const settings = defaultSettings()
-    settings.stages.work.push({ key: 'interview', label: 'Interview', retired: false })
-    return settings
-  }
-  const round = { name: 'Technical', at: '2026-12-20T14:30' }
-
-  it('lists the stages and the outcomes, never the card\'s own column; a closed card is offered only the other closed column', () => {
-    const settings = withInterview()
-    const open = moveDialogChoices(settings, { column: 'screen' })
-    expect(open.stages.map((o) => o.value)).toEqual(['applied', 'tech', 'onsite', 'offer', 'interview'])
-    expect(open.outcomes.map((o) => o.value)).toEqual(['rejected', 'ghosted', 'outcome:offer_accepted', 'outcome:offer_declined', 'outcome:withdrawn', 'outcome:position_closed'])
-    // what a drag offers is a subset of what the dialog offers
-    for (const o of moveChoices(settings, 'screen')) expect([...open.stages, ...open.outcomes].map((x) => x.value)).toContain(o.value)
-    const closed = moveDialogChoices(settings, { column: 'rejected' })
-    expect(closed.outcomes.map((o) => o.value)).toEqual(['ghosted'])
-    expect(closed.stages.map((o) => o.value)).not.toContain('rejected')
-  })
-
-  it('a move into Interview cannot be confirmed without the round name and the date and time; any other choice can', () => {
-    const settings = withInterview()
-    const card = { column: 'applied' }
-    expect(moveDialogReady(settings, card, '', round)).toBe(false)
-    expect(moveDialogReady(settings, card, 'interview', null)).toBe(false)
-    expect(moveDialogReady(settings, card, 'interview', { name: '  ', at: round.at })).toBe(false)
-    expect(moveDialogReady(settings, card, 'interview', { name: 'Technical', at: '' })).toBe(false)
-    expect(moveDialogReady(settings, card, 'interview', round)).toBe(true)
-    expect(moveDialogReady(settings, card, 'screen', null)).toBe(true)
-    expect(moveDialogReady(settings, card, 'outcome:withdrawn', null)).toBe(true)
-  })
-
-  it('writes the round with the Interview move, a plain move without one, and an outcome as an outcome_set event', () => {
-    const settings = withInterview()
-    expect(moveDialogWrite(settings, { column: 'applied' }, 'interview', round)).toEqual({ kind: 'move', body: { toStage: 'interview', interviewName: 'Technical', interviewAt: round.at } })
-    expect(moveDialogWrite(settings, { column: 'applied' }, 'screen', round)).toEqual({ kind: 'move', body: { toStage: 'screen' } })
-    expect(moveDialogWrite(settings, { column: 'applied' }, 'outcome:position_closed', null)).toEqual({ kind: 'event', event: { type: 'outcome_set', data: { outcome: 'position_closed' } } })
-  })
-
-  it('the saved answers of the dialog\'s writes show the follow-up email notice for Rejected, Ghosted and Position closed, not for Withdrawn', async () => {
-    const settings = cache().settings
-    const write = async (n, choice) => {
-      const app = await apply(n)
-      const w = moveDialogWrite(settings, { column: 'applied' }, choice, null)
-      return followUpNoticeFor([w.kind === 'event' ? await client.addEvent(app.id, w.event) : await client.moveApplication(app.id, w.body)])
-    }
-    expect(await write(401, 'rejected')).toBe(true)
-    expect(await write(402, 'ghosted')).toBe(true)
-    expect(await write(403, 'outcome:position_closed')).toBe(true)
-    expect(await write(404, 'outcome:withdrawn')).toBe(false)
   })
 })

@@ -4,12 +4,10 @@
  * list, so an application whose job left discovery still has its card.
  */
 
-import { CLOSED_COLUMNS, FIRST_STAGE, OUTCOME_LABELS, OUTCOMES, UNFILED } from './applicationEnums.js'
+import { CLOSED_COLUMNS, FIRST_STAGE, OUTCOME_LABELS, UNFILED } from './applicationEnums.js'
 import { daysBetween, daysInCurrentStage, foldApplication } from './foldApplication.js'
 import { nextAction } from './nudges.js'
-import { activeStages, boardColumn, closedAfterDays, isInterviewStage, labelFor, moveTargets } from './stageRegistry.js'
-import { cleanRoundName } from './interviewRounds.js'
-import { isInterviewAt } from './localDay.js'
+import { activeStages, boardColumn, closedAfterDays, labelFor, moveTargets } from './stageRegistry.js'
 
 /** Days in a non-closed stage after which a card is marked stale (display only). */
 export const STALE_AFTER_DAYS = 14
@@ -90,40 +88,6 @@ export function buildBoard(store, settings, now) {
 /** The "Move to" options for a card in `column`: every board column but its own. */
 export function moveChoices(settings, column) {
   return moveTargets(settings).filter((key) => key !== column).map((key) => ({ value: key, label: labelFor(key, settings) }))
-}
-
-/**
- * What the card's Move dialog lists (owner brief 2026-12-14): the stages (Applied and the active work stages) and the outcomes, never the
- * column the card is in. Rejected and Ghosted are the move route's outcomes; the other four are set as an `outcome_set` event, which the
- * server accepts only on an open application, so a card already on Rejected or Ghosted is offered just the other of the two.
- * @returns {{ stages: {value, label}[], outcomes: {value, label}[] }}
- */
-export function moveDialogChoices(settings, card) {
-  const targets = moveChoices(settings, card.column)
-  const open = !CLOSED_COLUMNS.includes(card.column)
-  const others = open ? OUTCOMES.filter((o) => !CLOSED_COLUMNS.includes(o)).map((o) => ({ value: `outcome:${o}`, label: OUTCOME_LABELS[o] })) : []
-  return {
-    stages: targets.filter((o) => !CLOSED_COLUMNS.includes(o.value)),
-    outcomes: [...targets.filter((o) => CLOSED_COLUMNS.includes(o.value)), ...others],
-  }
-}
-
-/** Whether the Move dialog can be confirmed: a target is chosen, and a move into the Interview stage also has its round (name and date and time). */
-export function moveDialogReady(settings, card, choice, round) {
-  if (!choice) return false
-  if (isInterviewStage(settings, choice) && card.column !== choice) return Boolean(cleanRoundName(round?.name)) && isInterviewAt(round?.at)
-  return true
-}
-
-/** The write a confirmed Move dialog makes: a stage move (with its round for Interview) or a manual outcome event. */
-export function moveDialogWrite(settings, card, choice, round) {
-  if (choice.startsWith('outcome:')) return { kind: 'event', event: { type: 'outcome_set', data: { outcome: choice.slice(8) } } }
-  const body = { toStage: choice }
-  if (isInterviewStage(settings, choice) && card.column !== choice) {
-    body.interviewName = cleanRoundName(round?.name)
-    body.interviewAt = round?.at
-  }
-  return { kind: 'move', body }
 }
 
 /**
