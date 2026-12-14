@@ -15,6 +15,13 @@ function voidedEventIds(events) {
   return new Set(events.filter((e) => e.type === 'event_voided').map((e) => e.data?.eventId))
 }
 
+/** The events that count, in recorded order: those an `event_voided` cancelled are left out (the void events themselves stay). */
+export function liveEvents(app) {
+  const events = [...(app?.events ?? [])].sort(bySeq)
+  const cancelled = voidedEventIds(events)
+  return events.filter((e) => !cancelled.has(e.id))
+}
+
 export function foldApplication(app) {
   const events = [...(app?.events ?? [])].sort(bySeq)
   const cancelled = voidedEventIds(events)
@@ -125,6 +132,11 @@ export function foldApplication(app) {
 export function daysBetween(from, to) {
   if (!from || !to) return null
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
+}
+
+/** `date` (YYYY-MM-DD) moved by `days` calendar days. */
+export function addDays(date, days) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
 }
 
 /** Days spent in one stageHistory entry; an open entry runs to `today`. */

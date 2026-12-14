@@ -7,6 +7,8 @@
 import { foldApplication, isActive } from './foldApplication.js'
 import { defaultSettings, labelFor } from './stageRegistry.js'
 import { countTracking } from '../jobs/jobStats.js'
+import { nextAction } from './nudges.js'
+import { todayLocal } from './localDay.js'
 
 const OUTCOME_STAGE = {
   rejected: 'Rejected',
@@ -31,8 +33,10 @@ export function latestActiveApplication(apps) {
 }
 
 /** The old `applicationTracking` shape, derived from an application's history. */
-export function trackingFromApplication(app, settings = defaultSettings()) {
+export function trackingFromApplication(app, settings = defaultSettings(), today = todayLocal()) {
   const folded = foldApplication(app)
+  // The one follow-up count: due = the derived next action is a task that is overdue or due today (nudges.js). A closed application has none.
+  const action = nextAction(app, today, settings, folded)
   const recruiter = folded.contacts.find((c) => c.role === 'recruiter') ?? folded.contacts[0] ?? null
   const last = app.events[app.events.length - 1]
   return {
@@ -44,6 +48,8 @@ export function trackingFromApplication(app, settings = defaultSettings()) {
     recruiterLinkedIn: recruiter?.linkedin ?? '',
     notes: folded.notes.map((n) => n.text).join('\n'),
     followUpDate: folded.followUpDate ?? '',
+    followUpDue: action?.state === 'due' && action.kind === 'task' && action.when !== 'soon',
+    nextAction: action?.state === 'due' ? action.label : '',
     interviewStage: folded.outcome ? OUTCOME_STAGE[folded.outcome] : labelFor(folded.stage, settings),
     lastUpdated: last?.at ?? '',
   }

@@ -690,6 +690,7 @@ function validateEventData(app, type, data, settings, today) {
     throw new StoreError(400, `The application already has the outcome ${folded.outcome}; clear it first`)
   }
   if (type === 'outcome_cleared' && !folded.outcome) throw new StoreError(400, 'The application has no outcome to clear')
+  if (type === 'nudge_snoozed' && data.until <= today) throw new StoreError(400, 'A reminder is snoozed to a day after today')
   if (type === 'applied_date_corrected' && data.appliedDate > today) {
     throw new StoreError(400, 'appliedDate is in the future')
   }

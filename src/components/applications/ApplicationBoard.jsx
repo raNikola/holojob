@@ -7,8 +7,9 @@ import SettingsLink from '../settings/SettingsLink'
 import Badge from '../ui/Badge'
 import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { Notify } from '../../context/ToastContext'
-
-const today = () => new Date().toISOString().slice(0, 10)
+import DueNowPanel from './DueNowPanel'
+import { dueNow } from '../../modules/applications/nudges'
+import { todayLocal as today } from '../../modules/applications/localDay'
 
 const NO_IDS = new Set()
 
@@ -26,6 +27,11 @@ function Card({ card, settings, busy, error, adClosed, onOpen, onMove, onDragSta
         <span className="block text-stone-600 dark:text-stone-400">{card.title || '—'}</span>
       </button>
       {adClosed && <p className="mt-1"><span title={AD_CLOSED_NOTE}><Badge variant="low">Ad closed</Badge></span></p>}
+      {card.next && (
+        <p className={`mt-1 text-xs ${card.next.state === 'due' ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-stone-400 dark:text-stone-500'}`}>
+          {card.next.label}{card.next.state === 'due' && card.next.when === 'overdue' ? ' · overdue' : ''}
+        </p>
+      )}
       <p className={`mt-1 text-xs ${card.stale ? 'text-amber-700 dark:text-amber-300' : 'text-stone-500'}`}>
         {card.days === null ? 'Days in stage unknown (no date recorded)' : `${card.days} day${card.days === 1 ? '' : 's'} in stage`}
         {card.stale && ' · stale'}
@@ -64,6 +70,8 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   if (applications.settings.trackingEnabled === false) {
     return <Alert variant="info" title="Application tracking is off">Switch it on in <SettingsLink section="application-tracking">Settings → Applications</SettingsLink>. Nothing was deleted.</Alert>
   }
+
+  const due = dueNow(applications.store, applications.settings, today())
 
   const handleMove = async (card, toStage) => {
     setBusy((b) => ({ ...b, [card.appId]: true }))
@@ -109,6 +117,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   return (
     <div className="space-y-3">
       {board.total === 0 && <p className="text-sm text-stone-600 dark:text-stone-400">No applications in the tracker yet. Open a job and use Mark applied.</p>}
+      <DueNowPanel due={due} today={today()} onOpen={(entry) => handleOpen(entry)} />
       <Notify when={notice} token={notice} kind="edited" title="Application">{notice}</Notify>
       <div className="flex gap-3 overflow-x-auto pb-2">
         {board.columns.map((column) => (

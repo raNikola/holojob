@@ -8,6 +8,7 @@ import { activeStages, reorderDecision, retiredStages } from '../../modules/appl
 import { buildBoard } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import { Notify } from '../../context/ToastContext'
+import { todayLocal } from '../../modules/applications/localDay'
 
 const INPUT = 'min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
 
@@ -38,7 +39,7 @@ export default function ApplicationSettingsPanel() {
   // counted from the cached store, so a move made on the board is already in it
   const counts = useMemo(() => {
     if (applications.status !== 'ready') return null
-    const board = buildBoard(applications.store, settings, new Date().toISOString().slice(0, 10))
+    const board = buildBoard(applications.store, settings, todayLocal())
     return Object.fromEntries(board.columns.map((c) => [c.key, c.cards.length]))
   }, [applications.status, applications.store, settings])
   if (applications.status === 'error') {
@@ -117,6 +118,20 @@ export default function ApplicationSettingsPanel() {
           <span>
             Application tracking
             <span className="block text-xs text-stone-500">Off hides the board and refuses new changes. Nothing is deleted; switching it on again shows everything as it was.</span>
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2 text-sm text-stone-700 dark:text-stone-300">
+          <input
+            type="checkbox"
+            checked={settings.followUpReminders !== false}
+            disabled={busy}
+            onChange={(e) => run(() => changeSwitches({ followUpReminders: e.target.checked }))}
+            className="mt-0.5 rounded border-stone-300 text-teal-600 focus:ring-teal-500"
+          />
+          <span>
+            Follow-up reminders
+            <span className="block text-xs text-stone-500">Shows what to do next on the Board and in "Due now" (follow up after 7 days without a reply, thank-you after an interview, stalled, deadlines, your own follow-up dates). In the app only: nothing is sent and nothing is written. Off hides them; switching it on again shows the same reminders.</span>
           </span>
         </label>
 

@@ -6,6 +6,7 @@
 
 import { CLOSED_COLUMNS, FIRST_STAGE, UNFILED } from './applicationEnums.js'
 import { daysInCurrentStage, foldApplication } from './foldApplication.js'
+import { nextAction } from './nudges.js'
 import { activeStages, boardColumn, labelFor, moveTargets } from './stageRegistry.js'
 
 /** Days in a non-closed stage after which a card is marked stale (display only). */
@@ -46,6 +47,8 @@ export function buildBoard(store, settings, today) {
         title: app.posting?.title || '',
         column,
         days,
+        // the derived next action (nudges.js); null on a closed card, wherever its column is
+        next: nextAction(app, today, settings, folded),
         stale: !CLOSED_COLUMNS.includes(column) && days !== null && days > STALE_AFTER_DAYS,
       })
     }

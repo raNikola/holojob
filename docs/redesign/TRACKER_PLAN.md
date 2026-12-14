@@ -1019,6 +1019,20 @@ Revised:
 - **Where they show:** the follow-up list and the badge (`FollowUpPanel`, `JobTable`, `jobStats`). These read nudges
   from S5 onwards. Outreach follow-ups (`followUpEngine.js`) stay as they are (decision 6).
 
+### 5.1 As built (2026-12-14, owner brief)
+
+`src/modules/applications/nudges.js`: `nudges()`, `nextAction()`, `dueNow()`, `doneEvent()`, `snoozeEvent()`. Pure, no event ever written by them; no
+`next_action_set` event and no manual next action. Order N0, N5, N3, N4, N1, N2 (unchanged); the 21-day ghost check rides on the
+entry as a second line (`ghostCheck`) and is its own entry only when nothing above it fires. It never sets an outcome and has no button.
+- **Days:** the local calendar day of the browser (`localDay.js`), not UTC. Overdue = due date before today; due today is its own group;
+  a deadline within two days (N5) is "Coming up". The badge counts overdue + due today. Suggestions (N2) and "Coming up" are listed, not counted.
+- **Waiting for response** is the state when nothing fires: muted on the card, never in the list or the count.
+- **Closed or voided:** no nudge and no next action, whatever column a Rejected or Ghosted card is still on.
+- **Done:** N0 -> `follow_up_done`; N1, N3, N4 -> `message_sent` (via `other`); N2 and N5 have none. **Snooze:** N0 -> `follow_up_set` with the chosen day; others -> `nudge_snoozed {rule, until}` (server refuses a day that is not after today).
+- **N3** fires on the day of the interview stage and the day after, until a message; **N1** needs the application to be the only activity.
+- **One count:** `trackingFromApplication` carries `followUpDue` from the derived action, and `isFollowUpDue` reads it, so the Dashboard, Applications home, Jobs badge and Follow-up panel agree. Only an old-format record never migrated falls back to its own date.
+- **Setting:** `followUpReminders` (Settings > Applications); off hides every nudge, nothing is deleted.
+
 ## 5a. Company re-apply window: DEFERRED, not in v1 (O5)
 
 The owner deferred the window on 2026-10-29. Nothing in S1-S6 builds it: no `reapplyDays` setting, no Python
