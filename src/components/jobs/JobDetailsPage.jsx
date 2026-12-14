@@ -48,6 +48,7 @@ export default function JobDetailsPage({ jobId }) {
   const applications = useApplications()
   const [sources, setSources] = useState(null)
   const [apiAvailable, setApiAvailable] = useState(false)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -65,7 +66,7 @@ export default function JobDetailsPage({ jobId }) {
     })
     probePipelineApi().then((probe) => { if (!cancelled) setApiAvailable(probe.available) })
     return () => { cancelled = true }
-  }, [jobId])
+  }, [jobId, reload])
 
   const storeReady = applications.status === 'ready'
   const resolved = useMemo(() => resolveJob({
@@ -115,7 +116,7 @@ export default function JobDetailsPage({ jobId }) {
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]">
         <main className="min-w-0">
-          <JobDetailBody job={job} apiAvailable={apiAvailable} onJobUpdated={onJobUpdated} onStatusChange={onStatusChange} includeTracker={false} includeTailor={!resolved.readOnly} includeAiTools={!resolved.readOnly} includeContacts={!resolved.readOnly} />
+          <JobDetailBody job={job} apiAvailable={apiAvailable} onJobUpdated={onJobUpdated} onStatusChange={onStatusChange} includeTracker={false} includeTailor={!resolved.readOnly} includeAiTools={!resolved.readOnly} includeContacts={!resolved.readOnly} includeEmployerRefresh={resolved.source !== 'application'} onServerAdChanged={() => setReload((n) => n + 1)} />
         </main>
         <aside className="min-w-0 self-start lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto" aria-label="Application tracking">
           <ApplicationTrackerPanel job={job} onStatusChange={onStatusChange} />

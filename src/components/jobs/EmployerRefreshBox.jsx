@@ -8,7 +8,7 @@ const MARK = { add: '+ ', del: '- ', same: '  ' }
 const TONE = { add: 'text-green-700', del: 'text-red-700 line-through', same: '' }
 
 /** Fetch the ad's text from the employer's own page and compare it with the scraped text. Nothing changes until Accept; the original is kept. */
-export default function EmployerRefreshBox({ job, apiAvailable = true }) {
+export default function EmployerRefreshBox({ job, apiAvailable = true, onServerAdChanged }) {
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -30,8 +30,13 @@ export default function EmployerRefreshBox({ job, apiAvailable = true }) {
   const accept = () =>
     run(async () => {
       const result = await acceptEmployerText(job.jobId)
-      if (result.ok) setProposal(null)
-      else setMessage(result.message)
+      if (!result.ok) return setMessage(result.message)
+      setProposal(null)
+      // an ad this browser does not hold: the text and score changed on the server only, so the page reads the ad again
+      if (!result.stored) {
+        setMessage('The employer text is saved on the server and the ad is scored again. The ad is not added to your list.')
+        onServerAdChanged?.()
+      }
     })
   const discard = () =>
     run(async () => {

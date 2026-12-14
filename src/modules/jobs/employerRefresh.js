@@ -37,7 +37,7 @@ const failure = (status, data) => {
 
 /** @returns {Promise<{ ok: true, diff: object[], identical: boolean, truncated: boolean, finalUrl: string, against: 'scraped' | 'pasted' | 'employer', replacesText: boolean } | { ok: false, reason: string, message: string }>} */
 export async function fetchEmployerText(jobId, url, { fetchFn = globalThis.fetch } = {}) {
-  if (!getStoredJob(jobId)) return { ok: false, reason: 'missing', message: 'The ad is no longer in your list.' }
+  // No browser-list check: an ad only the server holds (its ledger) is fetched too, and the server's own `not_in_history` answers for an unknown id.
   const { status, data } = await post('/api/jobs/employer/fetch', { jobId, url }, fetchFn)
   if (status === 200 && data.ok) return { ok: true, diff: data.diff ?? [], identical: Boolean(data.identical), truncated: Boolean(data.truncated), finalUrl: data.finalUrl ?? '', against: data.against ?? 'scraped', replacesText: Boolean(data.replacesText) }
   return failure(status, data)
@@ -46,8 +46,11 @@ export async function fetchEmployerText(jobId, url, { fetchFn = globalThis.fetch
 export async function acceptEmployerText(jobId, { fetchFn = globalThis.fetch } = {}) {
   const { status, data } = await post('/api/jobs/employer/accept', { jobId }, fetchFn)
   if (!(status === 200 && data.ok && data.job)) return failure(status, data)
+  // The server already holds the accepted text and the new score. An ad in this browser's list gets the scored fields mirrored; an ad only the
+  // server holds is never added to the list (a saved row would count as an active job), so the page re-reads it from the server instead.
+  if (!getStoredJob(jobId)) return { ok: true, job: data.job, stored: false }
   const patched = patchJob(jobId, scoredPatch(data.job))
-  return patched.ok ? { ok: true, job: patched.job } : { ok: false, reason: 'missing', message: 'The ad is no longer in your list.' }
+  return patched.ok ? { ok: true, job: patched.job, stored: true } : { ok: true, job: data.job, stored: false }
 }
 
 export async function discardEmployerText(jobId, { fetchFn = globalThis.fetch } = {}) {
