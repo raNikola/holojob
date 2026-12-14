@@ -68,16 +68,42 @@ def _lines(text: str) -> list[str]:
     return [re.sub(r"[ \t]+", " ", line).strip() for line in (text or "").replace("\r\n", "\n").split("\n") if line.strip()]
 
 
+_LIST_MARKER = re.compile(r"^\s*(?:[-*+•·▪●◦–—]|\d{1,2}[.)])\s+")
+_HEADING_MARKER = re.compile(r"^\s*#{1,6}\s+")
+_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_EMPHASIS_OPEN = re.compile(r"(?<!\w)[*_]{1,3}(?=\S)")
+_EMPHASIS_CLOSE = re.compile(r"(?<=\S)[*_]{1,3}(?!\w)")
+
+
+def _norm(line: str) -> str:
+    """The comparison key of one line: formatting ignored (heading marker, list marker, emphasis, code ticks, link target, escapes,
+    whitespace, letter case), wording kept. A `#Tag` line has no space after the hash, so it stays a real line."""
+    s = _HEADING_MARKER.sub("", line)
+    s = _LIST_MARKER.sub("", s)
+    s = _LINK.sub(r"\1", s).replace("`", "")
+    s = _EMPHASIS_OPEN.sub("", s)
+    s = _EMPHASIS_CLOSE.sub("", s)
+    s = re.sub(r"\\([^\w\s])", r"\1", s)
+    s = re.sub(r"\s+", " ", s).casefold().strip()
+    return s if re.search(r"\w", s) else ""  # a rule line (`---`, `***`) has no wording
+
+
+def _keyed(text: str) -> list[tuple[str, str]]:
+    """(key, original line) over the lines that still have wording after normalizing (a rule line like `---` has none)."""
+    return [(k, line) for line in _lines(text) if (k := _norm(line))]
+
+
 def diff_lines(original: str, proposed: str) -> list[dict]:
-    """[{"op": "same" | "add" | "del", "text"}] over the non-empty lines, whitespace folded. Capped; the cap is reported by the caller."""
-    a, b = _lines(original), _lines(proposed)
+    """[{"op": "same" | "add" | "del", "text"}] over the lines compared on their normalized form; the text shown is the original line
+    (a "same" line shows the saved ad's version). Capped; the cap is reported by the caller."""
+    a, b = _keyed(original), _keyed(proposed)
     out: list[dict] = []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [k for k, _ in a], [k for k, _ in b], autojunk=False).get_opcodes():
         if tag == "equal":
-            out += [{"op": "same", "text": t} for t in a[i1:i2]]
+            out += [{"op": "same", "text": t} for _, t in a[i1:i2]]
             continue
-        out += [{"op": "del", "text": t} for t in a[i1:i2]]
-        out += [{"op": "add", "text": t} for t in b[j1:j2]]
+        out += [{"op": "del", "text": t} for _, t in a[i1:i2]]
+        out += [{"op": "add", "text": t} for _, t in b[j1:j2]]
     return out
 
 

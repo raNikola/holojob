@@ -57,3 +57,31 @@ def test_discard_forgets_and_an_accepted_text_overlays_with_its_source(tmp_path)
     rows = [{"jobId": "j1", "description": ORIGINAL}]
     assert pd.apply(rows, overlay) == 1
     assert rows[0]["description"] == PAGE_TEXT and rows[0]["descriptionSource"] == "employer"
+
+
+MARKDOWN = "**Responsibilities**\n\n* Own the roadmap\n* Work with __engineering__ and [design](https://x.example)\n\n---\n## About us\n1. Great team"
+PLAIN = "Responsibilities\n- own the roadmap\n- Work with engineering and design\nABOUT US\n- Great team"
+
+
+def test_formatting_only_difference_is_identical():
+    diff = er.diff_lines(MARKDOWN, PLAIN)
+    assert all(d["op"] == "same" for d in diff)
+    assert diff[0]["text"] == "**Responsibilities**"  # the shown line is the saved original, not the normalized key
+
+
+def test_only_a_real_wording_change_is_shown_and_keeps_its_original_text():
+    changed = PLAIN.replace("- own the roadmap", "- Own the roadmap and the budget")
+    diff = er.diff_lines(MARKDOWN, changed)
+    assert [(d["op"], d["text"]) for d in diff if d["op"] != "same"] == [("del", "* Own the roadmap"), ("add", "- Own the roadmap and the budget")]
+
+
+def test_added_removed_lines_and_a_standalone_tag_are_real_differences():
+    diff = er.diff_lines(MARKDOWN, PLAIN.replace("- Great team", "- Great team\n#LI-Hybrid").replace("Responsibilities\n", ""))
+    assert [(d["op"], d["text"]) for d in diff if d["op"] != "same"] == [("del", "**Responsibilities**"), ("add", "#LI-Hybrid")]
+
+
+def test_formatting_only_page_is_identical_through_propose(tmp_path):
+    jobs = ledger(tmp_path, {"jobId": "j1", "description": MARKDOWN})
+    html = f'<html><script type="application/ld+json">{json.dumps({"@type": "JobPosting", "title": "PM", "description": PLAIN.replace(chr(10), "<br>")})}</script></html>'
+    code, body = er.propose("j1", "https://employer.example/jobs/1", jobs=jobs, path=tmp_path / "e.json", fetch_page=page(html=html))
+    assert code == 0 and body["identical"]
