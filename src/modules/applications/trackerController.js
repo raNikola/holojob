@@ -143,13 +143,59 @@ export function describeEvent(event, settings) {
     case 'follow_up_set': case 'assignment_due': case 'offer_deadline': detail = d.dueDate ?? ''; break
     case 'cv_recorded': detail = [d.kind, d.label || d.fileName, d.reason && `(${d.reason})`].filter(Boolean).join(' · '); break
     case 'note_added': detail = d.text ?? ''; break
+    case 'contact_added': case 'contact_updated': detail = [d.role, d.name].filter(Boolean).join(' · '); break
+    case 'message_sent': case 'reply_received': detail = d.via ?? ''; break
+    case 'nudge_snoozed': detail = d.until ? `${d.rule} until ${d.until}` : ''; break
+    case 'event_voided': detail = d.reason ?? ''; break
     case 'application_voided': case 'application_restored': case 'outcome_cleared': detail = d.reason ?? ''; break
     default: detail = ''
   }
   return { id: event.id, date: event.date, title: EVENT_TITLES[event.type] ?? event.type, detail }
 }
 
-export const timeline = (app, settings) => [...(app.events ?? [])].reverse().map((event) => describeEvent(event, settings))
+/** Newest first. An entry that a later `event_voided` cancelled is marked `voided` (it stays listed: the log is append-only). */
+export function timeline(app, settings) {
+  const cancelled = new Set((app.events ?? []).filter((e) => e.type === 'event_voided').map((e) => e.data?.eventId))
+  return [...(app.events ?? [])].reverse().map((event) => ({ ...describeEvent(event, settings), voided: cancelled.has(event.id) }))
+}
+
+/**
+ * Notes are an append-only list, so an edit is a new `note_added` (on the original day, so the order of days holds) followed by an
+ * `event_voided` of the old one. The new note goes first: if the second call fails, a duplicate is left, never a lost note.
+ */
+export async function editNote(appId, note, text) {
+  const next = String(text ?? '').trim()
+  if (!next) throw new client.ClientError(400, 'A note cannot be empty; remove it instead')
+  if (next === note.text) return 0
+  await client.addEvent(appId, { type: 'note_added', date: note.date, data: { text: next } })
+  await client.addEvent(appId, { type: 'event_voided', data: { eventId: note.eventId, reason: 'note edited' } })
+  return 1
+}
+
+export const removeNote = (appId, note) => client.addEvent(appId, { type: 'event_voided', data: { eventId: note.eventId, reason: 'note removed' } })
+
+/** The contacts the recruiter fields of the form do not edit: every other contact of the application, in the order added. */
+export function otherContacts(folded) {
+  const recruiter = folded.contacts.find((c) => c.role === 'recruiter')
+  return folded.contacts.filter((c) => c !== recruiter)
+}
+
+const CONTACT_KEYS = ['role', 'name', 'email', 'linkedin']
+
+/** A new contact: needs a name, an e-mail or a LinkedIn link (the server's rule). */
+export async function addContact(appId, fields) {
+  const data = Object.fromEntries(CONTACT_KEYS.map((k) => [k, String(fields[k] ?? '').trim()]).filter(([, v]) => v))
+  if (!['name', 'email', 'linkedin'].some((k) => data[k])) throw new client.ClientError(400, 'A contact needs a name, an e-mail or a LinkedIn link')
+  return client.addEvent(appId, { type: 'contact_added', data })
+}
+
+/** Only the changed fields of a contact; returns 0 when nothing changed. */
+export async function updateContact(appId, contact, fields) {
+  const changed = Object.fromEntries(CONTACT_KEYS.filter((k) => String(fields[k] ?? '').trim() !== (contact[k] ?? '')).map((k) => [k, String(fields[k] ?? '').trim()]))
+  if (!Object.keys(changed).length) return 0
+  await client.addEvent(appId, { type: 'contact_updated', data: { contactId: contact.contactId, ...changed } })
+  return 1
+}
 
 /**
  * Record "applied". `form.requestId` is made once when the form opens, so a retry or a double click

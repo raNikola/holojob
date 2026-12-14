@@ -10,7 +10,7 @@ import * as client from '../../src/modules/applications/applicationsClient.js'
 import { foldApplication } from '../../src/modules/applications/foldApplication.js'
 import { buildAiContext } from '../../src/modules/ai/aiContextBuilder.js'
 import {
-  cvOptions, defaultCvOption, frozenFileUrl, markApplied, newRequestId, recordCv, timeline,
+  addContact, cvOptions, defaultCvOption, editNote, frozenFileUrl, markApplied, newRequestId, otherContacts, recordCv, removeNote, timeline, updateContact,
 } from '../../src/modules/applications/trackerController.js'
 
 const id16 = (n) => crypto.createHash('sha256').update(`cv-${n}`).digest('hex').slice(0, 16)
@@ -150,6 +150,33 @@ describe('history', () => {
     expect(lines[0].detail).toBe('Intro call')
     // the timeline reads the application alone: no job record is passed in
     expect(timeline.length).toBe(2)
+  })
+})
+
+describe('notes and contacts (owner brief 2026-12-14)', () => {
+  const live = (id) => foldApplication(cache().store.applications[id])
+  it('a note edit is a new note and a voided old one: the fold shows one, History shows both, nothing is lost', async () => {
+    const app = (await markApplied(job(), cache(), form())).application
+    await client.addEvent(app.id, { type: 'note_added', data: { text: 'first' } })
+    const [note] = live(app.id).notes
+    expect(await editNote(app.id, note, 'first, corrected')).toBe(1)
+    expect(live(app.id).notes.map((n) => n.text)).toEqual(['first, corrected'])
+    const lines = timeline(cache().store.applications[app.id], cache().settings)
+    expect(lines.filter((l) => l.voided).map((l) => l.detail)).toEqual(['first'])
+    expect(await editNote(app.id, live(app.id).notes[0], 'first, corrected')).toBe(0)
+    await expect(editNote(app.id, live(app.id).notes[0], '  ')).rejects.toThrow(/empty/)
+    await removeNote(app.id, live(app.id).notes[0])
+    expect(live(app.id).notes).toEqual([])
+  })
+  it('several contacts are kept and listed; the recruiter stays with the form fields', async () => {
+    const app = (await markApplied(job(), cache(), form())).application
+    await addContact(app.id, { role: 'recruiter', name: 'R' })
+    await addContact(app.id, { role: 'hiring manager', name: 'H', email: 'h@x.example' })
+    await addContact(app.id, { name: 'Third' })
+    expect(otherContacts(live(app.id)).map((c) => c.name)).toEqual(['H', 'Third'])
+    await updateContact(app.id, otherContacts(live(app.id))[0], { role: 'hiring manager', name: 'H', email: 'new@x.example' })
+    expect(otherContacts(live(app.id))[0]).toMatchObject({ name: 'H', email: 'new@x.example' })
+    await expect(addContact(app.id, { role: 'x' })).rejects.toThrow(/needs a name/)
   })
 })
 

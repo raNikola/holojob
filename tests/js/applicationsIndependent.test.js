@@ -1,3 +1,4 @@
+import { todayLocal } from '../../src/modules/applications/localDay.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -54,7 +55,7 @@ async function apply(n, { channel = 'company_site', newAttempt } = {}) {
     requestId: newRequestId(),
     jobId,
     posting: { jobId, title: `Role ${n}`, company: `Company ${n}`, jobUrl: `https://c${n}.example/job`, description: `AD-TEXT-${n}` },
-    attempt: { channel, channelDetail: '', applicationUrl: 'https://apply.example/APPLY-URL-CANARY', appliedDate: '2026-10-20', cv: { kind: 'unknown' } },
+    attempt: { channel, channelDetail: '', applicationUrl: 'https://apply.example/APPLY-URL-CANARY', appliedDate: todayLocal(), cv: { kind: 'unknown' } },
     ...(newAttempt ? { newAttempt } : {}),
   })
   return application
@@ -166,12 +167,15 @@ describe('AI contexts', () => {
     const a = await apply(1)
     await client.addEvent(a.id, { type: 'note_added', data: { text: 'NOTE-CANARY' } })
     await saveDraft(a.id, { ...draftFrom(cache().store.applications[a.id]), recruiterName: 'RECRUITER-CANARY', recruiterEmail: 'canary@recruiter.example' })
+    // a second contact, and the derived next action: none of them is in a context
+    await client.addEvent(a.id, { type: 'contact_added', data: { role: 'hiring manager', name: 'SECOND-CONTACT-CANARY', email: 'second@contact.example' } })
+    await client.addEvent(a.id, { type: 'follow_up_set', data: { dueDate: '2020-01-01' } })
     save([])
     const context = buildApplicationContext()
     expect(context.applied.map((j) => j.jobId)).toEqual([id16(1)])
     expect(context.applied[0]).toMatchObject({ title: 'Role 1', company: 'Company 1', description: 'AD-TEXT-1' })
     const text = JSON.stringify(context)
-    for (const canary of ['NOTE-CANARY', 'RECRUITER-CANARY', 'canary@recruiter.example', 'APPLY-URL-CANARY', 'https://c1.example']) expect(text).not.toContain(canary)
+    for (const canary of ['NOTE-CANARY', 'SECOND-CONTACT-CANARY', 'second@contact.example', 'followUpDue', 'nextAction', 'RECRUITER-CANARY', 'canary@recruiter.example', 'APPLY-URL-CANARY', 'https://c1.example']) expect(text).not.toContain(canary)
   })
 
   it('jobStats count it', async () => {

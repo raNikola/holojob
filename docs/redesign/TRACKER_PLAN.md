@@ -927,6 +927,13 @@ AI context passes the stage **key**, mapped through a fixed table to the old wor
 No tracker route, setting or nudge makes an AI or network call (HOLOJOB REQUIREMENT 2.2, 9). Scenario 19 checks
 this at the HTTP layer (section 6, acceptance).
 
+### 3.5 As built: notes, contacts, History in Job Details (2026-12-14)
+
+- **History** stays collapsed; it now names contacts, messages and snoozes, and marks an entry a later `event_voided` cancelled (struck through, "voided").
+- **Notes** are editable. The log is append-only, so an edit is a new `note_added` on the original day, then an `event_voided` of the old one (the new one first: a failure leaves a duplicate, never a lost note). "Remove" is the void alone. The old text stays in History.
+- **Contacts:** the recruiter fields of the form are unchanged; "Other contacts" lists every other contact with Edit (`contact_updated`, changed fields only) and "Add contact" (role, name, e-mail, LinkedIn; one of the last three needed, the server's rule).
+- **Privacy check (2026-12-14):** `aiContextBuilder.js` builds a job through `summarizeJob` and its tracking through the `TRACKING_FIELDS` whitelist (applied, appliedDate, interviewStage, followUpDate, lastUpdated), so notes, any contact, the next action and `followUpDue` are in no context; `scripts/ai-redact.js` reads every contact of the store (fails closed). Canaries for a note, the recruiter and a second contact are asserted in `tests/js/applicationsIndependent.test.js`.
+
 ## 4. CSV import of past applications
 
 **Format:**

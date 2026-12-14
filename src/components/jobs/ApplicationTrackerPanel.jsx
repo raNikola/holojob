@@ -31,6 +31,7 @@ import { useDraftDirty } from '../../hooks/useDraftDirty'
 import { draftIsDirty } from '../../modules/jobs/draftGuard'
 import { useProfile } from '../../context/ProfileContext'
 import ApplicationTimeline from './ApplicationTimeline'
+import { ContactsList, NotesList } from './ApplicationNotesContacts'
 import SettingsLink from '../settings/SettingsLink'
 import { Notify } from '../../context/ToastContext'
 
@@ -236,12 +237,9 @@ function TrackedForm({ app, settings, onVoid }) {
         <Input label="Recruiter email" value={draft.recruiterEmail} onChange={set('recruiterEmail')} />
         <Input label="Recruiter LinkedIn" value={draft.recruiterLinkedIn} onChange={set('recruiterLinkedIn')} />
       </div>
+      <ContactsList appId={app.id} folded={folded} />
       <CvUsed app={app} folded={folded} />
-      {folded.notes.length > 0 && (
-        <ul className="space-y-1 text-sm text-stone-700 dark:text-stone-300">
-          {folded.notes.map((n) => <li key={n.eventId}><span className="text-xs text-stone-500">{n.date}</span> {n.text}</li>)}
-        </ul>
-      )}
+      <NotesList appId={app.id} notes={folded.notes} />
       <Textarea label="Add a note" value={draft.newNote} onChange={set('newNote')} rows={2} />
       {moved.length > 0 && (
         <Alert variant="info">
