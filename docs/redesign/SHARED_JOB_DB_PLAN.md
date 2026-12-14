@@ -91,7 +91,7 @@ Today's ledger and applications use `jobId` as each provider computed it (hash f
 | Closing guard state (`absentRuns`, `absentSince`, `lastAbsentRunId`, `sourceRuns`, Stale marks) | SHARED | in the ledger | Evidence about a board, not about a user. |
 | Source definitions, provider groups, role family definitions (`src/data/roleFamilies.json`), skills dictionary, seed competency lists | SHARED, tracked in git | `src/data/`, `python/job_discovery/source_definitions.py` | Generic, no candidate data. |
 | Source switches `data/config/sources.json`, consent times | SHARED (operator) + a per-user view preference | owner file | Section 4.5. |
-| Scrape schedule, leases, backoff | SHARED (new) | none inside the app: `trigger: "scheduled"` exists in the run record, and `scripts/run-pipeline.js` says cron runs the same command from outside | Section 4. |
+| Scrape schedule, leases, backoff | SHARED (new) | none inside the app: `trigger: "scheduled"` exists in the run record, and `python/run_pipeline.py` says cron runs the same command from outside | Section 4. |
 | Profile, CV library, `cvs/`, intelligence | PER-USER | `data/profile/`, `data/intelligence/` | Personal. |
 | Scores: `scored_jobs.json`, shadow output, matcher and judge results, `engine.json`, `llm_fit.json`, `cv_analysis.json`, `engine-calibration.json`, `engine-stability.json` | PER-USER | `data/jobs/`, `data/cache/` | Depend on the profile (2.2). |
 | Job state (`job-state.json`: status, `keep`), `rescored_kept.json`, hand-entered jobs `manual_jobs.json` and their `notes`, `extraLinks`, `sourceUrl` | PER-USER | `data/jobs/` | Owner-only by rule (CLAUDE.md). A manual job never enters the shared catalog. |

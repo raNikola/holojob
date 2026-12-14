@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events'
 vi.mock('../../scripts/run-scoring.js', async (orig) => ({
   ...(await orig()),
   runScoring: vi.fn(async () => ({ ok: true })),
-  runJudgedScoring: vi.fn(async () => ({ ok: true })),
 }))
 
 const scoring = await import('../../scripts/run-scoring.js')
@@ -28,19 +27,13 @@ describe('the judge boundary on the server', () => {
   it('local scoring never judges, whatever the body says', async () => {
     await request('/api/scoring/run', { judge: true, confirm: true })
     expect(scoring.runScoring).toHaveBeenCalledWith({ minScore: undefined })
-    expect(scoring.runJudgedScoring).not.toHaveBeenCalled()
   })
 
-  it('a judged run without confirmation is refused', async () => {
-    const res = await request('/api/scoring/judge', {})
-    expect(res.statusCode).toBe(400)
-    expect(scoring.runJudgedScoring).not.toHaveBeenCalled()
-  })
-
-  it('a confirmed judged run goes through', async () => {
-    const res = await request('/api/scoring/judge', { confirm: true })
-    expect(res.statusCode).toBe(200)
-    expect(scoring.runJudgedScoring).toHaveBeenCalledOnce()
+  it('no server route starts a judged run (the judge is the owner-run run_scoring.py --judge)', async () => {
+    for (const url of ['/api/scoring/judge', '/api/scoring/judge/preview']) {
+      const res = await request(url, { confirm: true })
+      expect(res.statusCode).toBe(404)
+    }
   })
 })
 

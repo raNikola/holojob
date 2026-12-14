@@ -47,9 +47,6 @@ TARGET_COVERAGE = 0.36
 # it is dropped from requirement matching rather than diluting it.
 GENERIC_IDF_FLOOR = 0.25
 
-# How much of the final score the ad's own requirements carry, when it has any.
-MUST_HAVE_SHARE = 0.5
-
 FLOOR = 20
 CEILING = 100
 

@@ -74,5 +74,3 @@ export function labeledField(line) {
 export function languageLevel(word) {
   return LEVEL_OF.get(normalizePhrase(word)) ?? ''
 }
-
-export const SECTION_KEYS = [...new Set(LANGUAGES.flatMap((l) => Object.keys(l.sections)))]

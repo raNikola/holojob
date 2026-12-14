@@ -37,8 +37,6 @@ NOT_REMOTE_UNKNOWN_MODE = 35
 COUNTRY_ONLY_UNKNOWN_MODE = 45
 ONSITE_ELSEWHERE = 15
 
-RELOCATION_POLICIES = ("none", "abroad", "anywhere")
-
 # Boards spell the same mode differently (Workable sends "on_site").
 _MODE_SPELLINGS = {"on_site": "onsite", "on-site": "onsite", "on site": "onsite", "in_office": "onsite"}
 

@@ -6,14 +6,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
-import { buildDiscoveryCommand, getDiscoveryStatus, runDiscovery } from './run-discovery.js'
-import { runPipeline } from './run-pipeline.js'
+import { buildDiscoveryCommand, getDiscoveryStatus } from './run-discovery.js'
 import { runManualJobs } from './run-manual-job.js'
 import { deleteManualJob } from './manual-job-delete.js'
 import { pruneKeptRescored, runEmployerAccept, runKeptRescore, runPastedDescription } from './run-kept-rescore.js'
 import { discardEmployerText, proposeEmployerText } from './run-employer-refresh.js'
 import { extractAdAi, fetchAd, previewAdAi } from './run-ad-fill.js'
-import { buildScoringCommand, getScoringStatus, previewJudge, runJudgedScoring, runScoring } from './run-scoring.js'
+import { buildScoringCommand, getScoringStatus, runScoring } from './run-scoring.js'
 import { acceptCoverLetter } from './ai-draft-accept.js'
 import { buildTailorCommand, CONFIRM_REQUIRED, getTailorStatus, mayTailor, previewTailor, runTailor, runTailorStream } from './run-tailor.js'
 import { getProjectScanStatus, runProjectScan } from './run-project-scan.js'
@@ -343,50 +342,6 @@ export async function handleApiRequest(req, res) {
     return true
   }
 
-  if (url === '/api/discovery/run' && req.method === 'POST') {
-    try {
-      const body = await readJsonBody(req, res)
-      // Before the mirrors: a refused request must not change an active run's input.
-      if (await isRunBusy()) {
-        sendJson(res, 409, RUN_ACTIVE)
-        return true
-      }
-      const result = await runDiscovery({
-        providers: body.providers || 'serbia',
-        country: body.country,
-        locations: body.locations,
-        intelligence: body.intelligence,
-        profile: body.profile,
-      })
-      sendJson(res, runHttpStatus(result), result)
-    } catch (e) {
-      sendJson(res, 500, { error: e.message })
-    }
-    return true
-  }
-
-  // Discovery, enrichment and scoring as one fail-fast run (python/run_pipeline.py).
-  // Never judges; the judged run keeps its own confirmed route.
-  if (url === '/api/pipeline/run' && req.method === 'POST') {
-    try {
-      const body = await readJsonBody(req, res)
-      if (await isRunBusy()) {
-        sendJson(res, 409, RUN_ACTIVE)
-        return true
-      }
-      const result = await runPipeline({
-        providers: body.providers || 'serbia',
-        country: body.country,
-        intelligence: body.intelligence,
-        profile: body.profile,
-      })
-      sendJson(res, runHttpStatus(result), result)
-    } catch (e) {
-      sendJson(res, 500, { error: e.message })
-    }
-    return true
-  }
-
   if (url === '/api/scoring/status' && req.method === 'GET') {
     sendJson(res, 200, {
       available: true,
@@ -423,29 +378,6 @@ export async function handleApiRequest(req, res) {
     try {
       const body = await readJsonBody(req, res)
       const result = await runScoring({ minScore: body.minScore })
-      sendJson(res, runHttpStatus(result), result)
-    } catch (e) {
-      sendJson(res, 500, { error: e.message })
-    }
-    return true
-  }
-
-  if (url === '/api/scoring/judge/preview' && req.method === 'GET') {
-    const result = await previewJudge()
-    sendJson(res, result.ok ? 200 : 500, result)
-    return true
-  }
-
-  // Sends a candidate digest to the configured LLM provider. Requires an
-  // explicit confirmation in the body, which only the confirm dialog sends.
-  if (url === '/api/scoring/judge' && req.method === 'POST') {
-    try {
-      const body = await readJsonBody(req, res)
-      if (body.confirm !== true) {
-        sendJson(res, 400, { error: 'A judged run needs { "confirm": true }.' })
-        return true
-      }
-      const result = await runJudgedScoring()
       sendJson(res, runHttpStatus(result), result)
     } catch (e) {
       sendJson(res, 500, { error: e.message })

@@ -24,7 +24,7 @@ The always-on privacy rules are in CLAUDE.md; this is the per-feature inventory 
 
 
 Personal data stays on the server. Four steps send candidate data to the configured
-provider, each behind an explicit confirm (CV analysis, fit judge, evidence matcher, LLM tailoring); since 2026-12-09 the fit judge has no browser entry point (its card was removed): only `run_scoring.py --judge` and `POST /api/scoring/judge` with `confirm: true` reach it; the browser AI features send redacted text with no confirm yet (Step 6).
+provider, each behind an explicit confirm (CV analysis, fit judge, evidence matcher, LLM tailoring); since 2026-12-09 the fit judge has no browser entry point (its card was removed): only the owner-run `run_scoring.py --judge` reaches it (its server route was removed 2026-12-14); the browser AI features send redacted text with no confirm yet (Step 6).
 
 - **CV analysis** sends the text of one CV with name, e-mails, phones and links replaced
   by placeholders (`redact.py`), only after the confirm dialog has shown that exact text

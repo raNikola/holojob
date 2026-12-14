@@ -8,13 +8,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const run = vi.hoisted(() => ({
-  discovery: vi.fn(), pipeline: vi.fn(), scoring: vi.fn(), judged: vi.fn(), manual: vi.fn(), importUrl: vi.fn(),
+  scoring: vi.fn(), manual: vi.fn(), importUrl: vi.fn(),
   start: vi.fn(), status: vi.fn(), cancel: vi.fn(), busy: vi.fn(), lock: vi.fn(), restore: vi.fn(), exportZip: vi.fn(), ensureView: vi.fn(),
 }))
 
-vi.mock('../../scripts/run-discovery.js', () => ({ buildDiscoveryCommand: () => '', getDiscoveryStatus: () => ({}), runDiscovery: run.discovery }))
-vi.mock('../../scripts/run-pipeline.js', () => ({ runPipeline: run.pipeline }))
-vi.mock('../../scripts/run-scoring.js', () => ({ buildScoringCommand: () => '', getScoringStatus: () => ({}), previewJudge: vi.fn(), runJudgedScoring: run.judged, runScoring: run.scoring }))
+vi.mock('../../scripts/run-discovery.js', () => ({ buildDiscoveryCommand: () => '', getDiscoveryStatus: () => ({}) }))
+vi.mock('../../scripts/run-scoring.js', () => ({ buildScoringCommand: () => '', getScoringStatus: () => ({}), runScoring: run.scoring }))
 vi.mock('../../scripts/run-job-import.js', () => ({ runJobImport: run.importUrl }))
 vi.mock('../../scripts/run-rescrape.js', async (original) => ({
   ...(await original()),
@@ -100,7 +99,7 @@ describe('GET /api/runs', () => {
     expect(status).toBe(200)
     expect(data.runs.map((r) => r.runId)).toEqual(['abc123'])
     expect(data.retentionDays).toBe(90)
-    for (const fn of ['start', 'status', 'cancel', 'busy', 'lock', 'discovery', 'pipeline', 'scoring', 'ensureView']) expect(run[fn], fn).not.toHaveBeenCalled()
+    for (const fn of ['start', 'status', 'cancel', 'busy', 'lock', 'scoring', 'ensureView']) expect(run[fn], fn).not.toHaveBeenCalled()
   })
 
   it('reads the limit and the cursor from the query, and answers 422 for a bad one', async () => {
@@ -116,7 +115,7 @@ describe('GET /api/runs', () => {
     expect(first.data).toMatchObject({ ok: true, active: false, next: 2, run: { runId: 'abc123' } })
     expect(first.data.events.map((e) => e.type)).toEqual(['run_start', 'step_start'])
     expect((await call('GET', '/api/runs/abc123?after=1')).data.events.map((e) => e.type)).toEqual(['step_start'])
-    for (const fn of ['start', 'status', 'cancel', 'busy', 'lock', 'discovery', 'pipeline', 'scoring', 'ensureView']) expect(run[fn], fn).not.toHaveBeenCalled()
+    for (const fn of ['start', 'status', 'cancel', 'busy', 'lock', 'scoring', 'ensureView']) expect(run[fn], fn).not.toHaveBeenCalled()
   })
 
   it('GET /api/runs/<id> is 404 for an unknown run and 422 for a bad cursor, and POST does nothing', async () => {
@@ -147,7 +146,7 @@ describe('POST /api/rescrape/cancel', () => {
     run.cancel.mockResolvedValue({ status: 200, body: { ok: true, result: 'already_finished' } })
     await call('POST', '/api/rescrape/cancel', { runId: 'abc' })
     expect(run.busy).not.toHaveBeenCalled()
-    for (const fn of ['start', 'discovery', 'pipeline', 'scoring', 'lock']) expect(run[fn]).not.toHaveBeenCalled()
+    for (const fn of ['start', 'scoring', 'lock']) expect(run[fn]).not.toHaveBeenCalled()
   })
 
   it('needs a JSON body like every other write', async () => {
@@ -165,32 +164,11 @@ describe('POST /api/rescrape/cancel', () => {
 describe('the old routes while a run is active', () => {
   it.each([
     ['/api/scoring/run', {}, 'scoring'],
-    ['/api/scoring/judge', { confirm: true }, 'judged'],
   ])('%s answers 409 on the lock exit code', async (url, body, fn) => {
     run[fn].mockResolvedValue(LOCKED)
     const { status, data } = await call('POST', url, body)
     expect(status).toBe(409)
     expect(data.stderr).toMatch(/in progress/)
-  })
-
-  it.each([
-    ['/api/discovery/run', 'discovery'],
-    ['/api/pipeline/run', 'pipeline'],
-  ])('%s answers 409 before it writes the mirrors the browser sent', async (url, fn) => {
-    run.busy.mockResolvedValue(true)
-    const { status, data } = await call('POST', url, { intelligence: { a: 1 } })
-    expect(status).toBe(409)
-    expect(data.error).toBe('run_active')
-    expect(data.stderr).toMatch(/in progress/) // what runDiscovery and runFullPipeline show the owner
-    expect(run[fn]).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['/api/discovery/run', 'discovery'],
-    ['/api/pipeline/run', 'pipeline'],
-  ])('%s still answers 409 if the run started after the check', async (url, fn) => {
-    run[fn].mockResolvedValue(LOCKED)
-    expect((await call('POST', url, {})).status).toBe(409)
   })
 
   it('URL import answers 409', async () => {

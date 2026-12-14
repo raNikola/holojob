@@ -95,28 +95,6 @@ export function runScoring(opts = {}) {
   return blocked ? Promise.resolve(blocked) : spawnScoring(args)
 }
 
-/**
- * What a judged run would send and to whom, without sending it. The counts and
- * the field lists come from run_scoring.py itself.
- */
-export async function previewJudge() {
-  const blocked = checkInputs()
-  if (blocked) return { ok: false, error: blocked.stderr }
-  const result = await spawnScoring([RUN_SCORING, '--judge-preview'], { readPayload: false })
-  if (!result.ok) return { ok: false, error: result.stderr || 'Preview failed' }
-  try {
-    return { ok: true, preview: JSON.parse(result.stdout.trim().split('\n').pop()) }
-  } catch {
-    return { ok: false, error: `Unreadable preview: ${result.stdout.slice(0, 200)}` }
-  }
-}
-
-/** The one path that sends a candidate digest to an LLM provider (--judge). */
-export function runJudgedScoring() {
-  const blocked = checkInputs()
-  return blocked ? Promise.resolve(blocked) : spawnScoring([RUN_SCORING, '--judge'])
-}
-
 function spawnScoring(args, { readPayload = true } = {}) {
   return new Promise((resolve) => {
     const chunks = { out: [], err: [] }

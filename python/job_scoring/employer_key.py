@@ -13,8 +13,6 @@ from __future__ import annotations
 import re
 import unicodedata
 
-MAX_EMPLOYER_CHARS = 120
-
 # What a feed writes when it names no employer (`remoteok`, `wwr`, Djinni: "Unknown"; `yc`: "YC Startup"). Such a name is no company: it is never muted, never followed on the
 # watchlist, never a dedupe or repost key, so employer-less ads are never grouped together (owner brief 2026-12-10, B2). The JS twin is `src/modules/mutes/employerKey.js`.
 PLACEHOLDERS = frozenset({"unknown", "yc startup", "unspecified", "not named", "n a", "none", "confidential", "anonymous"})

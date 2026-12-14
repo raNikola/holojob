@@ -1,5 +1,3 @@
-export const OUTREACH_INDEX_KEY = 'job-dashboard-outreach-index'
-
 export const CONTACT_TYPES = [
   'recruiter',
   'talent_acquisition',
@@ -12,18 +10,6 @@ export const CONTACT_TYPES = [
 ]
 
 export const CONFIDENCE_LEVELS = ['high', 'medium', 'low']
-
-export const OUTREACH_STATUSES = ['none', 'researching', 'drafted', 'sent', 'replied']
-
-export const ACTIVITY_TYPES = [
-  'message_generated',
-  'message_sent',
-  'reply_received',
-  'follow_up_sent',
-  'note_added',
-  'contact_added',
-  'contacts_discovered',
-]
 
 export const MESSAGE_TYPES = [
   'connection_request',

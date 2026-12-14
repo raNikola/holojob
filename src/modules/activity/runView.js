@@ -8,7 +8,6 @@ export const NOT_RECORDED = 'Not recorded'
 export const STATUS_LABELS = {
   ok: 'OK', waiting: 'Completed, ads waiting', partial: 'Partial', failed: 'Failed', skipped: 'Skipped', running: 'Running', interrupted: 'Interrupted', cancelled: 'Cancelled', unknown: 'Unknown',
 }
-export const STATUS_TONES = { ok: 'high', waiting: 'medium', partial: 'medium', failed: 'warn', skipped: 'low', running: 'derived', interrupted: 'warn', cancelled: 'medium', unknown: 'low' }
 export const TRIGGER_LABELS = { manual: 'Manual', pipeline: 'Pipeline', scheduled: 'Scheduled', unknown: 'Unknown' }
 export const SOURCE_STATUS_LABELS = { ok: 'OK', partial: 'Partly read', failed: 'Failed', skipped: 'Skipped', unfinished: 'Unfinished', unknown: 'Unknown' }
 export const SOURCE_STATUS_TONES = { ok: 'high', partial: 'medium', failed: 'warn', skipped: 'low', unfinished: 'medium', unknown: 'low' }

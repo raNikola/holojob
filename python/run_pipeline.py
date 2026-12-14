@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the whole job pipeline as one command: discovery -> enrichment -> scoring [-> tailoring].
 
-The UI's "Run Full Pipeline", `npm run pipeline` and cron all call this, so there
+`npm run pipeline` and cron call this (the browser's Run Full Pipeline and its server route were removed 2026-12-09 / 2026-12-14), so there
 is one definition of the sequence.
 
 Fail fast: a step that exits non-zero, or leaves its output unusable, stops the

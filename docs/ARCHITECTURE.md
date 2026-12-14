@@ -138,13 +138,10 @@ makes no call: the model function is replaced with one that raises. A cached
 judgement matches only while the ad, the digest, the prompt version and the
 provider/model are unchanged; the drawer marks it "from cache".
 
-From the UI, a judged run is its own action: the amber "Fit judgement" card in
-the Jobs > Pipeline tab opens a confirmation filled by `run_scoring.py
---judge-preview` (provider, model, how many jobs would be sent, the digest
-field list `DIGEST_FIELDS` and `NEVER_SENT`), and only its confirm button
-calls `POST /api/scoring/judge`, which refuses a body without
-`"confirm": true`. `/api/scoring/run`, Re-score and Run Full Pipeline never
-judge; `tests/js/judgeBoundary.test.js` pins both routes.
+The judged run has no browser entry point and no server route (the Fit judgement card was removed 2026-12-09, its routes
+`POST /api/scoring/judge` and `GET /api/scoring/judge/preview` on 2026-12-14): it is owner-run only, `run_scoring.py --judge-preview` shows
+the provider, model, count and the digest field list (`DIGEST_FIELDS`, `NEVER_SENT`), and `run_scoring.py --judge` runs it. `/api/scoring/run`,
+Re-score and Re-scrape never judge; `tests/js/judgeBoundary.test.js` pins that.
 
 **Apply by** (`job_scoring/deadline.py`). Display metadata like the salary flag: `applyDeadline` is the board's
 `expiresAt`, else a date right after a phrase announcing a deadline, only when it cannot be misread; anything else is

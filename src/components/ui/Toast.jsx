@@ -8,7 +8,6 @@ export const TOAST_AUTO_HIDE_MS = 15000
  * `failed` is a white card with the title in red; `warn` stays amber. `info`, `success` and `error` are the older names and map onto the new set.
  */
 export const TOAST_KIND_ALIASES = { info: 'edited', success: 'activated', error: 'failed' }
-export const TOAST_KINDS = ['added', 'edited', 'activated', 'deleted', 'failed', 'warn']
 
 const SOLID = 'text-white'
 const kindStyles = {

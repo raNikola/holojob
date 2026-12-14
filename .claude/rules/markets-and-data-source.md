@@ -5,7 +5,6 @@ paths:
   - "python/profile_import/**"
   - "scripts/run-discovery.js"
   - "scripts/run-scoring.js"
-  - "scripts/run-pipeline.js"
   - "scripts/save-profile.js"
   - "scripts/save-intelligence.js"
   - "src/modules/profile/**"

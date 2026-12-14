@@ -34,7 +34,6 @@ from .verify import NOT_EVIDENCED
 SCORING_VERSION = "2.1"
 NOT_EVIDENCED_WEIGHT = PARTIAL_FACTOR  # the half of V1 and V2, the engine's one existing "half"
 VARIANTS = ("v0", "v1", "v2")
-SIGNALS = ("requirements", "domain", "role", "responsibilities")
 _IMPORTANCE_RANK = {"must": 2, "preferred": 1, "nice": 0}
 
 

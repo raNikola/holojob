@@ -1,6 +1,5 @@
 export const MATCH_LABELS = ['Excellent', 'Strong', 'Good', 'Weak', 'Reject', 'Insufficient data']
 export const PRIORITIES = ['P1', 'P2', 'P3', 'Reject']
-export const APPLY_RECOMMENDATIONS = ['Apply', 'Maybe', 'Skip']
 
 export const MATCH_LABEL_VARIANT = {
   Excellent: 'high',

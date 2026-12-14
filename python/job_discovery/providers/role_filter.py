@@ -61,12 +61,8 @@ def description_of(job: dict) -> str:
 #   productResponsibilityTitlePatterns; tests/python/test_role_filter_tiers.py checks the defaults). "project manager" and "delivery
 #   manager" are here, not in exclude: scoring caps them (role_tier.title_tier), discovery keeps them.
 # - exclude: the hard drop, checked first, beats a board's own position.
-# The module-level tuples are the DEFAULTS, for readers that need them without Settings (tests, audits); the filter itself reads
-# `vocabulary()`.
+# `TITLE_EXCLUDE` is the default exclude list, for readers that need it without Settings; the filter itself reads `vocabulary()`.
 _DEFAULTS = ai_gate.DEFAULT_SETTINGS["roleFilter"]
-POSITION_WHITELIST = frozenset(_DEFAULTS["positionWhitelist"])
-TITLE_INCLUDE = tuple(_DEFAULTS["include"])
-TITLE_NEAR = tuple(_DEFAULTS["near"])
 TITLE_EXCLUDE = tuple(_DEFAULTS["exclude"])
 
 
