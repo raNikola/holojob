@@ -9,7 +9,7 @@
  * - Nothing here ever sets an outcome: the ghost rule (N2) only suggests.
  */
 
-import { FIRST_STAGE, NON_ACTIVITY_EVENTS } from './applicationEnums.js'
+import { FIRST_STAGE } from './applicationEnums.js'
 import { addDays, daysBetween, foldApplication, liveEvents } from './foldApplication.js'
 import { workStages } from './stageRegistry.js'
 
@@ -56,11 +56,12 @@ function nudge(rule, label, dueDate, today, detail = '', anchor = null) {
 }
 
 /**
- * What breaks the "no reply" reminder (N1; owner decision 2026-12-14): a message sent to or received from the employer, an interview or
- * any other stage change, an outcome change, and a manually set follow-up date (N0 takes over from there). Adding or editing a contact
- * or a note, a recorded CV, a corrected applied date, a snooze or a dismissal do not.
+ * The activity that counts for the "no reply" (N1), ghost (N2) and next-steps (N4) reminders, one set for all three (owner decision
+ * 2026-12-14): a message sent or received, a stage change (an interview is one), an outcome change, and a manually set follow-up date
+ * (N0 takes over from there). Adding or editing a contact or a note, a recorded CV, a corrected applied date, an interview time, a
+ * snooze and a dismissal never count.
  */
-export const N1_BREAKING_EVENTS = ['message_sent', 'reply_received', 'stage_changed', 'outcome_set', 'outcome_cleared', 'follow_up_set']
+export const ACTIVITY_EVENTS = ['message_sent', 'reply_received', 'stage_changed', 'outcome_set', 'outcome_cleared', 'follow_up_set']
 
 /**
  * What happened in the history that the folded state does not keep: message dates, whether N1 was broken, deadlines, and the ids of the
@@ -84,9 +85,9 @@ function replay(app, settings) {
     if (event.type === 'follow_up_done') r.followUpEventId = null
     if (event.type === 'assignment_due') r.deadlines.push({ kind: 'assignment', dueDate: data.dueDate, rank: rank(stage), passed: false, eventId: event.id })
     if (event.type === 'offer_deadline') r.deadlines.push({ kind: 'offer', dueDate: data.dueDate, rank: rank(stage), passed: false, eventId: event.id })
-    if (N1_BREAKING_EVENTS.includes(event.type)) r.n1Broken = true
-    if (!NON_ACTIVITY_EVENTS.includes(event.type) && event.date && (!r.lastActivity || event.date >= r.lastActivity.date)) {
-      r.lastActivity = { date: event.date, id: event.id }
+    if (ACTIVITY_EVENTS.includes(event.type)) {
+      r.n1Broken = true
+      if (event.date && (!r.lastActivity || event.date >= r.lastActivity.date)) r.lastActivity = { date: event.date, id: event.id }
     }
   }
   return r
@@ -110,8 +111,8 @@ export function nudges(app, today, settings, folded = foldApplication(app)) {
     }
   }
 
-  // the last activity, and the event it is: a later corrected applied date stands for the application itself
-  const last = [folded.lastActivityDate, folded.appliedDate].filter(Boolean).sort().pop() ?? null
+  // the last activity (`ACTIVITY_EVENTS`, not the folded one, which also counts contacts) and the event it is; the application itself when nothing came after it
+  const last = [lastActivity?.date, folded.appliedDate].filter(Boolean).sort().pop() ?? null
   const lastId = lastActivity && lastActivity.date >= (folded.appliedDate ?? '') ? lastActivity.id : appliedEventId
 
   // N3 thank-you: in an interview stage, no message since the stage was entered, on that day and the next
@@ -129,7 +130,7 @@ export function nudges(app, today, settings, folded = foldApplication(app)) {
     if (interview.has(folded.stage) && today >= stalledOn) found.push(nudge('N4', NUDGE_LABELS.N4, stalledOn, today, `No activity for ${daysBetween(last, today)} days`, lastId))
   }
 
-  // N1 no reply: nothing in `N1_BREAKING_EVENTS` has happened since applying (a migrated record without a date never fires it)
+  // N1 no reply: nothing in `ACTIVITY_EVENTS` has happened since applying (a migrated record without a date never fires it)
   if (!n1Broken && folded.appliedDate && folded.stage === FIRST_STAGE) {
     const noReplyOn = addDays(folded.appliedDate, NUDGE_DAYS.noReply)
     if (today >= noReplyOn) found.push(nudge('N1', NUDGE_LABELS.N1, noReplyOn, today, `No reply in ${daysBetween(folded.appliedDate, today)} days`, appliedEventId))

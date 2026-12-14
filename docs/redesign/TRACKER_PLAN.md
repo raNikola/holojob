@@ -1006,7 +1006,7 @@ local zone, `Europe/Belgrade`. Thresholds are code constants and are counted in 
 | Rule | Fires when | Nudge |
 |---|---|---|
 | N0 explicit | an open `follow_up_set` with `dueDate <= today` and no later `follow_up_done` | "Follow-up due" (wins over N1-N5) |
-| N1 no response | the application is 7 days old or more and nothing has broken it (revised 2026-12-14, below) | "No reply in N days: follow up" |
+| N1 no response | applied 7 days ago or more with no activity since (the activity set below) | "No reply in N days: follow up" |
 | N2 ghost check | no activity for 21 days in any open stage | "Consider marking as ghosted" (only a suggestion) |
 | N3 post-interview | `stage_changed` to a stage with `interview: true` (1.6), with no `message_sent` within 1 day | "Send a thank-you" |
 | N4 stalled after interview | current stage has `interview: true`, no activity for 7 days | "Ask about next steps" |
@@ -1027,11 +1027,11 @@ Revised:
 - **Activity:** any event except `note_added`, `nudge_snoozed`, `nudge_dismissed`, `event_voided`, `application_voided`, `application_restored`
   and (revised) `applied_date_corrected` and `cv_recorded`. A `message_sent` or
   `reply_received` therefore resets N1, N2 and N4.
-- **N1 is broken only by (owner decision 2026-12-14, replaces "last activity is `applied`"):** a message sent to or received from the
-  employer (`message_sent`, `reply_received`), an interview or any other stage change (`stage_changed`), an outcome change
-  (`outcome_set`, `outcome_cleared`), and a manually set follow-up date (`follow_up_set`; N0 takes over from there). Adding or editing
-  a contact, adding or editing a note, `cv_recorded`, `applied_date_corrected`, a snooze and a dismissal do **not** break N1. This is
-  N1 only: N2 and N4 still count every event of the Activity list above, so a contact added still moves their clock (flagged).
+- **One activity set for N1, N2 and N4 (owner decisions 2026-12-14, replace "any event except ..." above):** a message sent to or received
+  from the employer (`message_sent`, `reply_received`), a stage change (an interview is one), an outcome change (`outcome_set`,
+  `outcome_cleared`) and a manually set follow-up date (`follow_up_set`; N0 takes over from there). Adding or editing a contact,
+  adding or editing a note, `cv_recorded`, `applied_date_corrected`, a snooze and a dismissal never count. N1 is the application with
+  none of them since applying; N2 and N4 count the days since the last of them (or since applying). `ACTIVITY_EVENTS` in `nudges.js`.
 - **One nudge per application:** the highest rule in the order N0, N5, N3, N4, N1, N2.
 - **No nudges when:** an outcome is set, the application is voided (6e), or there is a `nudge_snoozed` for that rule with
   `until > today`.

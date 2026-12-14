@@ -3680,3 +3680,5 @@ Plan sections: `redesign/TRACKER_PLAN.md` 1.2, 1.4, 1.10, 3.5, 5.1. What is buil
 
 **N1 activity rule (owner decision 2026-12-14).** "No reply" (N1) is broken only by a message sent or received, a stage change (an interview is one), an outcome change and a manually set follow-up date. Contacts, notes and CV records no longer break it (`N1_BREAKING_EVENTS` in `nudges.js`; plan section 5 reworded). N2 and N4 keep the plan's wider activity list.
 
+**One activity set (owner decision 2026-12-14, supersedes the N1-only rule above).** N1, N2 and N4 all count the same activity: a message sent ("Sent") or received, a stage change (an interview included), an outcome change and a manually set follow-up date. A contact, a note or a CV record never counts, for any of the three; the earlier behaviour where a contact reset N2 and N4 is removed (`ACTIVITY_EVENTS` in `nudges.js`, which replaces `N1_BREAKING_EVENTS`). The folded `lastActivityDate` (every event except notes, snoozes, voids, date and CV corrections) stays as it was for the other screens.
+

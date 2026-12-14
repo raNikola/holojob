@@ -134,7 +134,7 @@ describe('the day', () => {
   })
 })
 
-describe('N1 is broken only by what the owner decided (2026-12-14)', () => {
+describe('one activity set for N1, N2 and N4 (owner decisions 2026-12-14)', () => {
   const stillN1 = (events) => rules(app('2026-12-01', events), '2026-12-14').includes('N1')
   it('a contact, a note, a CV record or a corrected applied date do not break it', () => {
     expect(stillN1([{ type: 'contact_added', date: '2026-12-05', data: { name: 'X' } }])).toBe(true)
@@ -148,6 +148,26 @@ describe('N1 is broken only by what the owner decided (2026-12-14)', () => {
     expect(stillN1([{ type: 'stage_changed', date: '2026-12-05', data: { stage: 'screen' } }])).toBe(false)
     expect(rules(app('2026-12-01', [{ type: 'follow_up_set', date: '2026-12-05', data: { dueDate: '2026-12-20' } }]), '2026-12-14')).toEqual([])
     expect(rules(app('2026-12-01', [{ type: 'follow_up_set', date: '2026-12-05', data: { dueDate: '2026-12-12' } }]), '2026-12-14')).toEqual(['N0'])
+  })
+})
+
+describe('the same activity set resets the ghost check and the next-steps reminder', () => {
+  const tech = { type: 'stage_changed', date: '2026-11-10', data: { stage: 'tech' } }
+  const noise = [
+    { type: 'contact_added', date: '2026-12-10', data: { contactId: 'c1', name: 'X' } },
+    { type: 'contact_updated', date: '2026-12-11', data: { contactId: 'c1', email: 'x@y.example' } },
+    { type: 'note_added', date: '2026-12-12', data: { text: 'n' } },
+    { type: 'cv_recorded', date: '2026-12-13', data: { kind: 'external' } },
+  ]
+  it('contact, note and CV changes never move the N2 clock (the 21-day default is still in force here)', () => {
+    expect(rules(app('2026-11-10', noise), '2026-12-14')).toContain('N2')
+    expect(rules(app('2026-11-10', [{ type: 'message_sent', date: '2026-12-10', data: { via: 'email' } }]), '2026-12-14')).not.toContain('N2')
+    expect(rules(app('2026-11-10', [{ type: 'stage_changed', date: '2026-12-10', data: { stage: 'screen' } }]), '2026-12-14')).not.toContain('N2')
+  })
+  it('contact, note and CV changes never move the N4 clock; a message or a stage change does', () => {
+    expect(rules(app('2026-11-01', [tech, ...noise]), '2026-12-14')).toContain('N4')
+    expect(rules(app('2026-11-01', [tech, { type: 'message_sent', date: '2026-12-12', data: { via: 'email' } }]), '2026-12-14')).not.toContain('N4')
+    expect(rules(app('2026-11-01', [tech, { type: 'stage_changed', date: '2026-12-12', data: { stage: 'onsite' } }]), '2026-12-14')).not.toContain('N4')
   })
 })
 
