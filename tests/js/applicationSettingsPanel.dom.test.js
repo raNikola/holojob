@@ -122,3 +122,17 @@ describe('what is disabled', () => {
     expect(num('reminderGhostDays').value).toBe('45')
   })
 })
+
+describe('Interview stage', () => {
+  it('has Rename and Move but no Remove; the other columns keep Remove; the server still refuses to retire it', async () => {
+    await act(async () => { await client.changeStages({ op: 'add', label: 'Interview' }) })
+    await settle()
+    const row = container.querySelector('input[aria-label="Name of the Interview column"]').closest('li')
+    const names = [...row.querySelectorAll('button')].map((b) => b.textContent.trim() || b.getAttribute('aria-label'))
+    expect(names).toEqual(expect.arrayContaining(['Rename', 'Move Interview up', 'Move Interview down']))
+    expect(names).not.toContain('Remove')
+    const screenRow = container.querySelector('input[aria-label="Name of the Screen column"]').closest('li')
+    expect([...screenRow.querySelectorAll('button')].map((b) => b.textContent.trim())).toContain('Remove')
+    await expect(client.changeStages({ op: 'retire', key: 'interview' })).rejects.toMatchObject({ status: 400 })
+  })
+})

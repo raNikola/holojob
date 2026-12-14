@@ -5,6 +5,7 @@ import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import { changeStages, changeSwitches } from '../../modules/applications/applicationsClient'
 import { activeStages, DAY_SETTINGS, dayRangeText, daySetting, isDaySetting, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
+import { INTERVIEW_STAGE } from '../../modules/applications/applicationEnums'
 import { buildBoard } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import { Notify } from '../../context/ToastContext'
@@ -251,7 +252,8 @@ export default function ApplicationSettingsPanel() {
                   <Button variant="ghost" className="!min-h-0 !px-2 !py-1.5" aria-label={`Move ${stage.label} up`} disabled={busy || !stagesOn || i === 0} onClick={() => run(() => changeStages({ op: 'move', key: stage.key, dir: 'up' }))}><ArrowUp className="h-4 w-4" /></Button>
                   <Button variant="ghost" className="!min-h-0 !px-2 !py-1.5" aria-label={`Move ${stage.label} down`} disabled={busy || !stagesOn || i === active.length - 1} onClick={() => run(() => changeStages({ op: 'move', key: stage.key, dir: 'down' }))}><ArrowDown className="h-4 w-4" /></Button>
                   <span className="w-24 text-right text-xs text-stone-500">{count} open</span>
-                  <Button variant="ghost" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !stagesOn} onClick={() => run(() => changeStages({ op: 'retire', key: stage.key }))}>Remove</Button>
+                  {/* the Interview stage is fixed: the server refuses to retire it, so no button is offered */}
+                  {stage.key !== INTERVIEW_STAGE && <Button variant="ghost" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !stagesOn} onClick={() => run(() => changeStages({ op: 'retire', key: stage.key }))}>Remove</Button>}
                   {rowError?.key === stage.key && <p role="alert" className="w-full text-xs text-red-700 dark:text-red-300">{rowError.message}</p>}
                 </li>
               )
