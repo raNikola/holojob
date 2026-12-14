@@ -22,6 +22,7 @@ import { rowBadgesOf } from '../../modules/jobs/workAuthorization'
 import JobTailorActions from './JobTailorActions'
 import SortableTh, { useTableSort } from '../ui/SortableTh'
 import { dayOf, deadlineStatus } from '../../modules/jobs/jobDeadline'
+import { adDateOf } from '../../modules/jobs/adDate'
 import { jobStatusLabel } from '../../modules/jobs/manualJob'
 import WatchStar from './WatchStar'
 
@@ -39,11 +40,16 @@ const STATUS_VARIANT = {
 export const HISTORY_ONLY_LABEL = 'History only'
 export const HISTORY_ONLY_NOTE = 'Known from the job history. Press Keep this ad to review it.'
 
-function StatusBadge({ status, historyOnly = false }) {
-  if (historyOnly && (!status || status === 'new')) {
-    return <span title={HISTORY_ONLY_NOTE}><Badge variant="default">{HISTORY_ONLY_LABEL}</Badge></span>
-  }
-  return <Badge variant={STATUS_VARIANT[status] || 'default'}>{jobStatusLabel(status)}</Badge>
+/** The owner's marks on a row: Saved, Rejected, Applied and Keep. The default status (`new`) shows nothing (owner brief 2026-12-14); a server-only row says "History only". */
+function StatusBadge({ status, historyOnly = false, kept = false }) {
+  const unmarked = !status || status === 'new'
+  return (
+    <span className="inline-flex flex-wrap gap-1">
+      {historyOnly && unmarked && <span title={HISTORY_ONLY_NOTE}><Badge variant="default">{HISTORY_ONLY_LABEL}</Badge></span>}
+      {!unmarked && <Badge variant={STATUS_VARIANT[status] || 'default'}>{jobStatusLabel(status)}</Badge>}
+      {kept && <span title="You kept this ad."><Badge variant="high">Keep</Badge></span>}
+    </span>
+  )
 }
 
 function FollowUpBadge({ job }) {
@@ -104,6 +110,13 @@ function SalaryText({ job }) {
   )
 }
 
+/** The Date column (adDate.js): the source's posting date relative to today; "· Updated" or "· Found" when it is not one; the hover gives the exact day and where it comes from. */
+function AdDate({ job, today }) {
+  const date = adDateOf(job, today)
+  if (!date) return <span className="text-stone-400 dark:text-stone-500">—</span>
+  return <span title={date.title}>{date.text}</span>
+}
+
 function ApplyBy({ job, today }) {
   const status = deadlineStatus(job, today)
   if (status.key === 'unknown') return NOT_SPECIFIED
@@ -118,7 +131,7 @@ function ProviderBadge({ job }) {
 }
 
 const ACTION_ICON = {
-  new: { Icon: CircleDot, label: 'Mark as new' },
+  new: { Icon: CircleDot, label: 'Clear the mark' },
   saved: { Icon: Bookmark, label: 'Save' },
   rejected: { Icon: X, label: 'Reject' },
   applied_manually: { Icon: SquareCheckBig, label: 'Mark as applied' },
@@ -195,7 +208,7 @@ function JobCard({
           </div>
           <div className="flex flex-col items-end gap-1">
             {showScores && <FitTier job={job} />}
-            <StatusBadge status={job.status} historyOnly={rowKind(job) === 'server' && !triage} />
+            <StatusBadge status={job.status} historyOnly={rowKind(job) === 'server' && !triage} kept={job.keptByUser === true} />
             <HistoryBadges job={job} classView={classView} />
             <FollowUpBadge job={job} />
           </div>
@@ -205,6 +218,7 @@ function JobCard({
         <div><dt className="font-medium text-stone-500">Location</dt><dd><LocationText job={job} /><AuthorizationBadge job={job} /></dd></div>
         <div><dt className="font-medium text-stone-500">Provider</dt><dd><ProviderBadge job={job} /></dd></div>
         <div><dt className="font-medium text-stone-500">Salary</dt><dd><SalaryText job={job} /></dd></div>
+        <div><dt className="font-medium text-stone-500">Date</dt><dd><AdDate job={job} today={today} /></dd></div>
         <div><dt className="font-medium text-stone-500">Apply by</dt><dd><ApplyBy job={job} today={today} /></dd></div>
       </dl>
       <div className="mt-3 flex items-start justify-between gap-2" onClick={(e) => e.stopPropagation()}>
@@ -311,6 +325,7 @@ export default function JobTable({
               <SortableTh label="Company" sortKey="company" sort={sort} onSort={onSort} className="px-3 py-2" />
               <SortableTh label="Location" sortKey="location" sort={sort} onSort={onSort} className="px-3 py-2" />
               <SortableTh label="Salary" sortKey="salary" sort={sort} onSort={onSort} className="px-3 py-2" />
+              <SortableTh label="Date" sortKey="date" sort={sort} onSort={onSort} className="whitespace-nowrap px-2 py-2" />
               <SortableTh label="Apply by" sortKey="deadline" sort={sort} onSort={onSort} className="whitespace-nowrap px-3 py-2" />
               {showProvider && <SortableTh label="Provider" sortKey="provider" sort={sort} onSort={onSort} className="px-3 py-2" />}
               <SortableTh label="Status" sortKey="status" sort={sort} onSort={onSort} className="px-3 py-2" />
@@ -355,9 +370,10 @@ export default function JobTable({
                   <AuthorizationBadge job={job} />
                 </td>
                 <td className="max-w-[11rem] px-3 py-2 align-top text-stone-600 dark:text-stone-400"><SalaryText job={job} /></td>
+                <td className="whitespace-nowrap px-2 py-2 align-top text-xs text-stone-600 dark:text-stone-400"><AdDate job={job} today={today} /></td>
                 <td className="whitespace-nowrap px-3 py-2 align-top text-stone-600 dark:text-stone-400"><ApplyBy job={job} today={today} /></td>
                 {showProvider && <td className="px-3 py-2 align-top"><ProviderBadge job={job} /></td>}
-                <td className="px-3 py-2 align-top"><StatusBadge status={job.status} historyOnly={rowKind(job) === 'server' && !triage} /></td>
+                <td className="px-3 py-2 align-top"><StatusBadge status={job.status} historyOnly={rowKind(job) === 'server' && !triage} kept={job.keptByUser === true} /></td>
                 <td className="px-3 py-2 align-top" onClick={(e) => e.stopPropagation()}>
                   {rowKind(job) === 'filtered' ? <FilteredRowActions job={job} onAddFromRow={onAddFromRow} /> : <JobActions job={job} onStatusChange={onStatusChange} onApply={onApply} triage={triage} keepable={rowKind(job) === 'server'} />}
                 </td>

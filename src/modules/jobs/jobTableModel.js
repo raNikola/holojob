@@ -3,6 +3,7 @@
 // Each state remembers the key it was made under, and a state from another key reads as the starting one, so a reset needs no effect
 // and no list change can reset by accident. A row's status changing rebuilds the list but keeps the key.
 
+import { adDateSortValue } from './adDate.js'
 import { sourceLabel } from '../sources/sourceLabel.js'
 import { isClosedAd } from './jobHistory.js'
 import { fitScoreOf, rankKey } from './listRanking.js'
@@ -95,6 +96,7 @@ export const SORT_COLUMNS = {
   location: { type: 'text', value: (j) => j.location },
   salary: { type: 'number', value: (j) => j.salaryMonthlyEur?.max },
   deadline: { type: 'number', firstDir: 'asc', value: () => null }, // needs the date: filled in by `orderRows`
+  date: { type: 'number', value: () => null }, // the Date column (adDate.js): needs the day too, filled in by `orderRows`; newest first
   provider: { type: 'text', value: (j) => sourceLabel(getJobProvider(j)) },
   status: { type: 'text', value: (j) => j.status || 'new' },
 }
@@ -109,7 +111,7 @@ export const DEFAULT_SORT = { key: 'tier', dir: 'desc' }
  */
 export function orderRows(rows, sort, today, { matchFirst = true } = {}) {
   if (!sort || sort === DEFAULT_SORT) return orderDefault(rows, matchFirst)
-  const columns = { ...SORT_COLUMNS, deadline: { ...SORT_COLUMNS.deadline, value: (j) => deadlineSortValue(j, today) } }
+  const columns = { ...SORT_COLUMNS, deadline: { ...SORT_COLUMNS.deadline, value: (j) => deadlineSortValue(j, today) }, date: { ...SORT_COLUMNS.date, value: (j) => adDateSortValue(j, today) } }
   return sortRows(neutralOrder(rows), sort, columns)
 }
 

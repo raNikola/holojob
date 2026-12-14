@@ -116,6 +116,35 @@ describe('a page', () => {
     expect(json.total).toBeGreaterThan(0)
   })
 
+  it('the Status filter\'s "Just found" is the ledger flag isNew and "Keep" the Keep flag: exclusive, and the count of the page is the count of the filter', async () => {
+    // j01 and j02 were first seen recently (isNew); j02 is also Saved; j03 is Keep; j04 has an old ad that is re-seen (not new) and a status of new.
+    const rows = SCORED.map((row) => ({ ...row, isNew: ['j01', 'j02'].includes(row.jobId), firstSeen: ['j01', 'j02'].includes(row.jobId) ? iso(DAY) : row.firstSeen }))
+    writeScored(rows)
+    write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: {
+      [`url:${SCORED[2].jobUrl}`]: { jobId: SCORED[2].jobId, status: 'saved', statusAt: iso(0), keep: false },
+      [`url:${SCORED[3].jobUrl}`]: { jobId: SCORED[3].jobId, status: 'new', statusAt: null, keep: true },
+    } })
+    const idsFor = async (status) => (await call(q({ mode: 'all', ids: '1', filters: JSON.stringify({ status }) }))).json.ids.filter((id) => id.startsWith('j0')).sort()
+    expect(await idsFor('justFound')).toEqual(['j01', 'j02'])
+    expect(await idsFor('keep')).toEqual(['j03'])
+    expect(await idsFor('saved')).toEqual(['j02'])
+    const page = (await call(q({ mode: 'all', filters: JSON.stringify({ status: 'justFound' }) }))).json
+    expect(page.total).toBe(2)
+    expect(page.rows.map((r) => r.jobId).sort()).toEqual(['j01', 'j02'])
+    expect(page.counts.viewTotal).toBeGreaterThan(page.total) // the "of M" is the view before the filter
+    // The retired value `new` narrows nothing.
+    expect((await call(q({ mode: 'all', filters: JSON.stringify({ status: 'new' }) }))).json.total).toBe(13)
+  })
+
+  it('the Date column sorts by what it shows, and needs the browser\'s day like the deadline sort', async () => {
+    const sort = JSON.stringify({ key: 'date', dir: 'desc' })
+    expect((await call(q({ mode: 'active', sort }))).status).toBe(400)
+    const { json } = await call(q({ mode: 'all', ids: '1', sort, today: String(Math.floor(NOW / DAY) * DAY) }))
+    const posted = (id) => Date.parse(ROUTE_ROWS.find((r) => r.jobId === id).datePosted)
+    const dated = json.ids.filter((id) => id.startsWith('j'))
+    expect(dated.map(posted)).toEqual([...dated.map(posted)].sort((a, b) => b - a))
+  })
+
   it('the deadline sort reads the browser\'s day', async () => {
     const sort = JSON.stringify({ key: 'deadline', dir: 'asc' })
     expect((await call(q({ mode: 'active', sort }))).status).toBe(400)

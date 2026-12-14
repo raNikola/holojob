@@ -21,6 +21,14 @@ function dateOf(job) {
   return date.getMonth() === month - 1 && date.getDate() === day ? date.getTime() : null
 }
 
+/** The stated closing day as 'YYYY-MM-DD', or null with none (or an impossible date). Display only. */
+export function deadlineDayOf(job) {
+  const time = dateOf(job)
+  if (time === null) return null
+  const date = new Date(time)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
 function daysLeft(job, today) {
   const time = dateOf(job)
   return time === null ? null : Math.round((time - localMidnight(today)) / DAY)

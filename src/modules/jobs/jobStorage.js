@@ -59,7 +59,7 @@ export function loadJobs() {
     return {
       ...getDefaultJobsState(),
       ...parsed,
-      filters: { ...DEFAULT_FILTERS, ...withoutRetiredFilters(parsed.filters), searchText: normalizeTerms(parsed.filters?.searchText), location: normalizeTerms(parsed.filters?.location), salaryMode: salaryModeOf(parsed.filters || {}), site: normalizeMultiFilter(parsed.filters?.site), provider: normalizeMultiFilter(parsed.filters?.provider), company: normalizeMultiFilter(parsed.filters?.company) },
+      filters: { ...DEFAULT_FILTERS, ...withoutRetiredFilters(parsed.filters), status: parsed.filters?.status === 'new' ? '' : (parsed.filters?.status ?? ''), searchText: normalizeTerms(parsed.filters?.searchText), location: normalizeTerms(parsed.filters?.location), salaryMode: salaryModeOf(parsed.filters || {}), site: normalizeMultiFilter(parsed.filters?.site), provider: normalizeMultiFilter(parsed.filters?.provider), company: normalizeMultiFilter(parsed.filters?.company) },
       jobs,
     }
   } catch {

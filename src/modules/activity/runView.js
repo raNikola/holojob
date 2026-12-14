@@ -150,6 +150,8 @@ const STOP_WORDS = {
   safety_cap: 'the safety cap of ads per run was reached',
   cap: 'the spending cap or the ad limit was reached',
 }
+// The same limits as a noun phrase, for "stopped by ...".
+const STOP_SHORT = { run_usd: 'the run spend limit', run_ads: 'the ads-per-run limit', daily: 'the daily AI budget', monthly: 'the monthly AI budget', call_cap: 'the paid call limit', safety_cap: 'the safety cap of ads per run' }
 // The priority groups, in the order the passes run: the same one budget is spent on them in this order.
 const GROUP_ORDER = ['protected', 'new', 'rank', 'existing', 'backlog', 'all']
 export const GROUP_TITLES = { protected: 'Applied, Saved and Keep ads', new: 'New ads', rank: 'Down the rank', existing: 'Existing Strong/Possible ads', backlog: 'Backlog' }
@@ -160,6 +162,26 @@ const adWord = (n) => `${n.toLocaleString()} ${n === 1 ? 'ad' : 'ads'}`
 /** The walk down the rank reads until `target` ads are in the list: its "waiting" is what is still missing to the target, not a queue of ads. */
 const hasTarget = (step) => Number.isFinite(step?.target)
 const shortOfTarget = (step) => Math.max(0, step.target - (Number.isFinite(step.inList) ? step.inList : 0))
+
+/**
+ * The walk's own progress (owner brief 2026-12-14): how many ads it counted before it stopped, never the size of the Recommended window (that is `recommendedNowText`,
+ * read from the list). "Walk progress 31 of 200, stopped by the ads-per-run limit".
+ */
+export function walkText(step) {
+  const stop = step.stopped ? `, stopped by ${STOP_SHORT[step.stopped] ?? STOP_WORDS[step.stopped] ?? step.stopped}` : ''
+  return `Walk progress ${(step.inList ?? 0).toLocaleString()} of ${step.target.toLocaleString()}${stop}`
+}
+
+/**
+ * The Recommended window as the Jobs screen has it now, from the list route's own counts (`counts.stats`: `recommendedWindow`, `recommendedExtras`, `matchTarget`).
+ * Null while the figures are not read. It is the list as it stands when the screen is opened, not a figure recorded by the run.
+ */
+export function recommendedNowText(stats) {
+  if (!stats || !Number.isFinite(stats.recommendedWindow)) return null
+  const of = Number.isFinite(stats.matchTarget) ? ` of ${stats.matchTarget.toLocaleString()}` : ''
+  const plus = stats.recommendedExtras > 0 ? `, plus ${stats.recommendedExtras.toLocaleString()} Saved/Keep` : ''
+  return `Recommended window now ${stats.recommendedWindow.toLocaleString()}${of}${plus}`
+}
 
 /** The run's paid steps as { steps: [[group, key, step]] } in pass order, for the lines and the summary. */
 export function paidSteps(run) {
@@ -202,13 +224,13 @@ export function paidSummary(run) {
     if (!step) return []
     const parts = [`${Number.isFinite(step.done) ? step.done : 0} ${DONE_WORDS[key]}`]
     if (step.failed) parts.push(`${step.failed} failed (tried again next run)`)
-    // A target step says how far the list is short of its target; "waiting" would read as a queue of ads.
+    // A target step says how far the walk got and how far the list is short of its target; "waiting" would read as a queue of ads.
     const gap = hasTarget(step) ? `, ${shortOfTarget(step).toLocaleString()} short of the target (a gap to fill, not a queue)` : Number.isFinite(step.waiting) ? `, ${adWord(step.waiting)} waiting` : ''
-    const stop = step.stopped ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${gap}.` : ''
+    const stop = step.stopped && !hasTarget(step) ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${gap}.` : ''
     const below = Number.isFinite(step.belowLine) && step.belowLine > 0 ? ` ${adWord(step.belowLine)} below the fit line, not sent.` : ''
     const over = Number.isFinite(step.overCeiling) && step.overCeiling > 0 ? ` ${adWord(step.overCeiling)} outside the reading ceiling (the top scores), not read.` : ''
     const matched = step.matched ? ` ${adWord(step.matched)} matched against your profile.` : ''
-    const inList = Number.isFinite(step.target) ? ` ${step.inList ?? 0} of the target ${step.target} in the list.` : ''
+    const inList = hasTarget(step) ? ` ${walkText(step)}${gap}.` : ''
     const off = step.matchingOff ? ' Matching is off in Settings: no candidate data was sent.' : ''
     return [`${GROUP_TITLES[group] ? `${GROUP_TITLES[group]}: ` : ''}${STEP_TITLES[key]}: ${parts.join(', ')}.${matched}${inList}${off}${stop}${below}${over}`]
   }))
@@ -483,6 +505,20 @@ function datasetFreshness(engine, source) {
   return `Newest entry in the dataset: ${stamp} UTC, ${hours < 1 ? 'under an hour' : hours < 48 ? `${Math.round(hours)} h` : `${Math.round(hours / 24)} days`} before this run.`
 }
 
+/**
+ * The share of a LinkedIn engine's HTTP requests that were answered 429, over searches and descriptions together, from the counts the run record already holds
+ * (`searchHttpAttempts`, `searchAbsorbed429`, `descriptions.httpAttempts`, `descriptions.absorbed429`). The searches or details that ENDED on a 429 (`final429`) are not
+ * added: they are counted apart and may be the last of the same answers. Null when no request count was recorded. The record holds no wait time, so none is shown.
+ */
+export function rateLimitShare(engine) {
+  const d = engine?.descriptions ?? {}
+  const parts = [engine?.searchHttpAttempts, d.httpAttempts].filter(Number.isFinite)
+  const requests = parts.reduce((sum, n) => sum + n, 0)
+  if (!parts.length || requests <= 0) return null
+  const answered429 = [engine?.searchAbsorbed429, d.absorbed429].filter(Number.isFinite).reduce((sum, n) => sum + n, 0)
+  return { requests, answered429, percent: Math.round((answered429 / requests) * 1000) / 10 }
+}
+
 /** Lines about the engine behind a source (run record `engine`): the LinkedIn engine and its description fetch, or the Stapply query. [] when there is none. */
 export function engineLines(source) {
   const engine = source?.engine
@@ -499,6 +535,8 @@ export function engineLines(source) {
   if (engine.name === 'jobdrop') {
     lines.push(`Searches: ${count(engine.searchHttpAttempts)} HTTP requests; ${count(engine.searchAbsorbed429)} answers of 429 were retried by the library, ${count(engine.searchFinal429)} searches ended on a 429.`)
   }
+  const share = rateLimitShare(engine)
+  if (share) lines.push(`LinkedIn requests: ${count(share.requests)} in all (searches and descriptions), ${count(share.answered429)} answered 429 (${share.percent}%), each retried by the library.`)
   if (engine.searchesSkippedByPlace) lines.push(`Terms kept for some places: ${count(engine.searchesSkippedByPlace)} searches were not made because a place is searched with only some of the terms (discovery config locationTerms).`)
   if (engine.watchedCompanyIds) lines.push(`Watchlist: ${count(engine.watchedCompanyIds)} LinkedIn company ids searched once per search term (rows marked "watchlist" below).`)
   const cs = engine.capSplits

@@ -128,7 +128,7 @@ export function parseListRequest(params) {
   if (!LIST_MODES.includes(mode)) throw new HttpError(400, `mode must be one of ${LIST_MODES.join(', ')}`)
   const sort = sortFrom(params.get('sort'))
   const today = params.has('today') ? wholeNumber(params.get('today'), 'today') : null
-  if (sort?.key === 'deadline' && today === null) throw new HttpError(400, 'today is required to sort by deadline: it is the browser\'s day, not the server\'s')
+  if ((sort?.key === 'deadline' || sort?.key === 'date') && today === null) throw new HttpError(400, `today is required to sort by ${sort.key}: it is the browser's day, not the server's`)
   const flag = (name) => ['1', 'true'].includes(params.get(name) ?? '')
   return {
     mode, sort, today,
@@ -153,7 +153,7 @@ export function parseListBody(body) {
   }
   const sort = body.sort === undefined || body.sort === null ? null : checkSort(body.sort)
   const today = body.today === undefined || body.today === null ? null : whole(body.today, 'today')
-  if (sort?.key === 'deadline' && today === null) throw new HttpError(400, 'today is required to sort by deadline: it is the browser\'s day, not the server\'s')
+  if ((sort?.key === 'deadline' || sort?.key === 'date') && today === null) throw new HttpError(400, `today is required to sort by ${sort.key}: it is the browser's day, not the server's`)
   for (const name of ['recent', 'ids', 'countsOnly']) if (body[name] !== undefined && typeof body[name] !== 'boolean') throw new HttpError(400, `${name} must be true or false`)
   if (body.revision !== undefined && body.revision !== null && typeof body.revision !== 'string') throw new HttpError(400, 'revision must be a string')
   let extraRows

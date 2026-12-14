@@ -6,7 +6,7 @@ import {
   GROUP_TITLES, STEP_TITLES, NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SEARCH_NOTE, SEARCH_STATE_LABELS, SOURCE_NEW_NOTE,
   completeReadText, engineLines, filterReasonText, formatDuration, formatTime, harvestedText, ledgerText, paidSummary, pickedText, proofView,
   protectedSummary, savedText, scoringText, searchStatesText, searchWindowText, show, sourceStatusLabel, stagingText, statusLabel, statusSentence,
-  triggerLabel, watchedText, paidSteps, stopWords, hasDiscovery,
+  triggerLabel, watchedText, paidSteps, stopWords, hasDiscovery, walkText,
 } from './runView.js'
 
 const cell = (value) => String(value ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
@@ -48,7 +48,7 @@ function cappedFigures(source) {
 }
 
 /** Facts only, from the run record: no advice, no reading of what they mean. A line with no data behind it is left out. */
-function summaryLines(run) {
+function summaryLines(run, recommendedNow = null) {
   const lines = []
   const steps = paidSteps(run)
   const paid = run.paid
@@ -62,9 +62,10 @@ function summaryLines(run) {
     if (spend.length) lines.push(`Spend: ${spend.join('; ')}.`)
   }
 
+  if (recommendedNow) lines.push(`${recommendedNow}.`) // the list as the Jobs screen has it when the report is made; the walk's own count follows
   const list = []
   for (const [group, key, step] of steps) {
-    if (Number.isFinite(step.target)) list.push(`${(step.inList ?? 0).toLocaleString()} of target ${step.target.toLocaleString()} in the list (${lower(GROUP_TITLES[group] ?? group)}, ${lower(STEP_TITLES[key])})`)
+    if (Number.isFinite(step.target)) list.push(`${lower(walkText(step))} (${lower(GROUP_TITLES[group] ?? group)}, ${lower(STEP_TITLES[key])})`)
   }
   const waiting = {}
   for (const [group, key, step] of steps) {
@@ -200,11 +201,11 @@ function issueLines(run) {
 }
 
 /** The whole report as markdown text. `run` is one entry of the API's run list. */
-export function buildRunReport(run) {
+export function buildRunReport(run, { recommendedNow = null } = {}) {
   const discovered = hasDiscovery(run)
   const blocks = [
     headerLines(run),
-    summaryLines(run),
+    summaryLines(run, recommendedNow),
     limitsLines(run),
     stepLines(run),
     // A run with no discovery has no numbers, sources, ledger effect or staging to report (owner decision 2026-12-09).

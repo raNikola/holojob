@@ -159,14 +159,14 @@ function SourceRow({ source }) {
 }
 
 /** Copy report and Download .md: the same text, built from the run record (not from this screen), so it is whole whatever is open here. */
-function ReportButtons({ run }) {
+function ReportButtons({ run, recommendedNow = null }) {
   const { toast } = useToast()
-  const copy = async () => toast((await copyText(buildRunReport(run)))
+  const copy = async () => toast((await copyText(buildRunReport(run, { recommendedNow })))
     ? { kind: 'activated', title: 'Copied report', item: run.runId }
     : { kind: 'failed', title: 'Failed to copy report', item: run.runId, detail: 'Use Download instead.' })
   const download = () => {
     try {
-      downloadText(buildRunReport(run), runReportFileName(run))
+      downloadText(buildRunReport(run, { recommendedNow }), runReportFileName(run))
     } catch {
       toast({ kind: 'failed', title: 'Failed to download report', item: run.runId })
     }
@@ -179,11 +179,11 @@ function ReportButtons({ run }) {
   )
 }
 
-export default function RunDetails({ run }) {
+export default function RunDetails({ run, recommendedNow = null }) {
   const discovered = hasDiscovery(run) // Process pending jobs and Recalculate scores look for no ads: no numbers, sources, ledger effect or staging
   return (
     <div className="mt-3 space-y-4 border-t border-stone-200 pt-3 text-sm dark:border-stone-800" data-testid="run-details">
-      <ReportButtons run={run} />
+      <ReportButtons run={run} recommendedNow={recommendedNow} />
       {discovered && <RunNumbers run={run} />}
 
       {discovered && <div>

@@ -8,6 +8,9 @@ import { isActive } from './foldApplication.js'
 /** The filter value. It is not a job status, so `JOB_STATUSES` and `updateJobStatus` never see it. */
 export const APPLIED_FILTER = 'applied'
 export const LEGACY_APPLIED_STATUS = 'applied_manually'
+/** The other two values that are not a stored status (owner brief 2026-12-14): "Just found" is the ledger flag `isNew` (first seen within NEW_WINDOW_DAYS), "Keep" is the Keep flag. */
+export const JUST_FOUND_FILTER = 'justFound'
+export const KEEP_FILTER = 'keep'
 
 /** Ids of the jobs that have at least one non-voided application. */
 export function appliedJobIds(store) {
@@ -34,16 +37,19 @@ export function hasUnmigratedApplied(jobs, store) {
 export function statusFilterLabel(value, { legacyBesideTracker = false } = {}) {
   if (value === LEGACY_APPLIED_STATUS) return legacyBesideTracker ? 'Applied (not in tracker yet)' : 'Applied'
   if (value === APPLIED_FILTER) return 'Applied'
-  return value
+  if (value === JUST_FOUND_FILTER) return 'Just found'
+  if (value === KEEP_FILTER) return 'Keep'
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : value
 }
 
 /**
- * The values the Status select offers: the job statuses, with "applied" in place of the legacy one once it is not needed. The Active list holds no Applied ad (owner
- * decision 2026-12-09), so with `active` the select offers neither Applied value: they find nothing there; History finds them.
+ * The values the Status select offers (owner brief 2026-12-14): Just found, Saved, Keep, Rejected; the default status `new` is not an option (it is no mark of the owner's).
+ * The Active list holds no Applied ad (owner decision 2026-12-09), so with `active` the select offers neither Applied value: they find nothing there; History finds them,
+ * with "applied" in place of the legacy one once it is not needed.
  */
 export function statusFilterOptions(jobStatuses, jobs, store, { active = false } = {}) {
-  if (active) return jobStatuses.filter((s) => s !== LEGACY_APPLIED_STATUS)
+  const marks = [JUST_FOUND_FILTER, ...jobStatuses.filter((s) => s === 'saved'), KEEP_FILTER, ...jobStatuses.filter((s) => s === 'rejected')]
+  if (active) return marks
   const keepLegacy = hasUnmigratedApplied(jobs, store)
-  const base = jobStatuses.filter((s) => s !== LEGACY_APPLIED_STATUS || keepLegacy)
-  return [...base, APPLIED_FILTER]
+  return [...marks, ...(keepLegacy ? [LEGACY_APPLIED_STATUS] : []), APPLIED_FILTER]
 }

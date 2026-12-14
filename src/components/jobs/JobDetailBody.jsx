@@ -25,6 +25,8 @@ import ManualJobSection from './ManualJobSection'
 import PasteDescriptionBox from './PasteDescriptionBox'
 import EmployerRefreshBox from './EmployerRefreshBox'
 import { jobStatusLabel } from '../../modules/jobs/manualJob'
+import { applyBySourceWords, relativeAge, sourceDateOf } from '../../modules/jobs/adDate'
+import { dayOf, deadlineDayOf } from '../../modules/jobs/jobDeadline'
 import EngineShadowSection, { EngineShadowBadge } from './EngineShadowSection'
 import { LABELS_NOTE, labelChips, repostBadge, textCheckChip, useAdDerived } from '../../modules/jobs/adDerived'
 
@@ -103,6 +105,9 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
   // The ranking layer's adjustments (Settings), named in the List position line; the displayed score stays the raw job-ops score.
   const ranking = useRankingSettings()
   const [openedAt] = useState(() => Date.now()) // the ad's age is read at the moment the page opened
+  const dateToday = dayOf(openedAt)
+  const sourceDate = sourceDateOf(job, dateToday)
+  const applyBy = deadlineDayOf(job)
   const adjustmentNote = rankingNote(job, ranking, openedAt, derived?.repostCount ?? job.repostCount)
   const showAiTabs = (showScores || job.keptByUser === true) && includeAiTools
   const documents = showScores && includeTailor
@@ -122,7 +127,15 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
           <dt className="text-xs text-stone-500">Remote</dt>
           <dd title={workMode === WORK_MODE_NOT_STATED ? 'Neither the board nor the ad says whether the job is remote, hybrid or onsite.' : workMode === WORK_MODE_UNKNOWN ? "The ad's read is not loaded in this view: open the full details." : undefined}>{WORK_MODE_WORDS[workMode] ?? workMode}</dd>
         </div>
-        <div><dt className="text-xs text-stone-500">Status</dt><dd><Badge variant={job.status === 'applied_manually' ? 'applied' : 'default'}>{jobStatusLabel(job.status)}</Badge></dd></div>
+        {(jobStatusLabel(job.status) || job.keptByUser === true) && (
+          <div>
+            <dt className="text-xs text-stone-500">Status</dt>
+            <dd className="flex flex-wrap gap-1">
+              {jobStatusLabel(job.status) && <Badge variant={job.status === 'applied_manually' ? 'applied' : 'default'}>{jobStatusLabel(job.status)}</Badge>}
+              {job.keptByUser === true && <Badge variant="high">Keep</Badge>}
+            </dd>
+          </div>
+        )}
         {job.salaryMonthlyEur && (
           <div>
             <dt className="text-xs text-stone-500">Pay (as listed)</dt>
@@ -132,13 +145,22 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
             </dd>
           </div>
         )}
-        {job.firstSeen && (
+        <div>
+          <dt className="text-xs text-stone-500">{sourceDate?.kind === 'updated' ? 'Updated' : 'Posted'}</dt>
+          <dd title={sourceDate?.title ?? 'The source gives no usable posting date. Found by Holojob is not a substitute.'}>{sourceDate ? `${sourceDate.day} (${relativeAge(sourceDate.time, dateToday)})` : '—'}</dd>
+        </div>
+        <div><dt className="text-xs text-stone-500">Found by Holojob</dt><dd title="The day Holojob first saw this ad.">{job.firstSeen ? formatSeen(job.firstSeen) : '—'}</dd></div>
+        <div><dt className="text-xs text-stone-500">Last seen</dt><dd title="The latest run that saw this ad.">{job.lastSeen ? formatSeen(job.lastSeen) : '—'}</dd></div>
+        <div>
+          <dt className="text-xs text-stone-500">Apply by</dt>
+          <dd title={applyBy ? `Where the date comes from: ${applyBySourceWords(job)}.` : 'Neither the board nor the ad text gives a closing date.'}>
+            {applyBy ? `${applyBy} (${applyBySourceWords(job)})` : '—'}
+          </dd>
+        </div>
+        {historyBadges(job).length > 0 && (
           <div>
-            <dt className="text-xs text-stone-500">Seen</dt>
-            <dd className="flex flex-wrap items-center gap-1">
-              {formatSeen(job.firstSeen)} – {formatSeen(job.lastSeen)}
-              {historyBadges(job).map((b) => <Badge key={b.label} variant={b.variant}>{b.label}</Badge>)}
-            </dd>
+            <dt className="text-xs text-stone-500">Listing</dt>
+            <dd className="flex flex-wrap items-center gap-1">{historyBadges(job).map((b) => <span key={b.label} title={b.reason}><Badge variant={b.variant}>{b.label}</Badge></span>)}</dd>
           </div>
         )}
         {repost && (

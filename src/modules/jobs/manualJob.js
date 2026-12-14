@@ -26,9 +26,9 @@ export const MANUAL_ONLY_FIELDS = ['jobUrl', 'site', 'updatedAt']
 export const APPLIED_STATUS = 'applied_manually'
 export const APPLIED_LABEL = 'Applied'
 
-/** `new` is shown as "Unreviewed" and `applied_manually` as "Applied"; any other status keeps its stored wording. */
+/** `applied_manually` is shown as "Applied"; any other status keeps its stored wording. The default `new` has no label at all (owner brief 2026-12-14): '' */
 export function jobStatusLabel(status) {
-  if (!status || status === 'new') return 'Unreviewed'
+  if (!status || status === 'new') return ''
   if (status === APPLIED_STATUS) return APPLIED_LABEL
   return String(status).replace(/_/g, ' ')
 }

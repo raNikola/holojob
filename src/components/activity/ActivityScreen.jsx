@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import Alert from '../ui/Alert'
 import Badge from '../ui/Badge'
@@ -12,8 +12,12 @@ import { useRunHistory } from '../../modules/activity/useRunHistory.js'
 import {
   NUMBER_HELP, OUTCOME_IDS, OUTCOME_LABELS, OUTCOME_TONES, PROOF_HELP, RETENTION_NOTE, RUN_TYPE_LABELS, costText, filterRuns, formatDuration, formatTime, outcomeLabel, outcomeOf, expirySummary, paidSummary, protectedSummary,
   runTypeLabel, savedShort, show, statusSentence, stepLines, triggerLabel,
+  recommendedNowText,
 } from '../../modules/activity/runView.js'
 import { Notify } from '../../context/ToastContext'
+import { loadJobs } from '../../modules/jobs/jobStorage'
+import { isServerListActive } from '../../modules/jobs/serverListSwitch'
+import { useServerStats } from '../../modules/jobs/useServerStats'
 
 const muted = 'text-stone-500 dark:text-stone-400'
 
@@ -26,7 +30,7 @@ function Figure({ label, value }) {
   )
 }
 
-function RunCard({ run, open, onToggle }) {
+function RunCard({ run, open, onToggle, recommendedNow = null }) {
   const sentence = statusSentence(run)
   const paid = paidSummary(run)
   const expiry = expirySummary(run)
@@ -57,6 +61,7 @@ function RunCard({ run, open, onToggle }) {
       {sentence && <p className="mt-2 text-sm text-stone-700 dark:text-stone-300">{sentence}</p>}
       {paid && (
         <div className="mt-2 text-sm text-stone-700 dark:text-stone-300" data-testid="paid-summary">
+          {recommendedNow && <p className="font-medium" data-testid="recommended-now" title="Read from the Jobs list as it stands now, not recorded by the run. The walk's progress below is the run's own count.">{recommendedNow}</p>}
           <p>{paid.headline}</p>
           {paid.lines.length > 0 && <ul className="mt-1 list-disc pl-5">{paid.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
         </div>
@@ -82,7 +87,7 @@ function RunCard({ run, open, onToggle }) {
       >
         {open ? 'Hide details' : 'Details'}
       </button>
-      {open && <div id={id}><RunDetails run={run} /></div>}
+      {open && <div id={id}><RunDetails run={run} recommendedNow={recommendedNow} /></div>}
     </li>
   )
 }
@@ -103,6 +108,11 @@ export default function ActivityScreen({ fetchFn }) {
   const updating = useDelayedFlag(busy && history.runs.length > 0) // a refresh with runs held: they stay, dimmed, once the wait is real
   const [notice, setNotice] = useState(null)
   const going = history.runs.find((run) => run.status === 'running') ?? null
+  // The Recommended window is the list's figure now (the Jobs screen's own code path, via the list route's counts), shown on the newest finished run only: an older run did not leave it.
+  const stored = useMemo(() => loadJobs().jobs, [])
+  const listStats = useServerStats({ enabled: isServerListActive(), stored })
+  const recommendedNow = recommendedNowText(listStats)
+  const latestFinished = history.runs.find((run) => run.paid && run.status !== 'running') ?? null
 
   // The run this screen was watching has ended: the list is read once more. Its card then carries the outcome in words (the S6 texts),
   // so the same sentence is not repeated in a notice.
@@ -171,7 +181,7 @@ export default function ActivityScreen({ fetchFn }) {
           </div>
           {shown.length === 0 && <p role="status" className={muted}>No loaded run matches these filters.{history.next ? ' Show more loads older runs.' : ''}</p>}
           <ul className="space-y-3" aria-label="Runs, newest first">
-            {shown.map((run) => <RunCard key={run.runId} run={run} open={open.has(run.runId)} onToggle={() => toggle(run.runId)} />)}
+            {shown.map((run) => <RunCard key={run.runId} run={run} open={open.has(run.runId)} onToggle={() => toggle(run.runId)} recommendedNow={run.runId === latestFinished?.runId ? recommendedNow : null} />)}
           </ul>
           {history.next && (
             <div className="mt-4">

@@ -59,12 +59,23 @@ export function windowFor(active, { ranking = null, reference, minFitScore = nul
  * The Analytics card "Recommended" and the tab badge: what the Jobs list's Recommended view holds with no filter picked (the window plus the Saved and Keep ads).
  * 0 without a line and with nothing matched (the view does not apply then).
  */
-export function recommendedCountOf(active, { ranking = null, reference, minFitScore = null, appliedIds, windowIds = null }) {
+export function recommendedCountOf(active, options) {
+  return recommendedParts(active, options).total
+}
+
+/**
+ * The Recommended view split the way the Activity screen words it (owner brief 2026-12-14): the window (`inWindow`, at most Settings matchTarget) and the Saved / Keep ads shown beside
+ * it (`extras`). `total` is `recommendedCountOf`, the number the Jobs tab shows: the same rows, counted once.
+ */
+export function recommendedParts(active, { ranking = null, reference, minFitScore = null, appliedIds, windowIds = null }) {
   const min = validMinFitScore(minFitScore)
   const layer = applyRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, { reference, minFitScore: min })
   const matching = hasMatches(active)
   const ids = windowIds ?? windowFor(active, { ranking, reference, minFitScore, appliedIds })
-  return fitViewApplies('recommended', min, matching) ? fitViewCut(layer.rows, 'recommended', min, { matching, windowIds: ids, appliedIds }).length : 0
+  if (!fitViewApplies('recommended', min, matching)) return { total: 0, inWindow: 0, extras: 0 }
+  const rows = fitViewCut(layer.rows, 'recommended', min, { matching, windowIds: ids, appliedIds })
+  const inWindow = rows.filter((row) => ids.has(row.jobId)).length
+  return { total: rows.length, inWindow, extras: rows.length - inWindow }
 }
 
 /**
@@ -141,7 +152,8 @@ export function queryJobList({
   // The "M" of "Showing N of M jobs" is the rows of the view before the owner's filters. With none set (and, in History, no class or "seen recently" control) that is the very
   // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).
   const noOwnerFilters = narrowsNothing(mode === 'all' ? { ...effective, showNotOnBoard: false } : effective) && (mode === 'active' || (new Set(classes).size === 0 && !recent))
-  const activeRecommended = !withCounts ? null : recommendedCountOf(activeRows, { ranking, reference, minFitScore: min, appliedIds, windowIds })
+  const recommendedSplit = !withCounts ? null : recommendedParts(activeRows, { ranking, reference, minFitScore: min, appliedIds, windowIds })
+  const activeRecommended = recommendedSplit?.total ?? null
   // Display only: which page rows are in Recommended now (the window or an always-shown Saved / Keep ad), so a Dismiss can take the row out and the counts down at once.
   const page = ordered.slice(offset, offset + limit)
   const rows = mode === 'active' && windowIds ? page.map((row) => (windowIds.has(row.jobId) || alwaysShown(row, appliedIds) ? { ...row, inRecommended: true } : row)) : page
@@ -164,6 +176,9 @@ export function queryJobList({
         ...statusCounts(activeRows), // and the statuses are counted over those same rows
         ...trackerStats(store, settings),
         recommended: activeRecommended,
+        recommendedWindow: recommendedSplit.inWindow, // the window alone and the Saved / Keep ads shown beside it, for the Activity screen (never the walk's own count)
+        recommendedExtras: recommendedSplit.extras,
+        matchTarget: Number.isInteger(ranking?.matchTarget) && ranking.matchTarget >= 1 ? ranking.matchTarget : null,
       },
       figures: listFigures({
         active: activeRows,

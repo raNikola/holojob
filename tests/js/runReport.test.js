@@ -59,7 +59,7 @@ describe('buildRunReport', () => {
     expect(text.indexOf('## Summary')).toBeLessThan(text.indexOf('- Duration:') + 200) // right after the header block
     expect(summary).toContain('Outcome: Completed, 12 ads waiting. Paid steps stopped by: the ads-per-run limit in Settings was reached; the run spend limit in Settings was reached; engine fill not allowed in Settings.')
     expect(summary).toContain('Spend: $0.4321 of the $1.00 run limit; 20 of the 50 ads-per-run limit.')
-    expect(summary).toContain('7 of target 200 in the list')
+    expect(summary).toContain('walk progress 7 of 200, stopped by the ads-per-run limit')
     expect(summary).toContain('classification: backlog 12')
     expect(summary).toContain('New ads per source: LinkedIn 77, greenhouse 1, joberty 0.')
     expect(summary).toContain('LinkedIn searches that hit the results cap: 10; split: 1, not split: 7.')

@@ -414,7 +414,7 @@ describe('Wave 6: history-only rows and the shadow badge', () => {
     const html = table([serverOnly('h1', 'absent'), { ...serverOnly('h2', 'absent'), status: 'saved' }, stored('s1', { status: 'new' })])
     expect((html.match(/History only/g) ?? []).length).toBe(1) // h1 only: h2 was saved
     expect(html).toContain('saved')
-    expect(html).toContain('Unreviewed') // the stored row s1 still is
+    expect(html).not.toContain('Unreviewed') // the default status is never labelled (owner brief 2026-12-14)
     const only = table([serverOnly('h1', 'absent')])
     expect(only).not.toContain('Unreviewed')
   })

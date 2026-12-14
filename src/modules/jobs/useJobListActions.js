@@ -25,7 +25,7 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
       // The row shows the new status at once (optimistic); a failed write takes it off again, so the icon rolls back, and says so once.
       await writeJobState(job, { status }, { optimistic: true })
       setStatusError(null)
-      toast({ kind: 'edited', title: 'Marked job', item: job.title || job.jobId, detail: jobStatusLabel(status) })
+      toast({ kind: 'edited', title: 'Marked job', item: job.title || job.jobId, detail: jobStatusLabel(status) || 'Mark cleared' })
     } catch (e) {
       // The server is the single source of truth: any failed write (unreachable included) changes nothing and says so.
       setStatusError(`The status was not saved: ${e.message}`)
@@ -118,7 +118,7 @@ export function useJobListActions({ list, state, setState, profile, setSelectedJ
     try {
       await writeJobStates(items, { status })
       setStatusError(null)
-      toast({ kind: 'edited', title: 'Marked jobs', item: `${items.length} ${items.length === 1 ? 'job' : 'jobs'}`, detail: jobStatusLabel(status) })
+      toast({ kind: 'edited', title: 'Marked jobs', item: `${items.length} ${items.length === 1 ? 'job' : 'jobs'}`, detail: jobStatusLabel(status) || 'Mark cleared' })
     } catch (e) {
       setStatusError(`The status was not saved: ${e.message}`)
       return

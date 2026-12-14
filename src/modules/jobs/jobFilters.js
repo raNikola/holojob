@@ -153,7 +153,11 @@ export function filterJobs(jobs, filters = {}, { appliedJobIds = null } = {}) {
     if (!showOffList && isOffList(job) && job.keptByUser !== true) return false // an ad the owner kept stays listed; the numbers still leave it out
     if (status === 'applied') {
       if (!appliedJobIds?.has(job.jobId)) return false
-    } else if (status && job.status !== status) return false
+    } else if (status === 'justFound') {
+      if (job.isNew !== true) return false // the ledger flag (first seen within NEW_WINDOW_DAYS), never the status
+    } else if (status === 'keep') {
+      if (job.keptByUser !== true) return false
+    } else if (status && status !== 'new' && job.status !== status) return false // `new` is a retired value of this filter: it narrows nothing
     if (!matchesSalary(job.salaryMonthlyEur, salaryRange, salaryIncludeUnknown !== false)) return false
     if (remoteOnly && !job.isRemote) return false
     if (hideNoLongerListed && isNoLongerListed(job)) return false
