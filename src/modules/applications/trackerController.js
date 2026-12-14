@@ -5,6 +5,7 @@
  */
 
 import { OUTCOMES } from './applicationEnums.js'
+import { atApplyOf } from './atApply.js'
 import * as client from './applicationsClient.js'
 import { foldApplication } from './foldApplication.js'
 import { legacyKind, legacyProblem } from './legacyTracking.js'
@@ -169,6 +170,8 @@ export async function markApplied(job, cache, form) {
       applicationUrl: form.applicationUrl ?? '',
       appliedDate: form.appliedDate || today(),
       cv: cvBody(form.cv, form.cvLabel),
+      // what the ad showed right now; `form.matchCuts` are the Jobs-settings thresholds the band is read under
+      atApply: atApplyOf(job, form.matchCuts),
     },
   }
   if (form.separateAttempt) body.newAttempt = { distinctReason: form.separateAttempt }

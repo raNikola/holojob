@@ -4,6 +4,8 @@ import Textarea from '../ui/Textarea'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import { CHANNELS } from '../../modules/applications/applicationEnums'
+import { CHANNEL_LABELS } from '../../modules/applications/applicationStatistics'
+import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { foldApplication } from '../../modules/applications/foldApplication'
 import { labelFor } from '../../modules/applications/stageRegistry'
 import {
@@ -57,6 +59,7 @@ function CvPicker({ id, options, value, label, onPick, onLabel }) {
 
 function NewApplicationForm({ job, cache }) {
   const { profile } = useProfile()
+  const matchCuts = useRankingSettings()?.matchCuts
   const options = cvOptions(job, profile)
   const [cvLabel, setCvLabel] = useState('')
   const [form, setForm] = useState(() => newApplicationDefaults(job, profile))
@@ -71,7 +74,7 @@ function NewApplicationForm({ job, cache }) {
     setBusy(true)
     setError(null)
     try {
-      await markApplied(job, cache, { ...next, cvLabel })
+      await markApplied(job, cache, { ...next, cvLabel, matchCuts })
       setForm({ ...next, requestId: newRequestId(), separateAttempt: null })
     } catch (e) {
       setError(e)
@@ -86,7 +89,7 @@ function NewApplicationForm({ job, cache }) {
         <div>
           <label className={LABEL_CLASS} htmlFor="tracker-channel">Channel</label>
           <select id="tracker-channel" className={SELECT_CLASS} value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>
-            {CHANNELS.map((c) => <option key={c} value={c}>{titleCase(c)}</option>)}
+            {CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABELS[c] ?? titleCase(c)}</option>)}
           </select>
         </div>
         <Input label="Applied date" type="date" value={form.appliedDate} onChange={(e) => setForm({ ...form, appliedDate: e.target.value })} />
@@ -226,7 +229,7 @@ function TrackedForm({ app, settings, onVoid }) {
         <div>
           <span className={LABEL_CLASS}>Channel</span>
           <p className="py-2 text-sm text-stone-600 dark:text-stone-400">
-            {titleCase(app.attempt.channel)}{app.attempt.applicationUrl ? ` · ${app.attempt.applicationUrl}` : ''}
+            {CHANNEL_LABELS[app.attempt.channel] ?? titleCase(app.attempt.channel)}{app.attempt.applicationUrl ? ` · ${app.attempt.applicationUrl}` : ''}
           </p>
         </div>
         <Input label="Recruiter name" value={draft.recruiterName} onChange={set('recruiterName')} />
@@ -298,7 +301,7 @@ export default function ApplicationTrackerPanel({ job }) {
             <select id="tracker-attempt" className={SELECT_CLASS} value={shown.id} onChange={(e) => setPickedId(e.target.value)}>
               {mode.attempts.map((a, i) => (
                 <option key={a.id} value={a.id}>
-                  {`Attempt ${i + 1} · ${a.attempt.appliedDate ?? 'no date'} · ${titleCase(a.attempt.channel)}${foldApplication(a).voided ? ' · voided' : ''}`}
+                  {`Attempt ${i + 1} · ${a.attempt.appliedDate ?? 'no date'} · ${CHANNEL_LABELS[a.attempt.channel] ?? titleCase(a.attempt.channel)}${foldApplication(a).voided ? ' · voided' : ''}`}
                 </option>
               ))}
             </select>

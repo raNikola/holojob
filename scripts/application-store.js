@@ -27,6 +27,7 @@ import {
 } from '../src/modules/applications/applicationEnums.js'
 import { checkDocumentVerdict } from './document-verdicts.js'
 import { foldApplication, isActive } from '../src/modules/applications/foldApplication.js'
+import { cleanAtApply } from '../src/modules/applications/atApply.js'
 import {
   RegistryError,
   applyStageOperation,
@@ -520,6 +521,12 @@ export function createApplication(root, body, { now = () => new Date() } = {}) {
     const createdAt = at.toISOString()
     const attempt = body.attempt
     validateAttempt(attempt, localDay(at))
+    let atApply
+    try {
+      atApply = cleanAtApply(attempt.atApply, createdAt)
+    } catch (e) {
+      throw new StoreError(400, e.message)
+    }
     const claimed = body.newAttempt?.distinctReason ?? null
     if (claimed !== null && !DISTINCT_REASONS.includes(claimed)) throw new StoreError(400, 'Invalid distinctReason')
 
@@ -574,6 +581,7 @@ export function createApplication(root, body, { now = () => new Date() } = {}) {
           coverLetter: { fileName: letterSrc?.fileName ?? null, sha256: letterSha },
           previousApplicationId: earlier.length ? latest(earlier).id : null,
           distinctReason: !earlier.length ? null : anyOpen ? claimed : 'reapply_after_outcome',
+          ...(atApply ? { atApply } : {}),
         },
         legacy: null,
         events: [{

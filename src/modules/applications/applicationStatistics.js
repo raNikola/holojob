@@ -13,6 +13,7 @@ import { boardColumns } from './boardModel.js'
 export const CHANNEL_LABELS = {
   company_site: 'Company site',
   job_board: 'Job board',
+  linkedin: 'LinkedIn',
   email: 'E-mail',
   referral: 'Referral',
   recruiter_inbound: 'Recruiter reached out',

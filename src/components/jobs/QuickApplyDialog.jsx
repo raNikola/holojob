@@ -8,6 +8,7 @@ import Modal from '../ui/Modal'
 import { CHANNEL_LABELS } from '../../modules/applications/applicationStatistics'
 import { cvOptions, describeError } from '../../modules/applications/trackerController'
 import { quickApplyForm, submitQuickApply } from '../../modules/applications/quickApply'
+import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { Notify } from '../../context/ToastContext'
 
 /**
@@ -16,6 +17,7 @@ import { Notify } from '../../context/ToastContext'
  */
 export default function QuickApplyDialog({ job, cache, onClose, onSaved }) {
   const { profile } = useProfile()
+  const matchCuts = useRankingSettings()?.matchCuts
   const [form, setForm] = useState(() => quickApplyForm(job, profile))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -27,7 +29,7 @@ export default function QuickApplyDialog({ job, cache, onClose, onSaved }) {
     setBusy(true)
     setError(null)
     try {
-      await submitQuickApply(job, cache, form, { onSaved })
+      await submitQuickApply(job, cache, { ...form, matchCuts }, { onSaved })
       onClose()
     } catch (e) {
       setError(e)

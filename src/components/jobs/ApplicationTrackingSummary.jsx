@@ -7,6 +7,7 @@ import SettingsLink from '../settings/SettingsLink'
 import { useApplications } from '../../hooks/useApplications'
 import { useProfile } from '../../context/ProfileContext'
 import { drawerTracking } from '../../modules/applications/trackingSummary'
+import { useRankingSettings } from '../../modules/jobs/useRankingSettings'
 import { describeError, markApplied, newApplicationDefaults } from '../../modules/applications/trackerController'
 import { MISSING_JOB_HINT } from '../../modules/jobs/jobRoute'
 import { Notify } from '../../context/ToastContext'
@@ -33,6 +34,7 @@ function OpenFullDetails({ onOpen, canOpen }) {
 /** One click records the application through the same call as the full form; the owner corrects date, CV and channel on Job Details. */
 function MarkApplied({ job, cache, voidedOnly }) {
   const { profile } = useProfile()
+  const matchCuts = useRankingSettings()?.matchCuts
   const [form, setForm] = useState(() => newApplicationDefaults(job, profile))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -41,7 +43,7 @@ function MarkApplied({ job, cache, voidedOnly }) {
     setBusy(true)
     setError(null)
     try {
-      await markApplied(job, cache, form)
+      await markApplied(job, cache, { ...form, matchCuts })
       setForm(newApplicationDefaults(job, profile))
     } catch (e) {
       setError(e)

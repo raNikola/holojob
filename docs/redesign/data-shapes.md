@@ -1482,13 +1482,15 @@ missing `settings.json` is the defaults, and it is first written by the first ch
         "capturedAfterApply": "<boolean>", "snapshotSha256": "<hex>"
       },
       "attempt": {
-        "channel": "company_site|job_board|email|referral|recruiter_inbound|agency|other",
+        "channel": "company_site|job_board|linkedin|email|referral|recruiter_inbound|agency|other",
         "channelDetail": "<string>", "applicationUrl": "<string>", "appliedDate": "<YYYY-MM-DD>",
         "cv": { "kind": "library|tailored|external|unknown", "cvLibraryId": "<16 hex>|null",
                 "label": "<string>", "fileName": "<string>|null", "sha256": "<hex>|null" },
         "coverLetter": { "fileName": "<string>|null", "sha256": "<hex>|null" },
         "previousApplicationId": "<appId>|null",
-        "distinctReason": "reapply_after_outcome|different_channel|resubmitted_new_cv|null"
+        "distinctReason": "reapply_after_outcome|different_channel|resubmitted_new_cv|null",
+        "atApply": { "fit": "<fitCategory>|null", "fitCurrent": "<boolean>|null", "match": "<0..100>|null", "matchLabel": "<string>|null",
+                     "matchBand": "high|main|low|unclear|blocked|null", "capturedAt": "<ISO timestamp>" }   // optional, frozen, not backfilled
       },
       "legacy": "<null>|<the old applicationTracking object>",
       "events": [

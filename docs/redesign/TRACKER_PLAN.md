@@ -179,7 +179,13 @@ Data shape, API, UI, sequence and migration changes follow in 1.4-1.7, 3, 7 and 
         },
         "coverLetter": { "fileName": "<string>|null", "sha256": "<hex>|null" },
         "previousApplicationId": "<appId>|null",
-        "distinctReason": "<distinct reason enum>|null"   // section 6c
+        "distinctReason": "<distinct reason enum>|null",  // section 6c
+        "atApply": {                           // optional, FROZEN (2026-12-14); absent on older records, never backfilled
+          "fit": "<fitCategory>|null", "fitCurrent": "<boolean>|null",   // fitCurrent = the Fit answer was current when applying
+          "match": "<0..100>|null", "matchLabel": "<string>|null",
+          "matchBand": "high|main|low|unclear|blocked|null",             // under the owner's thresholds at that moment
+          "capturedAt": "<ISO timestamp, set by the server>"
+        }
       },
       "legacy": { ... } | null,                // migration only: the original applicationTracking object, verbatim
       "events": [ <event>, ... ]               // APPEND-ONLY
@@ -245,8 +251,8 @@ Void and restore events are never activity and never reset the follow-up clock (
 - **Outcome:** `offer_accepted`, `offer_declined`, `rejected`, `withdrawn`, `ghosted`, `position_closed`. No outcome
   means the application is open. `rejected` records the stage reached, which comes from the fold, so it is not
   duplicated in the outcome. The outcome enum stays fixed and separate from the stage registry (requirements 4.3).
-- **Channel:** `company_site` (ATS or careers form), `job_board` (`channelDetail` = board, e.g. LinkedIn Easy Apply,
-  Infostud), `email`, `referral`, `recruiter_inbound`, `agency`, `other`.
+- **Channel:** `company_site` (ATS or careers form), `job_board` (`channelDetail` = board, e.g. Infostud), `linkedin`
+  (added 2026-12-14, additive: the two existing `job_board` records stay as they are), `email`, `referral`, `recruiter_inbound`, `agency`, `other`.
 - **Distinct reason:** `reapply_after_outcome`, `different_channel`, `resubmitted_new_cv`.
 
 Legacy `INTERVIEW_STAGES` mapping, revised to the default work stages (PROPOSAL):
