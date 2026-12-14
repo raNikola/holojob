@@ -35,6 +35,7 @@ import paid_journal  # noqa: E402
 import pasted_descriptions  # noqa: E402
 import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
+import fast_json  # noqa: E402
 import fit_assess  # noqa: E402
 import jobops_fit  # noqa: E402
 import qualification  # noqa: E402
@@ -414,7 +415,7 @@ def _score(args: argparse.Namespace) -> int:
 
     make_private_dirs(args.output.parent)
     # The re-score is the one writer whose old scored_jobs.json is kept first (<stamp>-pre-rescore.json, the last 3); manual jobs come back from manual_jobs.json.
-    write_text_with_backup(args.output, json.dumps(payload, indent=2), new_file_mode=PRIVATE_FILE_MODE, event="rescore", force_mode=True)
+    write_text_with_backup(args.output, fast_json.dumps_scored(payload), new_file_mode=PRIVATE_FILE_MODE, event="rescore", force_mode=True)
 
     shown = args.output.relative_to(ROOT) if args.output.is_relative_to(ROOT) else args.output
     print(f"Scored {len(scored)} jobs -> {shown}")

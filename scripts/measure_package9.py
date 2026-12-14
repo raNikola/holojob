@@ -108,6 +108,7 @@ def cmd_compare(args) -> int:
     ma, mb = a["fields"], b["fields"]
     diff = sorted(k for k in ma.keys() & mb.keys() if ma[k] != mb[k])
     print(f"digests equal: {a['digest'] == b['digest']}; passes: {a['passSeconds']}s vs {b['passSeconds']}s")
+    print(f"row order equal: {a.get('orderSha') == b.get('orderSha')}; written jobs bytes equal: {a.get('jobsBytesSha') == b.get('jobsBytesSha')} ({a.get('jobsBytes')} vs {b.get('jobsBytes')} bytes)")
     print(f"rows: {a['rows']} vs {b['rows']}; ids only in A: {len(ma.keys() - mb.keys())}, only in B: {len(mb.keys() - ma.keys())}; differing rows: {len(diff)}")
     for k in diff[:20]:
         fields = sorted(f for f in ma[k].keys() | mb[k].keys() if ma[k].get(f) != mb[k].get(f))

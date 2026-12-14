@@ -76,6 +76,20 @@ _FRAMES = (
 )
 
 
+# The two frames that start with the whole country alternation (0: "{C} only / residents ...", 5: "{C} ... remote") are the costly ones: the alternation is tried at every position of the
+# ad. A match of either ends at one of a few words and has only whitespace and its own joining characters between the country name and that word, so a match can start only
+# within the longest country name before the end of such a run. `_frame_matches` tries the frame (`match` at a position, the same pattern, the same alternative order) at those
+# positions only, in increasing order and never inside the previous match, which is what `finditer` does, minus the positions that cannot match (scoring pass speed, owner brief
+# 2026-12-14; tests/python/test_scoring_speedups_2.py and a run over every stored ad compare it with `finditer`). The other frames start with a literal and are cheap.
+_ANCHORED = {
+    0: (re.compile(r"(?=only|resident|citizen|national)", re.I), re.compile(r"[\s\-]")),
+    5: (re.compile(r"(?=remote)", re.I), re.compile(r"[\s)\-\u2013\u2014:,]")),
+}
+# the anchored search below is right only for these two frames exactly as written: a change of either must be a change of `_ANCHORED` with it
+assert _FRAMES[0] == r"{C}\s*[- ]?\s*(?:only|residents?|citizens?|nationals?)\b"
+assert _FRAMES[5] == r"{C}\s*(?:\)|[-" + "\u2013\u2014" + r":,])?\s*remote\b"
+
+
 @lru_cache(maxsize=1)
 def _frames() -> tuple[re.Pattern, ...]:
     names = sorted({*_table()[0], "us"}, key=len, reverse=True)
@@ -83,12 +97,42 @@ def _frames() -> tuple[re.Pattern, ...]:
     return tuple(re.compile(f.replace("{C}", f"(?P<c>{alt})"), re.I) for f in _FRAMES)
 
 
+@lru_cache(maxsize=1)
+def _longest_name() -> int:
+    return max(len(n) for n in {*_table()[0], "us"} if len(n) >= 2)
+
+
+def _frame_matches(number: int, frame: re.Pattern, folded: str):
+    """The matches `frame.finditer(folded)` gives, in the same order (see `_ANCHORED`)."""
+    spec = _ANCHORED.get(number)
+    if spec is None:
+        yield from frame.finditer(folded)
+        return
+    ends, run = spec
+    longest = _longest_name()
+    starts: set[int] = set()
+    for found in ends.finditer(folded):
+        end = found.start()
+        begin = end
+        while begin > 0 and run.match(folded, begin - 1):
+            begin -= 1
+        starts.update(range(max(0, begin - longest), end + 1))
+    resume = 0
+    for position in sorted(starts):
+        if position < resume:
+            continue
+        m = frame.match(folded, position)
+        if m:
+            yield m
+            resume = m.end()
+
+
 def _restrictions(text: str) -> list[str]:
     """Country codes the ad ties the hire to, in order of appearance."""
     found: list[str] = []
     folded = _fold(text)  # once per ad, not once per frame
-    for frame in _frames():
-        for m in frame.finditer(folded):
+    for number, frame in enumerate(_frames()):
+        for m in _frame_matches(number, frame, folded):
             name = m.group("c")
             # "us" is a country only written "US"; the table has no such alias.
             code = _table()[0].get(name) or ("US" if name == "us" and re.search(r"\bUS\b", text) else None)

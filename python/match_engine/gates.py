@@ -217,7 +217,26 @@ def must_language_quotes(requirements: list[dict] | None) -> dict[frozenset, lis
     return out
 
 
+_DEMANDS_CACHE: dict[tuple[str, str], tuple[tuple[frozenset, str], ...]] = {}
+_DEMANDS_CACHE_ROWS = 16
+
+
 def language_demands(job: dict, requirements: list[dict] | None = None) -> list[tuple[frozenset, str]]:
+    """`_language_demands`, remembered for the last few (ad text, requirements) pairs. The answer is a function of those two and nothing else, and one scored row asks it
+    several times (the language state, the gap, the engine gate): scoring pass speed, owner brief 2026-12-14. Every caller gets its own list."""
+    description = job.get("description") or ""
+    if not isinstance(description, str):
+        return _language_demands(job, requirements)
+    key = (description, repr(requirements))
+    held = _DEMANDS_CACHE.get(key)
+    if held is None:
+        if len(_DEMANDS_CACHE) >= _DEMANDS_CACHE_ROWS:
+            _DEMANDS_CACHE.clear()
+        held = _DEMANDS_CACHE[key] = tuple(_language_demands(job, requirements))
+    return list(held)
+
+
+def _language_demands(job: dict, requirements: list[dict] | None = None) -> list[tuple[frozenset, str]]:
     """What the ad asks for in languages: [(alternatives, level)], level required, optional or mentioned.
 
     `alternatives` is the set of languages of which one is enough ("German or

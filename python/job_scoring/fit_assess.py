@@ -50,6 +50,8 @@ for sub in ("cv_analysis", "llm", "job_scoring", "job_discovery"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
 
+import rowmap  # noqa: E402  (job_scoring is on the path above)
+
 FEATURE = "fit-assessment"
 STORE_NAME = "fit-assessments.json"
 FILE_MODE = 0o600
@@ -83,6 +85,11 @@ def ad_key(row: dict) -> str:
     from calibration import fit_p3
     title, description, _ = fit_p3.ad_text(row)
     return hashlib.sha256(f"{title}\x1f{description}".encode("utf-8")).hexdigest()[:24]
+
+
+def _key_of_row(row: dict) -> str | None:
+    """The ad key of a row that has a text, None for one that has none (the stamp counts that one as "none" and never looks it up)."""
+    return ad_key(row) if (row.get("description") or "").strip() else None
 
 
 def read_store(path: Path) -> dict:
@@ -169,7 +176,10 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
     without an answer carries none. A stale answer (another profile or prompt) is stamped with fitCurrent false. P3 no longer gives roleClass / roleName
     (owner decision 2026-12-01: P3 influences nothing); a `roleClassSource` "fit" left from an earlier stamp is removed. Returns counts."""
     counts = {"current": 0, "stale": 0, "none": 0}
-    for row in rows:
+    # The ad key of every row with a text, worked out in several processes: it redacts the whole ad, a pure function of the row's title and description that no stamp below changes
+    # (this loop was the larger half of the serial time of a scoring pass; owner brief 2026-12-14).
+    keys = rowmap.map_rows(_key_of_row, rows)
+    for row, ad_key_of_row in zip(rows, keys):
         for key in FIT_FIELDS:
             row.pop(key, None)
         if row.get("roleClassSource") == "fit":  # a class P3 gave before 2026-12-01: not a Fit 3 answer, so it goes
@@ -178,7 +188,7 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
         if not (row.get("description") or "").strip():
             counts["none"] += 1
             continue
-        entry = entries.get(ad_key(row))
+        entry = entries.get(ad_key_of_row)
         if not isinstance(entry, dict) or not isinstance(entry.get("reply"), dict):
             counts["none"] += 1
             continue

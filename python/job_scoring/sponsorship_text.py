@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import re
+from functools import lru_cache
 
 # What a quote must show before "not_offered" counts as a refusal: sponsorship, a visa or a permit refused or
 # excluded. A quote that only requires an existing right to work ("must be authorized to work in X") refuses nothing.
@@ -32,7 +33,13 @@ _REFUSAL_PATTERNS = [re.compile(p) for p in (
 
 def refuses_sponsorship(evidence: str | None) -> bool:
     """True when the ad's own quote refuses or excludes sponsorship, a visa or a work permit."""
-    text = re.sub(r"\s+", " ", str(evidence or "").lower().replace("\u2019", "'")).strip()
+    return _refuses(str(evidence or ""))
+
+
+@lru_cache(maxsize=8192)
+def _refuses(evidence: str) -> bool:
+    """A pure function of the string, remembered: reading an ad asks it for the same sentences several times (scoring pass speed, owner brief 2026-12-14)."""
+    text = re.sub(r"\s+", " ", evidence.lower().replace("\u2019", "'")).strip()
     return bool(text) and any(p.search(text) for p in _REFUSAL_PATTERNS)
 
 

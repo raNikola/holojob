@@ -85,6 +85,10 @@ AD_PHONE_RES = (
     # North American: 555-123-4567, 555.123.4567, 1-800-555-1234 (the area code starts 2-9). Real numbers in US ads (an accommodation line); masked, so the ad is kept.
     re.compile(r"(?<![\w+])(?<!\d[\s.\-/])(?:1[\s.\-])?[2-9]\d{2}[\s.\-]\d{3}[\s.\-]\d{4}(?!\d)"),
 )
+# For each pattern above, in order: an ASCII character or string it cannot match without (None: no cheap necessary literal). `mask_ad_contacts` skips a pattern whose literal
+# is not in the text: a match needs it, so the skip changes nothing (scoring pass speed, owner brief 2026-12-14). The case-insensitive label pattern has none.
+_AD_PHONE_NEEDS = ("+", "00", "(", "(", "0", None, None)
+assert len(_AD_PHONE_NEEDS) == len(AD_PHONE_RES)
 _DATE_LIKE = re.compile(r"\d{1,2}[./\-]\d{1,2}[./\-](?:19|20)\d{2}|(?:19|20)\d{2}[./\-]\d{1,2}[./\-]\d{1,2}")
 
 
@@ -98,8 +102,10 @@ def mask_ad_contacts(text: str) -> tuple[str, dict]:
 
     For public ad text only (a recruiter's contact line); the owner-identifier scan is not loosened and still runs on the result.
     Real phone shapes are masked (AD_PHONE_RES, then any run `_phone_in_ad` still reads as a phone); numbers in requirements, pay, dates, versions and ids stay as they are."""
-    emails = len(EMAIL_RE.findall(text))
-    text = EMAIL_RE.sub("[EMAIL]", text)
+    emails = 0
+    if "@" in text:  # EMAIL_RE cannot match without it
+        emails = len(EMAIL_RE.findall(text))
+        text = EMAIL_RE.sub("[EMAIL]", text)
     phones = 0
 
     def phone(m):
@@ -110,8 +116,9 @@ def mask_ad_contacts(text: str) -> tuple[str, dict]:
         phones += 1
         return m.group(0).replace(number, "[PHONE]") if m.re.groups else "[PHONE]"
 
-    for pattern in AD_PHONE_RES:
-        text = pattern.sub(phone, text)
+    for pattern, needs in zip(AD_PHONE_RES, _AD_PHONE_NEEDS):
+        if needs is None or needs in text:
+            text = pattern.sub(phone, text)
     # Whatever else of the ad still reads as a phone (`_phone_in_ad`: a trunk-0 run, separated groups nothing excuses, a number after a phone word) is a
     # third party's: masked, so the ad is sent without it instead of refused. The owner's own number is never "let through" by this: the fill checks the
     # raw ad text for the owner's identifiers first (prelabel.owner_in_text) and refuses an ad that carries one.
