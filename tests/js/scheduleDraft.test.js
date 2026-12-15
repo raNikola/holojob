@@ -186,3 +186,10 @@ describe('the repeat dropdown presets', () => {
     expect(validateSchedule(customDefault(daily)).ok).toBe(true)
   })
 })
+
+describe('the compact date of the table', () => {
+  it('reads "Wed 16 Dec, 07:00" in the schedule\'s own zone', () => {
+    expect(presetApi.formatCompact(Date.parse('2026-12-16T06:00:00Z'), 'Europe/Belgrade')).toBe('Wed 16 Dec, 07:00')
+    expect(presetApi.formatCompact(Date.parse('2026-12-16T06:00:00Z'), 'America/New_York')).toBe('Wed 16 Dec, 01:00')
+  })
+})

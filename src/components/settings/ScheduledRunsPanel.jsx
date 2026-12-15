@@ -10,7 +10,7 @@ import { loadGateUsage } from '../../modules/ai/gateClient'
 import { fetchSchedules, saveSchedules } from '../../modules/schedule/scheduleClient'
 import { ACTION_LABELS, ACTIONS, DEFAULT_ZONE, MAX_COUNT, MAX_EVERY, NTH_LABELS, NTH_VALUES, clipSummary, summarizeRecurrence, scheduleTitle, validateSchedule, weekdayPosition } from '../../modules/schedule/recurrence'
 import {
-  WEEKDAYS, applyPreset, blankSchedule, costWords, customDefault, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, presetOf, presetOptions, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withMonthRule, withRepeat, withStartDate,
+  WEEKDAYS, applyPreset, blankSchedule, costWords, customDefault, formatCompact, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, presetOf, presetOptions, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withMonthRule, withRepeat, withStartDate,
 } from '../../modules/schedule/scheduleDraft'
 
 const INPUT = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
@@ -330,12 +330,12 @@ export default function ScheduledRunsPanel() {
           {drafts.length === 0 ? (
             <p className="text-sm text-stone-600 dark:text-stone-400">No scheduled runs yet.</p>
           ) : (
-            <div className="overflow-x-auto">
-              {/* A fixed layout with set widths: the columns do not move when a row is paused, a status changes or a date is longer. */}
-              <table className="w-full min-w-[44rem] table-fixed text-left text-sm" data-testid="schedule-table">
-                <colgroup><col /><col className="w-44" /><col className="w-48" /><col className="w-20" /><col className="w-24" /></colgroup>
+            <div>
+              {/* The table always fits the panel: a fixed layout, only the Schedule column is flexible, one line and one height per row. */}
+              <table className="w-full table-fixed text-left text-sm" data-testid="schedule-table">
+                <colgroup><col /><col className="w-28" /><col className="w-40" /><col className="w-16" /><col className="w-24" /></colgroup>
                 <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                  <tr><th className="py-2 pr-3">Schedule</th><th className="py-2 pr-3">Last run</th><th className="py-2 pr-3">Next run</th><th className="py-2 pr-3">State</th><th className="py-2"><span className="sr-only">Actions</span></th></tr>
+                  <tr><th className="whitespace-nowrap py-2 pr-3">Schedule</th><th className="whitespace-nowrap py-2 pr-3">Last run</th><th className="whitespace-nowrap py-2 pr-3">Next run</th><th className="whitespace-nowrap py-2 pr-3">State</th><th className="py-2"><span className="sr-only">Actions</span></th></tr>
                 </thead>
                 <tbody>
                   {drafts.map((s, i) => {
@@ -343,22 +343,24 @@ export default function ScheduledRunsPanel() {
                     const words = lastWords(runtime?.last)
                     const next = valid[i] ? nextFor(toConfig(s), runtime, now) : null
                     const dim = s.enabled ? '' : 'opacity-60' // a paused row is dimmed; the switch and the actions stay at full strength
+                    const cell = 'h-14 whitespace-nowrap py-1 pr-3 align-middle'
+                    const lastNote = [runtime?.last?.scheduledAt && formatInZone(Date.parse(runtime.last.scheduledAt), s.zone), runtime?.last?.outcome === 'skipped' && 'See Activity for the reason.'].filter(Boolean).join('. ')
                     return (
-                      <tr key={s._key} className="border-t border-stone-200 align-top dark:border-stone-800" data-testid="schedule-row" data-state={s.enabled ? 'enabled' : 'paused'}>
-                        <td className={`break-words py-2 pr-3 ${dim}`}>
-                          <p className="font-medium">{scheduleTitle(s)}{valid[i] ? '' : ' (not valid)'}</p>
-                          {valid[i]
-                            ? <Tip text={summarizeRecurrence(s, { full: true })}><p className="truncate text-xs text-stone-600 dark:text-stone-400" data-testid="summary">{clipSummary(summarizeRecurrence(s))}</p></Tip>
-                            : <p className="text-xs text-stone-600 dark:text-stone-400">Open it to see what is missing.</p>}
+                      <tr key={s._key} className="border-t border-stone-200 dark:border-stone-800" data-testid="schedule-row" data-state={s.enabled ? 'enabled' : 'paused'}>
+                        <td className={`${cell} ${dim}`}>
+                          <Tip text={valid[i] ? `${scheduleTitle(s)}: ${summarizeRecurrence(s, { full: true })}` : `${scheduleTitle(s)}: open it to see what is missing.`}>
+                            <div className="flex min-w-0 items-baseline gap-2">
+                              <span className="min-w-0 max-w-[55%] shrink-0 truncate font-medium">{scheduleTitle(s)}{valid[i] ? '' : ' (not valid)'}</span>
+                              {valid[i] && <span className="min-w-0 truncate text-xs text-stone-600 dark:text-stone-400" data-testid="summary">{clipSummary(summarizeRecurrence(s))}</span>}
+                            </div>
+                          </Tip>
                         </td>
-                        <td className={`py-2 pr-3 ${dim}`}>
-                          <Badge variant={words.tone}>{words.text}</Badge>
-                          {runtime?.last?.outcome === 'skipped' && <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">See Activity for the reason.</p>}
-                          {runtime?.last?.scheduledAt && <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">{formatInZone(Date.parse(runtime.last.scheduledAt), s.zone)}</p>}
+                        <td className={`${cell} ${dim}`}>
+                          <Tip text={lastNote || 'Not run yet'}><Badge variant={words.tone}>{words.text}</Badge></Tip>
                         </td>
-                        <td className={`py-2 pr-3 ${dim}`} data-testid="next-cell">{!s.enabled ? '\u2014' : next ? formatInZone(next.at, s.zone) : <span className="text-stone-600 dark:text-stone-400">None</span>}</td>
-                        <td className="py-2 pr-3"><StateSwitch enabled={s.enabled} onToggle={() => update(s._key, { ...s, enabled: !s.enabled })} /></td>
-                        <td className="py-2">
+                        <td className={`${cell} ${dim}`} data-testid="next-cell">{!s.enabled ? '\u2014' : next ? formatCompact(next.at, s.zone) : <span className="text-stone-600 dark:text-stone-400">None</span>}</td>
+                        <td className={cell}><StateSwitch enabled={s.enabled} onToggle={() => update(s._key, { ...s, enabled: !s.enabled })} /></td>
+                        <td className="h-14 whitespace-nowrap py-1 align-middle">
                           <div className="flex justify-end gap-1">
                             <IconAction label="Edit schedule" icon={Pencil} onClick={() => edit(s)} />
                             <IconAction label="Remove schedule" icon={Trash2} onClick={() => remove(s._key)} />

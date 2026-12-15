@@ -157,6 +157,12 @@ export function formatInZone(ms, zone) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 }
 
+/** "Wed 16 Dec, 07:00": the compact date of the table, in the schedule's own zone. */
+export function formatCompact(ms, zone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(ms).map((p) => [p.type, p.value]))
+  return `${parts.weekday} ${parts.day} ${parts.month}, ${parts.hour}:${parts.minute}`
+}
+
 /** The next occurrence of a draft as the scheduler would see it: after now and after the last evaluated one of the same series. */
 export function nextFor(s, runtime, now = Date.now()) {
   if (!s.enabled) return null

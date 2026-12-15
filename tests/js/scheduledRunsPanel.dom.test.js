@@ -67,13 +67,13 @@ describe('the table', () => {
     const row = document.body.querySelector('[data-testid="schedule-row"]')
     expect(row.textContent).toContain('Morning')
     expect(row.querySelector('[data-testid="summary"]').textContent).toBe('Daily at 07:00')
-    expect(row.querySelector('[data-testid="summary"]').nextElementSibling.textContent).toBe('Daily at 07:00 (Europe/Belgrade)') // the tooltip: the full form
+    expect(row.querySelector('[role="tooltip"]').textContent).toBe('Morning: Daily at 07:00 (Europe/Belgrade)') // the tooltip: the full form
     expect(row.textContent).toContain('Partial')
     expect(row.querySelector('[role="switch"]').getAttribute('aria-label')).toBe('Enabled')
     expect(row.querySelector('[data-testid="summary"]').className).toMatch(/truncate/)
     expect(button('Edit schedule')).toBeTruthy()
     expect(button('Remove schedule')).toBeTruthy()
-    expect(row.textContent).toMatch(/16 Dec 2026/) // the next run, in the schedule's own zone
+    expect(row.querySelector('[data-testid="next-cell"]').textContent).toBe('Wed 16 Dec, 07:00') // the compact next run, in the schedule's own zone
   })
   it('names a skipped occurrence and points to Activity for the reason, and shows Paused', async () => {
     stubServer({ schedules: [cfg({ enabled: false })], state: { a: { evaluated: 1, lastAt: '2026-12-15T06:00:00.000Z', last: { scheduledAt: '2026-12-15T06:00:00.000Z', outcome: 'skipped', reason: 'manual_active', runId: 'sk', status: 'skipped' } } } })
@@ -98,12 +98,38 @@ describe('the table: fixed columns, a switch, icon actions', () => {
     await mount()
     const table = container.querySelector('[data-testid="schedule-table"]')
     expect(table.className).toContain('table-fixed')
-    expect(widths()).toEqual(['', 'w-44', 'w-48', 'w-20', 'w-24'])
+    expect(widths()).toEqual(['', 'w-28', 'w-40', 'w-16', 'w-24'])
     const rows = [...container.querySelectorAll('[data-testid="schedule-row"]')]
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['enabled', 'paused'])
     expect(rows.map((r) => r.querySelectorAll('td').length)).toEqual([5, 5])
     await click(rows[0].querySelector('[role="switch"]'))
-    expect(widths()).toEqual(['', 'w-44', 'w-48', 'w-20', 'w-24']) // toggling changes no width
+    expect(widths()).toEqual(['', 'w-28', 'w-40', 'w-16', 'w-24']) // toggling changes no width
+  })
+  it('the table always fits the panel: no horizontal scroll classes, no minimum width, one line and one height per row', async () => {
+    stubServer({ schedules: [cfg({ id: 'a', name: 'A very long name that cannot possibly fit in the one flexible column', repeat: { type: 'repeat', every: 2, unit: 'week', weekdays: [1, 2, 3, 4, 5, 6, 0] } }), cfg({ id: 'b', enabled: false })] })
+    await mount()
+    const table = container.querySelector('[data-testid="schedule-table"]')
+    expect(table.className).toContain('w-full')
+    expect(table.className).not.toMatch(/min-w|overflow-x/)
+    expect(table.parentElement.className).not.toMatch(/overflow/)
+    const rows = [...container.querySelectorAll('[data-testid="schedule-row"]')]
+    for (const row of rows) {
+      const cells = [...row.querySelectorAll('td')]
+      expect(cells.every((c) => c.className.includes('whitespace-nowrap') && c.className.includes('h-14'))).toBe(true) // nowrap and one fixed height
+    }
+    const name = rows[0].querySelector('td span.font-medium')
+    expect(name.className).toMatch(/truncate/) // the long name is cut by CSS, never wrapped
+    expect(rows[0].querySelector('[data-testid="summary"]').textContent).toHaveLength(40) // cut by the 40-character rule
+    expect(rows[0].querySelector('[data-testid="summary"]').textContent.endsWith('...')).toBe(true)
+    const tip = rows[0].querySelector('[role="tooltip"]').textContent
+    expect(tip).toContain('A very long name that cannot possibly fit')
+    expect(tip).toContain('Every 2 weeks on Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday at 07:00 (Europe/Belgrade)')
+  })
+  it('the Last run cell keeps its note (date, and the pointer to Activity for a skip) in a tooltip', async () => {
+    stubServer({ state: { a: { evaluated: 1, lastAt: '2026-12-15T06:00:00.000Z', last: { scheduledAt: '2026-12-15T06:00:00.000Z', outcome: 'skipped', reason: 'manual_active', runId: 'sk', status: 'skipped' } } } })
+    await mount()
+    const cell = container.querySelectorAll('[data-testid="schedule-row"] td')[1]
+    expect(cell.querySelector('[role="tooltip"]').textContent).toBe('Tue, 15 Dec 2026, 07:00. See Activity for the reason.')
   })
   it('the State is a switch with no text, the same size in both states; its label and tooltip say Enabled or Paused', async () => {
     stubServer({ schedules: [cfg({ id: 'a' }), cfg({ id: 'b', enabled: false })] })
@@ -130,7 +156,7 @@ describe('the table: fixed columns, a switch, icon actions', () => {
     stubServer({ schedules: [cfg({ id: 'a' }), cfg({ id: 'b', enabled: false })] })
     await mount()
     const [on, off] = [...container.querySelectorAll('[data-testid="schedule-row"]')]
-    expect(on.querySelector('[data-testid="next-cell"]').textContent).toMatch(/2026/)
+    expect(on.querySelector('[data-testid="next-cell"]').textContent).toMatch(/^\w{3} \d{1,2} \w{3}, \d\d:\d\d$/)
     expect(off.querySelector('[data-testid="next-cell"]').textContent).toBe('\u2014')
     expect(on.querySelector('td').className).not.toContain('opacity-60')
     expect(off.querySelector('td').className).toContain('opacity-60')
