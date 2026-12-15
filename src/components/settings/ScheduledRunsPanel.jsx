@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import Card from '../ui/Card'
+import Button from '../ui/Button'
+import Badge from '../ui/Badge'
+import Alert from '../ui/Alert'
+import { Notify } from '../../context/ToastContext'
+import { loadGateUsage } from '../../modules/ai/gateClient'
+import { fetchSchedules, saveSchedules } from '../../modules/schedule/scheduleClient'
+import { ACTION_LABELS, ACTIONS, DEFAULT_ZONE, MAX_COUNT, MAX_EVERY, describeSchedule, scheduleTitle, validateSchedule } from '../../modules/schedule/recurrence'
+import {
+  WEEKDAYS, blankSchedule, costWords, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withRepeat,
+} from '../../modules/schedule/scheduleDraft'
+
+const INPUT = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
+const LABEL = 'block text-sm font-medium text-stone-800 dark:text-stone-200'
+const HINT = 'mt-1 text-xs text-stone-500 dark:text-stone-400'
+const ERROR = 'mt-1 text-xs text-red-700 dark:text-red-300'
+const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`)
+
+function zoneNames() {
+  try {
+    return [...new Set([DEFAULT_ZONE, 'UTC', ...Intl.supportedValuesOf('timeZone')])].sort()
+  } catch {
+    return [DEFAULT_ZONE, 'UTC']
+  }
+}
+const ZONES = zoneNames()
+
+/** The form of one schedule (Google Calendar's "Custom recurrence"). No fetching: it renders the same in tests. */
+export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, costHistory = null, now, disabled = false }) {
+  const zones = ZONES
+  const repeating = draft.repeat.type === 'repeat'
+  const set = (patch) => onChange({ ...draft, ...patch })
+  const ready = Object.keys(errors).length === 0 // an invalid draft has no next run and no cost: nothing is computed from it
+  const cost = ready ? scheduleCost(draft, costHistory, now, runtime?.seriesKey ? runtime.evaluated : 0) : null
+  return (
+    <div className="space-y-4" data-testid="schedule-form">
+      <div>
+        <label htmlFor="sched-name" className={LABEL}>Name (optional)</label>
+        <input id="sched-name" className={`${INPUT} w-full max-w-sm`} value={draft.name} maxLength={80} disabled={disabled} onChange={(e) => set({ name: e.target.value })} />
+        {errors.name && <p className={ERROR}>{errors.name}</p>}
+      </div>
+
+      <div className="flex flex-wrap gap-4">
+        <div>
+          <label htmlFor="sched-start" className={LABEL}>Start date</label>
+          <input id="sched-start" type="date" className={INPUT} value={draft.startDate} disabled={disabled} onChange={(e) => set({ startDate: e.target.value })} />
+          {errors.startDate && <p className={ERROR}>{errors.startDate}</p>}
+        </div>
+        <div>
+          <label htmlFor="sched-time" className={LABEL}>Time</label>
+          <select id="sched-time" className={INPUT} value={draft.time} disabled={disabled} onChange={(e) => set({ time: e.target.value })}>
+            {!TIMES.includes(draft.time) && <option value={draft.time}>{draft.time}</option>}
+            {TIMES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          {errors.time && <p className={ERROR}>{errors.time}</p>}
+        </div>
+        <div>
+          <label htmlFor="sched-zone" className={LABEL}>Time zone</label>
+          <select id="sched-zone" className={`${INPUT} max-w-[16rem]`} value={draft.zone} disabled={disabled} onChange={(e) => set({ zone: e.target.value })}>
+            {!zones.includes(draft.zone) && <option value={draft.zone}>{draft.zone}</option>}
+            {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+          </select>
+          {errors.zone && <p className={ERROR}>{errors.zone}</p>}
+        </div>
+      </div>
+      <p className={HINT}>The time is kept in this zone through clock changes. A time the clock skips runs when the clock jumps; a time that happens twice runs once, the first time.</p>
+
+      <fieldset className="space-y-2">
+        <legend className={LABEL}>Repeat</legend>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Repeat" className={INPUT} value={repeating ? 'repeat' : 'none'} disabled={disabled} onChange={(e) => onChange(e.target.value === 'none' ? withRepeat(draft, 'none') : withRepeat(draft, 'day'))}>
+            <option value="none">Does not repeat</option>
+            <option value="repeat">Repeat every</option>
+          </select>
+          {repeating && (
+            <>
+              <input aria-label="Repeat every (number)" inputMode="numeric" className={`${INPUT} w-20`} value={draft.repeat.every} disabled={disabled}
+                onChange={(e) => set({ repeat: { ...draft.repeat, every: e.target.value === '' ? '' : Number(e.target.value) } })} />
+              <select aria-label="Repeat unit" className={INPUT} value={draft.repeat.unit} disabled={disabled} onChange={(e) => onChange(withRepeat(draft, e.target.value))}>
+                <option value="day">{draft.repeat.every === 1 ? 'day' : 'days'}</option>
+                <option value="week">{draft.repeat.every === 1 ? 'week' : 'weeks'}</option>
+                <option value="month">{draft.repeat.every === 1 ? 'month' : 'months'}</option>
+              </select>
+            </>
+          )}
+        </div>
+        {errors.every && <p className={ERROR}>{errors.every}</p>}
+        {errors.unit && <p className={ERROR}>{errors.unit}</p>}
+        {repeating && draft.repeat.unit === 'week' && (
+          <div>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Repeat on">
+              {WEEKDAYS.map(({ day, short, long }) => {
+                const on = (draft.repeat.weekdays ?? []).includes(day)
+                return (
+                  <button key={day} type="button" aria-pressed={on} aria-label={long} title={long} disabled={disabled} onClick={() => onChange(toggleWeekday(draft, day))}
+                    className={`h-11 w-11 rounded-full border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/40 ${on ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-500 dark:bg-teal-500' : 'border-stone-300 bg-white text-stone-700 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200'}`}>
+                    {short}
+                  </button>
+                )
+              })}
+            </div>
+            {errors.weekdays && <p className={ERROR}>{errors.weekdays}</p>}
+          </div>
+        )}
+        {repeating && draft.repeat.unit === 'month' && (
+          <p className={HINT}>Runs on the same day of the month as the start date. A month without that day is skipped.</p>
+        )}
+      </fieldset>
+
+      {repeating && (
+        <fieldset className="space-y-2">
+          <legend className={LABEL}>Ends</legend>
+          <label className="flex items-center gap-2 text-sm"><input type="radio" name="sched-ends" checked={draft.ends.type === 'never'} disabled={disabled} onChange={() => set({ ends: { type: 'never' } })} />Never</label>
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <input type="radio" name="sched-ends" checked={draft.ends.type === 'date'} disabled={disabled} onChange={() => set({ ends: { type: 'date', date: draft.ends.date ?? draft.startDate } })} />
+            On
+            <input type="date" aria-label="End date" className={INPUT} value={draft.ends.type === 'date' ? draft.ends.date : ''} disabled={disabled || draft.ends.type !== 'date'} onChange={(e) => set({ ends: { type: 'date', date: e.target.value } })} />
+          </label>
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <input type="radio" name="sched-ends" checked={draft.ends.type === 'count'} disabled={disabled} onChange={() => set({ ends: { type: 'count', count: draft.ends.count ?? 10 } })} />
+            After
+            <input inputMode="numeric" aria-label="Number of occurrences" className={`${INPUT} w-20`} value={draft.ends.type === 'count' ? draft.ends.count : ''} disabled={disabled || draft.ends.type !== 'count'}
+              onChange={(e) => set({ ends: { type: 'count', count: e.target.value === '' ? '' : Number(e.target.value) } })} />
+            occurrences
+          </label>
+          {errors.ends && <p className={ERROR}>{errors.ends}</p>}
+          <p className={HINT}>"After N" counts the runs this schedule started or skipped on purpose. Times the server was down are not counted and not made up.</p>
+        </fieldset>
+      )}
+
+      <fieldset className="space-y-2">
+        <legend className={LABEL}>What to run</legend>
+        {ACTIONS.map((action) => (
+          <label key={action} className={`flex items-center gap-2 text-sm ${isIncluded(draft, action) ? 'text-stone-400 dark:text-stone-500' : ''}`}>
+            <input type="checkbox" checked={draft.actions.includes(action) || isIncluded(draft, action)} disabled={disabled || isIncluded(draft, action)} onChange={() => onChange(toggleAction(draft, action))} />
+            {ACTION_LABELS[action]}
+            {isIncluded(draft, action) && <span className="text-xs">(included in the full pipeline)</span>}
+          </label>
+        ))}
+        {errors.actions && <p className={ERROR}>{errors.actions}</p>}
+        <p className={HINT}>One run is started. The full pipeline already checks expired ads, processes what waits and recalculates the scores; Process pending jobs checks expired ads first and ends with the scores; Check expired ads ends with the scores too. Same limits and same order of paid steps as a run you start yourself.</p>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={draft.freeOnlyWhenBudgetUsed} disabled={disabled} onChange={(e) => set({ freeOnlyWhenBudgetUsed: e.target.checked })} />
+          <span>When the paid budget is used up, continue with the free steps only
+            <span className={`block ${HINT}`}>On: a used-up daily or monthly budget skips the paid steps and the run goes on with discovery, the free filters, the expiry check and the scores. Process pending jobs is all paid, so it is skipped. Off: the whole run is skipped. Activity says which.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <div className="space-y-1 text-sm" aria-live="polite">
+        <p data-testid="next-run">{ready ? nextRunLine(draft, runtime, now) : 'Next run: fix the fields marked above to see it.'}</p>
+        {cost && <p className="text-stone-600 dark:text-stone-400" data-testid="cost-line">{costWords(cost)}</p>}
+      </div>
+    </div>
+  )
+}
+
+export default function ScheduledRunsPanel() {
+  const [server, setServer] = useState(null)
+  const [opened] = useState(() => Date.now()) // the clock until the server's own time arrives
+  const [drafts, setDrafts] = useState([])
+  const [editingKey, setEditingKey] = useState(null)
+  const [limit, setLimit] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const [message, setMessage] = useState(null)
+  const [overlapNote, setOverlapNote] = useState(null)
+
+  const apply = useCallback((data) => {
+    setServer(data)
+    setDrafts(data.schedules.map((s) => ({ ...s, _key: s.id })))
+    setError(null)
+  }, [])
+
+  // The runtime part (last run, next run) is read again from the server and never written back; the configuration is the draft.
+  const refreshRuntime = useCallback(async () => {
+    const result = await fetchSchedules()
+    if (result.ok) setServer((old) => (old ? { ...old, state: result.data.state, costHistory: result.data.costHistory, now: result.data.now } : result.data))
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchSchedules().then((result) => {
+      if (cancelled) return
+      if (result.ok) apply(result.data)
+      else setError(result.data?.error || 'Pipeline API offline: scheduled runs cannot be read or changed.')
+    })
+    loadGateUsage().then((usage) => {
+      const monthly = Number(usage?.settings?.monthlyLimit)
+      if (!cancelled && Number.isFinite(monthly)) setLimit(monthly)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [apply])
+
+  const now = server?.now ? Date.parse(server.now) : opened
+  const runtimeOf = (s) => server?.state?.[s.id] ?? null
+  const saved = server ? server.schedules.map(toConfig) : []
+  const dirty = server !== null && JSON.stringify(drafts.map(toConfig)) !== JSON.stringify(saved)
+  const problems = drafts.map((s) => validateSchedule(s).errors)
+  const valid = problems.map((e) => Object.keys(e).length === 0)
+  const invalid = valid.includes(false)
+  const usable = drafts.filter((_, i) => valid[i]).map(toConfig) // warnings and the cost look only at schedules that can be computed
+  const evaluatedById = Object.fromEntries(drafts.map((s) => [s.id || '', runtimeOf(s)?.evaluated ?? 0]))
+  const clashes = server ? overlapWarnings(usable, now, evaluatedById) : []
+  const total = server ? totalCost(usable, server.costHistory, limit, now, (s) => runtimeOf(s)?.evaluated ?? 0) : null
+
+  const update = (key, next) => setDrafts((list) => list.map((s) => (s._key === key ? { ...next, _key: key } : s)))
+  const add = () => {
+    const key = `new-${Date.now()}-${drafts.length}`
+    setDrafts((list) => [...list, { ...blankSchedule(now), _key: key }])
+    setEditingKey(key)
+  }
+  const remove = (key) => {
+    setDrafts((list) => list.filter((s) => s._key !== key))
+    if (editingKey === key) setEditingKey(null)
+  }
+
+  const handleSave = async () => {
+    if (!dirty || invalid) return
+    setBusy(true)
+    setMessage(null)
+    setOverlapNote(null)
+    const result = await saveSchedules(drafts, toConfig)
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.data?.errors ? 'Some schedules are not valid. Check the fields marked above.' : result.data?.error || 'Not saved.')
+      return
+    }
+    setError(null)
+    setEditingKey(null)
+    setMessage('Saved. The scheduler uses the new times from now on.')
+    if (result.data.overlaps?.length) setOverlapNote(`Two schedules fall at the same moment (${formatInZone(result.data.overlaps[0].at, DEFAULT_ZONE)} is the first). One starts; the other is skipped and Activity says so.`)
+    const fresh = await fetchSchedules()
+    if (fresh.ok) apply(fresh.data)
+    else await refreshRuntime()
+  }
+
+  const editing = drafts.find((s) => s._key === editingKey) ?? null
+
+  return (
+    <Card title="Scheduled runs" description="Runs started for you at set times while Holojob is running. A run that cannot start (another run is active, or the paid budget is used up) is skipped, never queued, and Activity shows why.">
+      {!server && !error && <p className="text-sm text-stone-500"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" />Loading…</p>}
+      {error && <Alert variant="error">{error}</Alert>}
+      {server && (
+        <div className="space-y-4">
+          {drafts.length === 0 ? (
+            <p className="text-sm text-stone-600 dark:text-stone-400">No scheduled runs yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[40rem] text-left text-sm" data-testid="schedule-table">
+                <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                  <tr><th className="py-2 pr-3">Schedule</th><th className="py-2 pr-3">Last run</th><th className="py-2 pr-3">Next run</th><th className="py-2 pr-3">State</th><th className="py-2"><span className="sr-only">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                  {drafts.map((s, i) => {
+                    const runtime = runtimeOf(s)
+                    const words = lastWords(runtime?.last)
+                    const next = valid[i] ? nextFor(toConfig(s), runtime, now) : null
+                    return (
+                      <tr key={s._key} className="border-t border-stone-200 align-top dark:border-stone-800" data-testid="schedule-row">
+                        <td className="py-2 pr-3">
+                          <p className="font-medium">{scheduleTitle(s)}{valid[i] ? '' : ' (not valid)'}</p>
+                          <p className="text-xs text-stone-500 dark:text-stone-400">{valid[i] ? describeSchedule(s) : 'Open it to see what is missing.'}</p>
+                        </td>
+                        <td className="py-2 pr-3">
+                          <Badge variant={words.tone}>{words.text}</Badge>
+                          {runtime?.last?.outcome === 'skipped' && <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">See Activity for the reason.</p>}
+                          {runtime?.last?.scheduledAt && <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">{formatInZone(Date.parse(runtime.last.scheduledAt), s.zone)}</p>}
+                        </td>
+                        <td className="py-2 pr-3">{next ? formatInZone(next.at, s.zone) : <span className="text-stone-500">None</span>}</td>
+                        <td className="py-2 pr-3">
+                          <button type="button" role="switch" aria-checked={s.enabled} aria-label={`${scheduleTitle(s)}: ${s.enabled ? 'Enabled' : 'Paused'}`} onClick={() => update(s._key, { ...s, enabled: !s.enabled })}
+                            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
+                            <Badge variant={s.enabled ? 'high' : 'low'}>{s.enabled ? 'Enabled' : 'Paused'}</Badge>
+                          </button>
+                        </td>
+                        <td className="py-2 text-right">
+                          <div className="flex flex-wrap justify-end gap-1">
+                            <Button variant="ghost" onClick={() => setEditingKey(editingKey === s._key ? null : s._key)} aria-expanded={editingKey === s._key}>Edit</Button>
+                            <Button variant="ghost" onClick={() => remove(s._key)} aria-label={`Remove schedule ${scheduleTitle(s)}`}>Remove schedule</Button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {editing && (
+            <div className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+              <h4 className="mb-3 font-display text-base font-semibold">{editing.id ? 'Edit schedule' : 'New schedule'}</h4>
+              <ScheduleForm draft={editing} onChange={(next) => update(editing._key, next)} errors={problems[drafts.indexOf(editing)]} runtime={runtimeOf(editing)} costHistory={server.costHistory} now={now} disabled={busy} />
+              <div className="mt-3"><Button variant="secondary" onClick={() => setEditingKey(null)}>Done</Button></div>
+            </div>
+          )}
+
+          <div><Button variant="secondary" onClick={add} disabled={busy}>Add schedule</Button></div>
+
+          {clashes.length > 0 && (
+            <p className="text-sm text-amber-800 dark:text-amber-300" data-testid="overlap-warning">
+              Two schedules fall at the same moment (first on {formatInZone(clashes[0].at, DEFAULT_ZONE)}, {DEFAULT_ZONE} time). You can still save: one starts and the other is skipped, and Activity says so.
+            </p>
+          )}
+
+          {total && total.count > 0 && (
+            <div className="text-sm" data-testid="cost-total">
+              <p className="text-stone-700 dark:text-stone-300">
+                {total.partial ? `At least about $${total.usd.toFixed(2)} a month for the schedules with an estimate; some have none yet.` : `About $${total.usd.toFixed(2)} a month for all enabled schedules.`} This is an estimate from the last finished runs, not a promise: the real limits are the ones in AI budget.
+              </p>
+              {total.overLimit && <p className="mt-1 text-amber-800 dark:text-amber-300" data-testid="cost-warning">That is more than the monthly limit of ${total.limit.toFixed(2)}. You can still save; a run that finds the budget used up goes on with the free steps only, or is skipped.</p>}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={handleSave} disabled={busy || !dirty || invalid}>
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save
+            </Button>
+            {invalid && <span className="text-sm text-red-700 dark:text-red-300">Fix the schedules marked not valid to save.</span>}
+            {!invalid && dirty && <span className="text-sm text-stone-600 dark:text-stone-400">Unsaved changes.</span>}
+          </div>
+          {overlapNote && <p className="text-sm text-amber-800 dark:text-amber-300">{overlapNote}</p>}
+          <p className={HINT}>Longest repeat: every {MAX_EVERY}; longest end count: {MAX_COUNT}. Nothing runs while Holojob is down, and what was missed is not made up.</p>
+        </div>
+      )}
+      <Notify when={message} token={message} kind="activated" title="Saved scheduled runs">{message}</Notify>
+    </Card>
+  )
+}

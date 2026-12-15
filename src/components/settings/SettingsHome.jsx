@@ -12,6 +12,7 @@ import TitleFilterPanel from './TitleFilterPanel'
 import ListOrderPanel from './ListOrderPanel'
 import DataMigrationPanel from './DataMigrationPanel'
 import UpdatesPanel from './UpdatesPanel'
+import ScheduledRunsPanel from './ScheduledRunsPanel'
 import AboutPanel from './AboutPanel'
 import ApplicationSettingsPanel from './ApplicationSettingsPanel'
 import Button from '../ui/Button'
@@ -230,6 +231,7 @@ const RENDERERS = {
   'discovery-options': () => <DiscoveryOptionsPanel />,
   'application-tracking': () => <ApplicationSettingsPanel />,
   'data-migration': () => <DataMigrationPanel />,
+  'scheduled-runs': () => <ScheduledRunsPanel />,
   'updates': () => <UpdatesPanel />,
   'about-source': () => <AboutPanel />,
   'ai-budget': () => <AISettingsPanel />,
