@@ -17,6 +17,8 @@
 }
 
 .dark {
+  /* the browser's own controls (native tooltips, dropdown lists, date pickers) follow the theme too */
+  color-scheme: dark;
   --color-surface: #0c0a09;
   --color-surface-elevated: #1c1917;
   --color-border: #292524;
