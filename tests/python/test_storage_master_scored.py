@@ -42,7 +42,8 @@ def _data(tmp_path, monkeypatch):
 
 def _recalculate(tmp_path, monkeypatch, data):
     monkeypatch.setattr(sys, "argv", ["run_scoring.py", "--intelligence", str(tmp_path / "intel.json"), "--jobs", str(data / "jobs" / "discovered_jobs.json"),
-                                      "--manual", str(data / "jobs" / "manual_jobs.json"), "--output", str(data / "jobs" / "scored_jobs.json")])
+                                      "--manual", str(data / "jobs" / "manual_jobs.json"), "--output", str(data / "jobs" / "scored_jobs.json"),
+                                      "--record-run", "abc123"])  # the route the app uses: a run record, and a snapshot first when a store is master
     assert run_scoring.main() == 0
 
 
@@ -79,6 +80,8 @@ def test_recalculate_gives_the_same_list_in_both_modes_and_writes_only_the_datab
     assert got["jobs"] == expected["jobs"]
     assert {k: v for k, v in got["meta"].items() if got["meta"][k] != expected["meta"].get(k)} == {}, "the list in the database is the list the file way gives"
     assert [j["jobId"] for j in in_db["jobs"]].count("hand1") == 1  # the hand-entered job came back from the database store of manual jobs
+    snapshots = sorted((sc.database_path(master_data).parent / "snapshots").glob("*recalculate*"))
+    assert snapshots, "a master Recalculate starts with a verified snapshot: it replaces the file backup before a re-score"
     conn = connect(sc.database_path(master_data), read_only=True)
     assert master.revision(conn, "scored_jobs") >= 1
     conn.close()

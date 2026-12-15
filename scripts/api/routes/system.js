@@ -17,7 +17,7 @@ import { INTELLIGENCE_PATH } from '../../save-intelligence.js'
 import { getAppConfig, getDemoBootstrap } from '../app-config.js'
 import { sendJson } from '../http.js'
 import { JOBS_PATH, SCORED_PATH } from '../paths.js'
-import { jobsFileExists, jobsFileMtime, readJobsFile } from '../../master-store.js'
+import { jobsFileExists, jobsFileMtime, readJobsMeta } from '../../master-store.js'
 
 function fileMtime(filePath) {
   try {
@@ -34,7 +34,7 @@ export function getPipelineHealth() {
   let scoredMeta = null
   if (jobsFileExists(SCORED_PATH)) {
     try {
-      scoredMeta = readJobsFile(SCORED_PATH).meta
+      scoredMeta = readJobsMeta(SCORED_PATH)
     } catch {
       // ignore
     }

@@ -141,12 +141,32 @@ export function readJobsFile(file) {
   return JSON.parse(fs.readFileSync(file, 'utf-8'))
 }
 
+const JOBS_TABLE = { scored_jobs: ['jobs', 'scored'], manual_jobs: ['manual_jobs', 'manual'] }
+
+/** Cheap: whether the store holds anything in the database (one indexed probe, never the document). */
+function storeHoldsDocument(dataDir, flag) {
+  const [table, docStore] = JOBS_TABLE[flag]
+  const db = openStoreDb(dataDir)
+  return Boolean(db.prepare(`SELECT EXISTS (SELECT 1 FROM ${table}) OR EXISTS (SELECT 1 FROM store_docs WHERE store = ?) AS held`).get(docStore).held)
+}
+
 export const jobsFileExists = (file) => {
-  for (const [flag, reader] of [['scored_jobs', readScoredDocument], ['manual_jobs', readManualDocument]]) {
+  for (const flag of Object.keys(JOBS_FILES)) {
     const dataDir = masterJobsDir(file, flag)
-    if (dataDir !== null) return reader(path.dirname(dataDir)) !== null
+    if (dataDir !== null) return storeHoldsDocument(dataDir, flag)
   }
   return fs.existsSync(file)
+}
+
+/** The `meta` of the scored list (or manual jobs) without building the document: the file way parses everything, the database way reads one document part. */
+export function readJobsMeta(file) {
+  for (const flag of Object.keys(JOBS_FILES)) {
+    const dataDir = masterJobsDir(file, flag)
+    if (dataDir === null) continue
+    const row = openStoreDb(dataDir).prepare('SELECT value_json FROM store_docs WHERE store = ? AND key = ?').get(JOBS_TABLE[flag][1], 'meta')
+    return row ? JSON.parse(row.value_json) : undefined
+  }
+  return JSON.parse(fs.readFileSync(file, 'utf-8')).meta
 }
 
 /** Modified time of `file` in ms; for the canonical scored list or manual jobs of a master store, the time of the last write to the database. null when unknown. */

@@ -46,3 +46,22 @@ def test_every_production_file_that_names_the_two_files_goes_through_the_access_
             if NAMES.search(code) and not APPROVED.search(code) and re.search(r"read_text|read_bytes|open\(|readFileSync|writeFileSync|existsSync|json\.loads|write_private_text|write_text|statSync|scoredPath|SCORED_PATH|MANUAL_PATH|JOBS_PATH", code):
                 offenders.append(rel)
     assert not offenders, "these name scored_jobs.json / manual_jobs.json and touch files without the access layer: " + ", ".join(sorted(offenders))
+
+
+ACCESS_LINE = re.compile(r"read_text|read_bytes|open\(|readFileSync|writeFileSync|existsSync|json\.loads|write_private_text|write_text|copyFile|statSync")
+# Files that own the file access to the two stores. Everywhere else, a line that names one of the two files AND opens something is a stale-read hole.
+LINE_OWNERS = {"scripts/master-store.js", "scripts/job-list.js", "scripts/db/scored-slim.js", "scripts/backup-handler.js", "python/job_scoring/scored_store.py", "python/storage/master.py"}
+
+
+def test_no_line_outside_the_access_layer_opens_the_two_files_by_name():
+    offenders = []
+    for base in ("python", "scripts"):
+        for path in (ROOT / base).rglob("*"):
+            rel = str(path.relative_to(ROOT))
+            if path.suffix not in (".py", ".js", ".mjs") or SKIP_DIRS & set(path.relative_to(ROOT).parts) or TOOLS.search(rel) or rel in PATH_ONLY or rel in LINE_OWNERS:
+                continue
+            for number, line in enumerate(_code(path).splitlines(), 1):
+                line = line.split("#")[0] if path.suffix == ".py" else line.split(" //")[0]  # the name in a trailing comment is not an access
+                if NAMES.search(line) and ACCESS_LINE.search(line) and not APPROVED.search(line):
+                    offenders.append(f"{rel}:{number}")
+    assert not offenders, "a line names scored_jobs.json / manual_jobs.json and opens it directly: " + ", ".join(offenders)
