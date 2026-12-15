@@ -83,3 +83,12 @@ data/chat/
 
 # Graphify knowledge graph: local only, never committed (DECISIONS.md, "Graph tooling")
 graphify-out/
+
+# SQLite databases and their side files, exports and moved-aside copies: never tracked (docs/redesign/SQLITE_MIGRATION_PLAN.md section 17)
+data/db/
+*.db
+*.db-wal
+*.db-shm
+*.db.new*
+*.from-db
+*.pre-cutover
