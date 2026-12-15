@@ -1,6 +1,6 @@
 # SQLite migration plan (TD-01, with TD-02 and TD-04)
 
-Status: **plan only**, 2026-12-15, branch `list-cleanup`. Nothing was implemented, installed, measured on the host or changed in `data/`. The owner approves the stages, the dependency or Node change (section 5) and the product questions (section 11).
+Status: 2026-12-15, branch `list-cleanup`. **Stage 0 (foundations) is built, nothing is cut over** (section 14); the rest is plan. No store reads or writes SQLite, `data/db/` does not exist, nothing is wired into the server or the pipeline. The owner approves the stages, the dependency or Node change (section 5) and the product questions (section 11).
 
 Owner direction (2026-12-15) that this plan follows: Holojob will be shared, each person runs their own instance with their own data; storage moves from whole-file JSON to **SQLite**; PostgreSQL is out of scope; optimising the JSON storage is skipped; deleting old backup copies is a separate topic and this plan deletes nothing.
 
@@ -133,7 +133,7 @@ Both open one WAL database per process; neither shares one file between a Node a
 
 **The adapter** (`scripts/db/driver.js`, one file) is the only code that imports `node:sqlite`: open, pragmas, `prepare`, `run`/`get`/`all`, `exec`, `close`, the busy-error mapping and the test-isolation refusal above. A change of the Node API, or a later move to another driver, is a change of that file.
 
-**Consequence.** No `package.json` dependency and no lockfile change for the driver; the image needs the Node of the upgrade (stage order below); if the chosen line still prints an ExperimentalWarning, the adapter filters that one warning by its name and leaves every other warning visible. **Nothing of this plan is implemented**: no SQLite code exists yet.
+**Consequence.** No `package.json` dependency and no lockfile change for the driver; the image needs the Node of the upgrade (stage order below); if the chosen line still prints an ExperimentalWarning, the adapter filters that one warning by its name and leaves every other warning visible. Stage 0 of this plan is built (section 14); nothing is cut over.
 
 ## 6. Two runtimes, one file: concurrency design
 
@@ -184,7 +184,7 @@ Both open one WAL database per process; neither shares one file between a Node a
 
 | # | Stage | Content | Size | Why this order |
 |---|---|---|---|---|
-| 0 | Foundations | `db/migrations` runner, `connect`, `tx`, the repository skeleton in Node and Python, the driver adapter, tests with a temp database (isolation guard covers the path), the portable-SQL check, the `jobs` column list fixed from the list modules. **Needs the owner's driver decision** (section 5). | M | nothing moves; everything after depends on it |
+| 0 | Foundations (**built 2026-12-15, section 14**) | `db/migrations` runner, `connect`, `tx`, the repository skeleton in Node and Python, the driver adapter, tests with a temp database (isolation guard covers the path), the portable-SQL check, the `jobs` column list fixed from the list modules. **Needs the owner's driver decision** (section 5). | M | nothing moves; everything after depends on it |
 | 1 | Importer and verifier | `import_to_sqlite.py` (dry run first), `verify_sqlite.py`, `export_from_sqlite.py`, run on a temp copy in tests with synthetic data; the owner runs the dry run on real data (counts only). Doubles as the TD-04 drift report. | M | gives the numbers before any decision about the big stores |
 | 2 | `job_state` and `ai_ledger` | Smallest stores, one per runtime, both with an exact check (row count; ledger cost sum). Removes the Node process-local lock for job state and the `.ledger.lock` for the ledger. | M | a first real cutover with a tiny blast radius; proves the two-runtime locking in production |
 | 3 | History, discovered, filtered, runs | `job_history` (172 MB), `history_meta`, `discovered_jobs`, `filtered_ads`, `runs`; `view_guard` two-file commit becomes one transaction; the list's Python all-ads read (5.8 s) reads the table. | L | the first large store; shadow mode first |
@@ -267,3 +267,43 @@ Comparison table to fill, with the baseline's value as the "before": warm list c
 ## 13. Not verified here
 
 Written without network and with nothing installed, so: the Node documentation claims about `node:sqlite` were from memory (the owner's 2026-12-15 statement of Stability 1.2 and the smoke run on Node 22.23.5 replace part of that; the final Node line is verified only when the image is pulled and `scripts/smoke-node-sqlite.js` is run on it); the SQLite version inside the image was not read (Debian bookworm's library is 3.40.x as far as I know); the sizes of the cache and application stores were not measured; the `jobs` column list is a first cut; the stage sizes are estimates.
+
+## 14. Stage 0 built (2026-12-15)
+
+Nothing is cut over: no store, route or pipeline step imports these modules, `data/db/` and `holojob.db` do not exist, no flag was added.
+
+**What exists, and where**
+
+| Part | Node | Python |
+|---|---|---|
+| Driver | `scripts/db/driver.js` (the only file importing `node:sqlite`; `BusyError`; a test greps for any other importer) | stdlib `sqlite3`, used in `python/storage/connect.py` only |
+| `connect()` | `scripts/db/connect.js` | `python/storage/connect.py` |
+| Isolation refusal | `scripts/db/isolation.js` | `python/storage/isolation.py` |
+| `tx` (`BEGIN IMMEDIATE`, read snapshot) | `scripts/db/tx.js` | `python/storage/tx.py` |
+| Migration runner | `scripts/db/migrate.js` | `python/storage/migrate.py` |
+| Row revision (`rev`) check | `scripts/db/rev.js` | `python/storage/rev.py` |
+| Snapshots (`VACUUM INTO`) | not built (see decisions) | `python/storage/snapshot.py` |
+| Shared schema | `db/migrations/0001_schema.sql` (every table of section 3 except stage 6; all `STRICT`); the Dockerfile copies `db/` into the runtime image | same files |
+| Measurement | | `scripts/measure_snapshot_time.py` (synthetic database in a temp folder) |
+| Tests | `tests/js/db/` (22 tests, 5 files) | `tests/python/test_storage_connect.py`, `test_storage_snapshot.py` (20 tests) |
+
+`connect(file, options)` does, in order: refuse the real data folder when isolation is active; create the folder 700 and an empty file 600 (an existing file keeps its mode); open; `busy_timeout = 30000` first, then `journal_mode = WAL`, `foreign_keys = ON`, `synchronous = FULL`; refuse SQLite older than 3.37; refuse a database whose recorded migrations the code does not have (`SchemaTooNew`) or whose applied file was edited (checksum); apply pending migrations in one write transaction. Options: `readOnly` (no create, no WAL pragma, no migrate), `migrate: false`, `busyTimeoutMs`, `migrationsDir`. The Python connection is in autocommit mode (`isolation_level=None`): transactions are only the explicit ones of `tx`.
+
+**Finding: SQLite versions, `STRICT` is portable (needs 3.37).** Python in the runtime image: `python:3.12-slim-bookworm` and the built `localhost/holojob:latest` both report Python 3.12.16 with **SQLite 3.40.1**; the host `.venv` is Python 3.12.15 with SQLite 3.53.1; Node 26.15.0 bundles SQLite 3.54.1; the Python 3.11.2 of the `node:26-bookworm` test image has 3.40.1. All are above 3.37, so `STRICT` stays and no portable form was needed. `connect` still checks the floor in both runtimes. The image's 3.40.1 is the oldest: a feature newer than 3.40 in any `.sql` file or repository would break the Python side first (the cross-runtime tests run Node's 3.54.1 against Python's 3.40.1 on one file, which is the real situation).
+
+**Finding: no ExperimentalWarning on Node 26.15.0** (`import 'node:sqlite'` and a full Vitest run print none). Nothing filters warnings; if a Node line starts printing one, it stays visible.
+
+**Corrections to the plan found while building**
+
+1. **The isolation check must not look at the real folder on disk.** The test guard (`realDataGuard.js`) refuses every fs call on it, including `realpath`, so a `realpath` of the real root inside `connect()` failed the test. Both runtimes now compare the path by name first (lexical, `..` and relative forms resolved by name), then with the symlinks of the candidate's existing part followed; the real roots are the repo's `data/`, `/srv/holojob/data` and `HOLOJOB_REAL_DATA_DIRS`, with the symlinks of their parent followed. Limit: a real data folder that is itself a symlink is recognised by its own name, not by its target (here it is a plain folder). The whole data folder is refused, not only `data/db`. The tests prove the genuine paths (repo `data/db`, `/srv/holojob/data/db`, relative, `..`) are refused without touching them, and use a "pretend real" folder (`HOLOJOB_REAL_DATA_DIRS`) for the symlink case and the "nothing was created" check.
+2. **Isolation switch.** Active when `VITEST`, `PYTEST_CURRENT_TEST` or `HOLOJOB_DB_ISOLATION=1` is set, or `HOLOJOB_DATA_DIR` names a folder that is not itself a real one (production pointing at its own folder is not "a test"). The plan named "`VITEST` or the test data folder variable"; the added `HOLOJOB_DB_ISOLATION=1` is for scripts and subprocesses (the cross-runtime tests set it for the Python child).
+3. **`tx` retries only the taking of the lock**, never the callback: after the busy timeout a `BEGIN IMMEDIATE` is tried 3 times in all, then `BusyError`; the callback runs once per successful `BEGIN`, so a retry cannot repeat a side effect. The callback must be synchronous and a transaction cannot be nested (both refused).
+4. **Python's migration runner splits the SQL into statements** (`sqlite3.complete_statement`) instead of `executescript`, because `executescript` commits first and would break the one-transaction rule.
+5. **`schema_migrations` is created by the runner**, not by `0001`, so it exists before the first file is looked up; it is `STRICT` too.
+6. **`jobs` column list is still the first cut of section 3.** Stage 0 said to fix it from the list modules; it was not done here (the task named "the full schema from the plan"). It is free to change until the first migration is applied to a real database; after that a column is a new migration. To be fixed at the start of stage 4a.
+
+**Snapshots** (`python/storage/snapshot.py`): groups `cutover` (keep 1) and `recalculate` (keep 3), kept separately, names `<group>-<UTC timestamp to the microsecond>.db`, mode 600 in a 700 folder. Order: `VACUUM INTO` a `.partial` file, chmod 600, verify (opened read-only, `integrity_check` is `ok`, `foreign_key_check` empty, row counts of every table equal the live counts), rename into place, and only then the retention. A failed or unverifiable copy removes its own partial file, leaves every older snapshot alone and raises `SnapshotFailed`. `VACUUM INTO` cannot run inside a transaction, so the live counts are read before and after; if they differ (a writer committed meanwhile) the copy is retried, three times in all, and then refused rather than compared with a number it cannot equal. An older snapshot that does not verify is not counted and not deleted; it is returned in `unverified_left` for the caller to show. Nothing calls it yet; the schema-change snapshot is the caller's to take (the runner does not know the snapshot folder).
+
+**Snapshot creation time** (synthetic database from `scripts/measure_snapshot_time.py`, generated in a temp folder from random text, never from real data; run 2026-12-15 on this host, warm page cache): 19,500 jobs with text and facts, 20,700 history, 4,055 discovered (the baseline's row counts and bytes per row), plus **estimated** 2,000 filtered, 3,000 job states, 20,000 ledger rows, 40,000 paid answers, 500 runs (those counts were never measured). Database **635 MB** (WAL checkpointed). `VACUUM INTO` alone **0.5 s**; a whole snapshot (copy, verification, retention, which also checks each older snapshot) **0.9 to 1.0 s**, including the fourth `recalculate` snapshot that checked three older ones. Not measured: a cold page cache, and the 5x point (`--scale 5`); the disk-bound time of a real snapshot can be longer than these warm-cache numbers.
+
+**Decisions made on its own** (technical, no product rule): the migrations live in `db/migrations/` as in section 4 and the Dockerfile gets `COPY db ./db` (the owner builds the image); snapshots are Python only, because the callers that need them (Recalculate, importer, cutover) are Python, so the retention logic has one implementation; `connect` runs pending migrations by default for a writable connection (`migrate: false` to opt out), as section 4 says the first runtime to start applies them; repositories do not exist yet, only the primitives (`tx`, `updateWithRev` / `update_with_rev`); the portable-SQL check covers the migration files (forbidden constructs, every table `STRICT`) because no repository exists to grep yet.

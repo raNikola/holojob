@@ -64,6 +64,7 @@ COPY --from=jobdrop /app/.venv-jobdrop ./.venv-jobdrop
 ENV PATH="/app/.venv/bin:${PATH}"
 
 COPY python ./python
+COPY db ./db
 COPY scripts ./scripts
 COPY companies ./companies
 COPY data/examples ./data/examples
