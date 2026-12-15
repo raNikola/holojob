@@ -13,7 +13,7 @@ const run = vi.hoisted(() => ({
 }))
 
 vi.mock('../../scripts/run-discovery.js', () => ({ buildDiscoveryCommand: () => '', getDiscoveryStatus: () => ({}) }))
-vi.mock('../../scripts/run-scoring.js', () => ({ buildScoringCommand: () => '', getScoringStatus: () => ({}), runScoring: run.scoring }))
+vi.mock('../../scripts/run-scoring.js', () => ({ buildScoringCommand: () => '', getScoringStatus: () => ({}), runScoring: run.scoring, scoringInputProblem: () => null }))
 vi.mock('../../scripts/run-job-import.js', () => ({ runJobImport: run.importUrl }))
 vi.mock('../../scripts/run-rescrape.js', async (original) => ({
   ...(await original()),

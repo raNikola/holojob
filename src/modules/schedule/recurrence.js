@@ -197,7 +197,9 @@ export function runKind(actions) {
 
 /** Changing any of these starts a new series: the count of evaluated occurrences starts again. */
 export function seriesKey(s) {
-  return JSON.stringify([s.startDate, s.time, s.zone, s.repeat?.type, s.repeat?.every ?? null, s.repeat?.unit ?? null, [...(s.repeat?.weekdays ?? [])].sort(), s.repeat?.on?.type === 'nth' ? [s.repeat.on.nth, s.repeat.on.weekday] : null])
+  const key = [s.startDate, s.time, s.zone, s.repeat?.type, s.repeat?.every ?? null, s.repeat?.unit ?? null, [...(s.repeat?.weekdays ?? [])].sort()]
+  if (s.repeat?.on?.type === 'nth') key.push([s.repeat.on.nth, s.repeat.on.weekday]) // only the new monthly rule adds a part: a schedule saved before it keeps its key and its count
+  return JSON.stringify(key)
 }
 
 // ---- occurrences ----
