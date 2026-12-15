@@ -15,6 +15,7 @@ export const SETTINGS_CATEGORIES = [
   { id: 'ai-costs', title: 'AI & costs', empty: null },
   { id: 'privacy-security', title: 'Privacy & security', empty: null },
   { id: 'data-backups', title: 'Data & backups', empty: null },
+  { id: 'scheduling', title: 'Scheduled runs', empty: null },
   { id: 'system', title: 'System', empty: null },
   { id: 'danger-zone', title: 'Danger zone', empty: null },
 ]
@@ -32,7 +33,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'backup-restore', category: 'data-backups', title: 'Backup / restore', risky: 'delete', keywords: ['backup', 'restore', 'zip', 'import', 'export', 'jobs json'] },
   { id: 'demo-data', category: 'data-backups', title: 'Try with demo data', keywords: ['demo', 'sample', 'fictional'] },
   { id: 'data-migration', category: 'data-backups', title: 'Data migration', keywords: ['migration', 'migrate', 'import', 'export', 'tracking', 'old format', 'status', 'statuses', 'keep', 'saved', 'rejected', 'browser', 'server'] },
-  { id: 'scheduled-runs', category: 'system', title: 'Scheduled runs', risky: 'spend', keywords: ['schedule', 'scheduled', 'timer', 'repeat', 'daily', 'weekly', 'monthly', 'recurrence', 'time zone', 'automatic', 'run', 'pipeline', 'pending', 'expired', 'recalculate', 'budget', 'cost'] },
+  { id: 'scheduled-runs', category: 'scheduling', title: 'Scheduled runs', risky: 'spend', keywords: ['schedule', 'scheduled', 'timer', 'repeat', 'daily', 'weekly', 'monthly', 'recurrence', 'time zone', 'automatic', 'run', 'pipeline', 'pending', 'expired', 'recalculate', 'budget', 'cost'] },
   { id: 'updates', category: 'system', title: 'Updates', keywords: ['updates', 'update', 'versions', 'dependencies', 'packages', 'pinned', 'latest', 'jobdrop', 'jobspy', 'pypi', 'npm', 'check'] },
   { id: 'about-source', category: 'system', title: 'About and source code', keywords: ['about', 'source', 'code', 'licence', 'license', 'agpl', 'github', 'version', 'commit'] },
   { id: 'reset-profile', category: 'danger-zone', title: 'Reset profile', risky: 'delete', keywords: ['reset', 'profile', 'onboarding', 'restart', 'start over', 'questionnaire', 'cv library'] },

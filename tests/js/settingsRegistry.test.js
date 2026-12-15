@@ -26,6 +26,8 @@ describe('settings registry', () => {
     expect(categoryOf('automation')).toContain('ai-costs')
     expect(categoryOf('migration')).toContain('data-backups')
     expect(categoryOf('updates')).toContain('system')
+    expect(categoryOf('schedule')).toContain('scheduling') // its own section, not under System
+    expect(findSection('scheduled-runs').category).toBe('scheduling')
     expect(searchSettings('')).toEqual([])
     expect(searchSettings('zzzz-nothing')).toEqual([])
   })
