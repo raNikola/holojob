@@ -62,6 +62,14 @@ describe('generateCandidateIntelligence', () => {
     expect(prefs.relocation).toBe('abroad')
   })
 
+  it('a b2bAvailable change reaches jobFitPreferences only when the intelligence is regenerated (the scorer reads the intelligence, never the profile)', () => {
+    const withFlag = (b2bAvailable) => ({ ...sampleProfile, basicProfile: { ...sampleProfile.basicProfile, workAuthorization: { holds: [{ jurisdiction: 'PL', basis: 'citizen' }], openToSponsorship: false, b2bAvailable } } })
+    const before = generateCandidateIntelligence(withFlag(false))
+    expect(before.jobFitPreferences.workAuthorization.b2bAvailable).toBe(false)
+    expect(generateCandidateIntelligence(withFlag(true)).jobFitPreferences.workAuthorization.b2bAvailable).toBe(true)
+    expect(before.jobFitPreferences.workAuthorization.b2bAvailable).toBe(false) // the stored intelligence stays as it was until it is regenerated
+  })
+
   it('gives empty values, not assumptions, for a profile without them', () => {
     const prefs = generateCandidateIntelligence(sampleProfile).jobFitPreferences
     expect(prefs.workAuthorization).toEqual({ holds: [], openToSponsorship: false, b2bAvailable: false })

@@ -226,6 +226,40 @@ def test_the_kept_ad_rescore_goes_through_the_same_local_path(tmp_path, monkeypa
     assert body["job"]["eligibility"]["state"] == el.REFUSED and body["job"]["scoringVersion"] == "1.7"
 
 
+# --- a b2bAvailable change: what Recalculate scores re-evaluates (owner brief 2026-12-15) ---------------------------------------
+
+def _rescore(tmp_path, monkeypatch, b2b: bool, job: dict):
+    jobs_file = _harness(tmp_path, monkeypatch)
+    jobs_file.write_text(json.dumps({"meta": {"sourceRunId": "run"}, "jobs": [job]}))
+    (tmp_path / "intel.json").write_text(json.dumps({"jobFitPreferences": prefs(b2bAvailable=b2b), "roleFamily": "product", "skillsMap": {"p": ["roadmap"]}}))
+    output = tmp_path / "scored.json"
+    monkeypatch.setattr(sys, "argv", ["run_scoring.py", "--intelligence", str(tmp_path / "intel.json"), "--jobs", str(jobs_file),
+                                      "--manual", str(tmp_path / "manual_jobs.json"), "--output", str(output)])
+    assert run_scoring.main() == 0
+    return json.loads(output.read_text())["jobs"][0]
+
+
+def test_recalculate_reads_the_new_b2b_flag_for_eligibility_and_blocking(tmp_path, monkeypatch):
+    """The scorer reads `jobFitPreferences.workAuthorization.b2bAvailable` of the INTELLIGENCE (eligibility.py, blocking.py, regional_scoring.py all take `prefs`
+    from it); the same ad re-scored from the regenerated intelligence changes from Blocked to Unconfirmed, with nothing left from the earlier row."""
+    job = refusing(REFUSAL, extra="Independent contractors welcome.")
+    first = _rescore(tmp_path, monkeypatch, False, job)
+    assert first["eligibility"]["state"] == el.REFUSED and first["blockedBy"] and first["applyRecommendation"] == "Blocked"
+    (tmp_path / "again").mkdir()
+    second = _rescore(tmp_path / "again", monkeypatch, True, job)
+    assert second["eligibility"]["state"] == el.UNKNOWN and second["eligibility"]["kind"] == "b2b_exception"
+    assert not [b for b in second["blockedBy"] if b.get("kind") == "sponsorship"] and second["applyRecommendation"] != "Blocked"
+
+
+def test_a_b2b_change_makes_the_stored_job_ops_answers_stale_not_the_eligibility():
+    """What stays stale: the paid job-ops answer. Its CV text reads the profile's b2bAvailable (`jobops_fit.profile_sections`), so the hash changes and the stored
+    answers show "Stale" (score kept) until the owner's own paid run asks again; a Recalculate never re-asks (no model call)."""
+    import jobops_fit
+
+    profile = lambda flag: {"basicProfile": {"workAuthorization": {"holds": [], "openToSponsorship": False, "b2bAvailable": flag}}}  # noqa: E731
+    assert jobops_fit.profile_sections(profile(False)) != jobops_fit.profile_sections(profile(True))
+
+
 # --- a Not read row has matchScore None: no reader may fail on it ---------------------------------------------------
 
 def _not_read_run(tmp_path, monkeypatch, capsys, extra=()):
