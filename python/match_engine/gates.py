@@ -67,35 +67,39 @@ LOCATION_RESULTS = {
 
 # Spoken languages, matched on folded text (text_utils), English and Serbian
 # spellings. A name the table does not know is not read at all.
+# The Serbian forms of a language name: "engleski", "engleskog", "engleskom", "engleskim", "engleskoj", "engleskih", "englesku". A stem with `\w*` also read a place or a
+# company ("Danske Bank", "Nemacka" the country, "Hrvatska") as a language; only whole language-adjective forms count (owner brief 2026-12-15).
+_END = r"(?:i|og|om|im|oj|ih|u)"
+
 LANGUAGES = {
-    "English": r"english|englesk\w*",
-    "Serbian": r"serbian|srpsk\w*",
-    "Croatian": r"(?<!serbo-)(?<!serbo )croatian|hrvatsk\w*",  # not the second half of "Serbo-Croatian"
-    "Bosnian": r"bosnian|bosansk\w*",
-    "Montenegrin": r"montenegrin|crnogorsk\w*",
+    "English": rf"english|englesk{_END}",
+    "Serbian": rf"serbian|srpsk{_END}",
+    "Croatian": rf"(?<!serbo-)(?<!serbo )croatian|hrvatsk{_END}",  # not the second half of "Serbo-Croatian"
+    "Bosnian": rf"bosnian|bosansk{_END}",
+    "Montenegrin": rf"montenegrin|crnogorsk{_END}",
     # "BCS" alone is the British Computer Society in a UK ad, so it counts only next to "language".
-    "Serbo-Croatian": r"serbo[- ]?croatian|bcms|bhs|b/c/s|bcs(?= language| speaker)",
-    "Macedonian": r"macedonian|makedonsk\w*",
-    "German": r"german|deutsch|nemack\w*|njemack\w*",
-    "French": r"french|francusk\w*",
-    "Spanish": r"spanish|spansk\w*",
-    "Italian": r"italian|italijansk\w*",
-    "Russian": r"russian|rusk(?:i|og|om)\b",
-    "Dutch": r"dutch|holandsk\w*",
-    "Portuguese": r"portuguese|portugalsk\w*",
-    "Hungarian": r"hungarian|madarsk\w*",
-    "Romanian": r"romanian|rumunsk\w*",
-    "Bulgarian": r"bulgarian|bugarsk\w*",
-    "Greek": r"greek|grck\w*",
-    "Turkish": r"turkish|tursk\w*",
-    "Swedish": r"swedish|svedsk\w*",
-    "Norwegian": r"norwegian|norvesk\w*",
-    "Danish": r"danish|dansk\w*",
-    "Finnish": r"finnish|finsk\w*",
-    "Czech": r"czech|cesk\w*",
-    "Arabic": r"arabic|arapsk\w*",
-    "Chinese": r"chinese|mandarin|kinesk\w*",
-    "Japanese": r"japanese|japansk\w*",
+    "Serbo-Croatian": rf"serbo[- ]?croatian|bcms|bhs|b/c/s|bcs(?= language| speaker)",
+    "Macedonian": rf"macedonian|makedonsk{_END}",
+    "German": rf"german|deutsch|nemack{_END}|njemack{_END}",
+    "French": rf"french|francusk{_END}",
+    "Spanish": rf"spanish|spansk{_END}",
+    "Italian": rf"italian|italijansk{_END}",
+    "Russian": rf"russian|rusk(?:i|og|om)\b",
+    "Dutch": rf"dutch|holandsk{_END}",
+    "Portuguese": rf"portuguese|portugalsk{_END}",
+    "Hungarian": rf"hungarian|madarsk{_END}",
+    "Romanian": rf"romanian|rumunsk{_END}",
+    "Bulgarian": rf"bulgarian|bugarsk{_END}",
+    "Greek": rf"greek|grck{_END}",
+    "Turkish": rf"turkish|tursk{_END}",
+    "Swedish": rf"swedish|svedsk{_END}",
+    "Norwegian": rf"norwegian|norvesk{_END}",
+    "Danish": rf"danish|dansk{_END}",
+    "Finnish": rf"finnish|finsk{_END}",
+    "Czech": rf"czech|cesk{_END}",
+    "Arabic": rf"arabic|arapsk{_END}",
+    "Chinese": rf"chinese|mandarin|kinesk{_END}",
+    "Japanese": rf"japanese|japansk{_END}",
 }
 _NAME = {lang: re.compile(rf"\b(?:{pattern})\b") for lang, pattern in LANGUAGES.items()}
 

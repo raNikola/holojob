@@ -397,3 +397,18 @@ def test_a_language_adjective_on_a_subject_noun_is_not_an_ask(text):
 ])
 def test_real_language_asks_survive_the_subject_noun_rule(text, lang):
     assert lang in required_languages(job(description=text))
+
+
+# --- a language is named only by a whole language word (owner brief 2026-12-15) -------------------------------------
+
+def test_a_company_or_country_is_not_read_as_a_language():
+    """"Danske Bank" (ad d53a52551144c51a), "Nemacka" and "Hrvatska" (the countries) are no language; the language forms still are."""
+    from match_engine import gates
+    from text_utils import normalize_text
+
+    named = lambda text: gates._languages_in(normalize_text(text))  # noqa: E731
+    assert named("Open Banking is reshaping how customers connect with their banks, and Danske Bank is at the centre of that shift.") == set()
+    assert named("Nemačka, Francuska, Hrvatska i Danska") == set()
+    assert named("fluent in Danish") == {"Danish"}
+    assert named("znanje engleskog jezika i nemačkog") == {"English", "German"}
+    assert named("govorim danski") == {"Danish"}
