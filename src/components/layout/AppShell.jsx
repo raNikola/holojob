@@ -5,6 +5,7 @@ import TopBar from './TopBar'
 import StorageNotice from './StorageNotice'
 import SaveRefusedNotice from './SaveRefusedNotice'
 import UpdateNotice from './UpdateNotice'
+import ScheduleNotice from './ScheduleNotice'
 import { HeaderSlotContext } from './HeaderSlot'
 import { ShellWidthContext, shellWidthClass } from './ShellWidth'
 import { VIEWS, VIEW_TITLES } from '../../modules/appNavigation'
@@ -35,6 +36,7 @@ export default function AppShell({ activeView, onNavigate, children }) {
           </div>
         )}
         <TopBar title={title} slotRef={setHeaderSlot} />
+        <ScheduleNotice />
         <StorageNotice />
         <SaveRefusedNotice />
         <UpdateNotice />

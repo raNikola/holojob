@@ -127,6 +127,32 @@ export function runStatusOf(runId, options = {}) {
   }
 }
 
+const PROBLEM_STATUS = { failed: 'failed', interrupted: 'failed', partial: 'partial', skipped: 'skipped' }
+
+/**
+ * The scheduled runs (a skipped occurrence included) that ended Failed, Partial or Skipped after `sinceMs`: { count, failed, partial, skipped }. Status and count only,
+ * read from the run records; no ad data, no names. A run still running, a cancelled one and a good one are not counted. Looks at the newest `limit` records.
+ */
+export function noticeCounts(sinceMs, dir = runsDir(), limit = 200) {
+  const out = { count: 0, failed: 0, partial: 0, skipped: 0 }
+  let names
+  try {
+    names = fs.readdirSync(dir).filter((x) => RECORD_NAME.test(x)).sort().reverse().slice(0, limit)
+  } catch {
+    return out
+  }
+  for (const name of names) {
+    const record = readJson(path.join(dir, name))
+    if (record?.trigger !== 'scheduled') continue
+    const kind = PROBLEM_STATUS[record.status]
+    const finished = Date.parse(record.finishedAt ?? '')
+    if (!kind || !Number.isFinite(finished) || finished <= sinceMs) continue
+    out[kind] += 1
+    out.count += 1
+  }
+  return out
+}
+
 /** The paid cost of recent finished runs of one type, for the cost line: { runs, averageUsd } over the newest `n` (default 5). Runs with no recorded cost are not counted. */
 export function recentRunCosts(dir = runsDir(), n = 5) {
   const out = { full: [], pending: [] }

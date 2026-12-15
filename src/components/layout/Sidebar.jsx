@@ -23,6 +23,7 @@ import { useState } from 'react'
 import { MOBILE_NAV_ITEMS } from '../../modules/appNavigation'
 import { resolveNavGroups } from '../../modules/navGroups'
 import { loadSidebarCollapsed, saveSidebarCollapsed } from '../../modules/sidebarState'
+import { useNoticeCount } from '../../modules/schedule/noticeClient'
 
 const ICONS = {
   Activity,
@@ -47,13 +48,16 @@ const NAV_SECTIONS = resolveNavGroups()
 function NavButton({ item, active, onNavigate, compact = false, collapsed = false }) {
   const Icon = ICONS[item.icon] || LayoutDashboard
   const isActive = active === item.id || (item.id === 'profile' && active === 'profile-edit')
+  const badge = useNoticeCount()
+  const showBadge = item.id === 'jobs' && badge > 0 // the Activity tab lives inside Jobs
+  const label = showBadge ? `${item.label}, ${badge} scheduled ${badge === 1 ? 'run needs' : 'runs need'} a look` : item.label
 
   return (
     <button
       type="button"
       onClick={() => onNavigate(item.id)}
       title={collapsed ? item.label : undefined}
-      aria-label={collapsed ? item.label : undefined}
+      aria-label={collapsed || showBadge ? label : undefined}
       className={`relative flex w-full items-center rounded-lg py-2.5 text-sm font-medium transition-colors ${
         collapsed ? 'justify-center px-0' : 'gap-3 px-3'
       } ${
@@ -64,6 +68,7 @@ function NavButton({ item, active, onNavigate, compact = false, collapsed = fals
     >
       <div className="relative flex items-center justify-center">
         <Icon className={compact ? 'h-5 w-5' : 'h-4 w-4 shrink-0'} />
+        {showBadge && <span className="absolute -right-2 -top-2 min-w-[1.1rem] rounded-full bg-amber-600 px-1 text-center text-[11px] font-semibold leading-[1.1rem] text-white dark:bg-amber-400 dark:text-stone-950" data-testid="nav-badge" aria-hidden="true">{badge}</span>}
       </div>
       {!collapsed && <span className={compact ? 'truncate' : 'whitespace-nowrap'}>{item.label}</span>}
     </button>

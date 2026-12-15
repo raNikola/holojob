@@ -17,6 +17,7 @@ import {
 import { Notify } from '../../context/ToastContext'
 import { loadJobs } from '../../modules/jobs/jobStorage'
 import { takePendingActivityRun } from '../../modules/appNavigation'
+import { markNoticeSeen } from '../../modules/schedule/noticeClient'
 import { isServerListActive } from '../../modules/jobs/serverListSwitch'
 import { useServerStats } from '../../modules/jobs/useServerStats'
 
@@ -98,6 +99,7 @@ function RunCard({ run, open, onToggle, recommendedNow = null }) {
 /** The run history, read-only (S7b). It asks the server on open, on Refresh and on "Show more", and never on a timer. */
 export default function ActivityScreen({ fetchFn }) {
   const history = useRunHistory({ fetchFn })
+  useEffect(() => { markNoticeSeen() }, []) // opening Activity is the look the notice waits for: the server moves its marker and the badge goes
   const [open, setOpen] = useState(() => new Set())
   const toggle = (runId) => setOpen((was) => {
     const next = new Set(was)

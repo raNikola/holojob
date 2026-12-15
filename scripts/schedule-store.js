@@ -90,7 +90,21 @@ export function writeStateEntry(id, entry) {
   const schedules = { ...state.schedules }
   if (entry === null) delete schedules[id]
   else schedules[id] = entry
-  writePrivate(statePath(), { version: VERSION, schedules })
+  writePrivate(statePath(), { ...state, version: VERSION, schedules })
+}
+
+// ---- the in-app notice's "seen" marker ----
+// One time stamp in the runtime state, never in the configuration and never in the browser: the same on every device. The notice counts problem runs finished after it.
+
+/** When the owner last looked at Activity (ISO), or null when it was never set. */
+export function readNoticeSeen() {
+  const at = readState().notice?.seenAt
+  return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null
+}
+
+export function writeNoticeSeen(iso) {
+  const state = readState()
+  writePrivate(statePath(), { ...state, version: VERSION, notice: { seenAt: iso } })
 }
 
 /**
@@ -112,5 +126,5 @@ export function reconcileState(schedules) {
     }
   }
   if (Object.keys(state.schedules).some((id) => !keep[id])) changed = true // a removed schedule
-  if (changed) writePrivate(statePath(), { version: VERSION, schedules: keep })
+  if (changed) writePrivate(statePath(), { ...state, version: VERSION, schedules: keep })
 }

@@ -4,13 +4,16 @@
  *   GET /api/schedules  -> { schedules, state: { <id>: { evaluated, seriesKey, lastAt, next, last } }, costHistory, now }   (state is runtime: the browser shows it and never sends it back)
  *   PUT /api/schedules  { schedules: [...] }  -> { ok, schedules, overlaps }   (the whole list, as the one Save button sends it)
  *
+ *   GET  /api/schedules/notice       -> { ok, count, failed, partial, skipped }   scheduled runs that ended Failed, Partial or Skipped since the owner last opened Activity (status and count only)
+ *   POST /api/schedules/notice/seen  -> { ok }   the owner opened Activity: the marker moves to now (runtime state on the server, the same on every device)
+ *
  * 200 saved or read, 405 wrong method, 422 invalid (names the entry and the fields), 500 could not be written.
  */
 
 import { nextOccurrence, overlaps } from '../src/modules/schedule/recurrence.js'
 import { readJsonObject } from './read-body.js'
-import { reconcileState, readSchedules, readState, saveSchedules } from './schedule-store.js'
-import { recentRunCosts, runStatusOf } from './schedule-start.js'
+import { readNoticeSeen, reconcileState, readSchedules, readState, saveSchedules, writeNoticeSeen } from './schedule-store.js'
+import { noticeCounts, recentRunCosts, runStatusOf } from './schedule-start.js'
 import { scheduleService } from './schedule-service.js'
 
 const MAX_BODY = 256 * 1024
@@ -38,8 +41,40 @@ export function describeState(schedules, state, now, statusOf = runStatusOf) {
 /** Returns true when it answered the request. `deps` are for the tests. */
 export async function handleSchedulesRequest(req, res, deps = {}) {
   const url = req.url?.split('?')[0] ?? ''
-  if (url !== '/api/schedules') return false
-  const { now = Date.now, service = scheduleService, costs = recentRunCosts, statusOf = runStatusOf } = deps
+  if (url !== '/api/schedules' && url !== '/api/schedules/notice' && url !== '/api/schedules/notice/seen') return false
+  const { now = Date.now, service = scheduleService, costs = recentRunCosts, statusOf = runStatusOf, counts = noticeCounts } = deps
+  if (url === '/api/schedules/notice') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET')
+      send(res, 405, { error: 'Use GET' })
+      return true
+    }
+    try {
+      let seen = readNoticeSeen()
+      if (!seen) { // never looked yet: from now on, so the first notice is about runs after this moment
+        seen = new Date(now()).toISOString()
+        writeNoticeSeen(seen)
+      }
+      send(res, 200, { ok: true, ...counts(Date.parse(seen)) })
+    } catch (e) {
+      send(res, 500, { ok: false, error: 'The notice could not be read.', detail: String(e.message).slice(0, 200) })
+    }
+    return true
+  }
+  if (url === '/api/schedules/notice/seen') {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST')
+      send(res, 405, { error: 'Use POST' })
+      return true
+    }
+    try {
+      writeNoticeSeen(new Date(now()).toISOString())
+      send(res, 200, { ok: true })
+    } catch (e) {
+      send(res, 500, { ok: false, error: 'The marker could not be written.', detail: String(e.message).slice(0, 200) })
+    }
+    return true
+  }
   if (req.method === 'GET') {
     const schedules = readSchedules()
     send(res, 200, { schedules, state: describeState(schedules, readState(), now(), statusOf), costHistory: costs(), now: new Date(now()).toISOString() })

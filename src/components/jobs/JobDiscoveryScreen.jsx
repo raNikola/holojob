@@ -20,6 +20,7 @@ import { useProfile } from '../../context/ProfileContext'
 import { useJobsHolder } from '../../context/JobsHolder'
 import { HeaderPortal } from '../layout/HeaderSlot'
 import { useToast } from '../../context/ToastContext'
+import { useNoticeCount } from '../../modules/schedule/noticeClient'
 import { useJobListActions } from '../../modules/jobs/useJobListActions'
 
 const JOB_TABS = [
@@ -37,6 +38,7 @@ export default function JobDiscoveryScreen() {
     handleRunFull, handleProcessPending, handleCheckExpired, handleRecalculate, handleLoadScored, handleImport, handleUrlImported, handleFilterChange,
   } = useJobsHolder()
   const [activeTab, setActiveTab] = useState(loadJobsTab)
+  const noticeCount = useNoticeCount()
   const [addInitial, setAddInitial] = useState(null)
   const [selectedJob, setSelectedJob] = useState(null)
   const [applyJob, setApplyJob] = useState(null) // the job whose Applied form is open; nothing is written until it is saved
@@ -140,7 +142,7 @@ export default function JobDiscoveryScreen() {
         />
       )}
       <HeaderPortal>
-        <Tabs tabs={JOB_TABS} active={activeTab} onChange={handleTabChange} compact />
+        <Tabs tabs={JOB_TABS.map((tab) => (tab.id === 'activity' ? { ...tab, badge: noticeCount } : tab))} active={activeTab} onChange={handleTabChange} compact />
         {activeTab === 'jobs' && <JobsHeaderActions hasJobs={hasJobs} listed={listed} meta={state.meta} onRefresh={refresh} refreshing={listWait.first} onAdd={() => { setAddInitial(null); setAddJobOpen(true) }} />}
       </HeaderPortal>
 

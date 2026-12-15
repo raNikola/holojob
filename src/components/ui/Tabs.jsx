@@ -17,6 +17,7 @@ export default function Tabs({ tabs, active, onChange, className = '', compact =
           }`}
         >
           {tab.label}
+          {tab.badge > 0 && <span className="ml-1.5 inline-block min-w-[1.1rem] rounded-full bg-amber-600 px-1 text-center text-[11px] font-semibold leading-[1.1rem] text-white dark:bg-amber-400 dark:text-stone-950" data-testid="tab-badge" aria-label={`${tab.badge} scheduled ${tab.badge === 1 ? 'run needs' : 'runs need'} a look`}>{tab.badge}</span>}
         </button>
       ))}
     </div>
