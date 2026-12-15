@@ -150,7 +150,7 @@ export const settle = () => act(async () => { await new Promise((resolve) => set
 export async function until(check, { ms = 30000, what = 'the condition' } = {}) {
   const end = Date.now() + ms
   for (;;) {
-    const value = check()
+    const value = await check()
     if (value) return value
     if (Date.now() > end) throw new Error(`timed out waiting for ${typeof what === 'function' ? what() : what}`)
     await settle()

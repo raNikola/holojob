@@ -54,14 +54,23 @@ afterEach(async () => {
 
 const rowOf = (id) => screen.row(`Product Manager ${id}`)
 const has = (id, label) => Boolean(rowOf(id)?.querySelector(`button[aria-label="${label}"]`))
-const click = async (id, label) => { await until(() => has(id, label), { what: () => `the ${label} button of ${id}; the screen shows ${shown()} and: ${screen.text().slice(0, 400)}` }); return screen.click(rowOf(id).querySelector(`button[aria-label="${label}"]`)) }
+const click = async (id, label) => { await until(() => has(id, label), { what: () => `the ${label} button of ${id}; the screen shows ${shown()}, pressed: ${[...screen.container.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent).join('|')}, and: ${screen.text().replace(/Type a word and press Enter.*?(?=Product Manager)/s, "").slice(0, 900)}` }); return screen.click(rowOf(id).querySelector(`button[aria-label="${label}"]`)) }
 const shown = () => IDS.filter((id) => rowOf(id))
 const showing = () => Number(/Showing (\d+)/.exec(screen.text())?.[1])
 const stateOnDisk = () => { try { return JSON.parse(fs.readFileSync(path.join(server.root, 'data/jobs/job-state.json'), 'utf-8')).jobs } catch { return {} } }
 const entryOf = (id) => stateOnDisk()[`url:https://x.example/${id}`]
 const hold = () => { let release; gate = new Promise((resolve) => { release = resolve }); return () => { gate = null; release() } }
 const holdLists = () => { listHeld = []; return { reads: () => listHeld.length, letGo: (index) => listHeld[index]?.(), stop: () => { const rest = listHeld; listHeld = null; rest.forEach((go) => go()) } } }
-const open = async (tab) => { await screen.click(screen.button(tab)); await settle() }
+// A tab is open when it says so (aria-pressed). A click that comes before the screen has taken its first answer can be lost to it, so the click is made until
+// the tab says it is open (a click on an open tab changes nothing). `whileOut`: a test that holds the list's read; the tabs then take the click but cannot say they
+// are open, so one click is all there is to do.
+const open = async (tab, { whileOut = false } = {}) => {
+  const button = () => screen.button(tab)
+  const pressed = () => button()?.getAttribute('aria-pressed') === 'true'
+  if (whileOut) await screen.click(button())
+  else await until(async () => { if (pressed()) return true; if (button()) await screen.click(button()); return pressed() }, { what: () => `the ${tab} tab to open; the screen shows: ${screen.text().slice(0, 300)}` })
+  await settle()
+}
 /** The same screen again, as after a page reload: the browser's store is kept, every module is new; it opens on Recommended. */
 const reload = async () => { await screen.unmount(); screen = await mountScreen({ keepStorage: true }); await settle(); await open(/^Recommended/) }
 const toastCount = (text) => (screen.text().split(text).length - 1)
@@ -265,7 +274,7 @@ describe('row icons through the real route (Recommended view)', () => {
     const lists = holdLists()
     await click('a', 'Save')
     expect(has('a', 'Save')).toBe(false)
-    await open(/^All active/) // a new query while the read after the write is still out: that read is replaced
+    await open(/^All active/, { whileOut: true }) // a new query while the read after the write is still out: that read is replaced
     expect(lists.reads()).toBeGreaterThanOrEqual(2)
     lists.letGo(1) // the two reads end one after the other: at neither point may the row fall back to the old list
     await settle()
