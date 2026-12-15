@@ -6,7 +6,7 @@ import path from 'node:path'
 import { connect } from './connect.js'
 import { loadMigrations, pendingVersions } from './migrate.js'
 
-const MASTER_ONLY_STORES = ['job_state', 'ai_ledger'] // json or sqlite
+const MASTER_ONLY_STORES = ['job_state', 'ai_ledger', 'paid_fit3', 'paid_jobops', 'paid_qualification'] // json or sqlite (the last three: the paid-answer caches, stage 5)
 const MASTER_SHADOW_STORES = ['filtered_ads', 'job_history', 'scored_jobs', 'manual_jobs'] // json, shadow (the database follows the JSON) or sqlite (master)
 const SHADOW_ONLY_STORES = ['discovered_jobs', 'runs'] // json or shadow only: the derived view and the run records stay files
 export const MASTER_STORES = [...MASTER_ONLY_STORES, ...MASTER_SHADOW_STORES] // may be 'sqlite' (the database is master)

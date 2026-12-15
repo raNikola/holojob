@@ -491,8 +491,49 @@ class Runs(Store):
         return folder
 
 
+class _PaidStore(_MapStore):
+    """A paid-answer cache `{"entries": {key: answer}, ...}` (stage 5): one `paid_answers` row per answer, the other top-level keys in `store_docs`. Answers are opaque
+    objects (the model's raw reply and its stamps); no column is derived from them, so `fingerprint` and `cost_usd` stay NULL (the ledger owns the money)."""
+    map_key = "entries"
+    tables = ("paid_answers",)
+    feature = ""
+
+    def clear(self, conn) -> None:
+        conn.execute("DELETE FROM paid_answers WHERE feature = ?", (self.feature,))
+        conn.execute("DELETE FROM store_docs WHERE store = ?", (self.name,))
+
+    def insert(self, conn, doc):
+        created = _now_iso()
+        for key, entry in doc["entries"].items():
+            conn.execute("INSERT INTO paid_answers (feature, answer_key, fingerprint, answer_json, cost_usd, created_at, row_version) VALUES (?, ?, NULL, ?, NULL, ?, ?)",
+                         (self.feature, key, _dumps(entry), created, ROW_VERSION))
+        _put_docs(conn, self.name, doc, ("entries",))
+
+    def compose(self, conn):
+        entries = {k: json.loads(v) for k, v in conn.execute("SELECT answer_key, answer_json FROM paid_answers WHERE feature = ? ORDER BY rowid", (self.feature,))}
+        return {**_get_docs(conn, self.name), "entries": entries}
+
+
+def _now_iso() -> str:
+    from datetime import datetime, timezone  # noqa: PLC0415
+    return datetime.now(timezone.utc).isoformat()
+
+
+class PaidFit3(_PaidStore):
+    name, feature, path_parts = "paid_fit3", "fit3", ("cache", "fit3.json")
+
+
+class PaidJobops(_PaidStore):
+    name, feature, path_parts = "paid_jobops", "jobops_fit", ("cache", "jobops-fit.json")
+
+
+class PaidQualification(_PaidStore):
+    name, feature, path_parts = "paid_qualification", "qualification", ("cache", "qualification.json")
+
+
 STORES: tuple[Store, ...] = (Scored(), Discovered(), Manual(), History(), Filtered(), JobState(), Ledger(), Runs())
-BY_NAME = {s.name: s for s in STORES}
+PAID_STORES: tuple[Store, ...] = (PaidFit3(), PaidJobops(), PaidQualification())  # named explicitly (`--store paid_fit3`), never part of a default import: money is moved one cache at a time
+BY_NAME = {s.name: s for s in STORES + PAID_STORES}
 DB_NAME = "holojob.db.new"
 
 

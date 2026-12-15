@@ -19,6 +19,23 @@ READING_NAME = "reading-answers.journal"  # beside the jobs file: reading's fact
 _lock = threading.Lock()
 
 
+def _master():
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master
+
+
+def master_flag(store) -> str | None:
+    """The flag of the answer cache `store` (or of its journal's cache) when that cache is master in the database (stage 5), else None."""
+    path = Path(store)
+    if path.name.endswith(".journal"):
+        path = path.with_name(path.name[: -len(".journal")])
+    return _master().answers_flag(path) if path.name in _master().ANSWER_FILES else None
+
+
 def path_for(store: Path) -> Path:
     return Path(store).with_name(Path(store).name + ".journal")
 
@@ -29,6 +46,11 @@ def reading_path(jobs_path: Path) -> Path:
 
 def append(journal: Path, record: dict) -> None:
     """One record, durable before this returns. Raises OSError when it cannot be written."""
+    flag = master_flag(journal)
+    if flag:  # the database is the store: the answer is committed (fsynced) here, there is no journal to fold in later
+        if isinstance(record.get("key"), str) and isinstance(record.get("entry"), dict):
+            _master().answers_put(Path(journal).with_name(Path(journal).name[: -len(".journal")]), flag, {record["key"]: record["entry"]}, replace=record.get("replace", True))
+        return
     data = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
     with _lock:
         make_private_dirs(journal.parent)
@@ -59,12 +81,19 @@ def records(journal: Path) -> list[dict]:
 
 
 def clear(journal: Path) -> None:
+    if master_flag(journal):
+        return  # nothing to fold in: every answer was committed when it arrived
     journal.unlink(missing_ok=True)
 
 
 def overlay(store: Path, entries: dict) -> dict:
     """`entries` of an answer store with its journal laid over them (the same dict, changed). A record with `replace` false never takes the place of a
     stored entry (classification keeps what it has unless the call was a retry)."""
+    flag = master_flag(store)
+    if flag:  # the database is the whole store; whatever the frozen file held is not
+        entries.clear()
+        entries.update(_master().answers_read(store, flag).get("entries") or {})
+        return entries
     for record in records(path_for(store)):
         key, entry = record.get("key"), record.get("entry")
         if isinstance(key, str) and isinstance(entry, dict) and (record.get("replace", True) or key not in entries):
@@ -86,3 +115,9 @@ def lay_facts(rows: list[dict], facts: dict[str, dict]) -> int:
             row["llmFacts"] = found
             laid += 1
     return laid
+
+
+def has_answers(store: Path) -> bool:
+    """Whether the cache holds anything: rows in the database when master, else the file or a journal left by a killed run."""
+    flag = master_flag(store)
+    return _master().answers_exist(store, flag) if flag else (Path(store).exists() or path_for(store).exists())

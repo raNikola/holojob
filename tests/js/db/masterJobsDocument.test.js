@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
-import { jobsFileExists, jobsFileMtime, readJobsFile, readJobsMeta } from '../../../scripts/master-store.js'
+import { jobsFileExists, jobsFileMtime, readJobsFile, readJobsMeta, readPaidDocument } from '../../../scripts/master-store.js'
 import { runPython, tempDir } from './helpers.js'
 
 afterEach(() => closeStoreDbs())
@@ -66,5 +66,20 @@ describe('the scored list and manual jobs as Node composes them from the databas
     expect(readJobsFile(file)).toEqual(scored)
     expect(jobsFileExists(file)).toBe(true)
     expect(readJobsMeta(file)).toEqual(scored.meta)
+  })
+})
+
+describe('a paid-answer cache as Node composes it from the database', () => {
+  it('equals the imported file', async () => {
+    const root = tempDir()
+    const data = path.join(root, 'data')
+    fs.mkdirSync(path.join(data, 'cache'), { recursive: true })
+    fs.mkdirSync(path.join(data, 'jobs'), { recursive: true })
+    const doc = { version: 1, promptVersion: 'p1', entries: { k1: { score: 71, raw: { nested: [1, null] } }, k2: { score: 40 } } }
+    fs.writeFileSync(path.join(data, 'cache', 'jobops-fit.json'), JSON.stringify(doc))
+    const done = await runPython(cutoverScript, [data, 'paid_jobops'])
+    expect(done.code, done.stderr).toBe(0)
+    expect(readPaidDocument(root, 'paid_jobops')).toEqual(doc)
+    expect(readPaidDocument(root, 'paid_fit3')).toBeNull()
   })
 })

@@ -77,7 +77,13 @@ def _ads(root: Path, job_ids: set[str]) -> dict[str, dict]:
 
 def _fits(root: Path, job_ids: set[str]) -> dict[str, tuple[int, str | None]]:
     """{jobId: (score, at)} the newest stored job-ops answer of each ad."""
-    store = _read_json(Path(root) / "data" / "cache" / "jobops-fit.json")
+    jobops_path = Path(root) / "data" / "cache" / "jobops-fit.json"
+    import sys as _sys  # noqa: PLC0415
+    _here = str(Path(__file__).resolve().parent)
+    if _here not in _sys.path:
+        _sys.path.append(_here)
+    import paid_journal  # noqa: PLC0415 - the answers come from the database when that store is master (stage 5)
+    store = {"entries": paid_journal.overlay(jobops_path, {})} if paid_journal.master_flag(jobops_path) else _read_json(jobops_path)
     entries = store.get("entries", store) if isinstance(store, dict) else {}
     best: dict[str, dict] = {}
     for entry in entries.values() if isinstance(entries, dict) else []:

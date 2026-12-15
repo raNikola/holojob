@@ -3802,3 +3802,7 @@ Owner decision D, own design. The Jobs list built from the database holds no ad 
 
 ### SQLite stage 4a: the scored-store master cutover (2026-12-15)
 Built before stage 4b (Code's technical decision, owner may veto: SQL list queries need the database to be the authority, not a shadow that can trail). `scored_jobs` and `manual_jobs` accept `sqlite` (master); all readers and writers of the two files go through one access layer in each runtime, and a meta test fails on a new direct open. A master Recalculate is one write transaction and starts with a verified `recalculate` database snapshot (last 3 kept), which replaces the keep-3 file backup of 2026-11-23. Tested on temp data only; the cutover is the owner's. Plan section 24.
+
+### SQLite stage 5: paid answers (2026-12-15)
+`fit3`, `jobops-fit` and `qualification` can be master in the database (one flag each, generic cutover and rollback). A paid answer is one fsynced transaction when it arrives; a crash test with a killed subprocess at every point of the window gives the database the same outcome as the journal. Scope is the three journaled caches only; `paid_journal.py` stays until the owner has run and observed a cutover. Plan section 25.
+

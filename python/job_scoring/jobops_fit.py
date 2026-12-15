@@ -86,7 +86,7 @@ def answer_key(ad_hash: str, cv_sha: str, model_key: str) -> str:
 def read_store(path: Path) -> dict:
     """{key: entry}: the file with the journal of paid answers over it. Missing = empty; an unreadable file raises so that nothing is ever written over it."""
     import paid_journal
-    doc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    doc = {} if paid_journal.master_flag(path) else json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}  # master: the database answers, never the frozen file
     if not isinstance(doc, dict) or not isinstance(doc.get("entries") or {}, dict):
         raise ValueError(f"{path.name} has an unknown shape")
     return paid_journal.overlay(path, doc.get("entries") or {})
@@ -94,13 +94,16 @@ def read_store(path: Path) -> dict:
 
 def has_answers(path: Path) -> bool:
     import paid_journal
-    return path.exists() or paid_journal.path_for(path).exists()
+    return paid_journal.has_answers(path)
 
 
 def merge_into_store(path: Path, new_entries: dict) -> int:
     """Add or replace entries and fold the journal in: atomic, mode 600, the last few copies kept first."""
     import paid_journal
     from atomic_write import make_private_dirs, write_text_atomic
+    flag = paid_journal.master_flag(path)
+    if flag:  # master: one transaction; the database snapshot before a Recalculate replaces the file copies
+        return paid_journal._master().answers_put(path, flag, new_entries)
     journal = paid_journal.path_for(path)
     if not new_entries and not journal.exists():
         return 0

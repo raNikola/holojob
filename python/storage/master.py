@@ -16,7 +16,8 @@ from .tx import tx
 
 REVISION_STORE = "master"
 
-FLAG_STORE = {"job_history": "history", "filtered_ads": "filtered", "scored_jobs": "scored", "manual_jobs": "manual"}  # flag -> porting store (the masters of stages 3 and 4)
+FLAG_STORE = {"job_history": "history", "filtered_ads": "filtered", "scored_jobs": "scored", "manual_jobs": "manual",
+              "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification"}  # flag -> porting store (the masters of stages 3 and 4)
 
 
 def is_master(data_dir: Path, flag: str) -> bool:
@@ -203,3 +204,65 @@ def jobs_stamp(path, flag: str) -> str:
         return "none"
     st = p.stat()
     return f"{st.st_mtime_ns}:{st.st_size}"
+
+
+# --- the paid-answer caches, addressed by their file paths (stage 5, master) --------------------------------------------------------------------------------
+# `<data>/cache/fit3.json`, `jobops-fit.json`, `qualification.json`. A paid answer is committed in ONE write transaction (synchronous FULL) the moment it arrives, which is
+# what the append-only journal did for the file stores. Only the canonical path counts.
+
+ANSWER_FILES = {"fit3.json": "paid_fit3", "jobops-fit.json": "paid_jobops", "qualification.json": "paid_qualification"}
+
+
+def answers_flag(path) -> str | None:
+    """The flag of the cache `path` when it is the canonical file of a store whose flag is `sqlite`, else None. A bad storage.json raises."""
+    p = Path(path)
+    flag = ANSWER_FILES.get(p.name)
+    if flag is None or p.parent.name != "cache":
+        return None
+    if not storage_config.config_path(p.parent.parent).exists():
+        return None
+    return flag if is_master(p.parent.parent, flag) else None
+
+
+def answers_read(path, flag: str) -> dict:
+    """The cache document (`entries` plus its other top-level keys) from the database."""
+    return read(Path(path).parent.parent, flag)
+
+
+def answers_put(path, flag: str, entries: dict, *, replace: bool = True, extras: dict | None = None) -> int:
+    """Commit `entries` (and `extras`, the cache's other top-level keys) in one transaction. With `replace` false an existing key keeps its answer. Returns how many rows changed."""
+    store = porting.BY_NAME[FLAG_STORE[flag]]
+    conn = storage_config.open_store_db(Path(path).parent.parent)
+    changed = 0
+    try:
+        with tx(conn, "write"):
+            created = porting._now_iso()
+            for key, entry in entries.items():
+                had = conn.execute("SELECT 1 FROM paid_answers WHERE feature = ? AND answer_key = ?", (store.feature, key)).fetchone()
+                if had and not replace:
+                    continue
+                if had:
+                    conn.execute("UPDATE paid_answers SET answer_json = ? WHERE feature = ? AND answer_key = ?", (porting._dumps(entry), store.feature, key))
+                else:
+                    conn.execute("INSERT INTO paid_answers (feature, answer_key, fingerprint, answer_json, cost_usd, created_at, row_version) VALUES (?, ?, NULL, ?, NULL, ?, ?)",
+                                 (store.feature, key, porting._dumps(entry), created, porting.ROW_VERSION))
+                changed += 1
+            for key, value in (extras or {}).items():
+                if key == "entries":
+                    continue
+                conn.execute("INSERT INTO store_docs (store, key, value_json) VALUES (?, ?, ?) ON CONFLICT (store, key) DO UPDATE SET value_json = excluded.value_json",
+                             (store.name, key, porting._dumps(value)))
+            if changed or extras:
+                _bump(conn, flag)
+    finally:
+        conn.close()
+    return changed
+
+
+def answers_exist(path, flag: str) -> bool:
+    conn = storage_config.open_store_db(Path(path).parent.parent)
+    try:
+        with tx(conn, "read"):
+            return bool(conn.execute("SELECT EXISTS (SELECT 1 FROM paid_answers WHERE feature = ?)", (porting.BY_NAME[FLAG_STORE[flag]].feature,)).fetchone()[0])
+    finally:
+        conn.close()

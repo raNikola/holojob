@@ -93,15 +93,20 @@ def scoring_rows(jobs_path: Path, manual_path: Path, kept_path: Path) -> list[di
 def read_store(path: Path) -> tuple[dict, dict]:
     """(whole document, its entries), with the journal of paid answers over the file."""
     doc, entries = _read_file(path)
-    paid_journal.overlay(path, entries)
+    paid_journal.overlay(path, entries)  # master: the database's entries replace whatever the frozen file held
     return doc, entries
 
 
 def _read_file(path: Path) -> tuple[dict, dict]:
     """The file alone. A missing file is empty; an unreadable one raises so that nothing is ever written over it."""
-    if not path.exists():
+    flag = paid_journal.master_flag(path)
+    if flag:  # master: the database holds the whole document, the frozen file is never read
+        doc = paid_journal._master().answers_read(path, flag)
+        doc.setdefault("version", 1)
+    elif not path.exists():
         return {"version": 1, "entries": {}}, {}
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    else:
+        doc = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(doc, dict) or not isinstance(doc.get("entries") or {}, dict):
         raise ValueError("fit3.json has an unknown shape")
     doc.setdefault("entries", {})
@@ -328,6 +333,10 @@ def merge_into_store(path: Path, new_entries: dict, replace: set[str] | frozense
     doc, entries = read_store(path)
     added = {k: v for k, v in new_entries.items() if k not in stored or k in replace}
     journal = paid_journal.path_for(path)
+    flag = paid_journal.master_flag(path)
+    if flag:  # master: one transaction (the database snapshot before a Recalculate replaces the file copies)
+        paid_journal._master().answers_put(path, flag, added, extras={"promptVersion": doc.get("promptVersion", fit3.PROMPT_VERSION), "layoutVersion": fit3.LAYOUT_VERSION, "version": doc.get("version", 1)})
+        return len(added)
     if not added and not journal.exists():
         return 0
     if path.exists():

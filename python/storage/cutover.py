@@ -29,6 +29,9 @@ STORES = {
     "job_history": porting.BY_NAME["history"],
     "scored_jobs": porting.BY_NAME["scored"],
     "manual_jobs": porting.BY_NAME["manual"],
+    "paid_fit3": porting.BY_NAME["paid_fit3"],
+    "paid_jobops": porting.BY_NAME["paid_jobops"],
+    "paid_qualification": porting.BY_NAME["paid_qualification"],
 }
 
 
@@ -56,6 +59,9 @@ def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
     if lock is None:
         raise CutoverRefused(pipeline_lock.BUSY_MESSAGE)
     try:
+        journal = store.source_path(data_dir).with_name(store.source_path(data_dir).name + ".journal")
+        if name.startswith("paid_") and journal.exists():
+            raise CutoverRefused(f"{journal.name} is a journal of paid answers left by a run that was stopped: finish that step (it folds the journal into the store) before the cutover, so no answer is lost")
         before = _fingerprint(store, data_dir)
         doc, problems = store.read(data_dir)
         if problems:

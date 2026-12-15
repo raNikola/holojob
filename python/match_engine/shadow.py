@@ -131,7 +131,7 @@ class ShadowEngine:
         self.candidate_level = candidate_level
         self.candidate_industries = candidate_industries  # fit3_industry.Industries (table domain ids), read locally from the intelligence (fit3_industry); never sent
         self._fit3_store: dict = {}
-        if self.fit3_path.exists():
+        if self.fit3_path.exists() and not paid_journal.master_flag(self.fit3_path):
             self._fit3_store = (json.loads(self.fit3_path.read_text(encoding="utf-8")) or {}).get("entries") or {}
         paid_journal.overlay(self.fit3_path, self._fit3_store)  # classes a killed run had paid for
         self._fit3_roles = fit3_mod.load_roles() if self._fit3_store else {}

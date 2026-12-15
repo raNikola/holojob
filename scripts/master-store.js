@@ -179,3 +179,19 @@ export function jobsFileMtime(file) {
   }
   return latest
 }
+
+// --- the paid-answer caches (stage 5, master): fit3, jobops-fit, qualification ----------------------------------------------------------------------------
+
+const PAID_FEATURE = { paid_fit3: 'fit3', paid_jobops: 'jobops_fit', paid_qualification: 'qualification' }
+
+/** The cache document as the file held it (`entries` and the other top-level keys), from the database. null when the store holds nothing. */
+export function readPaidDocument(root, flag) {
+  const db = openStoreDb(dataDirOf(root))
+  const entries = rows(db, 'SELECT answer_key, answer_json FROM paid_answers WHERE feature = ? ORDER BY rowid', PAID_FEATURE[flag])
+  const docs = rows(db, 'SELECT key, value_json FROM store_docs WHERE store = ? ORDER BY rowid', flag)
+  if (entries.length === 0 && docs.length === 0) return null
+  const doc = {}
+  for (const { key, value_json: value } of docs) doc[key] = JSON.parse(value)
+  doc.entries = Object.fromEntries(entries.map((r) => [r.answer_key, JSON.parse(r.answer_json)]))
+  return doc
+}

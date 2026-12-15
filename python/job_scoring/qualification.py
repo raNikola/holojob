@@ -331,7 +331,7 @@ def store_path() -> Path:
 def read_store(path: Path) -> dict:
     """{key: entry}: the file with the journal of paid answers over it. Missing = empty; an unknown shape raises so nothing is written over it."""
     import paid_journal
-    doc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    doc = {} if paid_journal.master_flag(path) else json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}  # master: the database answers, never the frozen file
     if not isinstance(doc, dict) or not isinstance(doc.get("entries") or {}, dict):
         raise ValueError(f"{path.name} has an unknown shape")
     return paid_journal.overlay(path, doc.get("entries") or {})
@@ -340,6 +340,10 @@ def read_store(path: Path) -> dict:
 def write_store(path: Path, entries: dict) -> None:
     import paid_journal
     from atomic_write import write_private_text
+    flag = paid_journal.master_flag(path)
+    if flag:
+        paid_journal._master().answers_put(path, flag, entries, extras={"version": 1})
+        return
     write_private_text(path, json.dumps({"version": 1, "entries": entries}, ensure_ascii=False))
     paid_journal.clear(paid_journal.path_for(path))
 
