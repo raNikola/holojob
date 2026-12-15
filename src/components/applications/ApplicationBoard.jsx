@@ -9,6 +9,7 @@ import Badge from '../ui/Badge'
 import { AD_CLOSED_NOTE } from '../../modules/jobs/jobHistory'
 import { Notify } from '../../context/ToastContext'
 import ClosedList from './ClosedList'
+import CardIconButton from './CardIconButton'
 import SegmentedControl from '../ui/SegmentedControl'
 import FollowUpNotice from './FollowUpNotice'
 import InterviewRoundDialog from './InterviewRoundDialog'
@@ -34,18 +35,15 @@ function Card({ card, settings, busy, error, adClosed, onOpen, onReminder, onAdd
           <span className="block text-stone-600 dark:text-stone-400">{card.title || '—'}</span>
         </button>
         {hasReminder(card) && (
-          <button
-            type="button"
+          <CardIconButton
+            icon={Bell}
+            tone="amber"
+            label="Reminder"
+            detail={reminderReason(card.next)}
             data-reminder-for={card.appId}
             disabled={busy}
             onClick={() => onReminder(card)}
-            aria-label={`Reminder for ${card.company || 'application'}: ${reminderReason(card.next)}`}
-            title={reminderReason(card.next)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-60 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-          >
-            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
-            Reminder
-          </button>
+          />
         )}
       </div>
       {adClosed && <p className="mt-1"><span title={AD_CLOSED_NOTE}><Badge variant="low">Ad closed</Badge></span></p>}

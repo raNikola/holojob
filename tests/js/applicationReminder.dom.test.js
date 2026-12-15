@@ -102,6 +102,20 @@ describe('the reminder button on a card', () => {
     expect(fresh.id).not.toBe(due.id)
   })
 
+  it('is the bell alone: no text, named "Reminder", and its tooltip carries the reason in the project\'s own (themeable) tooltip', async () => {
+    const due = await apply(7, 10)
+    await act(async () => { root.render(createElement(ApplicationBoard, { onOpenJob: () => true })) })
+    await flush()
+    const bell = document.body.querySelector(`[data-reminder-for="${due.id}"]`)
+    expect(bell.textContent).toBe('')
+    expect(bell.getAttribute('aria-label')).toBe('Reminder')
+    expect(bell.querySelector('svg')).not.toBeNull()
+    expect(bell.hasAttribute('title')).toBe(false)
+    const tip = bell.closest('span').querySelector('[role="tooltip"]')
+    expect(tip.textContent).toContain('Reminder')
+    expect(tip.textContent).toContain('No reply in 10 days')
+  })
+
   it('with the reminders switch off, no card has one', async () => {
     await apply(4, 10)
     const settings = { ...defaultSettings(), followUpReminders: false }

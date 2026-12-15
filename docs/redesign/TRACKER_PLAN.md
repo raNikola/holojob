@@ -928,6 +928,8 @@ are in 1.9:
 - **AI application insights** is on Statistics, after the counts and before the tracker table. Only "Analyze application history" makes the AI call.
 - **One count:** the Jobs badge, Dashboard and Statistics "Follow-ups due" figures come from `nextAction`; nothing on the Applications page counts separately now.
 
+- **Card actions (owner 2026-12-15, built):** the Reminder button is the bell icon alone (`aria-label` and tooltip "Reminder", the reason on a second tooltip line); next to it a Move icon opens the Move dialog (3.2a, below). Both are `CardIconButton.jsx` with the project's own themed tooltip.
+
 ### 3.3 Smallest first slice (S1 + S2, one release)
 
 The apply flow and the migration go to the store. The tracker panel reads and writes through it, with the same
