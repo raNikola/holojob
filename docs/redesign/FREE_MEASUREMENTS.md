@@ -331,3 +331,5 @@ Cross-check against gates.language_text_readable (window / active): English but 
 
 The language and contract-wording readings moved into `python/job_scoring/ad_text_facts.py` (the app stamps them at scoring; this script imports them). No number of section 5 changes: the window still has 182 English, 13 other (fr / es / it / nl) and 3 unclassified of 198; with the profile languages (Serbian and English) the list switch would hide 13 of the 198 window ads, none looked wrongly detected on its ratios; 11 window ads have a generic heading and name a language outside the declared list.
 
+Correction (2026-12-15, later): the language-name matcher read "Danske Bank" as Danish (a `\w*` stem). With whole language words only (`gates.LANGUAGES`), that ad no longer counts: the window figure of 5.4a is 10, not 11. The Active figure (321) was not re-measured and is an upper bound; no other number of section 5 uses the matcher.
+
