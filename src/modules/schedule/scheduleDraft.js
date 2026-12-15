@@ -45,6 +45,7 @@ export function withMonthRule(s, kind, { nth, weekday } = {}) {
   const { every } = s.repeat
   if (kind === 'day') return { ...s, repeat: { type: 'repeat', every, unit: 'month' } }
   const position = weekdayPosition(s.startDate)
+  if (!position) return s
   return { ...s, repeat: { type: 'repeat', every, unit: 'month', on: { type: 'nth', nth: nth ?? (position.nth > 4 ? 'last' : position.nth), weekday: weekday ?? position.weekday } } }
 }
 
@@ -57,6 +58,7 @@ const WEEKDAY_SET = (days) => [...(days ?? [])].sort((a, b) => a - b).join(',')
  *  "Monthly on the last weekday" only when the start date is the last such weekday of its month. */
 export function presetOptions(startDate) {
   const p = weekdayPosition(startDate)
+  if (!p) return [{ id: 'none', label: 'Does not repeat' }, { id: 'daily', label: 'Daily' }, { id: 'weekdays', label: 'Every weekday (Monday to Friday)' }, { id: 'custom', label: 'Custom...' }] // no date yet: only what needs none
   const name = WEEKDAY_NAMES[p.weekday]
   const options = [
     { id: 'none', label: 'Does not repeat' },
@@ -73,6 +75,7 @@ export function presetOptions(startDate) {
 /** Fills the same fields as Custom does. The end is kept for a repeating preset and cleared for "Does not repeat". */
 export function applyPreset(s, id) {
   const p = weekdayPosition(s.startDate)
+  if (!p && !['none', 'daily', 'weekdays'].includes(id)) return s
   const repeat = (extra) => ({ type: 'repeat', every: 1, ...extra })
   switch (id) {
     case 'none': return { ...s, repeat: { type: 'none' }, ends: { type: 'never' } }
@@ -93,6 +96,7 @@ export function presetOf(s) {
   const p = weekdayPosition(s.startDate)
   if (r.every !== 1) return 'custom'
   if (r.unit === 'day') return 'daily'
+  if (!p) return r.unit === 'week' && WEEKDAY_SET(r.weekdays) === WEEKDAY_SET(WORKDAYS) ? 'weekdays' : 'custom'
   if (r.unit === 'week') {
     if (WEEKDAY_SET(r.weekdays) === WEEKDAY_SET(WORKDAYS)) return 'weekdays'
     return WEEKDAY_SET(r.weekdays) === String(p.weekday) ? 'weekly' : 'custom'
@@ -108,7 +112,7 @@ export function presetOf(s) {
 export function withStartDate(s, date, { custom = false } = {}) {
   const before = custom ? 'custom' : presetOf(s)
   const moved = { ...s, startDate: date }
-  if (before === 'custom') return moved
+  if (before === 'custom' || !weekdayPosition(date)) return moved // the field is validated; a half-typed date changes nothing else
   const offered = presetOptions(date).map((o) => o.id)
   const wanted = before === 'monthly-nth' && !offered.includes('monthly-nth') ? 'monthly-last' : before === 'monthly-last' && !offered.includes('monthly-last') ? 'monthly-nth' : before
   return applyPreset(moved, offered.includes(wanted) ? wanted : 'daily')

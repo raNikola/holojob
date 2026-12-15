@@ -169,4 +169,11 @@ describe('the repeat dropdown presets', () => {
     expect(withMonthRule(withMonthRule(monthly, 'nth'), 'day').repeat).toEqual({ type: 'repeat', every: 1, unit: 'month' })
     expect(withRepeat(withMonthRule(monthly, 'nth'), 'week').repeat.on).toBeUndefined() // leaving month drops the rule
   })
+  it('a cleared or half-typed start date does not break the presets; the date field is what reports it', () => {
+    const s = base({ startDate: '2026-12-16' })
+    expect(presetOptions('').map((o) => o.id)).toEqual(['none', 'daily', 'weekdays', 'custom'])
+    expect(withStartDate(applyPreset(s, 'weekly'), '').repeat.weekdays).toEqual([3])
+    expect(applyPreset({ ...s, startDate: '' }, 'weekly')).toEqual({ ...s, startDate: '' })
+    expect(validateSchedule({ ...s, startDate: '' }).errors.startDate).toBeTruthy()
+  })
 })

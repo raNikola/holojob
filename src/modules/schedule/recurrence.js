@@ -66,9 +66,10 @@ export function nthWeekdayOfMonth(y, mo, weekday, nth) {
   return first + 7 * (nth - 1)
 }
 
-/** Where a date falls in its month by weekday: { weekday, nth (1 to 5), isLast }. A 5th weekday is always also the last. */
+/** Where a date falls in its month by weekday: { weekday, nth (1 to 5), isLast, day }, or null for a text that is no date. A 5th weekday is always also the last. */
 export function weekdayPosition(date) {
   const d = parseDate(date)
+  if (!d) return null
   const weekday = new Date(Date.UTC(d.y, d.mo - 1, d.d)).getUTCDay()
   return { weekday, nth: Math.ceil(d.d / 7), isLast: d.d + 7 > daysInMonth(d.y, d.mo), day: d.d }
 }

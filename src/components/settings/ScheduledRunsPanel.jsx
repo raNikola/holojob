@@ -4,6 +4,7 @@ import Card from '../ui/Card'
 import Button from '../ui/Button'
 import Badge from '../ui/Badge'
 import Alert from '../ui/Alert'
+import Modal from '../ui/Modal'
 import { Notify } from '../../context/ToastContext'
 import { loadGateUsage } from '../../modules/ai/gateClient'
 import { fetchSchedules, saveSchedules } from '../../modules/schedule/scheduleClient'
@@ -126,7 +127,7 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
               <div className="space-y-2" role="radiogroup" aria-label="Monthly on">
                 <label className="flex items-center gap-2 text-sm">
                   <input type="radio" name="sched-month" checked={monthRule === 'day'} disabled={disabled} onChange={() => onChange(withMonthRule(draft, 'day'))} />
-                  On day {position.day}
+                  On day {position?.day ?? 'N'}
                 </label>
                 <p className={`${HINT} !mt-0 pl-6`}>A month without that day is skipped.</p>
                 <label className="flex flex-wrap items-center gap-2 text-sm">
@@ -196,7 +197,7 @@ export default function ScheduledRunsPanel() {
   const [server, setServer] = useState(null)
   const [opened] = useState(() => Date.now()) // the clock until the server's own time arrives
   const [drafts, setDrafts] = useState([])
-  const [editingKey, setEditingKey] = useState(null)
+  const [editor, setEditor] = useState(null) // the open dialog: { key, isNew, value }; closed by Cancel, Escape or the backdrop with no change
   const [limit, setLimit] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -242,15 +243,15 @@ export default function ScheduledRunsPanel() {
   const total = server ? totalCost(usable, server.costHistory, limit, now, (s) => runtimeOf(s)?.evaluated ?? 0) : null
 
   const update = (key, next) => setDrafts((list) => list.map((s) => (s._key === key ? { ...next, _key: key } : s)))
-  const add = () => {
-    const key = `new-${Date.now()}-${drafts.length}`
-    setDrafts((list) => [...list, { ...blankSchedule(now), _key: key }])
-    setEditingKey(key)
+  const add = () => setEditor({ key: `new-${Date.now()}-${drafts.length}`, isNew: true, value: blankSchedule(now) })
+  const edit = (schedule) => setEditor({ key: schedule._key, isNew: false, value: schedule })
+  // The dialog's Add and Save change the page draft only; nothing is persisted until the page's own Save.
+  const commit = () => {
+    if (!editor) return
+    setDrafts((list) => (editor.isNew ? [...list, { ...editor.value, _key: editor.key }] : list.map((s) => (s._key === editor.key ? { ...editor.value, _key: editor.key } : s))))
+    setEditor(null)
   }
-  const remove = (key) => {
-    setDrafts((list) => list.filter((s) => s._key !== key))
-    if (editingKey === key) setEditingKey(null)
-  }
+  const remove = (key) => setDrafts((list) => list.filter((s) => s._key !== key))
 
   const handleSave = async () => {
     if (!dirty || invalid) return
@@ -264,7 +265,6 @@ export default function ScheduledRunsPanel() {
       return
     }
     setError(null)
-    setEditingKey(null)
     setMessage('Saved. The scheduler uses the new times from now on.')
     if (result.data.overlaps?.length) setOverlapNote(`Two schedules fall at the same moment (${formatInZone(result.data.overlaps[0].at, DEFAULT_ZONE)} is the first). One starts; the other is skipped and Activity says so.`)
     const fresh = await fetchSchedules()
@@ -272,7 +272,6 @@ export default function ScheduledRunsPanel() {
     else await refreshRuntime()
   }
 
-  const editing = drafts.find((s) => s._key === editingKey) ?? null
 
   return (
     <Card title="Scheduled runs" description="Runs started for you at set times while Holojob is running. A run that cannot start (another run is active, or the paid budget is used up) is skipped, never queued, and Activity shows why.">
@@ -313,8 +312,8 @@ export default function ScheduledRunsPanel() {
                         </td>
                         <td className="py-2 text-right">
                           <div className="flex flex-wrap justify-end gap-1">
-                            <Button variant="ghost" onClick={() => setEditingKey(editingKey === s._key ? null : s._key)} aria-expanded={editingKey === s._key}>Edit</Button>
-                            <Button variant="ghost" onClick={() => remove(s._key)} aria-label={`Remove schedule ${scheduleTitle(s)}`}>Remove schedule</Button>
+                            <Button variant="ghost" onClick={() => edit(s)} aria-label="Edit schedule">Edit</Button>
+                            <Button variant="ghost" onClick={() => remove(s._key)} aria-label="Remove schedule">Remove schedule</Button>
                           </div>
                         </td>
                       </tr>
@@ -325,12 +324,15 @@ export default function ScheduledRunsPanel() {
             </div>
           )}
 
-          {editing && (
-            <div className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
-              <h4 className="mb-3 font-display text-base font-semibold">{editing.id ? 'Edit schedule' : 'New schedule'}</h4>
-              <ScheduleForm draft={editing} onChange={(next) => update(editing._key, next)} errors={problems[drafts.indexOf(editing)]} runtime={runtimeOf(editing)} costHistory={server.costHistory} now={now} disabled={busy} />
-              <div className="mt-3"><Button variant="secondary" onClick={() => setEditingKey(null)}>Done</Button></div>
-            </div>
+          {editor && (
+            <Modal labelledBy="schedule-dialog-title" onClose={() => setEditor(null)} closeLabel="Cancel" className="rounded-xl border border-stone-200 bg-white p-5 shadow-xl dark:border-stone-700 dark:bg-stone-900 sm:max-w-2xl">
+              <h4 id="schedule-dialog-title" className="mb-4 font-display text-lg font-semibold">{editor.isNew ? 'Add schedule' : 'Edit schedule'}</h4>
+              <ScheduleForm draft={editor.value} onChange={(value) => setEditor({ ...editor, value })} errors={validateSchedule(editor.value).errors} runtime={editor.isNew ? null : runtimeOf(editor.value)} costHistory={server.costHistory} now={now} />
+              <div className="mt-5 flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setEditor(null)}>Cancel</Button>
+                <Button onClick={commit} disabled={!validateSchedule(editor.value).ok}>{editor.isNew ? 'Add' : 'Save'}</Button>
+              </div>
+            </Modal>
           )}
 
           <div><Button variant="secondary" onClick={add} disabled={busy}>Add schedule</Button></div>
