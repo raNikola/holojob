@@ -254,7 +254,7 @@ def test_the_last_answer_for_a_competency_wins(tmp_path):
 
 
 def test_the_store_lives_with_the_git_ignored_profile():
-    assert confirmed_facts.CONFIRMED_FACTS_PATH == ROOT / "data" / "profile" / "confirmed-facts.json"
+    assert confirmed_facts.CONFIRMED_FACTS_PATH == confirmed_facts.DATA_DIR / "profile" / "confirmed-facts.json"
 
 
 def test_role_family_comes_from_the_intelligence_and_moves_the_profile_version():

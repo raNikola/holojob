@@ -228,6 +228,7 @@ def test_rescrape_builds_the_ids_once_and_passes_them_to_the_backlog_pass_only(m
     job_history.save(job_history.ledger_path(jobs / "discovered_jobs.json"), ledger)
     (jobs / "discovered_jobs.json").write_text(json.dumps({"jobs": []}))
     monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
+    monkeypatch.setenv("HOLOJOB_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(backlog_rows, "active_rows", lambda root=None, runner=None: [active("a"), active("b")])
     ai_gate.save_settings({"runLimitUsd": 0.5, "runLimitAds": 10}, confirm=True)
     record = {"startedAt": "2026-11-28T10:00:00+00:00", "issues": []}

@@ -19,6 +19,7 @@ hand edit can never put a wrong fact in front of the scorer.
 
 from __future__ import annotations
 
+import os
 import json
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -28,7 +29,8 @@ from typing import TypedDict
 from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic
 
 ROOT = Path(__file__).resolve().parents[2]
-CONFIRMED_FACTS_PATH = ROOT / "data" / "profile" / "confirmed-facts.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+CONFIRMED_FACTS_PATH = DATA_DIR / "profile" / "confirmed-facts.json"
 STORE_VERSION = 2
 ANSWERS = ("yes", "partly", "no", "unknown")
 VIAS = ("queue", "edit", "revoke", "conflict", "cv_confirm")

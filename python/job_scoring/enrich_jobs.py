@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -77,8 +78,8 @@ from llm_client import (  # noqa: E402
 import ai_gate  # noqa: E402 (on the path through llm_client)
 import ai_selection  # noqa: E402 (same)
 
-JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
-INTELLIGENCE_PATH = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
+JOBS_PATH = DATA_DIR / "jobs" / "discovered_jobs.json"
+INTELLIGENCE_PATH = DATA_DIR / "intelligence" / "candidate-intelligence.json"
 
 # PROMPT_VERSION, MAX_DESCRIPTION_CHARS and the fingerprint live in
 # job_fingerprint.py: the job history ledger uses the same fingerprint.

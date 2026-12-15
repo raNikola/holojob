@@ -793,10 +793,10 @@ def test_recovery_import_of_a_staged_run_whose_import_never_happened(tmp_path, m
     assert discover(root, monkeypatch, {"greenhouse": Prov([canon(1)])}) == 0
     import run_discovery
 
-    monkeypatch.setattr(run_discovery.importer, "import_staged_run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("killed")))
-    with pytest.raises(RuntimeError):
-        discover(root, monkeypatch, {"greenhouse": Prov([canon(1), canon(2)])})
-    monkeypatch.undo()
+    with monkeypatch.context() as killed:  # not monkeypatch.undo(): that would also undo the isolation fixtures (see conftest.py)
+        killed.setattr(run_discovery.importer, "import_staged_run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("killed")))
+        with pytest.raises(RuntimeError):
+            discover(root, killed, {"greenhouse": Prov([canon(1), canon(2)])})
     stranded = latest(root)
     assert not staging.is_imported(root, stranded)
     assert load(root, "job_history.json")["lastImport"]["runId"] != stranded

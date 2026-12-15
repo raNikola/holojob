@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for _sub in ("llm", "job_scoring"):
     if str(ROOT / "python" / _sub) not in sys.path:
         sys.path.insert(0, str(ROOT / "python" / _sub))
@@ -37,8 +38,8 @@ FEATURE = "competency-grouping"
 PROMPT_VERSION = "g1"
 BATCH_SIZE = 150  # A6
 MAX_USD = 0.10  # A6
-CACHE_PATH = ROOT / "data" / "cache" / "competency-grouping.json"
-JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
+CACHE_PATH = DATA_DIR / "cache" / "competency-grouping.json"
+JOBS_PATH = DATA_DIR / "jobs" / "discovered_jobs.json"
 UPPER_CHARS_PER_TOKEN = 3.0  # over-counts on purpose
 OUTPUT_TOKENS_PER_TEXT = 60  # worst case of one answer: index, "group: <short label>", confidence
 

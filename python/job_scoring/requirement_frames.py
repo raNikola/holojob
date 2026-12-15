@@ -19,6 +19,7 @@ an earlier prompt, is the fallback for that (previous_for).
 
 from __future__ import annotations
 
+import os
 import hashlib
 import json
 from pathlib import Path
@@ -27,7 +28,8 @@ from atomic_write import write_private_text
 from job_fingerprint import MAX_DESCRIPTION_CHARS
 
 ROOT = Path(__file__).resolve().parents[2]
-FRAMES_PATH = ROOT / "data" / "cache" / "requirement-frames.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+FRAMES_PATH = DATA_DIR / "cache" / "requirement-frames.json"
 FRAME_FIELDS = ("id", "text", "kind", "importance")
 
 

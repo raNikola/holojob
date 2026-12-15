@@ -30,6 +30,7 @@ No tolerance is asserted here; the thresholds are printed for comparison.
 
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -39,6 +40,7 @@ from fractions import Fraction
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 if str(ROOT / "python") not in sys.path:
     sys.path.insert(0, str(ROOT / "python"))
 
@@ -63,7 +65,7 @@ from match_engine.fit import score  # noqa: E402
 from match_engine.gates import gate_results  # noqa: E402
 from match_engine.matcher import match_posting, posting_from_job  # noqa: E402
 
-CACHE_PATH = ROOT / "data" / "cache" / "engine-stability.json"
+CACHE_PATH = DATA_DIR / "cache" / "engine-stability.json"
 RUNS = 3
 # ROADMAP.md, Phase 1 acceptance: Stability.
 MIN_OVERLAP = Fraction(9, 10)

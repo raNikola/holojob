@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -12,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -46,11 +48,11 @@ from match_engine import fit3 as fit3_levels, fit3_industry, shadow  # noqa: E40
 from job_discovery import all_ads  # noqa: E402
 from redact import identity_of  # noqa: E402 (on the path through llm_enhancer)
 
-INTELLIGENCE_PATH = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
-JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
-OUTPUT_PATH = ROOT / "data" / "jobs" / "scored_jobs.json"
-FIT_CACHE_PATH = ROOT / "data" / "cache" / "llm_fit.json"
-PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
+INTELLIGENCE_PATH = DATA_DIR / "intelligence" / "candidate-intelligence.json"
+JOBS_PATH = DATA_DIR / "jobs" / "discovered_jobs.json"
+OUTPUT_PATH = DATA_DIR / "jobs" / "scored_jobs.json"
+FIT_CACHE_PATH = DATA_DIR / "cache" / "llm_fit.json"
+PROFILE_PATH = DATA_DIR / "profile" / "candidate-profile.json"
 
 # Providers that answer from this machine; every other one is a remote service.
 LOCAL_PROVIDERS = {"ollama"}

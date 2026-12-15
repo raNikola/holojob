@@ -46,6 +46,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for sub in ("cv_analysis", "llm", "job_scoring", "job_discovery"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
@@ -202,7 +203,7 @@ def stamp(rows: list[dict], ctx: Context, entries: dict) -> dict[str, int]:
     return counts
 
 
-PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
+PROFILE_PATH = DATA_DIR / "profile" / "candidate-profile.json"
 
 
 def stamp_quietly(rows: list[dict], intelligence: dict, profile: dict | None = None) -> dict | None:

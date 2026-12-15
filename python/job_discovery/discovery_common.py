@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-INTELLIGENCE_PATH = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+INTELLIGENCE_PATH = DATA_DIR / "intelligence" / "candidate-intelligence.json"
 
 
 def load_intelligence(path: Path | None = None) -> dict:

@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 PY = ROOT / "python"
 sys.path.insert(0, str(PY / "job_scoring"))
 from atomic_write import write_private_text  # noqa: E402
@@ -41,7 +42,7 @@ import pipeline_lock  # noqa: E402
 import view_guard  # noqa: E402
 from work_authorization import outside_allowed_before_enrichment  # noqa: E402
 import regional_scoring  # noqa: E402
-DATA = ROOT / "data"
+DATA = DATA_DIR
 INTELLIGENCE = DATA / "intelligence" / "candidate-intelligence.json"
 DISCOVERED = DATA / "jobs" / "discovered_jobs.json"
 SCORED = DATA / "jobs" / "scored_jobs.json"

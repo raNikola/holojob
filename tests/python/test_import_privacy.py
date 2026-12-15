@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -83,12 +84,13 @@ def test_a_crash_inside_the_parser_is_a_fixed_code_not_the_exception(tmp_path):
 
 
 def test_a_successful_parse_writes_nothing_and_logs_nothing(tmp_path):
-    before = sorted(p.name for p in ROOT.joinpath("data").rglob("*") if p.is_file()) if (ROOT / "data").exists() else []
+    data = Path(os.environ["HOLOJOB_DATA_DIR"])  # the test's own data folder: the real one is off limits to a test
+    before = sorted(str(p.relative_to(data)) for p in data.rglob("*") if p.is_file())
     done = _run(json.dumps({"text": CV, "source": "paste"}))
     out = json.loads(done.stdout)
     assert out["ok"] is True and out["draft"]["version"] == 1 and out["draft"]["parserVersion"] == "text-1"
     assert done.stderr == ""
-    after = sorted(p.name for p in ROOT.joinpath("data").rglob("*") if p.is_file()) if (ROOT / "data").exists() else []
+    after = sorted(str(p.relative_to(data)) for p in data.rglob("*") if p.is_file())
     assert before == after
     # The identifiers live in their own fields; the free text fields never carry them.
     draft = out["draft"]

@@ -25,6 +25,7 @@ def hand(job_id, text="Own the roadmap with engineering."):
 
 def test_the_first_pass_takes_a_hand_entered_protected_ad_even_when_it_already_has_a_score(tmp_path, monkeypatch):
     monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
+    monkeypatch.setenv("HOLOJOB_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(jobops_fit, "read_store", lambda path: {"k1": {"jobId": HAND}, "k2": {"jobId": "found-scored"}})
     budget = object.__new__(run_rescrape.PaidBudget)
     budget.rb, budget.active_ok, budget.protected = run_budget, True, set()

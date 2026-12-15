@@ -19,6 +19,7 @@ A 2.0 number is never ranked with a 1.x number: rank() refuses a mixed list.
 
 from __future__ import annotations
 
+import os
 import json
 import re
 from fractions import Fraction
@@ -35,7 +36,8 @@ from .verify import CONTRADICTED, NOT_EVIDENCED
 SCORING_VERSION = "2.0"
 NOT_EVIDENCED_WEIGHT = PARTIAL_FACTOR  # V1's w, see the module docstring
 ROOT = Path(__file__).resolve().parents[2]
-LEARNED_ALIASES_PATH = ROOT / "data" / "competency-aliases.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+LEARNED_ALIASES_PATH = DATA_DIR / "competency-aliases.json"
 _IMPORTANCE_RANK = {"must": 2, "preferred": 1, "nice": 0}
 
 # Boilerplate wrapped around a requirement, stripped for one more alias try. Fixed before any measurement; a longer lead-in first.

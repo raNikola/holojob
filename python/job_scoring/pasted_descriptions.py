@@ -10,6 +10,7 @@ is never logged or echoed: errors carry a field name only.
 
 from __future__ import annotations
 
+import os
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +19,8 @@ from atomic_write import write_private_text
 from description_overlay import JOB_ID, SOURCE, SOURCES, effective, kind, kind as _kind, load as _load_overlay  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
-PASTED_PATH = ROOT / "data" / "jobs" / "pasted_descriptions.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+PASTED_PATH = DATA_DIR / "jobs" / "pasted_descriptions.json"
 MAX_TEXT = 200_000
 MIN_TEXT = 40  # a few words is not an ad
 FILE_MODE = 0o600

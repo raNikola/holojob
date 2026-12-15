@@ -20,6 +20,7 @@ A missing file is an empty enrichment. A malformed entry is dropped on read.
 
 from __future__ import annotations
 
+import os
 import json
 from pathlib import Path
 
@@ -27,7 +28,8 @@ from atomic_write import PRIVATE_FILE_MODE
 from auto_backup import write_text_with_backup
 
 ROOT = Path(__file__).resolve().parents[2]
-ENRICHMENT_PATH = ROOT / "data" / "profile-enrichment.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+ENRICHMENT_PATH = DATA_DIR / "profile-enrichment.json"
 VERSION = 1
 SOURCES = ("CV", "owner-confirmed")
 STANCES = ("direct", "none", "limited")

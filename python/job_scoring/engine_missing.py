@@ -25,6 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for sub in ("cv_analysis", "llm", "job_scoring"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
@@ -42,7 +43,7 @@ from job_fingerprint import job_fingerprint  # noqa: E402
 from llm_client import GuardrailRefused, LlmUnavailable, complete_json, preflight, service_tier_for  # noqa: E402
 from match_engine import matcher, shadow  # noqa: E402
 
-JOBS_PATH = ROOT / "data" / "jobs" / "scored_jobs.json"
+JOBS_PATH = DATA_DIR / "jobs" / "scored_jobs.json"
 
 
 class Captured(LlmUnavailable):

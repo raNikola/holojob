@@ -13,6 +13,7 @@ Prints counts only.
 
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import shutil
@@ -21,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 sys.path.insert(0, str(HERE))
 sys.path.append(str(ROOT / "python"))
 
@@ -29,8 +31,8 @@ import pipeline_lock  # noqa: E402
 import view_guard  # noqa: E402
 from atomic_write import PRIVATE_FILE_MODE, make_private_dirs  # noqa: E402
 
-JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
-BACKUP_DIR = ROOT / "data" / "backups"
+JOBS_PATH = DATA_DIR / "jobs" / "discovered_jobs.json"
+BACKUP_DIR = DATA_DIR / "backups"
 
 
 def restore(ledger: dict, provider: str, from_run: str, *, apply: bool = True) -> list[str]:

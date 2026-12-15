@@ -202,12 +202,12 @@ def test_the_dropped_ads_of_a_cancelled_run_are_saved_once_and_never_as_an_appli
 def test_a_cancelled_run_whose_dropped_ads_could_not_be_saved_waits_and_a_backfill_saves_it_once(tmp_path, monkeypatch):
     good_run(tmp_path, monkeypatch, "a", day(0), ads=(JOB,))
     other = dropped_ad({**ad(7), "jobId": "dropped-7", "jobUrl": "https://x.example/7"}, "title_not_matched", "e")
-    monkeypatch.setattr(filtered_ads, "record_run", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
-    staged(tmp_path, monkeypatch, "b", day(10), {"jobspy": ([NEW], GOOD, [other])})
-    staging.mark_cancelled(tmp_path, "b")
-    assert any("not recorded" in w for w in importer.import_staged_run(tmp_path, "b").warnings)
-    assert filtered_ads.unrecorded(tmp_path) == {"b"}, "it is kept out of pruning until its dropped ads are saved"
-    monkeypatch.undo()
+    with monkeypatch.context() as failing:  # not monkeypatch.undo(): that would also undo the isolation fixtures (see conftest.py)
+        failing.setattr(filtered_ads, "record_run", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+        staged(tmp_path, failing, "b", day(10), {"jobspy": ([NEW], GOOD, [other])})
+        staging.mark_cancelled(tmp_path, "b")
+        assert any("not recorded" in w for w in importer.import_staged_run(tmp_path, "b").warnings)
+        assert filtered_ads.unrecorded(tmp_path) == {"b"}, "it is kept out of pruning until its dropped ads are saved"
     for _ in range(2):
         assert import_run.main(["--backfill-filtered"], root=tmp_path) == 0
     store = filtered_ads.load(tmp_path)

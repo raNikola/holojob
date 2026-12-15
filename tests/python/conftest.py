@@ -1,5 +1,7 @@
 """Pytest path setup for Holojob Python modules."""
 
+import contextlib
+import os
 import sys
 from pathlib import Path
 
@@ -8,6 +10,20 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 import real_data_guard  # noqa: E402
+
+real_data_guard.install()  # from here on, any access to the real data folder raises (see real_data_guard.py)
+
+# Module-level path constants (`KEPT_PATH = DATA / "jobs" / ...`) are fixed when a module is imported, before any fixture runs. So the
+# session already has a data folder of its own at import time (one per xdist worker); each test then gets a fresh one on top (below).
+import atexit  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+
+_SESSION_DATA = tempfile.mkdtemp(prefix="holojob-test-data-")
+os.environ["HOLOJOB_DATA_DIR"] = _SESSION_DATA
+atexit.register(shutil.rmtree, _SESSION_DATA, ignore_errors=True)
+
+DATA_SKELETON = ("profile", "intelligence", "jobs", "config", "analytics", "ai", "cache", "applications")
 
 
 def pytest_sessionstart(session):
@@ -141,6 +157,64 @@ def _secret_store_in_tmp(tmp_path, monkeypatch):
     import secret_store
 
     monkeypatch.setattr(secret_store, "_masked", set())
+
+
+class _ScopedMonkeyPatch(pytest.MonkeyPatch):
+    """`undo()` here would also undo every isolation fixture below (the temp data folder, the pipeline lock, the run log): the rest of
+    the test then took the REAL pipeline lock and wrote the real run log. Two xdist workers did that at once, and the loser failed with
+    "A job run is in progress": the two flaky tests of TECH_DEBT TD-06. A test that wants to take back its own patches uses
+    `with monkeypatch.context() as patch:`."""
+
+    @contextlib.contextmanager
+    def context(self):
+        patch = pytest.MonkeyPatch()  # a plain one: its own undo() is the whole point of `context()`
+        try:
+            yield patch
+        finally:
+            patch.undo()
+
+    def undo(self):
+        if getattr(self, "_teardown", False):
+            return super().undo()
+        raise AssertionError("monkeypatch.undo() also undoes the isolation fixtures; use `with monkeypatch.context() as patch:` for patches a test takes back")
+
+
+@pytest.fixture
+def monkeypatch():
+    patch = _ScopedMonkeyPatch()
+    yield patch
+    patch._teardown = True
+    patch.undo()
+
+
+@pytest.fixture(autouse=True)
+def holojob_data_dir(tmp_path_factory, monkeypatch):
+    """Each test gets its own, empty data folder (synthetic content only: `seed_synthetic_data` copies the tracked examples) and the
+    code is told to use it. Nothing in a test may resolve to the real data/: the audit hook refuses it, and a refusal that the code
+    swallowed (`except Exception: pass`) still fails the test here, at teardown."""
+    data = tmp_path_factory.mktemp("holojob-data")
+    for name in DATA_SKELETON:
+        (data / name).mkdir(mode=0o700)
+    monkeypatch.setenv("HOLOJOB_DATA_DIR", str(data))
+    monkeypatch.setenv("HOLOJOB_CONFIG_DIR", str(data / "config"))  # an import that set it to the real folder once leaked into every later test of the worker
+    # A Python process the test starts gets the same guard (tests/python/guard_site/sitecustomize.py).
+    monkeypatch.setenv("HOLOJOB_TEST_GUARD", "1")
+    guard_site = str(Path(__file__).resolve().parent / "guard_site")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [guard_site, os.environ.get("PYTHONPATH")])))
+    before = len(real_data_guard.VIOLATIONS)
+    yield data
+    swallowed = real_data_guard.VIOLATIONS[before:]
+    assert not swallowed, f"this test reached the real data folder (a refusal was swallowed by the code): {swallowed}"
+
+
+def seed_synthetic_data(data: Path) -> None:
+    """The tracked, synthetic examples (data/examples) under the names the code reads. Never copies anything else."""
+    import shutil
+
+    examples = ROOT / "data" / "examples"
+    shutil.copyfile(examples / "candidate-profile.example.json", data / "profile" / "candidate-profile.json")
+    shutil.copyfile(examples / "candidate-intelligence.example.json", data / "intelligence" / "candidate-intelligence.json")
+    shutil.copyfile(examples / "scored_jobs.example.json", data / "jobs" / "scored_jobs.json")
 
 
 def fail_replacing(monkeypatch, target):

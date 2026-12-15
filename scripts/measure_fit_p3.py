@@ -46,8 +46,12 @@ SCORED = REAL_DATA / "jobs" / "scored_jobs.json"
 EVAL_DIR = Path.home() / "holojob-eval"
 STANDARD = "standard"
 # The real Settings, AI ledger (limits) and key store, wherever this runs (a worktree has no data/): a run must never start a ledger of its own.
-for _env, _dir in (("HOLOJOB_CONFIG_DIR", "config"), ("HOLOJOB_AI_DIR", "ai"), ("HOLOJOB_SECRETS_DIR", "secrets")):
-    os.environ.setdefault(_env, str(REAL_DATA / _dir))
+
+
+def use_real_settings() -> None:
+    """Called by main(), never at import: an import that sets these variables points every later test of the process at the real data/."""
+    for env, folder in (("HOLOJOB_CONFIG_DIR", "config"), ("HOLOJOB_AI_DIR", "ai"), ("HOLOJOB_SECRETS_DIR", "secrets")):
+        os.environ.setdefault(env, str(REAL_DATA / folder))
 
 
 def experiment_dir(path: Path) -> Path:
@@ -739,6 +743,7 @@ def cmd_share(args) -> int:
 
 
 def main() -> int:
+    use_real_settings()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze")

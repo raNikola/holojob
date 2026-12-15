@@ -51,7 +51,8 @@ from .gates import CHEAP_GATES, PASS, cheap_gate_report, gate_results
 from .matcher import EVIDENCE_FIELDS, cache_key, match_posting, overlay_answers, posting_from_job, requirements_hash
 
 ROOT = Path(__file__).resolve().parents[2]
-CACHE_PATH = ROOT / "data" / "cache" / "engine.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+CACHE_PATH = DATA_DIR / "cache" / "engine.json"
 SHADOW_ENV = "HOLOJOB_ENGINE_SHADOW"
 # Off by default: per-ad evidence selection (evidence_select.py) changes what the matcher is sent.
 SELECT_ENV = "HOLOJOB_ENGINE_EVIDENCE_SELECT"

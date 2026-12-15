@@ -9,6 +9,7 @@ that reaches the provider, and the same text is what --preview returns.
 
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -16,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for sub in ("cv_analysis", "job_scoring"):
     path = str(ROOT / "python" / sub)
     if path not in sys.path:
@@ -27,7 +29,7 @@ from llm_client import LlmRefused, LlmUnavailable, active_provider, complete_jso
 import ai_gate  # noqa: E402 (on the path through llm_client)
 from redact import redact_cv_text  # noqa: E402
 
-CACHE_PATH = ROOT / "data" / "cache" / "cv_analysis.json"
+CACHE_PATH = DATA_DIR / "cache" / "cv_analysis.json"
 LOCAL_PROVIDERS = {"ollama"}
 SENT = ["the CV text, with the items below removed"]
 NEVER_SENT = ["name", "e-mail addresses", "phone numbers", "links", "the rest of your profile", "questionnaire answers", "salary"]

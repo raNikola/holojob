@@ -32,7 +32,8 @@ except ModuleNotFoundError:  # loaded by path from the discovery side, which mus
     PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic = _atomic.PRIVATE_FILE_MODE, _atomic.make_private_dirs, _atomic.write_text_atomic
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA_ROOT = ROOT / "data"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+DATA_ROOT = DATA_DIR
 # The four owner files, then the three config files of 2026-12-02 (data/config/: sources.json, watchlist.json, regional-rules.json).
 AUTO_BACKUP_FILES = ("candidate-intelligence.json", "candidate-profile.json", "profile-enrichment.json", "scored_jobs.json",
                      "sources.json", "watchlist.json", "regional-rules.json")

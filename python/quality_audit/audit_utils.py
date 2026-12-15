@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import json
 import re
 from datetime import datetime, timezone
@@ -10,13 +11,14 @@ from typing import Any
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 
-PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
-INTELLIGENCE_PATH = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
-DISCOVERED_JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
-SCORED_JOBS_PATH = ROOT / "data" / "jobs" / "scored_jobs.json"
-RESUMES_ROOT = ROOT / "data" / "resumes"
-AUDITS_ROOT = ROOT / "data" / "audits"
+PROFILE_PATH = DATA_DIR / "profile" / "candidate-profile.json"
+INTELLIGENCE_PATH = DATA_DIR / "intelligence" / "candidate-intelligence.json"
+DISCOVERED_JOBS_PATH = DATA_DIR / "jobs" / "discovered_jobs.json"
+SCORED_JOBS_PATH = DATA_DIR / "jobs" / "scored_jobs.json"
+RESUMES_ROOT = DATA_DIR / "resumes"
+AUDITS_ROOT = DATA_DIR / "audits"
 
 SUSPICIOUS_COMPANY = re.compile(
     r"^(test|unknown|n/?a|tbd|company|acme|sample|lorem)\b",

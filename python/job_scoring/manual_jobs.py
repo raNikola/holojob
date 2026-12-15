@@ -14,6 +14,7 @@ set it (`sanitize`), and it stays while the title, company and description are t
 
 from __future__ import annotations
 
+import os
 import json
 import posixpath
 import re
@@ -25,7 +26,8 @@ from atomic_write import write_private_text
 from job_fingerprint import job_fingerprint
 
 ROOT = Path(__file__).resolve().parents[2]
-MANUAL_PATH = ROOT / "data" / "jobs" / "manual_jobs.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+MANUAL_PATH = DATA_DIR / "jobs" / "manual_jobs.json"
 
 JOB_ID = re.compile(r"^manual-[0-9a-f-]{36}$")
 MAX_TEXT = 200_000

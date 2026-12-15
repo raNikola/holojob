@@ -38,8 +38,12 @@ EVAL_SET = REAL_DATA / "calibration" / "stage-a" / "eval-set.json"
 APPLICATIONS = REAL_DATA / "applications" / "applications.json"
 EVAL_DIR = Path.home() / "holojob-eval"
 # The real Settings, AI selection, ledger and key store wherever the code runs from (a worktree has no data/); same as measure_fit_p3.py.
-for _env, _dir in (("HOLOJOB_CONFIG_DIR", "config"), ("HOLOJOB_AI_DIR", "ai"), ("HOLOJOB_SECRETS_DIR", "secrets")):
-    os.environ.setdefault(_env, str(REAL_DATA / _dir))
+
+
+def use_real_settings() -> None:
+    """Called by main(), never at import: an import that sets these variables points every later test of the process at the real data/."""
+    for env, folder in (("HOLOJOB_CONFIG_DIR", "config"), ("HOLOJOB_AI_DIR", "ai"), ("HOLOJOB_SECRETS_DIR", "secrets")):
+        os.environ.setdefault(env, str(REAL_DATA / folder))
 
 
 def refuse_real(path: Path) -> Path:
@@ -287,6 +291,7 @@ def cmd_evaluate(args) -> int:
 
 
 def main(argv=None) -> int:
+    use_real_settings()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("summary", "estimate", "run"):

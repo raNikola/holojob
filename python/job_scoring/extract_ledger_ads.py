@@ -13,6 +13,7 @@ counts and ids only.
 
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import shutil
@@ -23,6 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for sub in ("cv_analysis", "llm", "job_scoring"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
@@ -41,7 +43,7 @@ from atomic_write import PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, make_private_dirs 
 from llm_client import GuardrailRefused, LlmRefused, LlmUnavailable, active_provider, preflight  # noqa: E402
 
 JOBS_PATH = ej.JOBS_PATH
-BACKUP_DIR = ROOT / "data" / "backups"
+BACKUP_DIR = DATA_DIR / "backups"
 
 
 def pending_of(ledger: dict, ids: set[str], overlay: dict | None = None) -> tuple[list[dict], dict]:

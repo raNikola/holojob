@@ -623,13 +623,14 @@ def scratch(tmp_path):
         proc = subprocess.Popen(
             [sys.executable, str(tmp_path / "driver.py"), "start", "--run-id", run_id, "--providers", "slowtest"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-            env={**os.environ, "SLOW_MARKS": str(marks), "HOLOJOB_CANCEL_GRACE_SECONDS": "1", **env},
+            env={**os.environ, "SLOW_MARKS": str(marks), "HOLOJOB_CANCEL_GRACE_SECONDS": "1", "HOLOJOB_DATA_DIR": str(repo / "data"), **env},
         )
         procs.append(proc)
         return proc
 
     def cancel_cli(run_id):
-        done = subprocess.run([sys.executable, str(repo / "python/run_rescrape.py"), "cancel", "--run-id", run_id], capture_output=True, text=True, timeout=30)
+        done = subprocess.run([sys.executable, str(repo / "python/run_rescrape.py"), "cancel", "--run-id", run_id], capture_output=True, text=True, timeout=30,
+                              env={**os.environ, "HOLOJOB_DATA_DIR": str(repo / "data")})
         assert done.returncode == 0, done.stderr
         return json.loads(done.stdout)
 

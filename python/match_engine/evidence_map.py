@@ -9,6 +9,7 @@ the owner's answer covers, and only when stable: both readings agree and the lin
 
 from __future__ import annotations
 
+import os
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -19,7 +20,8 @@ from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic
 from . import competencies
 
 ROOT = Path(__file__).resolve().parents[2]
-MAP_PATH = ROOT / "data" / "cache" / "competency-evidence.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+MAP_PATH = DATA_DIR / "cache" / "competency-evidence.json"
 MAP_VERSION = 1
 ONE_READING_MIN_STRENGTH = 3
 

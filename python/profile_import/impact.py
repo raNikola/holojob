@@ -12,20 +12,22 @@ Which cache depends on what (docs/DECISIONS.md, Wave 7):
 
 from __future__ import annotations
 
+import os
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for part in ("python", "python/job_scoring"):
     if str(ROOT / part) not in sys.path:
         sys.path.insert(0, str(ROOT / part))
 
 from evidence_index import build_candidate  # noqa: E402
 
-ENGINE_CACHE = ROOT / "data" / "cache" / "engine.json"
-INTELLIGENCE = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
-FINDINGS_JOBS = ROOT / "data" / "ai" / "findings" / "job"
+ENGINE_CACHE = DATA_DIR / "cache" / "engine.json"
+INTELLIGENCE = DATA_DIR / "intelligence" / "candidate-intelligence.json"
+FINDINGS_JOBS = DATA_DIR / "ai" / "findings" / "job"
 
 # What the browser AI features' profile summary is built from (profile fields only; the intelligence is separate).
 _SUMMARY_FIELDS = ("currentRole", "experienceYears", "targetRoles", "preferredLocations")

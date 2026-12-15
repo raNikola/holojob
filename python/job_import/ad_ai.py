@@ -14,12 +14,14 @@ allowlist in Settings), which is checked here before any call and again by the g
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for _sub in ("job_import", "cv_analysis", "llm"):
     _path = str(ROOT / "python" / _sub)
     if _path not in sys.path:
@@ -36,7 +38,7 @@ ASKABLE = ("title", "company", "location", "salary", "description")
 LIMITS = {"title": 150, "company": 120, "location": 120, "salary": 80}
 MIN_DESCRIPTION = 200
 ALLOWLIST_HINT = "add job-import to the Claude subscription allowlist in Settings > AI budget"
-PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
+PROFILE_PATH = DATA_DIR / "profile" / "candidate-profile.json"
 
 PROMPT = """You read one job ad. Return ONLY a JSON object with exactly these keys: {keys}.
 Copy every value exactly as it is written in the ad text below. Use "" for anything the ad does not state.

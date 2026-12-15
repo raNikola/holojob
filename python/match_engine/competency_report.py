@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from difflib import SequenceMatcher
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 if str(ROOT / "python") not in sys.path:
     sys.path.append(str(ROOT / "python"))
 
@@ -35,7 +37,6 @@ NEAR_THRESHOLD = 0.85
 SHOWN_THRESHOLD = 0.5  # the candidates file shows a closest competency from this similarity up
 DEFAULT_MIN_ADS = 2
 EXAMPLES_PER_GROUP = 3
-DATA_DIR = ROOT / "data"
 DEFAULT_OUT = DATA_DIR / "competency-report.json"
 REVIEW_OUT = DATA_DIR / "competencies-review.md"
 CANDIDATES_OUT = DATA_DIR / "competency-candidates.md"

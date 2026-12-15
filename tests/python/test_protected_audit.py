@@ -47,6 +47,7 @@ def test_the_check_names_every_protected_ad_left_out_and_says_when_it_could_not_
 
 def test_scraped_scored_ads_go_first_in_reading_only(tmp_path, monkeypatch):
     monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
+    monkeypatch.setenv("HOLOJOB_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(jobops_fit, "read_store", lambda path: {"k": {"jobId": "scored"}})
     budget = object.__new__(run_rescrape.PaidBudget)
     budget.rb, budget.active_ok = run_budget, True

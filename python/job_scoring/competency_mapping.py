@@ -15,6 +15,7 @@ data/requirement-remap.json, and requirement_frames rewrites frames with it.
 
 from __future__ import annotations
 
+import os
 import json
 import threading
 from collections import Counter
@@ -25,8 +26,9 @@ from match_engine import competencies
 from requirement_ids import PROVISIONAL_PREFIX, assign_id, provisional_id
 
 ROOT = Path(__file__).resolve().parents[2]
-ALIASES_PATH = ROOT / "data" / "competency-aliases.json"
-REMAP_PATH = ROOT / "data" / "requirement-remap.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+ALIASES_PATH = DATA_DIR / "competency-aliases.json"
+REMAP_PATH = DATA_DIR / "requirement-remap.json"
 
 PENDING, REVIEWED, AUTO, DEMOTED = "pending", "reviewed", "auto", "demoted"
 GROUP_PREFIX = "grp:"  # provisional id of a group of new texts (competency_grouping.py); not on the family list

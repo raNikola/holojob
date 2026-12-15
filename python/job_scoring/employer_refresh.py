@@ -12,6 +12,7 @@ these files. Errors and answers carry codes, never page text beyond the proposal
 
 from __future__ import annotations
 
+import os
 import difflib
 import json
 import re
@@ -20,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for _sub in ("python/job_import", "python/job_scoring"):
     if str(ROOT / _sub) not in sys.path:
         sys.path.insert(0, str(ROOT / _sub))
@@ -28,8 +30,8 @@ import job_history  # noqa: E402
 import pasted_descriptions  # noqa: E402
 from atomic_write import write_private_text  # noqa: E402
 
-PROPOSALS_PATH = ROOT / "data" / "jobs" / "employer_refresh.json"
-JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
+PROPOSALS_PATH = DATA_DIR / "jobs" / "employer_refresh.json"
+JOBS_PATH = DATA_DIR / "jobs" / "discovered_jobs.json"
 JOB_ID = pasted_descriptions.JOB_ID
 FILE_MODE = 0o600
 MAX_DIFF_LINES = 2000

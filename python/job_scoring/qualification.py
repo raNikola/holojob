@@ -22,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for _sub in ("cv_analysis", "llm", "job_scoring"):
     if str(ROOT / "python" / _sub) not in sys.path:
         sys.path.append(str(ROOT / "python" / _sub))
@@ -97,7 +98,7 @@ PROMPT_HASH = hashlib.sha256(f"{PROMPT_VERSION}\n{PROMPT}\n{json.dumps(SCHEMA, s
 
 
 def max_ads_per_run(config_dir: Path | None = None) -> int:
-    folder = config_dir or Path(os.environ.get("HOLOJOB_CONFIG_DIR") or ROOT / "data" / "config")
+    folder = config_dir or Path(os.environ.get("HOLOJOB_CONFIG_DIR") or DATA_DIR / "config")
     try:
         value = json.loads((folder / STORE_NAME).read_text(encoding="utf-8"))["maxAdsPerRun"]
     except (OSError, ValueError, KeyError, TypeError):

@@ -372,6 +372,7 @@ def test_sigkill_during_a_jobspy_run_keeps_every_finished_search_and_touches_no_
 
         jobspy_provider.fetch_jobs = fake_fetch
         run_discovery.ROOT = Path({str(tmp_path)!r})
+        jobspy_provider.ROOT = Path({str(tmp_path)!r})  # its search state is read from here, never from the repo's own data/
         run_discovery.effective_provider_names = lambda spec: ["jobspy"]
         sys.argv = ["run_discovery.py", "--providers", "jobspy", "--intelligence", {str(intelligence)!r}]
         run_discovery.main()

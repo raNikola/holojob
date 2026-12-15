@@ -380,9 +380,9 @@ def test_a_view_write_that_fails_leaves_the_ledger_committed_and_the_next_reader
             raise OSError("disk full")
         return real(path, *args, **kwargs)
 
-    monkeypatch.setattr(run_discovery.importer.view_guard._atomic, "write_text_atomic", write)
-    assert discovery() == 1, "the run says it did not finish"
-    monkeypatch.undo()
+    with monkeypatch.context() as failing:  # not monkeypatch.undo(): that would also undo the isolation fixtures (see conftest.py)
+        failing.setattr(run_discovery.importer.view_guard._atomic, "write_text_atomic", write)
+        assert discovery() == 1, "the run says it did not finish"
     assert run_log.read_commit_marker() is None
     assert not (jobs / "discovered_jobs.json").exists()
     assert run_discovery.view_guard.state(jobs / "discovered_jobs.json", jobs / "job_history.json")["consistent"] is False

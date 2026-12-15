@@ -95,6 +95,7 @@ def test_rescrape_writes_the_exclusion_list_without_a_protected_ad(tmp_path, mon
     ledger.parent.mkdir(parents=True)
     ledger.write_text(json.dumps({"jobs": LEDGER}), encoding="utf-8")
     monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
+    monkeypatch.setenv("HOLOJOB_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.delenv(run_budget.EXCLUDED_ENV, raising=False)
     cm.mute("Acme")
     record = {"issues": []}

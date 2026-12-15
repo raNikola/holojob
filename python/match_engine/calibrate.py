@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 if str(ROOT / "python") not in sys.path:
     sys.path.insert(0, str(ROOT / "python"))
 
@@ -44,9 +45,9 @@ from match_engine.gates import gate_results  # noqa: E402
 from match_engine.matcher import cache_key, match_posting, overlay_answers, posting_from_job  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures" / "postings"
-CACHE_PATH = ROOT / "data" / "cache" / "engine-calibration.json"
-PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
-INTELLIGENCE_PATH = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
+CACHE_PATH = DATA_DIR / "cache" / "engine-calibration.json"
+PROFILE_PATH = DATA_DIR / "profile" / "candidate-profile.json"
+INTELLIGENCE_PATH = DATA_DIR / "intelligence" / "candidate-intelligence.json"
 SNAPSHOT_FIELDS = ("id", "provisional", "text", "kind", "importance", "status", "quoteVerified", "strength")
 
 

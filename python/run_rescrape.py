@@ -44,6 +44,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def data_dir() -> Path:
+    """The data folder: `<repo>/data`, or HOLOJOB_DATA_DIR (set by the tests, which must never reach the real one)."""
+    return Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")
 PY = ROOT / "python"
 sys.path.append(str(PY / "job_scoring"))
 sys.path.append(str(PY / "job_discovery"))
@@ -324,8 +329,8 @@ class PaidBudget:
 
         if not self.active_ok:  # the Active list could not be built: no `protected` pass (the backlog warning already says so)
             return
-        prior = self.rb.prior_view(ROOT / "data" / "jobs" / "scored_jobs.json")
-        done = jobops_fit.stored_job_ids(jobops_fit.read_store(ROOT / "data" / "cache" / "jobops-fit.json"))
+        prior = self.rb.prior_view(data_dir() / "jobs" / "scored_jobs.json")
+        done = jobops_fit.stored_job_ids(jobops_fit.read_store(data_dir() / "cache" / "jobops-fit.json"))
         active = json.loads(self.active_file.read_text(encoding="utf-8"))
         mine = self.rb.protected_ids(active)
         hand = {str(r.get("id")) for r in active if r.get("manualEntry")} & mine
@@ -349,7 +354,7 @@ class PaidBudget:
             run_log.add_issue(record, "warning", "Muted companies: the Active list could not be built, so the protected ads are not known and no muted company's ads were left out of the paid steps this run")
             return
         try:
-            ledger = json.loads((ROOT / "data" / "jobs" / "job_history.json").read_text(encoding="utf-8")).get("jobs") or {}
+            ledger = json.loads((data_dir() / "jobs" / "job_history.json").read_text(encoding="utf-8")).get("jobs") or {}
         except (OSError, ValueError):
             ledger = {}
         active = json.loads(self.active_file.read_text(encoding="utf-8"))
@@ -393,9 +398,9 @@ class PaidBudget:
         backlog_rows.write_private_text(self.active_file, json.dumps(active))  # ids, group and history state only; mode 600 like the id lists
         self.active_ok = True
         tiers = self.rb.BACKLOG_TIERS  # the old Fit Score's Strong / Possible (fitTier.js listGroupOf); P3 no longer selects
-        ids = backlog_rows.select(ROOT / "data" / "jobs" / "discovered_jobs.json", active, tiers=tiers)
+        ids = backlog_rows.select(data_dir() / "jobs" / "discovered_jobs.json", active, tiers=tiers)
         backlog_rows.write_ids(self.backlog_file, ids)
-        backlog_rows.write_ids(self.reading_backlog_file, backlog_rows.select(ROOT / "data" / "jobs" / "discovered_jobs.json", active, tiers=self.rb.READING_BACKLOG_TIERS))
+        backlog_rows.write_ids(self.reading_backlog_file, backlog_rows.select(data_dir() / "jobs" / "discovered_jobs.json", active, tiers=self.rb.READING_BACKLOG_TIERS))
         self.backlog_count = len(ids)
 
     def usd_left(self) -> float | None:
@@ -590,7 +595,7 @@ def intake(record: dict, lock: pipeline_lock.Lock, paid_off: str | None = None) 
                     fit_state[group] = False
                     # Free, so it runs whenever stored job-ops answers can exist, even with job-ops off or no limit set: reading is gated by the stored score. With no
                     # scratch scoring yet (job-ops did not run, so no pass made one) the last real list carries the stored scores: no new score can exist this run.
-                    scored_for_line = scored_view if view_ready else ROOT / "data" / "jobs" / "scored_jobs.json"
+                    scored_for_line = scored_view if view_ready else data_dir() / "jobs" / "scored_jobs.json"
                     record, ok, line = run_step(record, "fit-line", [str(JOBOPS), "--emit-fit-ids", str(fit_ids), "--min-fit-score", str(budget.min_fit),
                                                                     "--emit-reading-ids", str(rank_ids),
                                                                     *(["--active-json", str(budget.active_file)] if budget.active_ok else []),
@@ -610,7 +615,7 @@ def intake(record: dict, lock: pipeline_lock.Lock, paid_off: str | None = None) 
             if name == "engine":
                 cmd += ["--jobs", str(scored_view)]
             elif name == "jobops":  # the scratch scoring holds this run's new ads; the real list does not yet
-                cmd += ["--scored", str(scored_view), "--ledger-jobs", str(ROOT / "data" / "jobs" / "discovered_jobs.json")] + (["--active-json", str(budget.active_file)] if group == "backlog" else [])
+                cmd += ["--scored", str(scored_view), "--ledger-jobs", str(data_dir() / "jobs" / "discovered_jobs.json")] + (["--active-json", str(budget.active_file)] if group == "backlog" else [])
             record, ok, summary = run_step(record, name, cmd, lock)
             if summary is None and ok:
                 budget.no_report(name, group)

@@ -11,6 +11,7 @@ stored copy of the job, and every application, are never touched here. Nothing h
 
 from __future__ import annotations
 
+import os
 import json
 import re
 from datetime import datetime, timezone
@@ -19,7 +20,8 @@ from pathlib import Path
 from atomic_write import write_private_text
 
 ROOT = Path(__file__).resolve().parents[2]
-KEPT_PATH = ROOT / "data" / "jobs" / "rescored_kept.json"
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
+KEPT_PATH = DATA_DIR / "jobs" / "rescored_kept.json"
 JOB_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 FILE_MODE = 0o600
 MARK = "keptRescore"

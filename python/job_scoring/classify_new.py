@@ -40,6 +40,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
 for sub in ("cv_analysis", "llm", "job_scoring", "job_discovery"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
@@ -65,11 +66,11 @@ from llm_client import GuardrailRefused, LlmUnavailable, complete_json, prefligh
 from match_engine import fit3  # noqa: E402
 from redact import mask_ad_contacts  # noqa: E402
 
-JOBS_PATH = ROOT / "data" / "jobs" / "discovered_jobs.json"
-PROFILE_PATH = ROOT / "data" / "profile" / "candidate-profile.json"
-INTELLIGENCE_PATH = ROOT / "data" / "intelligence" / "candidate-intelligence.json"
+JOBS_PATH = DATA_DIR / "jobs" / "discovered_jobs.json"
+PROFILE_PATH = DATA_DIR / "profile" / "candidate-profile.json"
+INTELLIGENCE_PATH = DATA_DIR / "intelligence" / "candidate-intelligence.json"
 FEATURE = "fit3-classify"
-SCORED_PATH = ROOT / "data" / "jobs" / "scored_jobs.json"  # read for the order of the work only
+SCORED_PATH = DATA_DIR / "jobs" / "scored_jobs.json"  # read for the order of the work only
 CONSECUTIVE_FAILURES_STOP = 3  # the same systemic-failure stop CareerPulse (app/main.py) and JobOps (score-jobs.ts) use
 UPPER_CHARS_PER_TOKEN = 3.0
 KEEP_BACKUPS = 3

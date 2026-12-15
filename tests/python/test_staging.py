@@ -264,9 +264,9 @@ def test_a_write_that_fails_halfway_stops_that_source_only(tmp_path, monkeypatch
     def full(*args):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(staging.os, "write", full)
-    assert writer.append([ad("b")], part="two") == 0 and writer.failed
-    monkeypatch.undo()
+    with monkeypatch.context() as failing:  # not monkeypatch.undo(): that would also undo the isolation fixtures (see conftest.py)
+        failing.setattr(staging.os, "write", full)
+        assert writer.append([ad("b")], part="two") == 0 and writer.failed
     assert writer.append([ad("c")], part="three") == 0, "once stopped it stays stopped"
     stage = staging.read_source(tmp_path / "data/jobs/staging/run1/greenhouse.jsonl")
     assert [j["jobId"] for j in stage.jobs] == ["a"] and not stage.finished

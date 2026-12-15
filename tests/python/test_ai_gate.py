@@ -492,7 +492,7 @@ def test_the_pipeline_runs_end_to_end_with_zero_ai_calls(tmp_path, automation):
     selection = tmp_path / "ai-settings.json"
     selection.write_text(json.dumps({"provider": "openai", "model": "test-model"}))
     env.update({
-        "HOLOJOB_AI_DIR": str(ai), "HOLOJOB_AI_SELECTION": str(selection),
+        "HOLOJOB_AI_DIR": str(ai), "HOLOJOB_AI_SELECTION": str(selection), "HOLOJOB_DATA_DIR": str(app / "data"),
         # A paid provider at a closed port: if anything got past the gate, it would fail loudly here.
         "OPENAI_API_KEY": "test", "OPENAI_BASE_URL": "http://127.0.0.1:9/v1",
         "PATH": "/nonexistent",  # no claude CLI either
