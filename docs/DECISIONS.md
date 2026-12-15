@@ -3781,3 +3781,9 @@ Based on `redesign/FREE_MEASUREMENTS.md` section 5. Nothing here blocks an ad or
 
 - **Built in shadow:** `history_text` and `job_history.posting_key` (migration 0003); `copyGroup` needs only `posting_key`, so the all-ads read skips the text. Synthetic timings only. Deploy order with a migration: stop, merge, build, `migrate_sqlite.py`, start, `shadow_refresh.py`.
 - **Master cutover of the four stores not built** (plan section 19): it needs the owner's decisions on the derived `discovered_jobs.json`, on backups once a store is master, and on `runs` staying files. Recommendations are in the plan.
+
+### SQLite stage 3: master mode of filtered_ads and job_history (2026-12-15)
+
+- **Owner decisions:** `discovered_jobs.json` stays a derived file (the database is master, the generation handshake stays, a test rebuilds the file from the database); the database snapshot is the regular backup (before schema changes and before a Recalculate), a verified JSON export is for rollback and on demand, with a restore command that verifies; `runs` stays files.
+- **Built (temp data only):** master mode and cutover/rollback for `filtered_ads` and `job_history`, the shadow refresh refusing master stores, Node twins, a test against new direct readers of the frozen files, the Recalculate snapshot and `scripts/restore_snapshot.py`. Details and edge cases: plan section 20.
+- **Technical decisions (Code, owner may veto):** a rollback export uses its own suffix so the stage 1 `.from-db` files are never overwritten; a rollback keeps the frozen file as `.pre-cutover`; the ledger checksum in master mode is `db:<revision>`; the whole-ledger save is a full replace (measured, no diff write).
