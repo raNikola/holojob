@@ -26,8 +26,8 @@ START = time.monotonic()
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("command", choices=("cutover", "rollback-check", "flag"))
-    p.add_argument("store", choices=sorted(cutover.STORES))
-    p.add_argument("value", nargs="?", choices=("json", "sqlite"))
+    p.add_argument("store", choices=sorted(set(cutover.STORES) | set(storage_config.STORES)))
+    p.add_argument("value", nargs="?", choices=("json", "sqlite", "shadow"))
     p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data"))
     p.add_argument("--confirm", action="store_true")
     p.add_argument("--allow-missing", action="store_true", help="the store's file may be absent (the store is really empty)")
@@ -45,7 +45,11 @@ def main(argv=None) -> int:
             if a.value is None or not a.confirm:
                 print("flag needs a value (json|sqlite) and --confirm", file=sys.stderr)
                 return 2
-            storage_config.set_backend(a.data_dir, a.store, a.value)
+            try:
+                storage_config.set_backend(a.data_dir, a.store, a.value)
+            except ValueError as err:
+                print(f"refused: {err}", file=sys.stderr)
+                return 2
             report = {"store": a.store, "flag": a.value}
     except (cutover.CutoverRefused, storage_config.StorageConfigError) as err:
         print(f"refused: {err}", file=sys.stderr)

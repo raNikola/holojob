@@ -109,6 +109,12 @@ class Store:
         write_private_text(target, json.dumps(doc, ensure_ascii=False, indent=2))
         return target
 
+    def clear(self, conn) -> None:
+        """Empty this store's tables (children first), in the caller's transaction."""
+        for table in reversed(self.tables):
+            conn.execute(f"DELETE FROM {table}")
+        conn.execute("DELETE FROM store_docs WHERE store = ?", (self.name,))
+
     def exported_path(self, data_dir: Path) -> Path:
         return self.source_path(data_dir).with_name(self.source_path(data_dir).name + ".from-db")
 

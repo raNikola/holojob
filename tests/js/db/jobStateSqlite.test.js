@@ -120,4 +120,16 @@ describe('job state with the table as master', () => {
     expect(Object.keys(loadState(root).doc.jobs)).toEqual([key(1), key(2)])
     expect(JSON.parse(fs.readFileSync(jsonFile(root), 'utf-8')).jobs[key(2)]).toBeUndefined() // the frozen file is not written
   })
+
+  it('accepts the shadow flags of stage 3 in the same flag file and refuses a value a store cannot have', async () => {
+    const root = sqliteRoot()
+    const flags = path.join(root, 'data', 'config', 'storage.json')
+    fs.writeFileSync(flags, JSON.stringify({ job_state: 'sqlite', job_history: 'shadow', runs: 'shadow' }))
+    await patchState(root, { key: key(1), jobId: 'job1', patch: { keep: true } }, { now })
+    expect(Object.keys(loadState(root).doc.jobs)).toEqual([key(1)])
+    for (const bad of [{ runs: 'sqlite' }, { job_state: 'shadow' }, { nope: 'json' }]) {
+      fs.writeFileSync(flags, JSON.stringify(bad))
+      expect(() => loadState(root)).toThrow(StorageConfigError)
+    }
+  })
 })

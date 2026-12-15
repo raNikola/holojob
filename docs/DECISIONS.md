@@ -3769,3 +3769,10 @@ Based on `redesign/FREE_MEASUREMENTS.md` section 5. Nothing here blocks an ad or
 - **Cutover is one owner command** (`scripts/store_cutover.py`), under the pipeline lock, import and verify in one transaction, flag, re-check of the source; refused if the store is already master.
 - **Own technical choices:** `stateStamp` names the Jobs list cache from the table; `sha256` of the job state is a canonical-document hash in table mode; the whole ledger is still read per decision (a month-only read is not done: it would trust every old timestamp format); measurement one-offs keep reading the file.
 - **Open decision:** what the JSON readers find after a rollback (plan section 16). Owner's yes needed.
+
+### SQLite stage 3: shadow mode for the job files and run records (2026-12-15)
+
+- **Built: shadow mode only** (plan section 18): JSON stays master, `data/config/storage.json` flags `job_history`, `discovered_jobs`, `filtered_ads`, `runs` = `shadow` make the database follow the files (refreshed when the outermost pipeline lock is released, or by `scripts/shadow_refresh.py`) and let `all_ads.py` read the database while it matches the file. A stale or failed shadow falls back to the file. **Not built:** the master cutover of these stores (view_guard as one transaction, importer and staging commit, the readers): it follows the shadow period and needs its own design from the real numbers.
+- **Own choices:** whole-store replacement on refresh (no row deltas); freshness by inode, size and mtime; the refresh hook sits in the lock release; no speedup is claimed for the shadow read.
+- **Open decision:** moving `job.description` out of the history entries (a `job_text`-style table) so the all-ads read can skip it.
+- **Full gate at the end of the phase:** pytest 6988 passed (2 skipped, 3 xfailed), Vitest 3730 passed (23 skipped), lint and build clean.

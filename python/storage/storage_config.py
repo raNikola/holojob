@@ -1,4 +1,4 @@
-"""Which store is master: `<data>/config/storage.json` = {"job_state": "json"|"sqlite", "ai_ledger": ...} (SQLITE_MIGRATION_PLAN section 7, step 4c).
+"""Which store is master: `<data>/config/storage.json` = {"job_state": "json"|"sqlite", "ai_ledger": ..., "job_history": "json"|"shadow", ...} (SQLITE_MIGRATION_PLAN section 7, step 4c).
 
 A small JSON file, not an environment variable, so a cutover needs no container recreate. Missing file or missing key = "json" (nothing moves until the
 owner's cutover command writes the flag). An unreadable file or an unknown value FAILS (never falls back to json: that would split the truth in two).
@@ -12,8 +12,14 @@ from pathlib import Path
 
 from job_scoring.atomic_write import write_private_text
 
-STORES = ("job_state", "ai_ledger")  # the stores that can be master in SQLite so far; each later stage adds its own
-BACKENDS = ("json", "sqlite")
+MASTER_STORES = ("job_state", "ai_ledger")  # may be "sqlite" (the database is master): stage 2
+SHADOW_STORES = ("job_history", "discovered_jobs", "filtered_ads", "runs")  # may be "shadow" (JSON stays master, the database is refreshed after each run and read while fresh): stage 3
+STORES = MASTER_STORES + SHADOW_STORES
+BACKENDS = ("json", "sqlite", "shadow")
+
+
+def allowed(store: str) -> tuple[str, ...]:
+    return ("json", "sqlite") if store in MASTER_STORES else ("json", "shadow")
 
 
 class StorageConfigError(Exception):
@@ -43,7 +49,7 @@ def read_config(data_dir: Path) -> dict:
     if not isinstance(doc, dict):
         raise StorageConfigError("storage.json is not an object")
     for key, value in doc.items():
-        if key not in STORES or value not in BACKENDS:
+        if key not in STORES or value not in allowed(key):
             raise StorageConfigError(f"storage.json has an unknown store or backend: {key}")
     return doc
 
@@ -55,8 +61,8 @@ def backend(data_dir: Path, store: str) -> str:
 
 
 def set_backend(data_dir: Path, store: str, value: str) -> None:
-    if store not in STORES or value not in BACKENDS:
-        raise ValueError("unknown store or backend")
+    if store not in STORES or value not in allowed(store):
+        raise ValueError(f"unknown store or backend (allowed for {store}: {', '.join(allowed(store)) if store in STORES else 'none'})")
     doc = read_config(data_dir)
     doc[store] = value
     write_private_text(config_path(data_dir), json.dumps(doc, indent=2) + "\n")

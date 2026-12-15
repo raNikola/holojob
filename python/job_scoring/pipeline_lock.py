@@ -25,17 +25,34 @@ def lock_path() -> Path:
 
 
 class Lock:
-    def __init__(self, fd: int):
+    def __init__(self, fd: int, data_dir: Path | None = None):
         self.fd = fd
+        self.data_dir = data_dir  # set only on the outermost holder (not on a lock handed down to a step)
 
     def child_env(self) -> dict:
         """The environment for a step started with pass_fds=(lock.fd,)."""
         return {**os.environ, FD_ENV: str(self.fd)}
 
     def release(self) -> None:
+        if self.fd >= 0 and self.data_dir is not None:
+            _refresh_shadow(self.data_dir)  # still holding the lock: nothing changes the files meanwhile
         if self.fd >= 0:
             os.close(self.fd)  # closes this process's hold; a step still running keeps the lock until it ends
             self.fd = -1
+
+
+def _refresh_shadow(data_dir: Path) -> None:
+    """Shadow mode (SQLITE_MIGRATION_PLAN stage 3): after a run the database follows the JSON files. Costs one stat of a small file when no store is in shadow mode; never raises."""
+    try:
+        if not (data_dir / "config" / "storage.json").exists():
+            return
+        import sys
+        if str(ROOT / "python") not in sys.path:
+            sys.path.append(str(ROOT / "python"))
+        from storage import shadow
+        shadow.refresh_quietly(data_dir)
+    except Exception:  # noqa: BLE001, S110
+        pass
 
 
 def _take(fd: int, wait: bool = False) -> bool:
@@ -72,6 +89,6 @@ def acquire(wait: bool = False, path: Path | None = None) -> Lock | None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o644)
     if _take(fd, wait):
-        return Lock(fd)
+        return Lock(fd, path.parent.parent if path.name == ".pipeline.lock" and path.parent.name == "jobs" else None)
     os.close(fd)
     return None

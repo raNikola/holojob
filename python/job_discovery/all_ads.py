@@ -284,17 +284,35 @@ def read_filtered(path: Path) -> tuple[dict | None, str]:
     return store, "ok"
 
 
+def _shadow(root: Path, flag: str):
+    """The database's copy of a store when its flag is `shadow` and it was refreshed from the file as it is now (python/storage/shadow.py); else None and the file is read as before."""
+    try:
+        python_dir = str(Path(__file__).resolve().parents[1])
+        if python_dir not in sys.path:
+            sys.path.append(python_dir)
+        from storage import shadow  # noqa: PLC0415
+        return shadow.read_if_fresh(root / "data", flag)
+    except Exception:  # noqa: BLE001 - any trouble: read the file
+        return None
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", type=Path, required=True)
     args = parser.parse_args(argv)
     jobs = args.root / "data" / "jobs"
-    try:
-        ledger = read_ledger(jobs / "job_history.json")
-    except LedgerUnreadable as exc:
-        print(json.dumps({"ok": False, "message": str(exc)}))
-        return EXIT_UNREADABLE
-    store, state = read_filtered(jobs / "filtered_ads.json")
+    ledger = _shadow(args.root, "job_history")
+    if ledger is None or not isinstance(ledger.get("jobs"), dict):
+        try:
+            ledger = read_ledger(jobs / "job_history.json")
+        except LedgerUnreadable as exc:
+            print(json.dumps({"ok": False, "message": str(exc)}))
+            return EXIT_UNREADABLE
+    store = _shadow(args.root, "filtered_ads")
+    if store is not None and store.get("version") == 1 and isinstance(store.get("ads"), dict):
+        state = "ok"
+    else:
+        store, state = read_filtered(jobs / "filtered_ads.json")
     print(json.dumps(build(ledger, store, state, job_derived.repost_window_days(args.root))))
     return 0
 
