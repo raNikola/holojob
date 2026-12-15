@@ -12,7 +12,7 @@ from storage.isolation import isolation_active
 
 TABLES = [
     "ai_ledger", "discovered_jobs", "filtered_ads", "history_meta", "job_facts", "job_history", "job_state", "job_text", "jobs",
-    "manual_jobs", "paid_answers", "runs", "schema_migrations",
+    "manual_jobs", "paid_answers", "runs", "schema_migrations", "store_docs",
 ]
 
 
@@ -46,7 +46,7 @@ def test_migrations_are_idempotent_and_record_the_checksum(tmp_path):
     try:
         assert migrate(conn) == []
         rows = conn.execute("SELECT version, checksum FROM schema_migrations").fetchall()
-        assert len(rows) == 1 and rows[0]["checksum"] == load_migrations()[0]["checksum"]
+        assert len(rows) == len(load_migrations()) and rows[0]["checksum"] == load_migrations()[0]["checksum"]
     finally:
         conn.close()
 
@@ -240,3 +240,74 @@ def test_temp_paths_and_memory_are_allowed_and_the_switch_follows_the_environmen
     assert not isolation_active()  # production pointing at its own folder is not "a test"
     monkeypatch.delenv("HOLOJOB_DATA_DIR")
     assert not isolation_active()
+
+
+# Single migration owner (owner decision 2026-12-15): Python migrates, behind a verified snapshot; a brand-new empty database needs none.
+_DIR = [None]
+
+
+def _two_dirs(tmp_path):
+    one, two = tmp_path / "m1", tmp_path / "m2"
+    for folder in (one, two):
+        folder.mkdir()
+        (folder / "0001_a.sql").write_text("CREATE TABLE a (x INTEGER) STRICT;")
+    (two / "0002_b.sql").write_text("CREATE TABLE b (x INTEGER) STRICT;")
+    _DIR[0] = two
+    return one, two
+
+
+def _tables(file, migrations_dir=None):
+    conn = connect(file, read_only=True, migrations_dir=migrations_dir or _DIR[0])
+    try:
+        return sorted(r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")), [r[0] for r in conn.execute("SELECT version FROM schema_migrations")]
+    finally:
+        conn.close()
+
+
+def test_a_new_empty_database_migrates_without_a_snapshot(tmp_path):
+    _, two = _two_dirs(tmp_path)
+    connect(tmp_path / "db" / "holojob.db", migrations_dir=two).close()
+    assert not (tmp_path / "db" / "snapshots").exists()
+
+
+def test_an_existing_database_gets_a_verified_snapshot_before_it_is_migrated(tmp_path):
+    one, two = _two_dirs(tmp_path)
+    file = tmp_path / "db" / "holojob.db"
+    conn = connect(file, migrations_dir=one)
+    conn.execute("INSERT INTO a VALUES (7)")
+    conn.close()
+    connect(file, migrations_dir=two).close()
+    snaps = list((tmp_path / "db" / "snapshots").glob("cutover-*.db"))
+    assert len(snaps) == 1 and mode(snaps[0]) == 0o600
+    old = connect(snaps[0], read_only=True, migrations_dir=one)  # the snapshot is the state BEFORE the migration
+    try:
+        assert [r[0] for r in old.execute("SELECT version FROM schema_migrations")] == [1] and old.execute("SELECT x FROM a").fetchone()[0] == 7
+    finally:
+        old.close()
+    assert _tables(file)[1] == [1, 2]
+    connect(file, migrations_dir=two).close()  # a current database needs nothing
+    assert len(list((tmp_path / "db" / "snapshots").glob("cutover-*.db"))) == 1
+
+
+def test_a_failed_snapshot_blocks_the_migration_and_changes_nothing(tmp_path):
+    from storage import MigrationBlocked
+    one, two = _two_dirs(tmp_path)
+    file = tmp_path / "db" / "holojob.db"
+    connect(file, migrations_dir=one).close()
+    (tmp_path / "db" / "snapshots").write_text("a file where the snapshot folder should be")
+    before = _tables(file)
+    with pytest.raises(MigrationBlocked):
+        connect(file, migrations_dir=two)
+    assert _tables(file) == before == (["a", "schema_migrations"], [1])
+
+
+def test_a_snapshot_that_does_not_verify_blocks_the_migration(tmp_path, monkeypatch):
+    from storage import MigrationBlocked, snapshot
+    one, two = _two_dirs(tmp_path)
+    file = tmp_path / "db" / "holojob.db"
+    connect(file, migrations_dir=one).close()
+    monkeypatch.setattr(snapshot, "verify_snapshot", lambda path, counts: "integrity_check failed")
+    with pytest.raises(MigrationBlocked):
+        connect(file, migrations_dir=two)
+    assert _tables(file)[1] == [1]
+    assert not list((tmp_path / "db" / "snapshots").glob("cutover-*.db"))  # no unverified snapshot is left behind

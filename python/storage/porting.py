@@ -1,0 +1,563 @@
+"""Stage 1 of SQLITE_MIGRATION_PLAN: read the JSON stores, write them to a new database, rebuild them from it, compare.
+
+One description per store drives the three tools (`scripts/import_to_sqlite.py`, `verify_sqlite.py`, `export_from_sqlite.py`):
+
+  read(data_dir)  -> (doc, problems)   the store as the app reads it today (a doc of the file's own shape)
+  insert(conn, doc)                    the doc as rows (columns for what lists filter on later, the whole row as JSON text)
+  compose(conn)   -> doc               the doc rebuilt from the rows
+  units(doc)      -> (ids in order, {id: object}, extras)   what is compared: rows by id, order, and the non-row parts
+
+Verification is `units(read(files))` against `units(compose(database))`. Nothing here writes under `data/` except the new database file and the
+`.from-db` copies of the export, and nothing prints a value: counts, ids and hashes only. Paid-answer caches (stage 5) are only counted.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .tx import tx
+
+ROW_VERSION = 1  # shape version of a stored row (plan section 8); the importer is the first writer
+
+
+def canonical(value) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def digest(value) -> str:
+    return hashlib.sha256(canonical(value).encode("utf-8")).hexdigest()
+
+
+def _dumps(value) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _int(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _real(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def _str(v):
+    return v if isinstance(v, str) else None
+
+
+def _flag(v):
+    return int(v) if isinstance(v, bool) else None
+
+
+def _read_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _put_docs(conn, store: str, doc: dict, skip: tuple[str, ...]) -> None:
+    for key, value in doc.items():
+        if key not in skip:
+            conn.execute("INSERT INTO store_docs (store, key, value_json) VALUES (?, ?, ?)", (store, key, _dumps(value)))
+
+
+def _get_docs(conn, store: str) -> dict:
+    return {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM store_docs WHERE store = ? ORDER BY rowid", (store,))}
+
+
+class Store:
+    name = ""
+    tables: tuple[str, ...] = ()
+    path_parts: tuple[str, ...] = ()
+    export_name = ""
+
+    def source_path(self, data_dir: Path) -> Path:
+        return Path(data_dir).joinpath(*self.path_parts)
+
+    def read(self, data_dir: Path) -> tuple[dict | None, list[str]]:
+        """(doc, problems). A missing file is (None, []): nothing to import. A problem is a message with ids or line numbers, never a value."""
+        path = self.source_path(data_dir)
+        if not path.exists():
+            return None, []
+        try:
+            doc = _read_json(path)
+        except (OSError, ValueError):
+            return None, [f"{self.name}: file unreadable or not JSON"]
+        return self.check(doc)
+
+    def check(self, doc) -> tuple[dict | None, list[str]]:
+        raise NotImplementedError
+
+    def insert(self, conn, doc: dict) -> None:
+        raise NotImplementedError
+
+    def compose(self, conn) -> dict:
+        raise NotImplementedError
+
+    def units(self, doc: dict) -> tuple[list[str], dict, dict]:
+        raise NotImplementedError
+
+    def export(self, doc: dict, data_dir: Path) -> Path:
+        from job_scoring.atomic_write import write_private_text
+        target = self.source_path(data_dir).with_name(self.source_path(data_dir).name + ".from-db")
+        write_private_text(target, json.dumps(doc, ensure_ascii=False, indent=2))
+        return target
+
+    def exported_path(self, data_dir: Path) -> Path:
+        return self.source_path(data_dir).with_name(self.source_path(data_dir).name + ".from-db")
+
+    def sums(self, doc: dict) -> dict:
+        return {}
+
+
+def _rows_problems(label: str, rows, key="jobId") -> list[str]:
+    problems, seen = [], set()
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            problems.append(f"{label}: entry {index + 1} is not an object")
+        elif not isinstance(row.get(key), str) or not row[key]:
+            problems.append(f"{label}: entry {index + 1} has no {key}")
+        elif row[key] in seen:
+            problems.append(f"{label}: duplicate {key} {row[key]}")
+        else:
+            seen.add(row[key])
+    return problems
+
+
+class _ListStore(Store):
+    """A file `{"<other keys>": ..., "jobs": [row, ...]}` of rows with a `jobId`."""
+    list_key = "jobs"
+
+    def check(self, doc):
+        rows = doc.get(self.list_key) if isinstance(doc, dict) else None
+        if not isinstance(rows, list):
+            return None, [f"{self.name}: no `{self.list_key}` list"]
+        problems = _rows_problems(self.name, rows)
+        return (None, problems) if problems else (doc, [])
+
+    def units(self, doc):
+        rows = doc[self.list_key]
+        return [r["jobId"] for r in rows], {r["jobId"]: r for r in rows}, {k: v for k, v in doc.items() if k != self.list_key}
+
+
+class Scored(_ListStore):
+    name = "scored"
+    tables = ("jobs", "job_text", "job_facts")
+    path_parts = ("jobs", "scored_jobs.json")
+
+    @staticmethod
+    def match_key(row: dict) -> str:  # `jobMatchKey` of src/modules/jobs/jobStorage.js
+        url = (row.get("jobUrl") or "").strip().lower() if isinstance(row.get("jobUrl"), str) else ""
+        if url:
+            return f"url:{url}"
+        low = lambda k: (row.get(k) if isinstance(row.get(k), str) else "").lower()  # noqa: E731
+        return f"tcl:{low('title')}|{low('company')}|{low('location')}"
+
+    def columns(self, row: dict, stamp: str) -> tuple:
+        # Best-effort typed copies for later queries (plan note 6: the exact column set is fixed at stage 4a). Not compared by the verifier:
+        # row_json (with job_text and job_facts) is what is rebuilt and compared.
+        url = _str(row.get("jobUrl"))
+        return (
+            row["jobId"], url, self.match_key(row), _str(row.get("title")) or "", _str(row.get("company")), _str(row.get("location")),
+            _str(row.get("provider")), _str(row.get("workMode")), _flag(row.get("isRemote")), _str(row.get("datePosted")),
+            _str(row.get("firstSeen")), _str(row.get("lastSeen")), _str(row.get("closedAt")), 1 if row.get("manualEntry") is True else 0,
+            None, None, _str(row.get("applyDeadline")), _real(row.get("matchScore")), _str(row.get("matchLabel")), _str(row.get("priority")),
+            _int(row.get("jobopsScore")), _flag(row.get("jobopsCurrent")), _str(row.get("qualification")), _int(row.get("matchPercent")),
+            _str(row.get("applyRecommendation")), 1 if row.get("blockedBy") else 0, _str(row.get("readStatus")), None, None, None,
+            _str(row.get("scoringVersion")),
+        )
+
+    def insert(self, conn, doc):
+        stamp = (doc.get("meta") or {}).get("generatedAt") if isinstance(doc.get("meta"), dict) else None
+        stamp = stamp if isinstance(stamp, str) else _now()
+        for row in doc["jobs"]:
+            desc, facts = row.get("description"), row.get("llmFacts")
+            rest = {k: v for k, v in row.items() if not (k == "description" and isinstance(desc, str)) and not (k == "llmFacts" and isinstance(facts, dict))}
+            conn.execute(
+                "INSERT INTO jobs (job_id, identity_url, match_key, title, company, location, provider, work_mode, is_remote, posted_at, first_seen, last_seen,"
+                " closed_at, is_manual, salary_min_eur, salary_max_eur, apply_deadline, match_score, match_label, priority, jobops_score, jobops_current,"
+                " qualification, match_percent, apply_recommendation, blocked, read_status, ad_language_foreign, rank_excluded, protected_ad, scoring_version,"
+                " row_json, row_version, updated_at) VALUES (" + ", ".join("?" * 31) + ", ?, ?, ?)",
+                (*self.columns(row, stamp), _dumps(rest), ROW_VERSION, stamp),
+            )
+            if isinstance(desc, str):
+                conn.execute("INSERT INTO job_text (job_id, description, text_hash) VALUES (?, ?, ?)",
+                             (row["jobId"], desc, hashlib.sha256(desc.encode("utf-8")).hexdigest()))
+            if isinstance(facts, dict):
+                fp = facts.get("_fingerprint")
+                conn.execute("INSERT INTO job_facts (job_id, fingerprint, facts_json, row_version) VALUES (?, ?, ?, ?)",
+                             (row["jobId"], fp if isinstance(fp, str) else "", _dumps(facts), ROW_VERSION))
+        _put_docs(conn, self.name, doc, ("jobs",))
+
+    def compose(self, conn):
+        text = dict(conn.execute("SELECT job_id, description FROM job_text"))
+        facts = {k: v for k, v in conn.execute("SELECT job_id, facts_json FROM job_facts")}
+        rows = []
+        for job_id, row_json in conn.execute("SELECT job_id, row_json FROM jobs ORDER BY rowid"):
+            row = json.loads(row_json)
+            if job_id in text:
+                row["description"] = text[job_id]
+            if job_id in facts:
+                row["llmFacts"] = json.loads(facts[job_id])
+            rows.append(row)
+        return {**_get_docs(conn, self.name), "jobs": rows}
+
+
+class Discovered(_ListStore):
+    name = "discovered"
+    tables = ("discovered_jobs",)
+    path_parts = ("jobs", "discovered_jobs.json")
+
+    def insert(self, conn, doc):
+        for row in doc["jobs"]:
+            conn.execute("INSERT INTO discovered_jobs (job_id, row_json, row_version) VALUES (?, ?, ?)", (row["jobId"], _dumps(row), ROW_VERSION))
+        _put_docs(conn, self.name, doc, ("jobs",))
+
+    def compose(self, conn):
+        return {**_get_docs(conn, self.name), "jobs": [json.loads(r[0]) for r in conn.execute("SELECT row_json FROM discovered_jobs ORDER BY rowid")]}
+
+
+class Manual(_ListStore):
+    name = "manual"
+    tables = ("manual_jobs",)
+    path_parts = ("jobs", "manual_jobs.json")
+
+    def insert(self, conn, doc):
+        for row in doc["jobs"]:
+            conn.execute("INSERT INTO manual_jobs (job_id, row_json, row_version) VALUES (?, ?, ?)", (row["jobId"], _dumps(row), ROW_VERSION))
+        _put_docs(conn, self.name, doc, ("jobs",))
+
+    def compose(self, conn):
+        return {**_get_docs(conn, self.name), "jobs": [json.loads(r[0]) for r in conn.execute("SELECT row_json FROM manual_jobs ORDER BY rowid")]}
+
+
+class _MapStore(Store):
+    """A file `{"<other keys>": ..., "<map_key>": {id: entry}}`."""
+    map_key = "jobs"
+
+    def check(self, doc):
+        entries = doc.get(self.map_key) if isinstance(doc, dict) else None
+        if not isinstance(entries, dict):
+            return None, [f"{self.name}: no `{self.map_key}` object"]
+        problems = [f"{self.name}: entry {key} is not an object" for key, entry in entries.items() if not isinstance(entry, dict)]
+        problems += self.entry_problems(entries)
+        return (None, problems) if problems else (doc, [])
+
+    def entry_problems(self, entries) -> list[str]:
+        return []
+
+    def units(self, doc):
+        entries = doc[self.map_key]
+        return list(entries), dict(entries), {k: v for k, v in doc.items() if k != self.map_key}
+
+
+class History(_MapStore):
+    name = "history"
+    tables = ("job_history", "history_meta")
+    path_parts = ("jobs", "job_history.json")
+
+    def insert(self, conn, doc):
+        for job_id, e in doc["jobs"].items():
+            conn.execute(
+                "INSERT INTO job_history (job_id, first_seen, last_seen, closed_at, absent_runs, absent_since, last_listed_at, entry_json, row_version)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (job_id, _str(e.get("firstSeen")) or "", _str(e.get("lastSeen")) or "", _str(e.get("closedAt")), _int(e.get("absentRuns")),
+                 _str(e.get("absentSince")), _str(e.get("lastListedAt")), _dumps(e), ROW_VERSION))
+        for key, value in doc.items():
+            if key != "jobs":
+                conn.execute("INSERT INTO history_meta (key, value_json) VALUES (?, ?)", (key, _dumps(value)))
+
+    def compose(self, conn):
+        meta = {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM history_meta ORDER BY rowid")}
+        jobs = {k: json.loads(v) for k, v in conn.execute("SELECT job_id, entry_json FROM job_history ORDER BY rowid")}
+        return {**meta, "jobs": jobs}
+
+
+class Filtered(_MapStore):
+    name = "filtered"
+    tables = ("filtered_ads",)
+    path_parts = ("jobs", "filtered_ads.json")
+    map_key = "ads"
+
+    def insert(self, conn, doc):
+        for job_id, ad in doc["ads"].items():
+            conn.execute("INSERT INTO filtered_ads (job_id, reason, row_json) VALUES (?, ?, ?)", (job_id, _str(ad.get("reason")) or "", _dumps(ad)))
+        _put_docs(conn, self.name, doc, ("ads",))
+
+    def compose(self, conn):
+        return {**_get_docs(conn, self.name), "ads": {k: json.loads(v) for k, v in conn.execute("SELECT job_id, row_json FROM filtered_ads ORDER BY rowid")}}
+
+
+class JobState(_MapStore):
+    name = "job_state"
+    tables = ("job_state",)
+    path_parts = ("jobs", "job-state.json")
+    KEYS = {"jobId", "status", "statusAt", "keep"}
+
+    def entry_problems(self, entries):
+        out = []
+        for key, e in entries.items():
+            if set(e) != self.KEYS or not isinstance(e["jobId"], str) or e["status"] not in ("new", "saved", "rejected") \
+                    or not isinstance(e["keep"], bool) or not (e["statusAt"] is None or isinstance(e["statusAt"], str)):
+                out.append(f"job_state: entry {key} does not have the stored shape (jobId, status new|saved|rejected, statusAt, keep)")
+        return out
+
+    def insert(self, conn, doc):
+        for key, e in doc["jobs"].items():
+            conn.execute("INSERT INTO job_state (match_key, job_id, status, status_at, keep) VALUES (?, ?, ?, ?, ?)",
+                         (key, e["jobId"], e["status"], e["statusAt"], int(e["keep"])))
+        _put_docs(conn, self.name, doc, ("jobs",))
+
+    def compose(self, conn):
+        jobs = {k: {"jobId": j, "status": s, "statusAt": at, "keep": bool(keep)}
+                for k, j, s, at, keep in conn.execute("SELECT match_key, job_id, status, status_at, keep FROM job_state ORDER BY rowid")}
+        return {**_get_docs(conn, self.name), "jobs": jobs}
+
+
+class Ledger(Store):
+    """`data/ai/usage-ledger.jsonl`: doc `{"lines": [row, ...]}`. The row id is the line number among non-blank lines. A blank line is not kept."""
+    name = "ledger"
+    tables = ("ai_ledger",)
+    path_parts = ("ai", "usage-ledger.jsonl")
+
+    def read(self, data_dir):
+        path = self.source_path(data_dir)
+        if not path.exists():
+            return None, []
+        lines, problems = [], []
+        for number, raw in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+            if not raw.strip():
+                continue
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                problems.append(f"ledger: line {number} is not JSON")
+                continue
+            if not isinstance(row, dict):
+                problems.append(f"ledger: line {number} is not an object")
+            elif row.get("type") not in ("call", "result") or not isinstance(row.get("ts"), str):
+                problems.append(f"ledger: line {number} is not a call or result row with a ts")
+            else:
+                lines.append(row)
+        return (None, problems) if problems else ({"lines": lines}, [])
+
+    def check(self, doc):
+        return doc, []
+
+    @staticmethod
+    def cost(row) -> float:
+        return _real(row.get("cost")) or 0.0
+
+    def insert(self, conn, doc):
+        calls = {}
+        for number, row in enumerate(doc["lines"], 1):
+            if row["type"] == "call":
+                calls[row.get("id")] = row
+            base = row if row["type"] == "call" else calls.get(row.get("id"), {})
+            outcome = (_str(row.get("decision")) or "") if row["type"] == "call" else ("ok" if row.get("ok") is True else "error")
+            conn.execute(
+                "INSERT INTO ai_ledger (id, at, feature, provider, model, class, cost_usd, tokens_in, tokens_out, outcome, row_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (number, row["ts"], _str(base.get("feature")) or "", _str(base.get("provider")), _str(base.get("model")), _str(base.get("class")) or "",
+                 self.cost(row), _int(row.get("inputTokens")), _int(row.get("outputTokens")), outcome, _dumps(row)))
+
+    def compose(self, conn):
+        return {"lines": [json.loads(r[0]) for r in conn.execute("SELECT row_json FROM ai_ledger ORDER BY id")]}
+
+    def units(self, doc):
+        ids = [str(i) for i in range(1, len(doc["lines"]) + 1)]
+        return ids, dict(zip(ids, doc["lines"])), {}
+
+    def sums(self, doc):
+        return {"cost_usd": math.fsum(self.cost(r) for r in doc["lines"])}
+
+    def export(self, doc, data_dir):
+        from job_scoring.atomic_write import write_private_text
+        target = self.exported_path(data_dir)
+        write_private_text(target, "".join(_dumps(r) + "\n" for r in doc["lines"]))
+        return target
+
+
+class Runs(Store):
+    """`data/analytics/runs/*.json` (the run records; the `.events.jsonl` files stay files). Doc `{"files": {stem: record}}`; run_id is the file stem."""
+    name = "runs"
+    tables = ("runs",)
+    path_parts = ("analytics", "runs")
+
+    def read(self, data_dir):
+        folder = self.source_path(data_dir)
+        if not folder.is_dir():
+            return None, []
+        files, problems = {}, []
+        for path in sorted(folder.glob("*.json")):
+            try:
+                record = _read_json(path)
+            except (OSError, ValueError):
+                problems.append(f"runs: {path.stem} unreadable or not JSON")
+                continue
+            if not isinstance(record, dict):
+                problems.append(f"runs: {path.stem} is not an object")
+            else:
+                files[path.stem] = record
+        return (None, problems) if problems else ({"files": files}, [])
+
+    def check(self, doc):
+        return doc, []
+
+    def insert(self, conn, doc):
+        for stem, r in doc["files"].items():
+            conn.execute("INSERT INTO runs (run_id, kind, started_at, finished_at, status, record_json) VALUES (?, ?, ?, ?, ?, ?)",
+                         (stem, _str(r.get("kind")) or _str(r.get("trigger")) or "", _str(r.get("startedAt")) or "", _str(r.get("finishedAt")),
+                          _str(r.get("status")), _dumps(r)))
+
+    def compose(self, conn):
+        return {"files": {k: json.loads(v) for k, v in conn.execute("SELECT run_id, record_json FROM runs ORDER BY rowid")}}
+
+    def units(self, doc):
+        return list(doc["files"]), dict(doc["files"]), {}
+
+    def export(self, doc, data_dir):
+        from job_scoring.atomic_write import write_private_text
+        folder = self.exported_path(data_dir)
+        for stem, record in doc["files"].items():
+            write_private_text(folder / f"{stem}.json", json.dumps(record, ensure_ascii=False, indent=2))
+        return folder
+
+
+STORES: tuple[Store, ...] = (Scored(), Discovered(), Manual(), History(), Filtered(), JobState(), Ledger(), Runs())
+BY_NAME = {s.name: s for s in STORES}
+DB_NAME = "holojob.db.new"
+
+
+def select(names) -> list[Store]:
+    if not names:
+        return list(STORES)
+    unknown = [n for n in names if n not in BY_NAME]
+    if unknown:
+        raise ValueError(f"unknown store: {', '.join(unknown)}")
+    return [BY_NAME[n] for n in names]
+
+
+def dry_run(data_dir: Path, stores=None) -> list[dict]:
+    """Per store: file bytes, row count, problems (ids and line numbers only). Writes nothing."""
+    report = []
+    for store in select(stores):
+        path = store.source_path(data_dir)
+        doc, problems = store.read(data_dir)
+        size = sum(f.stat().st_size for f in path.glob("*.json")) if path.is_dir() else (path.stat().st_size if path.exists() else 0)
+        report.append({"store": store.name, "present": path.exists(), "bytes": size, "rows": len(store.units(doc)[0]) if doc else 0, "problems": problems})
+    return report
+
+
+def cache_report(data_dir: Path) -> list[dict]:
+    """The paid-answer caches (stage 5, not imported here): file, bytes and entry count only."""
+    out = []
+    folder = Path(data_dir) / "cache"
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            doc = _read_json(path)
+            inner = doc.get("entries") if isinstance(doc, dict) and isinstance(doc.get("entries"), dict) else doc
+            count = len(inner) if isinstance(inner, (dict, list)) else None
+        except (OSError, ValueError):
+            count = None
+        out.append({"file": path.name, "bytes": path.stat().st_size, "entries": count})
+    return out
+
+
+def import_all(conn, data_dir: Path, stores=None) -> list[dict]:
+    """One write transaction per store, in the order of STORES (dependencies: jobs before job_text and job_facts). Returns the per-store row counts."""
+    done = []
+    for store in select(stores):
+        doc, problems = store.read(data_dir)
+        if problems:
+            raise ImportRefused(problems)
+        if doc is None:
+            continue
+        with tx(conn, "write"):
+            store.insert(conn, doc)
+        done.append({"store": store.name, "rows": len(store.units(doc)[0])})
+    return done
+
+
+class ImportRefused(Exception):
+    def __init__(self, problems):
+        super().__init__("; ".join(problems[:20]) + (f" (+{len(problems) - 20} more)" if len(problems) > 20 else ""))
+        self.problems = problems
+
+
+def _side(store: Store, doc: dict) -> dict:
+    ids, objs, extras = store.units(doc)
+    hashes = {i: digest(objs[i]) for i in ids}
+    table = hashlib.sha256("\n".join(f"{i}\t{h}" for i, h in sorted(hashes.items())).encode()).hexdigest()
+    return {"ids": ids, "hashes": hashes, "extras": digest(extras), "checksum": table, "sums": store.sums(doc)}
+
+
+def compare(store: Store, source_doc: dict, db_doc: dict) -> dict:
+    """Counts, per-row hashes, order, non-row parts, table checksum (sha256 over the sorted id and row hashes) and exact sums of both sides.
+    `differing`, `missing` and `extra` are ids, never values."""
+    a, b = _side(store, source_doc), _side(store, db_doc)
+    differing = sorted(i for i in a["hashes"] if i in b["hashes"] and a["hashes"][i] != b["hashes"][i])
+    missing = sorted(i for i in a["hashes"] if i not in b["hashes"])
+    extra = sorted(i for i in b["hashes"] if i not in a["hashes"])
+    ok = (not differing and not missing and not extra and a["ids"] == b["ids"] and a["extras"] == b["extras"] and a["checksum"] == b["checksum"]
+          and a["sums"] == b["sums"])
+    return {"store": store.name, "ok": ok, "source_rows": len(a["ids"]), "db_rows": len(b["ids"]), "equal_rows": len(a["hashes"]) - len(differing) - len(missing),
+            "differing": differing, "missing": missing, "extra": extra, "order_equal": a["ids"] == b["ids"], "extras_equal": a["extras"] == b["extras"],
+            "source_checksum": a["checksum"], "db_checksum": b["checksum"], "source_sums": a["sums"], "db_sums": b["sums"]}
+
+
+def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source") -> dict:
+    """The database against the JSON files (`files_from="source"`) or against the `.from-db` export (`"export"`, the rollback check).
+    Also PRAGMA integrity_check and foreign_key_check. A store whose file is absent must have no rows in the database."""
+    results = []
+    for store in select(stores):
+        if files_from == "export":
+            doc, problems = _read_export(store, data_dir)
+        else:
+            doc, problems = store.read(data_dir)
+        if problems:
+            results.append({"store": store.name, "ok": False, "problems": problems})
+            continue
+        db_doc = store.compose(conn)
+        if doc is None:
+            n = len(store.units(db_doc)[0])
+            results.append({"store": store.name, "ok": n == 0, "source_rows": 0, "db_rows": n, "note": "no file"})
+            continue
+        results.append(compare(store, doc, db_doc))
+    integrity = [r[0] for r in conn.execute("PRAGMA integrity_check")]
+    fk = [tuple(r) for r in conn.execute("PRAGMA foreign_key_check")]
+    ok = all(r["ok"] for r in results) and integrity == ["ok"] and not fk
+    return {"ok": ok, "stores": results, "integrity_check": integrity, "foreign_key_violations": len(fk)}
+
+
+def _read_export(store: Store, data_dir: Path):
+    """Read an export back with the store's own reader, by pointing it at the `.from-db` path."""
+    clone = type(store)()
+    clone.source_path = lambda d, s=store: s.exported_path(d)  # type: ignore[method-assign]
+    return clone.read(data_dir)
+
+
+def export_all(conn, data_dir: Path, stores=None, *, verify_after: bool = True) -> dict:
+    """Write `<file>.from-db` next to each store's file (never over it), then read them back and compare with the database."""
+    written = []
+    for store in select(stores):
+        doc = store.compose(conn)
+        if not store.units(doc)[0] and not any(doc.get(k) for k in doc if k not in ("jobs", "ads", "lines", "files")):
+            continue
+        written.append({"store": store.name, "path": str(store.export(doc, data_dir)), "rows": len(store.units(doc)[0])})
+    check = verify(conn, data_dir, [w["store"] for w in written], files_from="export") if verify_after else None
+    return {"written": written, "verified": check}
+
+
+def open_new_database(data_dir: Path, name: str = DB_NAME):
+    """Create `data/db/<name>` (refuses to overwrite an existing file) and return the connection."""
+    from .connect import connect
+    target = Path(data_dir) / "db" / name
+    if target.exists():
+        raise FileExistsError(f"{target.name} exists; remove it (it is disposable) or pick another name")
+    return connect(target), target

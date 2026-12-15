@@ -22,7 +22,6 @@ from pathlib import Path
 
 from job_scoring.atomic_write import PRIVATE_FILE_MODE, make_private_dirs
 
-from .connect import connect
 
 KEEP = {"cutover": 1, "recalculate": 3}
 _NAME = re.compile(r"^(cutover|recalculate)-(\d{8}T\d{12}Z)\.db$")
@@ -47,10 +46,17 @@ def _counts(conn: sqlite3.Connection) -> dict[str, int]:
         conn.execute("COMMIT")
 
 
+def _open_copy(path: Path) -> sqlite3.Connection:
+    """A snapshot is a plain copy: opened read-only without the schema checks of `connect` (it may be older or newer than this code)."""
+    conn = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True, isolation_level=None)
+    conn.execute("SELECT count(*) FROM sqlite_master")  # a file that is not a database fails here, not later
+    return conn
+
+
 def verify_snapshot(path: Path, expected_counts: dict[str, int]) -> str | None:
     """None when the file is a valid copy with exactly these counts, else the reason (never row content)."""
     try:
-        conn = connect(path, read_only=True, run_migrations=False)
+        conn = _open_copy(path)
     except Exception as err:  # noqa: BLE001 - any failure to open is "not valid"
         return f"cannot be opened read-only ({type(err).__name__})"
     try:
@@ -139,7 +145,7 @@ def create_snapshot(conn: sqlite3.Connection, folder: Path, group: str) -> dict:
 def _unreadable(path: Path) -> str | None:
     """Is an older snapshot still a valid database? (Its own counts are the reference: no live database to compare with.)"""
     try:
-        conn = connect(path, read_only=True, run_migrations=False)
+        conn = _open_copy(path)
     except Exception as err:  # noqa: BLE001
         return type(err).__name__
     try:

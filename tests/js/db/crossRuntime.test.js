@@ -3,6 +3,7 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { connect } from '../../../scripts/db/connect.js'
+import { loadMigrations } from '../../../scripts/db/migrate.js'
 import { updateWithRev } from '../../../scripts/db/rev.js'
 import { tx } from '../../../scripts/db/tx.js'
 import { pythonVersion, runPython, tempDir } from './helpers.js'
@@ -34,7 +35,7 @@ describe('JS and Python on one database', () => {
     expect(out.stderr).toBe('')
     const [rows, migrations] = out.stdout.trim().split('\n')
     expect(JSON.parse(rows)).toEqual([{ ...ROW, is_remote: null, rev: 0 }])
-    expect(migrations).toBe('1')
+    expect(migrations).toBe(String(loadMigrations().length))
   })
 
   it('what Python writes, JS reads', async () => {
@@ -51,7 +52,7 @@ describe('JS and Python on one database', () => {
     try {
       const row = { ...db.prepare('SELECT job_id, match_key, title, match_score, jobops_score, blocked, row_json FROM jobs').get() }
       expect(row).toEqual(ROW)
-      expect(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n).toBe(1) // not applied twice
+      expect(db.prepare('SELECT count(*) AS n FROM schema_migrations').get().n).toBe(loadMigrations().length) // each applied once
     } finally { db.close() }
   })
 

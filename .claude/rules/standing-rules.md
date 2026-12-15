@@ -13,5 +13,6 @@ No `paths:` filter: loads in every session.
    b. changes a product rule not already decided, or the order or cost of paid steps;
    c. hits a limit (rule 1);
    d. fails verification and the cause cannot be fixed inside the phase;
-   e. is not in the plan.
+   e. is not in the plan;
+   f. completes a feature the owner can test: do the whole feature, then stop and report how to test it.
    Edge cases are decided by the repo rules and listed in the report; they are not a reason to stop. Build, up and push stay the owner's (rule 3): commits continue, and at the stop give one fish command block with everything the owner has to run. One report at the stop, value first, covering every phase done since the last stop.

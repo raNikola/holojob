@@ -2,10 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { connect } from '../../../scripts/db/connect.js'
-import { SchemaTooNew, loadMigrations, migrate } from '../../../scripts/db/migrate.js'
+import { SchemaOutOfDate, SchemaTooNew, loadMigrations, migrate } from '../../../scripts/db/migrate.js'
 import { tempDir } from './helpers.js'
 
-const TABLES = ['ai_ledger', 'discovered_jobs', 'filtered_ads', 'history_meta', 'job_facts', 'job_history', 'job_state', 'job_text', 'jobs', 'manual_jobs', 'paid_answers', 'runs', 'schema_migrations']
+const TABLES = ['ai_ledger', 'discovered_jobs', 'filtered_ads', 'history_meta', 'job_facts', 'job_history', 'job_state', 'job_text', 'jobs', 'manual_jobs', 'paid_answers', 'runs', 'schema_migrations', 'store_docs']
 
 describe('connect and the schema', () => {
   it('creates the private folder and file, applies the pragmas and the schema', () => {
@@ -37,7 +37,7 @@ describe('connect and the schema', () => {
     try {
       expect(migrate(db)).toEqual([])
       const rows = db.prepare('SELECT version, name, checksum FROM schema_migrations').all()
-      expect(rows).toHaveLength(1)
+      expect(rows).toHaveLength(loadMigrations().length)
       expect(rows[0].checksum).toBe(loadMigrations()[0].checksum)
     } finally {
       db.close()
@@ -104,5 +104,45 @@ describe('connect and the schema', () => {
     } finally {
       ro.close()
     }
+  })
+})
+
+describe('single migration owner (owner decision 2026-12-15)', () => {
+  const dirs = () => {
+    const root = tempDir()
+    const one = path.join(root, 'm1')
+    const two = path.join(root, 'm2')
+    for (const d of [one, two]) {
+      fs.mkdirSync(d)
+      fs.writeFileSync(path.join(d, '0001_a.sql'), 'CREATE TABLE a (x INTEGER) STRICT;')
+    }
+    fs.writeFileSync(path.join(two, '0002_b.sql'), 'CREATE TABLE b (x INTEGER) STRICT;')
+    return { one, two }
+  }
+
+  it('refuses an existing out-of-date database and leaves the file exactly as it was', () => {
+    const { one, two } = dirs()
+    const file = path.join(tempDir(), 'holojob.db')
+    const db = connect(file, { migrationsDir: one })
+    db.prepare('INSERT INTO a VALUES (1)').run()
+    db.close()
+    for (const suffix of ['-wal', '-shm']) fs.rmSync(file + suffix, { force: true })
+    const before = fs.readFileSync(file)
+    expect(() => connect(file, { migrationsDir: two })).toThrow(SchemaOutOfDate)
+    expect(fs.readFileSync(file).equals(before)).toBe(true)
+    const check = connect(file, { readOnly: true, migrationsDir: two }) // reading an older database is allowed; writing needs the Python migration
+    try {
+      expect(check.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'b'").get().n).toBe(0)
+      expect(check.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version)).toEqual([1])
+    } finally {
+      check.close()
+    }
+  })
+
+  it('still creates and migrates a brand-new empty database, and opens a current one', () => {
+    const { two } = dirs()
+    const file = path.join(tempDir(), 'holojob.db')
+    connect(file, { migrationsDir: two }).close()
+    connect(file, { migrationsDir: two }).close()
   })
 })

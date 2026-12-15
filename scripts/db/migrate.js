@@ -23,6 +23,14 @@ export class SchemaTooNew extends Error {
   }
 }
 
+/** The database is older than this code and Node does not migrate it: the Python migration path does, after a verified snapshot. */
+export class SchemaOutOfDate extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'SchemaOutOfDate'
+  }
+}
+
 /** The migration files in order: [{ version, name, sql, checksum }]. Throws on a gap, a duplicate or a malformed name. */
 export function loadMigrations(dir = MIGRATIONS_DIR) {
   const found = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
@@ -51,6 +59,17 @@ export function checkSchemaNotNewer(db, migrations) {
     if (!mine) throw new SchemaTooNew(`The database is at schema ${row.version} (${row.name}), newer than this code knows (${migrations.length}). Update the application, do not open it with an older one.`)
     if (mine.checksum !== row.checksum) throw new Error(`Migration ${row.version} (${row.name}) was changed after it was applied (checksum differs). Add a new migration instead.`)
   }
+}
+
+/** True when the database holds no table of its own (a brand-new file; `schema_migrations` alone does not count). Reads only. */
+export function isEmptyDatabase(db) {
+  return db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations'").get().n === 0
+}
+
+/** Versions of `migrations` the database has not recorded. Reads only. */
+export function pendingVersions(db, migrations) {
+  const applied = hasTable(db, 'schema_migrations') ? new Set(db.prepare('SELECT version FROM schema_migrations').all().map((r) => Number(r.version))) : new Set()
+  return migrations.filter((m) => !applied.has(m.version)).map((m) => m.version)
 }
 
 /** Applies every pending migration in one write transaction. Returns the versions applied (empty when the schema is current). */

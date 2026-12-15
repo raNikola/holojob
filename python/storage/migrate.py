@@ -45,6 +45,18 @@ def _has_table(conn: sqlite3.Connection, name: str) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
 
 
+def is_empty_database(conn: sqlite3.Connection) -> bool:
+    """No table of its own (a brand-new file; `schema_migrations` alone does not count). Reads only."""
+    return conn.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations'"
+    ).fetchone()[0] == 0
+
+
+def pending_versions(conn: sqlite3.Connection, migrations: list[dict]) -> list[int]:
+    applied = {r[0] for r in conn.execute("SELECT version FROM schema_migrations")} if _has_table(conn, "schema_migrations") else set()
+    return [m["version"] for m in migrations if m["version"] not in applied]
+
+
 def check_schema_not_newer(conn: sqlite3.Connection, migrations: list[dict]) -> None:
     """Refuses a database whose recorded versions the code does not have, or whose applied file changed. Writes nothing."""
     if not _has_table(conn, "schema_migrations"):
