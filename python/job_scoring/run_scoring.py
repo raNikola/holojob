@@ -157,6 +157,21 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+def _snapshot_before_recalculate(args: argparse.Namespace) -> bool:
+    """Owner decision 2026-12-15: while a store is master in the database, a Recalculate starts with a verified `recalculate` snapshot (last 3 kept). A snapshot that
+    cannot be made stops the Recalculate (nothing is scored, the list is untouched) and says why; with no store in the database this does nothing."""
+    try:
+        python_dir = str(Path(__file__).resolve().parents[1])
+        if python_dir not in sys.path:
+            sys.path.append(python_dir)
+        from storage import restore  # noqa: PLC0415
+        restore.snapshot_before_recalculate(Path(args.output).parent.parent)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"Recalculate stopped: the database snapshot could not be made ({type(exc).__name__}); nothing was scored.", file=sys.stderr)
+        return False
+
+
 def _record_recalculation(run_id: str, args: argparse.Namespace) -> int:
     """Score under the lock this process holds and leave a minimal run record (owner brief 2026-12-09): when, how long, how many ads, whether it worked. A log only:
     the scoring itself is untouched, and a record that cannot be written never fails or changes the scoring."""
@@ -175,7 +190,8 @@ def _record_recalculation(run_id: str, args: argparse.Namespace) -> int:
         saved = False
     code = 1
     try:
-        code = score(args)
+        if _snapshot_before_recalculate(args):
+            code = score(args)
     finally:
         if saved:
             try:
