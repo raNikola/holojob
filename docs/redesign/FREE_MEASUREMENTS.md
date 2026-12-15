@@ -76,3 +76,253 @@ Final decisions on the 7,691 titles: kept 5,112; dropped `title_not_matched` 2,5
 | area sales, product technologist, pripravnik | 0 | 0 | 0 | 0 |
 
 Findings: only `junior` is the sole reason for a drop (2 titles, public examples in the report). Six keywords catch titles that would be dropped as not matched anyway (redundant for the current include and search-term lists), three never matched. None of the 19 must-keep ads (Saved, Rejected and Applied ids, an ad with two counted once; Applied ids from the runner's export) has a title with an excluded keyword. Limits: the check is on titles only (the `position` of a board is not in the ledger rows), and a keyword that never matched here may still matter for a source or a day not in the data. Package 3 decides what to do with the list; nothing was changed.
+
+## 5. Eligibility and Relevance: non-English ads, contract type, unknown location (2026-12-15)
+
+Read only, counts only, no model call. Script: `scripts/measure_eligibility.py` (list groups from `scripts/measure-eligibility-lists.js`, the server's own `queryJobList`, run by the script through `scripts/node-sandbox`). Rerun: `.venv/bin/python scripts/measure_eligibility.py` (add `--markdown` for these tables; about 3 minutes).
+
+Groups: **window** = the Recommended window (Settings matchTarget 200, minFitScore 70; 198 ads qualify, Saved and Keep excluded); **active** = the whole Active list; **saved / keep / applied** = the owner's own picks (one Saved ad has no stored scored row and is not counted). Bands are the screen's `matchBandOf` (Match 90+ = high, 65-89 = main; every other state is "Other bands", which includes not matched yet). "Unread" = no stored extraction (`llmFacts`).
+
+Readers reused: `gates.language_text_readable` (cross-check only), `gates.must_language_quotes` with `eligibility.quote_in_text` ("has language quote"), stored `blockedBy` ("Blocked"), `eligibility.b2b_wording`, `blocking.location_state` (recomputed; it equals the stored state on every ad), `work_authorization.resolve_places` and `location_text.read_location` (cause), `dedupe_jobs.posting_key` (copies).
+Free heuristics, with limits: language = stopword ratio over 8 languages (tokens two languages share are dropped; at least 25 tokens and a ratio of 0.10 or the ad is "Unclassified"; Serbian, Croatian and Bosnian cannot be told apart; bilingual ads go to the stronger side; up to about 60 of the 256 unclassified ads with 25 or more words carry Serbian-style diacritics, so Serbian is under-detected a little). Contract type = `b2b_wording` plus regexes for freelance, independent contractor, 1099 and similar (B2B side), and permanent, employment contract, Festanstellung, ugovor o radu and similar (employment side), on the ad text only; "full-time" alone is not read. Location cause = the readers' own results (country limit, region words, remote) and the board location field. Country restriction = a residence or work-right cue followed within 70 characters by a country name.
+Note: the profile's `workAuthorization.b2bAvailable` is **False** in `candidate-profile.json` (the brief assumed True); it does not enter this measurement.
+
+Settings read: {'matchTarget': 200, 'minFitScore': 70, 'activeWindowDays': 14}
+Groups: window 198, active 16250, saved 3, keep 4, applied 11; ads without a stored row: 1
+Profile workAuthorization.b2bAvailable: False; allowedLocations set: True; declared languages: 2
+
+### 5.1 Detected ad language
+
+**window (n=198)**
+
+| Category | Ads | Share | Unread | Has language quote | Blocked (any) | Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| English | 182 | 91.9% | 0 | 56 | 0 | 0 | 85 | 97 | 0 |
+| Serbian/Bosnian/Croatian | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| German | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Other (fr, es, it, nl, pl) | 13 | 6.6% | 0 | 1 | 0 | 0 | 5 | 8 | 0 |
+| Unclassified (short, empty or no signal) | 3 | 1.5% | 0 | 0 | 0 | 0 | 2 | 1 | 0 |
+
+**active (n=16250)**
+
+| Category | Ads | Share | Unread | Has language quote | Blocked (any) | Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| English | 13210 | 81.3% | 12368 | 239 | 6964 | 231 | 86 | 103 | 13021 |
+| Serbian/Bosnian/Croatian | 1 | 0.0% | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| German | 698 | 4.3% | 665 | 29 | 31 | 31 | 0 | 0 | 698 |
+| Other (fr, es, it, nl, pl) | 1489 | 9.2% | 1406 | 31 | 16 | 7 | 5 | 8 | 1476 |
+| Unclassified (short, empty or no signal) | 852 | 5.2% | 833 | 11 | 573 | 2 | 2 | 1 | 849 |
+
+**saved (n=3)**
+
+| Category | Ads | Share | Unread | Has language quote | Blocked (any) | Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| English | 3 | 100.0% | 0 | 2 | 0 | 0 | 0 | 2 | 1 |
+| Serbian/Bosnian/Croatian | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| German | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Other (fr, es, it, nl, pl) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Unclassified (short, empty or no signal) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**keep (n=4)**
+
+| Category | Ads | Share | Unread | Has language quote | Blocked (any) | Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| English | 4 | 100.0% | 0 | 1 | 0 | 0 | 0 | 0 | 4 |
+| Serbian/Bosnian/Croatian | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| German | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Other (fr, es, it, nl, pl) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Unclassified (short, empty or no signal) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**applied (n=11)**
+
+| Category | Ads | Share | Unread | Has language quote | Blocked (any) | Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| English | 9 | 81.8% | 0 | 5 | 0 | 0 | 3 | 5 | 1 |
+| Serbian/Bosnian/Croatian | 1 | 9.1% | 0 | 1 | 0 | 0 | 0 | 1 | 0 |
+| German | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Other (fr, es, it, nl, pl) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Unclassified (short, empty or no signal) | 1 | 9.1% | 0 | 1 | 0 | 0 | 1 | 0 | 0 |
+
+Cross-check against gates.language_text_readable (window / active): English but reader says unreadable 1 / 82; non-English but reader says readable 0 / 6
+
+### 5.2 Contract type stated in the ad text
+
+**window (n=198)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Board field says contract | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|
+| B2B / contractor / freelance only | 63 | 31.8% | 0 | 0 | 1 | 20 | 43 | 0 |
+| Employment only | 5 | 2.5% | 0 | 0 | 0 | 4 | 1 | 0 |
+| Both | 4 | 2.0% | 0 | 0 | 0 | 1 | 3 | 0 |
+| Nothing stated | 126 | 63.6% | 0 | 0 | 0 | 67 | 59 | 0 |
+| No usable text (under 30 words) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**active (n=16250)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Board field says contract | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|
+| B2B / contractor / freelance only | 1428 | 8.8% | 1213 | 478 | 70 | 20 | 44 | 1364 |
+| Employment only | 680 | 4.2% | 652 | 348 | 3 | 4 | 1 | 675 |
+| Both | 58 | 0.4% | 49 | 10 | 0 | 1 | 3 | 54 |
+| Nothing stated | 13452 | 82.8% | 12727 | 6177 | 227 | 68 | 64 | 13320 |
+| No usable text (under 30 words) | 632 | 3.9% | 632 | 571 | 1 | 0 | 0 | 632 |
+
+**saved (n=3)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Board field says contract | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|
+| B2B / contractor / freelance only | 1 | 33.3% | 0 | 0 | 1 | 0 | 1 | 0 |
+| Employment only | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+| Both | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+| Nothing stated | 2 | 66.7% | 0 | 0 | 0 | 0 | 1 | 1 |
+| No usable text (under 30 words) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**keep (n=4)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Board field says contract | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|
+| B2B / contractor / freelance only | 2 | 50.0% | 0 | 0 | 0 | 0 | 0 | 2 |
+| Employment only | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+| Both | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+| Nothing stated | 2 | 50.0% | 0 | 0 | 0 | 0 | 0 | 2 |
+| No usable text (under 30 words) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**applied (n=11)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Board field says contract | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|
+| B2B / contractor / freelance only | 0 | 0.0% | 0 | 0 | 0 | 0 | 0 | 0 |
+| Employment only | 1 | 9.1% | 0 | 0 | 0 | 0 | 1 | 0 |
+| Both | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+| Nothing stated | 10 | 90.9% | 0 | 0 | 2 | 4 | 5 | 1 |
+| No usable text (under 30 words) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+
+### 5.3a Location state (blocking.location_state, recomputed)
+
+**window (n=198)**
+
+| Category | Ads | Share | Differs from stored state | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Location state in | 170 | 85.9% | 0 | 80 | 90 | 0 |
+| Location state outside | 0 | - | 0 | 0 | 0 | 0 |
+| Location state unknown | 28 | 14.1% | 0 | 12 | 16 | 0 |
+| No allowedLocations setting | 0 | - | 0 | 0 | 0 | 0 |
+
+**active (n=16250)**
+
+| Category | Ads | Share | Differs from stored state | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Location state in | 13579 | 83.6% | 0 | 81 | 94 | 13404 |
+| Location state outside | 335 | 2.1% | 0 | 0 | 0 | 335 |
+| Location state unknown | 2336 | 14.4% | 0 | 12 | 18 | 2306 |
+| No allowedLocations setting | 0 | - | 0 | 0 | 0 | 0 |
+
+**saved (n=3)**
+
+| Category | Ads | Share | Differs from stored state | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Location state in | 3 | 100.0% | 0 | 0 | 2 | 1 |
+| Location state outside | 0 | - | 0 | 0 | 0 | 0 |
+| Location state unknown | 0 | - | 0 | 0 | 0 | 0 |
+| No allowedLocations setting | 0 | - | 0 | 0 | 0 | 0 |
+
+**keep (n=4)**
+
+| Category | Ads | Share | Differs from stored state | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Location state in | 4 | 100.0% | 0 | 0 | 0 | 4 |
+| Location state outside | 0 | - | 0 | 0 | 0 | 0 |
+| Location state unknown | 0 | - | 0 | 0 | 0 | 0 |
+| No allowedLocations setting | 0 | - | 0 | 0 | 0 | 0 |
+
+**applied (n=11)**
+
+| Category | Ads | Share | Differs from stored state | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Location state in | 10 | 90.9% | 0 | 4 | 5 | 1 |
+| Location state outside | 0 | - | 0 | 0 | 0 | 0 |
+| Location state unknown | 1 | 9.1% | 0 | 0 | 1 | 0 |
+| No allowedLocations setting | 0 | - | 0 | 0 | 0 | 0 |
+
+### 5.3b Unknown location by cause
+
+**window (n=198)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Names a country restriction (cue + country) | ... none of them in allowedLocations | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| Bare "Remote" (no place stated) | 17 | 8.6% | 0 | 0 | 0 | 0 | 9 | 8 | 0 |
+| Region only (EMEA, Europe, EU, Worldwide, ...) | 3 | 1.5% | 0 | 0 | 0 | 0 | 0 | 3 | 0 |
+| Remote limited to a named country (does not say a hire may live in Serbia) | 4 | 2.0% | 0 | 0 | 0 | 0 | 1 | 3 | 0 |
+| Unreadable or missing place (not remote, no country read) | 4 | 2.0% | 0 | 0 | 0 | 0 | 2 | 2 | 0 |
+
+**active (n=16250)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Names a country restriction (cue + country) | ... none of them in allowedLocations | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| Bare "Remote" (no place stated) | 1000 | 6.2% | 960 | 73 | 0 | 0 | 9 | 8 | 983 |
+| Region only (EMEA, Europe, EU, Worldwide, ...) | 300 | 1.8% | 283 | 107 | 144 | 7 | 0 | 5 | 295 |
+| Remote limited to a named country (does not say a hire may live in Serbia) | 146 | 0.9% | 136 | 7 | 0 | 0 | 1 | 3 | 142 |
+| Unreadable or missing place (not remote, no country read) | 890 | 5.5% | 867 | 610 | 0 | 0 | 2 | 2 | 886 |
+
+**saved (n=3)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Names a country restriction (cue + country) | ... none of them in allowedLocations | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| Bare "Remote" (no place stated) | 0 | 0.0% | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Region only (EMEA, Europe, EU, Worldwide, ...) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Remote limited to a named country (does not say a hire may live in Serbia) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Unreadable or missing place (not remote, no country read) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**keep (n=4)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Names a country restriction (cue + country) | ... none of them in allowedLocations | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| Bare "Remote" (no place stated) | 0 | 0.0% | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Region only (EMEA, Europe, EU, Worldwide, ...) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Remote limited to a named country (does not say a hire may live in Serbia) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Unreadable or missing place (not remote, no country read) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+**applied (n=11)**
+
+| Category | Ads | Share | Unread | Blocked (any) | Names a country restriction (cue + country) | ... none of them in allowedLocations | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|---|---|---|
+| Bare "Remote" (no place stated) | 0 | 0.0% | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Region only (EMEA, Europe, EU, Worldwide, ...) | 1 | 9.1% | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+| Remote limited to a named country (does not say a hire may live in Serbia) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Unreadable or missing place (not remote, no country read) | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+### 5.4a Generic profile headings (Blocking third round, open item)
+
+**window (n=198)**
+
+| Category | Ads | Share | ... and names a language outside the declared list, not already Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Ad has a generic profile heading | 52 | 26.3% | 11 | 19 | 33 | 0 |
+
+**active (n=16250)**
+
+| Category | Ads | Share | ... and names a language outside the declared list, not already Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Ad has a generic profile heading | 3299 | 20.3% | 321 | 19 | 35 | 3245 |
+
+**saved (n=3)**
+
+| Category | Ads | Share | ... and names a language outside the declared list, not already Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Ad has a generic profile heading | 1 | 33.3% | 0 | 0 | 1 | 0 |
+
+**keep (n=4)**
+
+| Category | Ads | Share | ... and names a language outside the declared list, not already Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Ad has a generic profile heading | 2 | 50.0% | 0 | 0 | 0 | 2 |
+
+**applied (n=11)**
+
+| Category | Ads | Share | ... and names a language outside the declared list, not already Blocked by language | Match 90+ | Match 65-89 | Other bands |
+|---|---|---|---|---|---|---|
+| Ad has a generic profile heading | 2 | 18.2% | 0 | 2 | 0 | 0 |
+
+4b. Copies of one posting (dedupe_jobs.posting_key) among the window: 0 of 198 window ads share their posting with another Active ad (0 other Active copies); copy groups in Active: 0
+
+4b note: no copy group of one posting exists in the Active list by this key, so the nine hidden copies of the earlier measurement are not reproduced here.
