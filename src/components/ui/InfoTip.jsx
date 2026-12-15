@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Info } from 'lucide-react'
+import { tipPlacement } from '../../modules/ui/tipPlacement'
 
 /**
  * An info icon with a tooltip. Opens on hover, keyboard focus and tap; closes on Escape, blur and
@@ -13,7 +14,8 @@ const TONES = {
 /**
  * `glyph` replaces the info icon with a round badge of that character, in the `tone` colour (amber or neutral).
  * `icon` + `onActivate` make it an action button whose tooltip names the action; `align="right"` opens the
- * tooltip towards the left, for a button at the right edge of a box.
+ * tooltip towards the left, for a button at the right edge of a box. Whatever the preference, the tooltip flips to the other side when the screen's edge would cut it
+ * (left when there is no room on the right, below when there is none above): measured when it opens, in the one shared component.
  */
 export default function InfoTip({ text, label = 'More about this filter', glyph = null, tone = 'neutral', icon: Icon = Info, onActivate = null, align = 'left' }) {
   const id = useId()
@@ -21,7 +23,19 @@ export default function InfoTip({ text, label = 'More about this filter', glyph 
   const [hover, setHover] = useState(false)
   const [focus, setFocus] = useState(false)
   const [tapped, setTapped] = useState(false)
+  const tip = useRef(null)
   const open = hover || focus || tapped
+  const [placement, setPlacement] = useState(null) // measured while open; null until measured and again once closed
+
+  useLayoutEffect(() => {
+    if (!open) { setPlacement(null); return }
+    if (!root.current || !tip.current) return
+    const anchor = root.current.getBoundingClientRect()
+    const box = tip.current.getBoundingClientRect()
+    setPlacement(tipPlacement(anchor, { width: box.width, height: box.height }, { width: window.innerWidth, height: window.innerHeight }, align === 'right' ? 'right' : 'left'))
+  }, [open, align, text])
+  const x = placement?.x ?? (align === 'right' ? 'right' : 'left')
+  const y = placement?.y ?? 'up'
 
   useEffect(() => {
     if (!open) return undefined
@@ -54,8 +68,9 @@ export default function InfoTip({ text, label = 'More about this filter', glyph 
       </button>
       <span
         id={id}
+        ref={tip}
         role="tooltip"
-        className={`absolute bottom-full ${align === 'right' ? 'right-0' : 'left-0'} z-30 mb-1 w-64 max-w-[80vw] rounded-lg border border-stone-200 bg-white p-2 text-xs font-normal leading-snug text-stone-700 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 ${open ? '' : 'hidden'}`}
+        className={`absolute ${y === 'down' ? 'top-full mt-1' : 'bottom-full mb-1'} ${x === 'right' ? 'right-0' : 'left-0'} z-30 w-64 max-w-[80vw] rounded-lg border border-stone-200 bg-white p-2 text-xs font-normal leading-snug text-stone-700 shadow-lg dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 ${open ? '' : 'hidden'}`}
       >
         {text}
       </span>
