@@ -1,8 +1,10 @@
 // A store that is master in the database (flag `sqlite`, stage 3) as the Node side sees it: its revision, the one thing the list cache needs because the
 // frozen JSON file no longer moves. The Python writers bump `master/<flag>.revision` in the same transaction as each write (python/storage/master.py).
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { openStoreDb, storageBackend } from './db/storage.js'
+import { tx } from './db/tx.js'
 
 const dataDirOf = (root) => path.join(root, 'data')
 
@@ -195,3 +197,82 @@ export function readPaidDocument(root, flag) {
   doc.entries = Object.fromEntries(entries.map((r) => [r.answer_key, JSON.parse(r.answer_json)]))
   return doc
 }
+
+// --- the application tracker (stage 6, master) ------------------------------------------------------------------------------------------------------------
+
+/** The tracker store as the file held it, from the database. null when the store holds nothing. */
+export function readApplicationsDocument(root) {
+  const db = openStoreDb(dataDirOf(root))
+  const docs = rows(db, "SELECT key, value_json FROM store_docs WHERE store = 'applications' ORDER BY rowid")
+  const apps = rows(db, 'SELECT application_id, record_json FROM applications ORDER BY rowid')
+  if (docs.length === 0 && apps.length === 0) return null
+  const events = new Map()
+  for (const r of rows(db, 'SELECT application_id, event_json FROM application_events ORDER BY application_id, seq')) {
+    if (!events.has(r.application_id)) events.set(r.application_id, [])
+    events.get(r.application_id).push(JSON.parse(r.event_json))
+  }
+  const doc = {}
+  for (const { key, value_json: value } of docs) doc[key] = JSON.parse(value)
+  doc.applications = Object.fromEntries(apps.map((r) => [r.application_id, { ...JSON.parse(r.record_json), events: events.get(r.application_id) ?? [] }]))
+  return doc
+}
+
+export function readApplicationSettingsDocument(root) {
+  const found = rows(openStoreDb(dataDirOf(root)), 'SELECT key, value_json FROM application_settings ORDER BY rowid')
+  return found.length === 0 ? null : Object.fromEntries(found.map((r) => [r.key, JSON.parse(r.value_json)]))
+}
+
+const ROW_VERSION = 1
+const jobIdOf = (app) => (typeof app.posting?.jobId === 'string' ? app.posting.jobId : null)
+
+/**
+ * Store `next` in ONE write transaction, given the `prev` it was derived from (the caller's append-only guard has already run): new applications are inserted whole,
+ * an existing one only gets its record updated when it changed and its NEW events appended; the other top-level keys are replaced. A busy database is a 503-style
+ * error for the caller, never a wait (the event loop stays free).
+ */
+export function writeApplicationsDocument(root, prev, next) {
+  const db = openStoreDb(dataDirOf(root))
+  tx(db, 'write', () => {
+    const put = db.prepare('INSERT INTO store_docs (store, key, value_json) VALUES (?, ?, ?) ON CONFLICT (store, key) DO UPDATE SET value_json = excluded.value_json')
+    for (const [key, value] of Object.entries(next)) if (key !== 'applications') put.run('applications', key, JSON.stringify(value))
+    for (const [id, app] of Object.entries(next.applications)) {
+      const { events, ...record } = app
+      const before = prev.applications[id]
+      const recordJson = JSON.stringify(record)
+      if (!before) {
+        db.prepare('INSERT INTO applications (application_id, job_id, created_at, record_json, row_version) VALUES (?, ?, ?, ?, ?)')
+          .run(id, jobIdOf(app), typeof app.createdAt === 'string' ? app.createdAt : null, recordJson, ROW_VERSION)
+      } else {
+        const { events: _old, ...beforeRecord } = before // eslint-disable-line no-unused-vars
+        if (JSON.stringify(beforeRecord) !== recordJson) db.prepare('UPDATE applications SET record_json = ?, job_id = ? WHERE application_id = ?').run(recordJson, jobIdOf(app), id)
+      }
+      for (const event of events.slice(before ? before.events.length : 0)) {
+        db.prepare('INSERT INTO application_events (application_id, seq, event_id, at, type, event_json) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(id, event.seq, event.id, typeof event.at === 'string' ? event.at : null, typeof event.type === 'string' ? event.type : null, JSON.stringify(event))
+      }
+    }
+    bumpRevision(db, 'applications')
+  }, { retries: 0 })
+}
+
+export function writeApplicationSettingsDocument(root, settings) {
+  const db = openStoreDb(dataDirOf(root))
+  tx(db, 'write', () => {
+    db.exec('DELETE FROM application_settings')
+    const put = db.prepare('INSERT INTO application_settings (key, value_json) VALUES (?, ?)')
+    for (const [key, value] of Object.entries(settings)) put.run(key, JSON.stringify(value))
+    bumpRevision(db, 'application_settings')
+  }, { retries: 0 })
+}
+
+function bumpRevision(db, flag) {
+  const row = db.prepare("SELECT value_json FROM store_docs WHERE store = 'master' AND key = ?").get(`${flag}.revision`)
+  db.prepare("INSERT INTO store_docs (store, key, value_json) VALUES ('master', ?, ?) ON CONFLICT (store, key) DO UPDATE SET value_json = excluded.value_json")
+    .run(`${flag}.revision`, JSON.stringify((row ? JSON.parse(row.value_json) : 0) + 1))
+}
+
+/** What stands for the tracker store's bytes in a check that it did not change between two steps: sha256 of `db:<revision>` (moves with every write). */
+export const applicationsSha = (root) => crypto.createHash('sha256').update(`db:${masterStamp(root, 'applications').replace(/^db:/, '')}`).digest('hex')
+
+/** Does any application (voided ones too) name this job? One indexed query. */
+export const applicationNamesJob = (root, jobId) => Boolean(openStoreDb(dataDirOf(root)).prepare('SELECT 1 FROM applications WHERE job_id = ? LIMIT 1').get(jobId))

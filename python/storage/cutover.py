@@ -32,6 +32,8 @@ STORES = {
     "paid_fit3": porting.BY_NAME["paid_fit3"],
     "paid_jobops": porting.BY_NAME["paid_jobops"],
     "paid_qualification": porting.BY_NAME["paid_qualification"],
+    "applications": porting.BY_NAME["applications"],
+    "application_settings": porting.BY_NAME["application_settings"],
 }
 
 

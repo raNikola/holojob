@@ -62,7 +62,8 @@ import {
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
 import { isCvId } from './cv-store.js'
 import { emitSignals } from './signal-log.js'
-import { isMaster, jobsFileExists, readJobsFile, readLedgerDocument, readLedgerJob } from './master-store.js'
+import { BusyError } from './db/driver.js'
+import { isMaster, jobsFileExists, readApplicationSettingsDocument, readApplicationsDocument, readJobsFile, readLedgerDocument, readLedgerJob, writeApplicationSettingsDocument, writeApplicationsDocument } from './master-store.js'
 
 const STORE_REL = 'data/applications'
 const BACKUP_ENTRY_PREFIX = `${STORE_REL}/`
@@ -204,10 +205,14 @@ export function emptyStore() {
 /** A missing store is empty. An unreadable one throws, so nothing is ever written over it. */
 export function loadStore(root) {
   const file = storePaths(root).store
-  if (!fs.existsSync(file)) return emptyStore()
+  const inDb = isMaster(root, 'applications') // master: the database is the store and the frozen file is never read
+  if (inDb ? false : !fs.existsSync(file)) return emptyStore()
   let store
   try {
-    store = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    if (inDb) {
+      store = readApplicationsDocument(root)
+      if (store === null) return emptyStore()
+    } else store = JSON.parse(fs.readFileSync(file, 'utf-8'))
   } catch (e) {
     throw new StoreError(500, `applications.json is unreadable, refusing to touch it: ${e.message}`)
   }
@@ -224,8 +229,19 @@ export function writeFileAtomic(file, data) {
   replaceFileAtomic(file, data, { mode: PRIVATE_FILE_MODE })
 }
 
+/** A busy database is a controlled 503, never a wait of the event loop. */
+function busyAs503(fn) {
+  try {
+    return fn()
+  } catch (e) {
+    if (e instanceof BusyError) throw new StoreError(503, 'The database is busy with another write. Try again in a moment.', { code: 'busy' })
+    throw e
+  }
+}
+
 function saveStore(root, prev, next) {
   assertStoreAppendOnly(prev, next)
+  if (isMaster(root, 'applications')) return busyAs503(() => writeApplicationsDocument(root, prev, next))
   writeFileAtomic(storePaths(root).store, `${JSON.stringify(next, null, 2)}\n`)
 }
 
@@ -238,10 +254,14 @@ function saveStore(root, prev, next) {
  */
 export function loadSettings(root) {
   const file = storePaths(root).settings
-  if (!fs.existsSync(file)) return defaultSettings()
+  const inDb = isMaster(root, 'application_settings')
+  if (inDb ? false : !fs.existsSync(file)) return defaultSettings()
   let settings
   try {
-    settings = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    if (inDb) {
+      settings = readApplicationSettingsDocument(root)
+      if (settings === null) return defaultSettings()
+    } else settings = JSON.parse(fs.readFileSync(file, 'utf-8'))
   } catch (e) {
     throw new StoreError(500, `settings.json is unreadable, refusing to touch it: ${e.message}`)
   }
@@ -254,6 +274,7 @@ export function loadSettings(root) {
 function saveSettings(root, settings) {
   const problem = settingsProblem(settings)
   if (problem) throw new StoreError(500, `refusing to write invalid settings (${problem})`)
+  if (isMaster(root, 'application_settings')) return busyAs503(() => writeApplicationSettingsDocument(root, settings))
   writeFileAtomic(storePaths(root).settings, `${JSON.stringify(settings, null, 2)}\n`)
 }
 
@@ -1057,8 +1078,9 @@ function mergeSettingsFromBackup(root, entry, report, now) {
     report.conflicts.push({ appId: null, reason: `backup settings.json invalid (${problem}); current kept` })
     return 'kept'
   }
-  if (!fs.existsSync(paths.settings)) {
-    writeFileAtomic(paths.settings, entry.data)
+  if (isMaster(root, 'application_settings') ? readApplicationSettingsDocument(root) === null : !fs.existsSync(paths.settings)) {
+    if (isMaster(root, 'application_settings')) saveSettings(root, backup)
+    else writeFileAtomic(paths.settings, entry.data)
     return 'written'
   }
   let current
@@ -1099,11 +1121,16 @@ export function mergeFromBackup(root, entries, { now = () => new Date() } = {}) 
     }
 
     const current = loadStore(root)
-    const existing = [paths.store, paths.settings].filter((file) => fs.existsSync(file))
-    if (existing.length) {
+    const existing = [paths.store, paths.settings].filter((file) => fs.existsSync(file) && !isMaster(root, file === paths.store ? 'applications' : 'application_settings'))
+    const inDatabase = [['applications', paths.store, readApplicationsDocument], ['application_settings', paths.settings, readApplicationSettingsDocument]].filter(([flag]) => isMaster(root, flag))
+    if (existing.length || inDatabase.length) {
       const dir = uniqueDir(path.join(paths.backups, `applications-${backupStamp(now())}`))
       fs.mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
       for (const file of existing) copyToNewFile(file, path.join(dir, path.basename(file)), PRIVATE_FILE_MODE)
+      for (const [, file, read] of inDatabase) { // master: the backup is the database's document, never the frozen file
+        const doc = read(root)
+        if (doc) writeFileAtomic(path.join(dir, path.basename(file)), `${JSON.stringify(doc, null, 2)}\n`)
+      }
       report.backupPath = path.relative(root, dir)
     }
 
@@ -1443,7 +1470,10 @@ export function migrateApplications(root, body, { now = () => new Date() } = {})
     const dir = uniqueDir(path.join(paths.backups, `applications-${backupStamp(at)}`))
     try {
       writeFileAtomic(path.join(dir, 'legacy-jobs.json'), `${JSON.stringify(input.jobs, null, 2)}\n`)
-      if (fs.existsSync(paths.store)) copyToNewFile(paths.store, path.join(dir, 'applications.json'), PRIVATE_FILE_MODE)
+      if (isMaster(root, 'applications')) {
+        const doc = readApplicationsDocument(root)
+        if (doc) writeFileAtomic(path.join(dir, 'applications.json'), `${JSON.stringify(doc, null, 2)}\n`)
+      } else if (fs.existsSync(paths.store)) copyToNewFile(paths.store, path.join(dir, 'applications.json'), PRIVATE_FILE_MODE)
     } catch (e) {
       throw new StoreError(500, `Backup failed, nothing was migrated: ${e.message}`)
     }

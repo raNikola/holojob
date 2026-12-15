@@ -3806,3 +3806,6 @@ Built before stage 4b (Code's technical decision, owner may veto: SQL list queri
 ### SQLite stage 5: paid answers (2026-12-15)
 `fit3`, `jobops-fit` and `qualification` can be master in the database (one flag each, generic cutover and rollback). A paid answer is one fsynced transaction when it arrives; a crash test with a killed subprocess at every point of the window gives the database the same outcome as the journal. Scope is the three journaled caches only; `paid_journal.py` stays until the owner has run and observed a cutover. Plan section 25.
 
+### SQLite stage 6: the application tracker (2026-12-16)
+`applications` and `application_settings` can be master in the database (schema 5, generic cutover and rollback, two flags). Node writes one transaction per click after the same append-only guard; a busy database is a 503, never a wait. Delete-manual-job keeps its lock-based check (a single cross-store transaction would need Python to do the check; not done, listed as open in plan section 26).
+

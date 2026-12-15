@@ -9,6 +9,7 @@
  *
  * Prints counts and the store sha256 only, never a value from a record.
  */
+import { isMaster, readApplicationSettingsDocument, readApplicationsDocument } from './master-store.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -34,7 +35,9 @@ function stamp(date) {
 /** @returns {{ dir: string, fileCount: number, storeSha256: string|null }} */
 export function exportApplicationsSnapshot(root, { now = () => new Date() } = {}) {
   const source = storePaths(root).dir // the store module owns the path (the isolation test confines it to one module)
-  const files = listFiles(source)
+  // a master tracker's two documents come from the database; the frozen files in the folder are not the store
+  const fromDb = { 'applications.json': ['applications', readApplicationsDocument], 'settings.json': ['application_settings', readApplicationSettingsDocument] }
+  const files = [...new Set([...listFiles(source), ...Object.entries(fromDb).filter(([, [flag, read]]) => isMaster(root, flag) && read(root)).map(([rel]) => rel)])].sort()
   const dir = path.join(root, 'data/backups', `applications-${stamp(now())}`)
   fs.mkdirSync(path.join(root, 'data/backups'), { recursive: true, mode: PRIVATE_DIR_MODE })
   fs.mkdirSync(dir, { mode: PRIVATE_DIR_MODE }) // an existing folder throws: a snapshot is never overwritten
@@ -42,7 +45,9 @@ export function exportApplicationsSnapshot(root, { now = () => new Date() } = {}
   for (const rel of files) {
     const dest = path.join(dir, rel)
     fs.mkdirSync(path.dirname(dest), { recursive: true, mode: PRIVATE_DIR_MODE })
-    copyToNewFile(path.join(source, rel), dest, PRIVATE_FILE_MODE)
+    const master = fromDb[rel] && isMaster(root, fromDb[rel][0]) ? fromDb[rel][1](root) : null
+    if (master) replaceFileAtomic(dest, `${JSON.stringify(master, null, 2)}\n`, { mode: PRIVATE_FILE_MODE })
+    else copyToNewFile(path.join(source, rel), dest, PRIVATE_FILE_MODE)
     const bytes = fs.readFileSync(dest)
     manifest.files[rel] = { sha256: sha256(bytes), bytes: bytes.length }
   }

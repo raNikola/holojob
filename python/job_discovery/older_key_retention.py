@@ -72,6 +72,23 @@ STORE_SHA_HEADER = re.compile(r"^#\s*store-sha256\s+(none|[0-9a-f]{64})\s*$")
 STORE_FILE = ("data", "applications", "applications.json")
 
 
+def _master_store_sha(root) -> str | None:
+    """sha256 of `db:<revision>` when the application tracker is master in the database (the Node exporter computes the same), else None."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master, storage_config  # noqa: PLC0415
+    data_dir = Path(root) / "data"
+    if not storage_config.config_path(data_dir).exists() or not master.is_master(data_dir, "applications"):
+        return None
+    conn = storage_config.open_store_db(data_dir)
+    try:
+        return hashlib.sha256(f"db:{master.revision(conn, 'applications')}".encode()).hexdigest()
+    finally:
+        conn.close()
+
+
 def parse_store_sha(path: Path | None) -> str | None:
     """The `# store-sha256 <hex|none>` header the id exporter writes: the hash of applications.json when the ids were exported."""
     if path is None:
@@ -109,6 +126,9 @@ def live_store_sha(root: Path) -> str:
     """Hash of the bytes of the CURRENT application store, `none` when there is no file. Only a hash is computed: the file is never parsed
     and nothing is written (TRACKER_PLAN 6a: Python does not read application data)."""
     file = Path(root).joinpath(*STORE_FILE)
+    master_sha = _master_store_sha(root)
+    if master_sha:
+        return master_sha  # the tracker is master in the database: the frozen file says nothing
     return hashlib.sha256(file.read_bytes()).hexdigest() if file.exists() else "none"
 
 

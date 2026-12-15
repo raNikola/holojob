@@ -8,12 +8,12 @@ import os from 'node:os'
 import { createHash } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { createRequire } from 'node:module'
-import { isStoreBackupEntry, mergeFromBackup } from './application-store.js'
+import { isStoreBackupEntry, mergeFromBackup, storePaths } from './application-store.js'
 import { isJobStateBackupEntry, mergeStateFromBackup } from './job-state-store.js'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
-import { isMaster, readFilteredDocument, readLedgerDocument, readManualDocument, readPaidDocument, readScoredDocument } from './master-store.js'
+import { isMaster, readFilteredDocument, readLedgerDocument, readApplicationSettingsDocument, readApplicationsDocument, readManualDocument, readPaidDocument, readScoredDocument } from './master-store.js'
 
 const require = createRequire(import.meta.url)
 const { ZipArchive } = require('archiver')
@@ -42,11 +42,17 @@ const sha256Of = (data) => createHash('sha256').update(data).digest('hex')
 
 // Stores that are master in the database (stage 3): their JSON file is frozen, so the archive carries a JSON export of the database's copy under the file's
 // name (a current, complete copy, on demand), and a restore never writes it back over the frozen file: the database is restored from a snapshot, by its own command.
-const MASTER_FILES = { 'data/jobs/job_history.json': ['job_history', readLedgerDocument], 'data/jobs/filtered_ads.json': ['filtered_ads', readFilteredDocument],
+const MASTER_FILES_FIXED = { 'data/jobs/job_history.json': ['job_history', readLedgerDocument], 'data/jobs/filtered_ads.json': ['filtered_ads', readFilteredDocument],
   'data/jobs/scored_jobs.json': ['scored_jobs', readScoredDocument], 'data/jobs/manual_jobs.json': ['manual_jobs', readManualDocument],
   'data/cache/fit3.json': ['paid_fit3', (root) => readPaidDocument(root, 'paid_fit3')], 'data/cache/jobops-fit.json': ['paid_jobops', (root) => readPaidDocument(root, 'paid_jobops')],
   'data/cache/qualification.json': ['paid_qualification', (root) => readPaidDocument(root, 'paid_qualification')] }
-const masterStoresOf = (root) => Object.entries(MASTER_FILES).filter(([, [flag]]) => isMaster(root, flag)).map(([name]) => name)
+/** Archive name -> [flag, reader] of every store that may be master. The tracker's names come from the store module (the one place that names its folder). */
+const masterFilesOf = (root) => {
+  const paths = storePaths(root)
+  const rel = (file) => path.relative(root, file).split(path.sep).join('/')
+  return { ...MASTER_FILES_FIXED, [rel(paths.store)]: ['applications', readApplicationsDocument], [rel(paths.settings)]: ['application_settings', readApplicationSettingsDocument] }
+}
+const masterStoresOf = (root) => Object.entries(masterFilesOf(root)).filter(([, [flag]]) => isMaster(root, flag)).map(([name]) => name)
 
 function isLeftOut(name) {
   return isSecretPath(name) || isStagingPath(name) || name === 'data/jobs/.view.lock' || RUN_STATE_FILES.has(name)
@@ -84,7 +90,7 @@ export function createBackupStream(root, clientPayload = {}) {
   for (const [name, abs] of collectFiles(root)) contents.set(name, fs.readFileSync(abs))
   const masterStores = masterStoresOf(root)
   for (const name of masterStores) {
-    const doc = MASTER_FILES[name][1](root)
+    const doc = masterFilesOf(root)[name][1](root)
     if (doc) contents.set(name, Buffer.from(JSON.stringify(doc, null, 2)))
     else contents.delete(name)
   }

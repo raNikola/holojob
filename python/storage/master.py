@@ -17,7 +17,7 @@ from .tx import tx
 REVISION_STORE = "master"
 
 FLAG_STORE = {"job_history": "history", "filtered_ads": "filtered", "scored_jobs": "scored", "manual_jobs": "manual",
-              "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification"}  # flag -> porting store (the masters of stages 3 and 4)
+              "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification", "applications": "applications", "application_settings": "application_settings"}  # flag -> porting store (the masters of stages 3 and 4)
 
 
 def is_master(data_dir: Path, flag: str) -> bool:

@@ -183,7 +183,7 @@ function heavyFiles(root) {
 }
 function lightFiles(root) {
   const apps = storePaths(root)
-  return [apps.store, apps.settings, mutesFile(root)] // the owner's statuses are named by stateStamp (file or table)
+  return [apps.store, apps.settings, mutesFile(root)] // a master tracker's change shows in masterStamps below, not in the frozen files // the owner's statuses are named by stateStamp (file or table)
 }
 
 /** A name for these files as they stand now. Reads no file: only the size and the modification time of each. */
@@ -201,7 +201,7 @@ function nameOf(files, extras = []) {
   return hash.digest('hex').slice(0, 20)
 }
 
-const masterStamps = (root) => [`filtered_ads=${masterStamp(root, 'filtered_ads')}`, `job_history=${masterStamp(root, 'job_history')}`, `scored_jobs=${masterStamp(root, 'scored_jobs')}`, `manual_jobs=${masterStamp(root, 'manual_jobs')}`] // a master store's file is frozen: its revision names the change
+const masterStamps = (root) => [`filtered_ads=${masterStamp(root, 'filtered_ads')}`, `job_history=${masterStamp(root, 'job_history')}`, `scored_jobs=${masterStamp(root, 'scored_jobs')}`, `manual_jobs=${masterStamp(root, 'manual_jobs')}`, `applications=${masterStamp(root, 'applications')}`, `application_settings=${masterStamp(root, 'application_settings')}`] // a master store's file is frozen: its revision names the change
 
 /** A name for the data as it stands now (all the files). */
 export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)], [`state=${stateStamp(root)}`, ...masterStamps(root)])

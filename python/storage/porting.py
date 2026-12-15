@@ -531,8 +531,74 @@ class PaidQualification(_PaidStore):
     name, feature, path_parts = "paid_qualification", "qualification", ("cache", "qualification.json")
 
 
+class Applications(_MapStore):
+    """The tracker store `{"version", "updatedAt", "requests": {requestId: appId}, "applications": {appId: {..., "events": [...]}}}` (stage 6)."""
+    name = "applications"
+    tables = ("application_events", "applications")
+    path_parts = ("applications", "applications.json")
+    map_key = "applications"
+
+    def entry_problems(self, entries):
+        problems = []
+        for key, app in entries.items():
+            if not isinstance(app.get("events"), list) or not all(isinstance(e, dict) for e in app["events"]):
+                problems.append(f"applications: {key} has no event list")
+            elif app.get("id") != key:
+                problems.append(f"applications: {key} id differs from its key")
+            else:
+                problems += [f"applications: {key} event {i + 1} out of sequence" for i, e in enumerate(app["events"]) if e.get("seq") != i + 1]
+        return problems
+
+    def insert(self, conn, doc):
+        for app_id, app in doc["applications"].items():
+            record = {k: v for k, v in app.items() if k != "events"}
+            posting = app.get("posting")
+            job_id = posting.get("jobId") if isinstance(posting, dict) and isinstance(posting.get("jobId"), str) else None
+            conn.execute("INSERT INTO applications (application_id, job_id, created_at, record_json, row_version) VALUES (?, ?, ?, ?, ?)",
+                         (app_id, job_id, _str(app.get("createdAt")), _dumps(record), ROW_VERSION))
+            for event in app["events"]:
+                conn.execute("INSERT INTO application_events (application_id, seq, event_id, at, type, event_json) VALUES (?, ?, ?, ?, ?, ?)",
+                             (app_id, event["seq"], _str(event.get("id")) or "", _str(event.get("at")), _str(event.get("type")), _dumps(event)))
+        _put_docs(conn, self.name, doc, ("applications",))
+
+    def compose(self, conn):
+        events: dict[str, list] = {}
+        for app_id, event_json in conn.execute("SELECT application_id, event_json FROM application_events ORDER BY application_id, seq"):
+            events.setdefault(app_id, []).append(json.loads(event_json))
+        apps = {}
+        for app_id, record_json in conn.execute("SELECT application_id, record_json FROM applications ORDER BY rowid"):
+            apps[app_id] = {**json.loads(record_json), "events": events.get(app_id, [])}
+        return {**_get_docs(conn, self.name), "applications": apps}
+
+    def sums(self, doc):
+        return {"events": sum(len(a["events"]) for a in doc["applications"].values())}
+
+
+class ApplicationSettings(Store):
+    """The tracker settings file, one key per row (stage 6)."""
+    name = "application_settings"
+    tables = ("application_settings",)
+    path_parts = ("applications", "settings.json")
+
+    def check(self, doc):
+        return (doc, []) if isinstance(doc, dict) else (None, ["application_settings: not an object"])
+
+    def units(self, doc):
+        return list(doc), dict(doc), {}
+
+    def insert(self, conn, doc):
+        for key, value in doc.items():
+            conn.execute("INSERT INTO application_settings (key, value_json) VALUES (?, ?)", (key, _dumps(value)))
+
+    def compose(self, conn):
+        return {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM application_settings ORDER BY rowid")}
+
+    def clear(self, conn):
+        conn.execute("DELETE FROM application_settings")
+
+
 STORES: tuple[Store, ...] = (Scored(), Discovered(), Manual(), History(), Filtered(), JobState(), Ledger(), Runs())
-PAID_STORES: tuple[Store, ...] = (PaidFit3(), PaidJobops(), PaidQualification())  # named explicitly (`--store paid_fit3`), never part of a default import: money is moved one cache at a time
+PAID_STORES: tuple[Store, ...] = (PaidFit3(), PaidJobops(), PaidQualification(), Applications(), ApplicationSettings())  # named explicitly (`--store paid_fit3`), never part of a default import: money is moved one cache at a time
 BY_NAME = {s.name: s for s in STORES + PAID_STORES}
 DB_NAME = "holojob.db.new"
 
