@@ -178,16 +178,47 @@ def test_dry_run_and_cache_report_give_counts_only(data):
     assert not (data / "db").exists()  # a dry run writes nothing
 
 
-def test_a_missing_file_is_nothing_to_import_and_verifies_empty(data):
+def test_a_missing_store_file_fails_the_verifier_unless_it_is_allowed_to_be_missing(data):
     (data / "jobs" / "manual_jobs.json").unlink()
     conn, _ = _build(data)
     try:
         assert conn.execute("SELECT count(*) FROM manual_jobs").fetchone()[0] == 0
-        assert porting.verify(conn, data, ["manual"])["ok"]
+        assert not porting.verify(conn, data)["ok"]  # an expected file is absent: nothing to verify it against
+        assert porting.verify(conn, data, allow_missing=["manual"])["ok"]
         conn.execute("INSERT INTO manual_jobs (job_id, row_json, row_version) VALUES ('m', '{\"jobId\":\"m\"}', 1)")
-        assert not porting.verify(conn, data, ["manual"])["ok"]  # a row with no file to match it is a failure
+        assert not porting.verify(conn, data, allow_missing=["manual"])["ok"]  # a row with no file to match it is a failure
     finally:
         conn.close()
+
+
+def test_verifying_against_an_empty_data_dir_is_not_a_pass(data, tmp_path):
+    conn, _ = _build(data)
+    try:
+        empty = tmp_path / "elsewhere"
+        empty.mkdir()
+        report = porting.verify(conn, empty, allow_missing=list(porting.BY_NAME))  # even with every store allowed to be missing
+        assert not report["ok"] and "nothing was verified" in report["problem"]
+    finally:
+        conn.close()
+
+
+def test_import_refuses_and_export_fails_when_there_is_nothing(tmp_path, capsys):
+    from storage import porting_cli
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert porting_cli.import_main(["--data-dir", str(empty)]) == 1
+    assert porting_cli.import_main(["--data-dir", str(empty), "--confirm"]) == 1
+    assert not (empty / "db").exists()
+    conn = connect(tmp_path / "x" / "holojob.db")
+    conn.close()
+    assert porting_cli.export_main(["--data-dir", str(empty), "--db", str(tmp_path / "x" / "holojob.db")]) == 1
+
+
+def test_every_command_prints_the_data_dir_the_wall_time_and_the_peak_memory(data, capsys):
+    from storage import porting_cli
+    assert porting_cli.import_main(["--data-dir", str(data), "--confirm"]) == 0
+    out = capsys.readouterr()
+    assert str(data.resolve()) in out.out and "wall_seconds" in out.out and "peak_rss_mb" in out.out
 
 
 def test_cli_dry_run_then_confirm_then_verify(data, capsys):

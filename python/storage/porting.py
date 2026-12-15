@@ -511,10 +511,12 @@ def compare(store: Store, source_doc: dict, db_doc: dict) -> dict:
             "source_checksum": a["checksum"], "db_checksum": b["checksum"], "source_sums": a["sums"], "db_sums": b["sums"]}
 
 
-def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source") -> dict:
+def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source", allow_missing=()) -> dict:
     """The database against the JSON files (`files_from="source"`) or against the `.from-db` export (`"export"`, the rollback check).
-    Also PRAGMA integrity_check and foreign_key_check. A store whose file is absent must have no rows in the database."""
+    Also PRAGMA integrity_check and foreign_key_check. A selected store whose file is absent FAILS (a verifier that passes on nothing proves nothing),
+    unless it is named in `allow_missing`, and then it must have no rows in the database. If no selected store has a file, the whole check fails."""
     results = []
+    with_file = 0
     for store in select(stores):
         if files_from == "export":
             doc, problems = _read_export(store, data_dir)
@@ -526,13 +528,19 @@ def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source") -> 
         db_doc = store.compose(conn)
         if doc is None:
             n = len(store.units(db_doc)[0])
-            results.append({"store": store.name, "ok": n == 0, "source_rows": 0, "db_rows": n, "note": "no file"})
+            allowed = store.name in allow_missing
+            results.append({"store": store.name, "ok": allowed and n == 0, "source_rows": 0, "db_rows": n,
+                            "note": "file missing (allowed, database empty)" if allowed else "FILE MISSING: nothing to verify against"})
             continue
+        with_file += 1
         results.append(compare(store, doc, db_doc))
     integrity = [r[0] for r in conn.execute("PRAGMA integrity_check")]
     fk = [tuple(r) for r in conn.execute("PRAGMA foreign_key_check")]
-    ok = all(r["ok"] for r in results) and integrity == ["ok"] and not fk
-    return {"ok": ok, "stores": results, "integrity_check": integrity, "foreign_key_violations": len(fk)}
+    ok = all(r["ok"] for r in results) and integrity == ["ok"] and not fk and with_file > 0
+    report = {"ok": ok, "data_dir": str(Path(data_dir).resolve()), "stores": results, "integrity_check": integrity, "foreign_key_violations": len(fk)}
+    if with_file == 0:
+        report["problem"] = "no store file was found under the data dir: nothing was verified"
+    return report
 
 
 def _read_export(store: Store, data_dir: Path):
@@ -550,6 +558,8 @@ def export_all(conn, data_dir: Path, stores=None, *, verify_after: bool = True) 
         if not store.units(doc)[0] and not any(doc.get(k) for k in doc if k not in ("jobs", "ads", "lines", "files")):
             continue
         written.append({"store": store.name, "path": str(store.export(doc, data_dir)), "rows": len(store.units(doc)[0])})
+    if not written:
+        return {"written": [], "verified": {"ok": False, "problem": "the database holds no rows: nothing was exported"}}
     check = verify(conn, data_dir, [w["store"] for w in written], files_from="export") if verify_after else None
     return {"written": written, "verified": check}
 
