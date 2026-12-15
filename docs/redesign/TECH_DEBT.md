@@ -1,0 +1,165 @@
+# Technical debt: inventory, ranking and refactor proposal
+
+Status: read-only assessment, 2026-12-15, branch `list-cleanup` at `c5ca3b2`. Nothing was refactored, run, measured on the host or sent anywhere. The owner decides what is done and in which order.
+
+**Basis.** No earlier written assessment survives: `docs/ROADMAP.md` says the 2026-12-11 package "was delivered to the owner as a report, not committed", and no copy exists in the job temp directories or `~/holojob-eval`. The only written trace is the "Tech debt leftovers" list of 2026-11-02 (commit `215a2cd`, since removed from ROADMAP). This document starts from that list, re-checks each line against the code (section 4), and adds what the code shows today. Sizes come from `git ls-files` line counts; structure from `graphify-out/holojob/architecture.json` (stale: 31 files changed, 10 missing, 23 new since its build, so it was used for fan-in only; `graphify update .` is due); duplication from a read-only 8-line-window hash scan of `src`, `scripts`, `python`; data sizes from `ls -l` on `data/jobs` (names and sizes only, no content). Docs read by heading, not whole.
+
+**Sizes.** S = under a day, one area. M = a few days, several files, needs a safety net first. L = a package of its own with a plan. **Benchmark** = a file in `~/holojob-eval/benchmarks/` that structures the same thing better; every such pointer is a deviation from Holojob's current design and is flagged as one. Where no benchmark helps, it says so.
+
+## 1. Ranked table
+
+Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes are the cost of the fix.
+
+| # | ID | Item | Category | Risk | Size |
+|---|---|---|---|---|---|
+| 1 | TD-01 | Job data lives in three whole-file JSON stores that grew 7x to 55x past the plan's sizes (`scored_jobs.json` 284 MB, `job_history.json` 172 MB) | Storage | High | L |
+| 2 | TD-02 | The browser is still a second master for the owner's worked ads (whole-list `saveJobs`, `applied_manually` beside the application store, `applicationTracking`) | Storage | High | L |
+| 3 | TD-03 | `scripts/api-handler.js`: one 930-line `if` chain, about 58 routes with business logic inline | Structure | Medium | M |
+| 4 | TD-04 | About 33 data shapes, no validator, no migration layer; version fields on few files | Storage | Medium | M |
+| 5 | TD-05 | Rules written twice, in the browser/Node modules and in Python, with parity tests for two of them only | Duplication | Medium | M |
+| 6 | TD-06 | Flaky and order-dependent tests, and tests that detect but do not prevent a touch of real `data/` | Tests | Medium | M |
+| 7 | TD-07 | The edges: about 27 Python modules open HTTP on their own, 496 `print(` calls, 21 `except: pass`; "what leaves DS9" has no single seam | Privacy / errors | Medium | M |
+| 8 | TD-08 | Risky paths still untested (Claude CLI exit code, provenance company match, bulk-tailor abort, Infostud/Workable layout drift) | Tests | Medium | S |
+| 9 | TD-09 | `data/` sprawl: 1.4 GB in `data/jobs` (14 loose `.bak-*` files), 959 MB in `data/backups`, strays at the top level, no retention rule | Storage | Medium | S |
+| 10 | TD-10 | Oversized Python modules that carry the paid and privacy paths (`ai_gate.py` 1,377, `enrich_jobs.py` 1,245, `importer.py` 955, `run_rescrape.py` 923) | Structure | Medium | M |
+| 11 | TD-11 | 17,000 lines of research code in the production tree (`python/calibration`, `scripts/measure*`, `pilot*`) and 1,161 lines of retired classification code still imported | Dead / legacy | Low | S |
+| 12 | TD-12 | Runtime and dependency risk: Node 20 (end of life since 2026-04) in the Dockerfile and the test container; scraper libraries pinned in two virtualenvs | Dependencies | Medium | S |
+| 13 | TD-13 | Hard-coded market: the `serbia` provider group name and Serbian place names in 55 files | Market | Low now | M |
+| 14 | TD-14 | Python has no lint, type or dead-code check and no test coverage measurement on either side | Tooling | Low | S |
+| 15 | TD-15 | Docs drift: `SHARED_JOB_DB_PLAN` sizes, ARCHITECTURE "Open problems" 2 and 4, STEP5 status line, a 3,741-line DECISIONS | Docs | Low | S |
+| 16 | TD-16 | Naming leftovers: `fit3`/`fit21`/`jobops_fit`/`fit_assess`, `matchScore` vs fit vs Matching, `applied_manually`, `discovered`/`scored`/`history` | Naming | Low | S |
+| 17 | TD-17 | Scoring passes cost 34 % of a full run (two whole-list passes) and the list index rebuilds from the 284 MB file | Performance | Medium | M |
+
+**Totals per category** (17 items): Storage 4 (TD-01, 02, 04, 09) · Structure 2 (03, 10) · Tests 2 (06, 08) · Duplication 1 (05) · Privacy and error handling 1 (07) · Dead or legacy code 1 (11) · Dependencies 1 (12) · Market 1 (13) · Tooling 1 (14) · Docs and naming 2 (15, 16) · Performance 1 (17).
+**Totals per size:** L 2 · M 8 · S 7.
+**Per risk:** High 2 · Medium 10 · Low 5 (TD-11, 13, 14, 15, 16).
+
+## 2. Details of the top 10
+
+### TD-01: whole-file JSON job stores (L, High)
+
+- **What and where.** `data/jobs/scored_jobs.json` 283,917,422 bytes, `job_history.json` 172,131,447, `discovered_jobs.json` 27,867,462 (15,755 rows). The Node list route (`scripts/job-list.js`: `JSON.parse(fs.readFileSync(file))`, line 211) holds the whole index in memory and rebuilds it whenever the revision (size and mtime of the files) changes, which every scoring write does. Python steps read and rewrite the same files whole (`run_scoring.py`, `job_history.py`, `importer.py`, `staging.py`).
+- **Why it matters.** `SHARED_JOB_DB_PLAN.md` line 275 judged "JSON files rewritten wholesale by one writer" fine at 4 MB / 14.5 MB / 5.2 MB; the files are now 7x / 12x / 55x that. Costs already visible: memory peak in the Node server on each rebuild; a crash during a write of 284 MB (mitigated by atomic replace, not removed); `data/backups/auto/scored_jobs.json/` holds three pre-rescore copies of 241 to 284 MB; every list revision change re-parses everything. Open decision Q6 in the plan (SQLite or JSON) is unanswered.
+- **First, in place.** (1) A measurement, run by the owner: peak RSS of the server after one index build, time of one build, wall time of one scoring write, on a scratch copy (the repo's `scripts/measure_scoring_pass.py` pattern: profile on a copy, prove identical output). (2) The existing parity tests (`jobListParity.test.js`, `test_view_guard.py`, `view-generation.json` fixture) stay green as the proof of "same rows".
+- **Benchmark.** `job-ops/orchestrator/src/server/db/schema.ts`, `db/migrate.ts`, `repositories/jobs.ts` (one SQL schema with migrations and a repository per table); `applypack/prisma/schema.prisma`. **Deviation:** Holojob keeps JSON files with one writer today, and the storage engine is an open question (`SHARED_JOB_DB_PLAN.md` Q6). A database is a product-architecture change, so only the measurement is proposed now; the move is the owner's decision.
+
+### TD-02: the browser as a second master (L, High)
+
+- **What and where.** STEP5 server master is "not built" (`STEP5_SERVER_MASTER_PLAN.md` line 3). `saveJobs` is called from 8 files (22 references: `jobsStore.js`, `jobStorage.js`, `JobsHolder.jsx`, `SettingsHome.jsx`, `OutreachDashboard.jsx`, `ApplicationHome.jsx`, `jobTexts.js`); the whole list is saved from memory. `applied_manually` has 42 references in code beside the application store (`allAds.js:124`, `:216`). `applicationTracking` is read by about 25 `src/` modules and 17 tests (DECISIONS "Legacy cleanup": a stored format; removal "is its own migration, ROADMAP Phase 3"). 17 files use `localStorage`; the allowlist (`src/modules/browserStorage/allowlist.js`, 25 keys) is enforced by a test.
+- **Why it matters.** Notes, status, Keep, outreach and tailored assets of worked ads live in one browser profile. Clearing site data, a second device or a private window loses or forks them; the server's per-ad precondition (2026-12-14, `baseEntry` on `/api/jobs/state`) fixed the lost-update race for status but not the single copy. Two truths for "applied" is the most likely source of a wrong Active count.
+- **First, in place.** A characterization test of the three Applied rules (store non-voided, `applied_manually`, History) across `composeJobList` and the server list; `tests/js/rowActionsReal.dom.test.js` (real screen, real route) as the UI net.
+- **Benchmark.** `job-ops/orchestrator/src/server/repositories/jobs.ts` (the server owns job notes and state); `jobsync/prisma/schema.prisma` and `prisma/migrations` (server-side per-job records). Deviation: both are database-backed; the Holojob plan is files plus an API.
+
+### TD-03: `scripts/api-handler.js` (M, Medium)
+
+- **What and where.** 1,157 lines; `handleApiRequest` runs from line 232 to the end, one chain of `if (url === ... && req.method === ...)` for 58 routes, mixed with inline logic: backup export (lines ~876-923), `cv-analyze` (~654-708), `ai/chat` (~1013-1051), `cvs` upload (~708-745). Nine sibling handlers (`sources-handler.js`, `mutes-handler.js`, `schedules-handler.js`, ...; 2,051 lines in all) already show the split pattern; 18 test files touch `api-handler`.
+- **Why it matters.** Every route change risks the neighbours; guard order (`guardApiRequest`) and 413/400 behaviour is repeated by hand. Eight routes have no `src/` caller (DECISIONS "Legacy cleanup": `/api/claude/*`, `/api/scoring/status`, `/api/tailor/status`, `/api/projects/status`, `/api/interviews/`, `/api/outreach/contacts`, `/api/outreach/generate`): dead surface that still has to be guarded.
+- **First, in place.** A route table test: every (method, path) the handler answers, its status for a malformed body and for a request that fails the guard, captured before any move. Then move groups into handlers one at a time with that test green.
+- **Benchmark.** `job-ops/orchestrator/src/server/api/routes.ts` plus `api/routes/*.ts` (one file per area) and `api/routes/api-contract.test.ts` (the route table pinned by a test). Same direction as Holojob's own handlers; no deviation beyond adopting a table.
+
+### TD-04: no schema or migration layer (M, Medium)
+
+- **What and where.** `docs/redesign/data-shapes.md` documents 33 shapes (1,812 lines); in code there is no validator (no `jsonschema`, `pydantic`, `zod`; only `python/calibration/bench_fit/adapters.py` mentions one). Version fields exist on few files (`run_log.py` `"version": 1`; `job-state.json` v1). Readers tolerate missing fields case by case.
+- **Why it matters.** A malformed or half-migrated file surfaces as a wrong list or a crash far from the cause (the `view-guard` and "unreadable file" paths exist because of it). It is also the precondition for TD-01 and TD-02: a migration needs a declared shape.
+- **First, in place.** A read-only checker run by the owner on a scratch copy that reports, per shape, count of rows missing a required field (counts only, via `scripts/inspect-private-data.py` style). That measures the real drift before any validator is added.
+- **Benchmark.** `career-ops/validate-profile.mjs`, `doctor.mjs`, `validate-portals.mjs` (validators run by hand and in the doctor); `job-ops/orchestrator/src/server/db/migrate.ts` and `db/migrations` (versioned migrations with a test `migrate.test.ts`). Deviation: adds a validation dependency or a hand-written checker.
+
+### TD-05: rules written twice (M, Medium)
+
+- **What and where.** The browser modules also run on the Node server (`job-list.js` imports `src/modules/jobs/*`), and the pipeline runs the same rules in Python. Pairs found by file name: `qualification` (3 JS, 1 py), `jobDeadline.js` / `deadline.py`, `languages.js` / `profile_languages.py` / `gates.py`, `workAuthorization.js` / `gates.py` / `location_text.py`, `jobSalary.js` / provider pay, `recommendedWindow.js` / `window`. Parity tests exist for two: `jobListParity.test.js` and `test_window_parity.py` (with `tests/fixtures/recommended-window.json` as the shared fixture, the good pattern).
+- **Why it matters.** The standing rule is "the code scores and applies caps". If the list's reading of an eligibility or deadline differs from the scorer's, the owner sees an ad as open that the pipeline blocked, or the reverse. The whole-word language matcher fix (`18a5131`) had to touch "the engine gates and the blocking readers that share it", which shows the cost.
+- **First, in place.** One shared fixture per pair (input rows to expected decision), read by both a Vitest and a pytest file, as `recommended-window.json` does. Start with qualification, deadline and language.
+- **Benchmark.** `job-ops/shared/src` (one shared package imported by server and client). Deviation: Holojob mixes JS and Python, so a shared package is impossible; shared fixtures are the compatible form.
+
+### TD-06: flaky tests and isolation (M, Medium)
+
+- **What and where.** Known: `tests/js/rescrape.test.js` run-lock (ROADMAP line 186, open); `test_cancel.py::test_a_cancelled_run_whose_dropped_ads_could_not_be_saved_...` and `test_view_guard.py::test_recovery_import_of_a_staged_run_...` (DECISIONS line 1454, cause not pinned, "known flaky tech debt"); `tests/js/rowActionsReal.dom.test.js` was named in the brief as intermittent, but no document records a flake for it (DECISIONS line 3564 only describes it), so it stays unverified here. Size: 3,295 Python test functions in 241 files, 2,719 JS in 264; 33 test files use sleeps, timers or `waitFor`. Isolation: the real-data guards detect a change after the fact; ROADMAP line 190 "per-test data directory: open".
+- **Why it matters.** A flaky test teaches the owner to ignore a red gate, and the pre-push hook is the only gate. Detect-not-prevent means one bad test can still write real `data/` (the 2026-11-09 incident).
+- **First, in place.** A measurement run by the owner: each suspect file 30 times in isolation and 30 times in the full run (`-n 0` and default), counting failures. That turns the list into numbers before any fix.
+- **Benchmark.** `career-ops/test-all.mjs` and `upgrade-tests.mjs` (a runner that names its suites); none covers flake handling. No benchmark structures this better.
+
+### TD-07: the edges, egress and logging (M, Medium)
+
+- **What and where.** Outbound HTTP is opened directly in about 27 Python modules (providers, `ats_boards.py`, `board_harvest.py`, `watchlist.py`, `expiry_check.py`, `repost_counter.py`, `manual_jobs.py`, `llm_client.py`, `ai_gate.py`, `scrape_linkedin_contacts.py`, ...) and in `scripts/run-outreach.js` and `scripts/update-check.js` (package names to pypi and npm). `python/job_import/safe_fetch.py` is a guarded fetch used by import only. Logging: 496 `print(` in `python/`, 33 `logging` uses, 71 `console.*` outside the run scripts; 21 `except ...: pass` blocks.
+- **Why it matters.** The privacy rule is "nothing leaves except through the gate and redaction". For the AI path that holds (`ai_gate.py`). For the search path the queries (target roles, locations) leave by design, but there is no single place that shows every host and payload class, so a new provider can add an egress nobody reviews. Silent `except: pass` hides failures the owner cannot read in logs (standing rule: protected ads must show on Activity, not only in a log line).
+- **First, in place.** A read-only inventory: grep-based list of every outbound call site and the fields it can send, checked against `.claude/rules/privacy-inventory.md` (counts and host names only). Then a test that fails when a new module opens HTTP without being on that list (the pattern of the `allowlist.js` test).
+- **Benchmark.** None read for this; `job-ops/orchestrator/src/server/infra` was seen to exist but not opened. Flag: no benchmark claim made.
+
+### TD-08: untested risky paths (S, Medium)
+
+Still open from the 2026-11-02 list, confirmed on today's code: `python/llm/claude_code.py::_call` never reads the exit code (no `returncode` in the file); `provenance_auditor.py:101` still matches companies with `cl in k or k in cl`; a failure outside the draft in a bulk tailoring run stops `run_tailor.main()`; `ARCHITECTURE.md` problem 4 (Infostud/Workable parsing breaks silently), now partly covered (`test_infostud_*.py`, `tests/fixtures/postings/*.json`; Workable client has none by name). Each is a small test for a rule that would hurt (standing rule 4), so no pinned snapshots. Benchmark: none.
+
+### TD-09: `data/` sprawl (S, Medium)
+
+`data/jobs` 1.4 GB (35 entries, 14 `.bak-*` / `pre-*` copies, e.g. `scored_jobs.json.pre-deploy-20261201` 93 MB, `job_history.json.bak-pre-w5read-20261118` 41 MB); `data/backups` 959 MB (three pre-rescore copies of `scored_jobs.json` kept by design, 2026-11-23); `data/cache` 422 MB; top-level strays (`competency-*.md/json`, `profile.bak-20261104-160550`, `engine-snapshot.json`, `discovery-test.log`, `requirement-remap.json`, `data/chat/` upstream leftover). Each copy is another private file with the owner's data, outside the retention logic. Code does not touch `data/`; the owner decides what to delete. First, in place: a report-only script that lists files by age and size and says which code writes or reads each (so nothing live is removed). Benchmark: `jobsync/backup-db.sh` (one backup script with a defined target); `career-ops` keeps user data apart from the system layer (`validate-system-paths-coverage.mjs`). Deviation: none.
+
+### TD-10: oversized Python modules (M, Medium)
+
+`python/llm/ai_gate.py` 1,377 (budget, ledger, redaction, selection and call rows in one file), `job_scoring/enrich_jobs.py` 1,245, `job_discovery/importer.py` 955, `run_rescrape.py` 923, `job_scoring/jobops_fit.py` 872, `blocking.py` 818, `staging.py` 792; JS side `application-store.js` 1,616 (well covered: 1,828 lines of tests). The risk is concentrated in `ai_gate.py`: it is the budget and privacy chokepoint, so every change to it needs the whole file in mind. The block-duplication scan found little copy-paste (the biggest overlaps are `ashby_provider.py`/`lever_provider.py`, `fit_assess.py`/`jobops_fit.py`, and `mutes`/`watchlist`/`sources` handlers and stores, 3 to 7 windows each), so the debt here is size and mixing, not duplication. First, in place: for `ai_gate.py`, the existing gate tests plus a call-site list of its public functions; split only along already separate responsibilities. Benchmark: `job-ops/orchestrator/src/server/repositories/*.ts` and `services/` (small files per concern). Deviation: none.
+
+## 3. Items 11 to 17 (short)
+
+| ID | What and where | Why | Size | In place first | Benchmark |
+|---|---|---|---|---|---|
+| TD-11 | `python/calibration` 6,732 lines in 42 files; 58 `scripts/measure*`, `pilot*`, `probe*`, `dryrun*` files, 10,031 lines (e.g. `measure_fit_p3.py` 787, `measure_embedding_signal.py` 485); classification code retired 2026-12-10 but imported by `fit_assess.py`: `classify_new.py`, `role_class.py`, `fit3.py`, `fit21.py` (1,161 lines). About 14 % of all code. | Noise for every reader and for the graph; frozen files (`fit_p3.py`, `stage_a.py`) cannot be changed without breaking the evidence they reproduce. | S | Decide per file "frozen evidence" or "delete"; the owner's frozen-calibration rule decides | `job-ops/knip.json` (dead-code tool configured with entry points) |
+| TD-12 | `Dockerfile` line 2 and the CLAUDE.md test commands use `node:20-bookworm` (Node 20 reached end of life in April 2026); `python-jobspy` 1.4.0 (LinkedIn scraping), `jobdrop` 2.10.0 in its own `.venv-jobdrop` because it needs `curl-cffi<0.8`; `numpy` 1.26.3 vs 2.5.5 across the two environments; `tsx` runs the production server. | A scraper library breaks on a site change with no notice; an unsupported runtime gets no security fixes. | S | Owner-run: build the image on Node 22 on a scratch tag and run the fast tier | none read |
+| TD-13 | `serbia` is the default provider group (`source_definitions.py:72,75`, `provider_registry.py:47`, `run-discovery.js` 3 places, `package.json` `discover:jobs`); 55 files mention it; Serbian place names in `location_text.py`, `geography.py`, `gates.py`, `searchCountry.js`. The group already holds global boards, so the name is a label, and the profile has relocation on. | Low risk for one user in Niš; it blocks any change of market and misleads readers. | M | A test that the group list is the same after a rename with an alias | `career-ops` portals file (`validate-portals.mjs`: companies and portals as data) |
+| TD-14 | No `ruff`, `mypy`, `pyproject.toml`, or coverage setting anywhere (`vitest.config.js` and `pytest.ini` have none); JS has `eslint.config.js`. | Unused imports, dead functions and untested branches are found by reading. | S | Owner installs; run report-only, no gate | `job-ops/biome.json`, `knip.json` |
+| TD-15 | See section 4: stale plan sizes, ARCHITECTURE problems 1 to 5, STEP5 "PLAN" header; `DECISIONS.md` 3,741 lines (a long append-only log), `data-shapes.md` 1,812, `TRACKER_PLAN.md` 1,498; graphify graph stale. Mechanical check: every `src/`, `scripts/`, `python/`, `tests/` path cited in ARCHITECTURE, ROADMAP, CLAUDE.md and the rules exists. | Readers (and the model) pay tokens on every read; the claims can be older than the code. | S | none | `career-ops/ARCHITECTURE.md` (one short map; Holojob's `holojob-architecture` skill plays that role) |
+| TD-16 | `fit3`, `fit21`, `jobops_fit`, `fit_assess`, `classify_new` (history of fit variants); `matchScore` vs fit vs Matching percentage; `applied_manually`; `discovered_jobs.json` vs `scored_jobs.json` vs `job_history.json` (names say little); `data/chat/` upstream leftover. | Wrong guesses by readers; part of TD-02. | S | `docs/GLOSSARY.md` entries first, renames later | none |
+| TD-17 | Perf report 2026-12-14 (`~/holojob-eval/perf-report-1.md`): scoring-prepare and final scoring are 64.7 of 192 min (34 %) with nothing sent; 2026-12-09 profile cut the per-row cost with identical rows (DECISIONS "Scoring pass speed"); the files have grown since (15,755 rows). | A full run is 3 hours, mostly LinkedIn waits (63 to 89 min) and these two passes. | M | `scripts/measure_scoring_pass.py profile` baseline, and the identical-rows proof used on 2026-12-09 | `job-ops/orchestrator/src/server/pipeline` (stages as separate files) |
+
+## 4. Status of the 2026-11-02 "Tech debt leftovers" list
+
+| Line then | Today |
+|---|---|
+| "Mark as applied" sets old status beside the application store | Open, now TD-02 (42 references) |
+| Whole-list save from Jobs, Applications, Outreach | Open, TD-02; the lost-update race for status fixed 2026-12-14 (per-ad `baseEntry`) |
+| Hard-coded `serbia` group | Open, TD-13 (55 files) |
+| `test_llm_tailor.py` strict xfails (fact gate, hidden reasons, redaction, no confirm) | The file has no strict xfail now (only a docstring mention); three remain in `test_import_layouts.py` and one in `test_filtered_ads.py` by design |
+| `run-tailor.js` and `/api/tailor/*` untested | Fixed: `tests/js/tailorRoutes.test.js` exists |
+| Empty stdout with non-zero exit from the Claude CLI | Open (no `returncode` in `claude_code.py`), TD-08 |
+| "dynamic" not in `BANNED_PHRASES` | Not re-checked |
+| `provenance_auditor` company match | Open, `provenance_auditor.py:101`, TD-08 |
+| Bulk tailoring run that aborts | Open, TD-08 |
+| `chmod 600` of top-level `data/` files; "Fetching is paused" log noise | Owner steps, not verifiable here |
+
+**Fixed since, from the brief:** legacy cleanup 2026-12-14 (four dead routes and their wrappers, unread constants; DECISIONS "Legacy cleanup"); scheduler built 2026-12-15 (replaces ARCHITECTURE open problem 9 "nightly run"); Applications finish and corrections (event-sourced store, `atApply`, derived next action, `tailorRoutes` test); Eligibility B2B wording 2026-12-15; classification retired 2026-12-10 (code left, TD-11); scoring pass speed 2026-12-09; atomic writes and per-ad preconditions 2026-12-14; secrets and AI key moved off `localStorage` (BROWSER_STORAGE_POLICY findings 1 and 2 are now legacy read-and-remove code only, `aiSettings.js:82-103`, `linkedinCookie.js`).
+
+**Docs drift found:** `SHARED_JOB_DB_PLAN.md` line 275 sizes (4 / 14.5 / 5.2 MB vs 28 / 172 / 284 MB); `ARCHITECTURE.md` "Open problems" 1 (flat dimensions, from the 2026-10-24 run, before the Matching percentage replaced them) and 2, 4, 5 are dated October observations with no date; problem 9 is built; `STEP5_SERVER_MASTER_PLAN.md` line 3 stops at 2026-11-09; `PHASE0_AUDIT.md` is marked a snapshot at `b02347b` (correct, left alone). `BROWSER_STORAGE_POLICY.md` section 0 still lists findings that are fixed. The `ROADMAP.md` "Package order" line (57) still says the assessment is "delivered to the owner as a report, not committed"; this file is the committed version.
+
+## 5. Recommended order
+
+1. **Safety nets first (S, no behaviour change): TD-08, TD-06 measurement, TD-14 report.** They cost days, they make every later package safer, and TD-06's numbers say which tests may be trusted as a net.
+2. **TD-03 api-handler split** (first refactor package below): contained, high test cover, no data change.
+3. **TD-05 shared fixtures** for qualification, deadline, language (second package): protects the eligibility work that comes next in the owner's order.
+4. **TD-01 measurement, then the owner's decision on Q6.** The storage move is the largest risk and the largest decision; do not start it before the numbers.
+5. **TD-04 checker, TD-02 migration** after TD-01's decision (both depend on a declared shape).
+6. **TD-07 egress inventory** (third package) can run in parallel with step 2 to 3, read-only first.
+7. TD-09, TD-11, TD-12, TD-13, TD-15, TD-16 as small separate commits whenever the owner wants; TD-09 and TD-11 need the owner's per-file decision.
+
+Product decisions this order does not need: none. Decisions it leaves to the owner: Q6 (files or SQLite, TD-01), which frozen calibration files may be deleted (TD-11), retention for backups (TD-09), Node version (TD-12).
+
+### First three refactor packages (not started)
+
+**Package A: split `scripts/api-handler.js` into route modules (TD-03, M).**
+- **Scope.** Move route groups out of `handleApiRequest` into handler files that follow the existing nine (`sources-handler.js` style): jobs and manual jobs, tailor, ai, profile/cv, backup, outreach, quality, pipeline/health. Keep `guardApiRequest` first, one dispatcher, same paths and statuses. No route added or removed (the eight callerless routes are a separate owner decision).
+- **Safety net before touching.** A route-table test: for every (method, path) in the current chain, the status and the JSON `ok`/error shape for a well-formed request against a temp data directory, a malformed JSON body, a wrong method, and a request the guard refuses. The 18 existing test files that touch the handler must pass unchanged.
+- **Shows nothing broke.** The route-table test and the 18 files green before and after with no edit to a test; `git diff --stat` shows only moves; a line count of the dispatcher under 150; the Vitest realDataGuard and the fingerprint check clean.
+
+**Package B: shared parity fixtures for eligibility rules (TD-05, M).**
+- **Scope.** For qualification (blocking), deadline and language: one JSON fixture of inputs and expected decisions under `tests/fixtures/`, read by both a Vitest and a pytest. Fixes only the divergences the fixtures expose, each listed as a finding for the owner before it changes a decision (a change in who is blocked is a product rule).
+- **Safety net.** The fixtures are the net; first run them against current code, report mismatches, change nothing until the owner rules on each.
+- **Shows nothing broke.** Both suites green on the fixture; the walk list, Recommended window (206 ids at the last measurement) and the Active ids identical before and after, using the read-only comparison the Legacy cleanup used (`scripts/measure-applied-effect.js` style).
+
+**Package C: outbound-call and logging inventory with a guard test (TD-07, M, read-only first).**
+- **Scope.** Step 1: the inventory (call sites, hosts, payload classes) written next to `privacy-inventory.md`. Step 2: a test that fails when a module outside the list opens HTTP. Step 3, only if the owner agrees: replace the 21 silent `except: pass` with a logged and, for protected ads, Activity-visible reason (a new reason code in `protected_audit.py`, `run-history.js`, `runView.js`, by the standing rule).
+- **Safety net.** `test_protected_audit`-style tests for the reason codes; the existing gate and redaction tests unchanged.
+- **Shows nothing broke.** Steps 1 and 2 change no runtime code; for step 3, run records of one scratch run show the same counts, plus the new reasons.
+
+## 6. Method limits
+
+- Duplication scan: 8-line windows of normalised lines, excluding `calibration` and `measure*`; it finds copy-paste, not twin rules (TD-05 was found by name pairing and is a lower bound).
+- Test timings and flake rates were not measured (nothing is run on the host); the figures given are counts of functions and files.
+- Route and caller counts are from grep over `src/`; a route called only by an owner script would look callerless.
+- Graphify adapter views are stale; fan-in findings (UI primitives, `useProfile`, `ensureApiAvailable`, `application-store.js`, `job-state-store.js`) are healthy hubs, not debt.
