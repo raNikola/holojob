@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { RotateCcw, X } from 'lucide-react'
 import InfoTip from '../ui/InfoTip'
+import SalaryAmountInput from './SalaryAmountInput'
 import { FILTER_HELP } from '../../modules/jobs/filterHelp'
 import { SALARY_CLEARED, SALARY_RESET } from '../../modules/jobs/jobFilters'
 import {
@@ -12,7 +13,6 @@ import {
   salaryMarkerText,
   rangeError,
   salaryMarker,
-  sanitizeAmount,
 } from '../../modules/jobs/salaryFilter'
 
 /**
@@ -43,16 +43,13 @@ export default function SalaryFilter({ from, to, includeUnknown, filters, profil
     if (!rangeError(f, t)) onChange({ ...SALARY_CLEARED, salaryMode: f == null && t == null ? 'cleared' : 'set', salaryFrom: f ?? '', salaryTo: t ?? '' })
   }
   const input = (side, name) => (
-    <input
-      type="text"
-      inputMode="numeric"
-      autoComplete="off"
+    <SalaryAmountInput
       aria-label={name}
       aria-invalid={invalid}
       aria-describedby={hintId}
       placeholder={side === 'from' ? 'From' : 'To'}
       value={draft[side]}
-      onChange={(e) => edit({ ...draft, [side]: sanitizeAmount(e.target.value) })}
+      onValue={(text) => edit({ ...draft, [side]: text })}
       onBlur={() => setDraft((d) => ({ ...d, [side]: formatAmount(parseAmount(d[side])) }))}
       className="w-0 min-w-0 flex-1 bg-transparent px-1 py-2.5 text-sm focus:outline-none dark:text-stone-50"
     />

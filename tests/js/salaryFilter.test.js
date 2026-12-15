@@ -25,7 +25,7 @@ describe('parsing and formatting', () => {
     expect(sanitizeAmount('3,000')).toBe('3000')
     expect(sanitizeAmount('-12.5abc')).toBe('125')
     expect(sanitizeAmount('')).toBe('')
-    expect(sanitizeAmount('123456789')).toBe('1234567')
+    expect(sanitizeAmount('1234567890')).toBe('123456789')
   })
 
   it('parses to a non-negative integer or null', () => {
@@ -39,7 +39,7 @@ describe('parsing and formatting', () => {
   })
 
   it('formats with thousands separators', () => {
-    expect(formatAmount(3000)).toBe('3,000')
+    expect(formatAmount(3000)).toBe('3.000')
     expect(formatAmount(950)).toBe('950')
     expect(formatAmount(null)).toBe('')
   })
@@ -55,9 +55,9 @@ describe('validation and description', () => {
 
   it('describes the range in one line', () => {
     expect(describeRange(null, null)).toBe('')
-    expect(describeRange(3000, null)).toBe('At least 3,000 / month')
-    expect(describeRange(null, 4000)).toBe('Up to 4,000 / month')
-    expect(describeRange(2000, 4000)).toBe('2,000 to 4,000 / month')
+    expect(describeRange(3000, null)).toBe('At least 3.000 / month')
+    expect(describeRange(null, 4000)).toBe('Up to 4.000 / month')
+    expect(describeRange(2000, 4000)).toBe('2.000 to 4.000 / month')
   })
 })
 
@@ -142,7 +142,7 @@ describe('profile figures', () => {
 describe('salary chip', () => {
   it('shows the range and whether jobs without salary are hidden, and clears only the numbers', () => {
     const [chip] = activeFilterChips({ salaryFrom: 2000, salaryTo: 4000, salaryIncludeUnknown: false })
-    expect(chip.label).toBe('Salary: 2,000 to 4,000 / month, jobs without salary hidden')
+    expect(chip.label).toBe('Salary: 2.000 to 4.000 / month, jobs without salary hidden')
     expect(chip.patch).toMatchObject({ salaryFrom: '', salaryTo: '' })
     expect(chip.patch).not.toHaveProperty('salaryIncludeUnknown')
   })
@@ -264,10 +264,10 @@ describe('markers and Reset to profile', () => {
   })
 
   it('the note names the profile figures', () => {
-    expect(salaryMarkerText('profile', bp)).toBe('Taken from your profile (min 1,500, desired 2,000–2,500 EUR/month). Change it in Profile.')
-    expect(salaryMarkerText('differs', bp)).toBe('Differs from your profile (min 1,500, desired 2,000–2,500 EUR/month).')
-    expect(salaryMarkerText('cleared', bp)).toBe('Cleared. Your profile has min 1,500, desired 2,000–2,500 EUR/month.')
-    expect(salaryMarkerText('profile', { desiredSalaryMinEur: 2000 })).toBe('Taken from your profile (desired from 2,000 EUR/month). Change it in Profile.')
+    expect(salaryMarkerText('profile', bp)).toBe('Taken from your profile (min 1.500, desired 2.000–2.500 EUR/month). Change it in Profile.')
+    expect(salaryMarkerText('differs', bp)).toBe('Differs from your profile (min 1.500, desired 2.000–2.500 EUR/month).')
+    expect(salaryMarkerText('cleared', bp)).toBe('Cleared. Your profile has min 1.500, desired 2.000–2.500 EUR/month.')
+    expect(salaryMarkerText('profile', { desiredSalaryMinEur: 2000 })).toBe('Taken from your profile (desired from 2.000 EUR/month). Change it in Profile.')
     expect(salaryMarkerText(null, bp)).toBe('')
   })
 

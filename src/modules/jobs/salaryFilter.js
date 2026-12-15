@@ -5,7 +5,7 @@
  */
 
 export const SALARY_PRESETS = [2000, 3000, 4000]
-const MAX_DIGITS = 7
+const MAX_DIGITS = 9
 
 /** Keeps digits only: no decimals, letters or minus. Returns '' when nothing is left. */
 export function sanitizeAmount(text) {
@@ -20,9 +20,40 @@ export function parseAmount(value) {
   return digits === '' ? null : Number(digits)
 }
 
-/** 3000 -> "3,000"; null -> "". */
+/** Digits grouped by dots: "1000000" -> "1.000.000". */
+export const groupDigits = (digits) => String(digits).replace(/\B(?=(\d{3})+$)/g, '.')
+
+/** 3000 -> "3.000"; null -> "". The dot is the thousands separator everywhere a salary figure is typed or shown in the Jobs filters. */
 export function formatAmount(n) {
-  return n == null ? '' : n.toLocaleString('en-US')
+  return n == null ? '' : groupDigits(n)
+}
+
+/**
+ * The text of a salary field after an edit, and where the caret goes: the field shows the digits with dot separators; the caret stays after the same number of digits it
+ * followed before (a separator never holds the caret). Digits only (no decimals, letters or minus), at most MAX_DIGITS, leading zeros dropped, empty stays empty.
+ * @param {string} raw    the field's text as the browser has it after the edit
+ * @param {number} caret  the browser's caret in `raw`
+ */
+export function editAmount(raw, caret = String(raw ?? '').length) {
+  const text = String(raw ?? '')
+  const before = text.slice(0, caret).replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  const digits = sanitizeAmount(text).replace(/^0+(?=\d)/, '')
+  const shown = groupDigits(digits)
+  let seen = 0
+  let at = 0
+  const want = Math.min(before.length, digits.length)
+  while (seen < want && at < shown.length) { if (shown[at] !== '.') seen += 1; at += 1 }
+  return { text: shown, caret: at }
+}
+
+/**
+ * The digits of a pasted text. A last part of one or two digits after a "." or "," is a decimal and is dropped ("1234.56" is 1234, never 123456); three digits after it are
+ * a thousands group ("1.000" is 1000, "1,234,567" is 1234567).
+ */
+export function pastedAmount(text) {
+  const clean = String(text ?? '').trim().replace(/[^\d.,]/g, '')
+  const whole = clean.replace(/[.,]\d{1,2}$/, '')
+  return whole.replace(/\D/g, '')
 }
 
 /** True when From is above To. Either side empty is never an error. */
