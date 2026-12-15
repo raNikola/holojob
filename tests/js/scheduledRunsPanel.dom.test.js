@@ -286,7 +286,8 @@ describe('the form', () => {
     await click(button('Edit schedule'))
     await change(document.body.querySelector('[aria-label="Repeat"]'), 'custom')
     expect(document.body.querySelector('[data-testid="custom-recurrence"]')).not.toBeNull()
-    await change(document.body.querySelector('[aria-label="Repeat unit"]'), 'week')
+    expect(document.body.querySelector('[aria-label="Repeat unit"]').value).toBe('week') // Custom opens with every 1 week
+    expect(document.body.querySelector('[aria-label="Repeat every (number)"]').value).toBe('1')
     const days = [...document.body.querySelectorAll('[role="group"][aria-label="Repeat on"] button')]
     expect(days.map((d) => d.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
     expect(days.map((d) => d.getAttribute('aria-label'))).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])
@@ -299,6 +300,20 @@ describe('the form', () => {
     for (const d of [days[2], days[4], days[6]]) await click(d)
     expect(document.body.textContent).toContain('Choose at least one weekday.')
     expect(dialogButton('Save').disabled).toBe(true)
+  })
+  it('Custom opens with Repeat every 1 week and the start date\'s weekday pressed, from any preset', async () => {
+    for (const preset of ['daily', 'none', 'monthly-day']) {
+      stubServer({ schedules: [cfg({ startDate: '2026-12-17', repeat: preset === 'none' ? { type: 'none' } : preset === 'daily' ? { type: 'repeat', every: 1, unit: 'day' } : { type: 'repeat', every: 1, unit: 'month' }, ends: { type: 'never' } })] })
+      await mount()
+      await click(button('Edit schedule'))
+      await change(document.body.querySelector('[aria-label="Repeat"]'), 'custom')
+      expect(document.body.querySelector('[aria-label="Repeat every (number)"]').value).toBe('1')
+      const pressed = [...document.body.querySelectorAll('[role="group"][aria-label="Repeat on"] button')].filter((d) => d.getAttribute('aria-pressed') === 'true')
+      expect(pressed.map((d) => d.getAttribute('aria-label'))).toEqual(['Thursday'])
+      await act(async () => root.unmount())
+      container.remove()
+      vi.unstubAllGlobals()
+    }
   })
   it('Custom month: on day N, or on the nth or last weekday; limits are hints under the fields; N is validated', async () => {
     stubServer({ schedules: [cfg({ startDate: '2026-12-16' })] })

@@ -40,6 +40,12 @@ export function withRepeat(s, choice) {
   return { ...s, repeat }
 }
 
+/** What choosing "Custom..." opens with: repeat every 1 week on the weekday of the start date (Monday when there is no valid start date yet). The end is kept. */
+export function customDefault(s) {
+  const position = weekdayPosition(s.startDate)
+  return { ...s, repeat: { type: 'repeat', every: 1, unit: 'week', weekdays: [position ? position.weekday : 1] } }
+}
+
 /** The month rule of the Custom form: 'day' (the start date's day of the month) or 'nth' (the nth or last weekday; defaults to the start date's own). */
 export function withMonthRule(s, kind, { nth, weekday } = {}) {
   const { every } = s.repeat

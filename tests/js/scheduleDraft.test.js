@@ -176,4 +176,13 @@ describe('the repeat dropdown presets', () => {
     expect(applyPreset({ ...s, startDate: '' }, 'weekly')).toEqual({ ...s, startDate: '' })
     expect(validateSchedule({ ...s, startDate: '' }).errors.startDate).toBeTruthy()
   })
+  it('Custom opens as every 1 week on the weekday of the start date, whatever the schedule was, and keeps its end', () => {
+    const { customDefault } = presetApi
+    const daily = base({ startDate: '2026-12-17', ends: { type: 'count', count: 4 } })
+    expect(customDefault(daily).repeat).toEqual({ type: 'repeat', every: 1, unit: 'week', weekdays: [4] })
+    expect(customDefault(daily).ends).toEqual({ type: 'count', count: 4 })
+    expect(customDefault({ ...daily, repeat: { type: 'none' } }).repeat.weekdays).toEqual([4])
+    expect(customDefault({ ...daily, startDate: '' }).repeat.weekdays).toEqual([1]) // no date yet: Monday, and the date field reports the rest
+    expect(validateSchedule(customDefault(daily)).ok).toBe(true)
+  })
 })

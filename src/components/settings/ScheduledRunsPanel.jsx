@@ -10,7 +10,7 @@ import { loadGateUsage } from '../../modules/ai/gateClient'
 import { fetchSchedules, saveSchedules } from '../../modules/schedule/scheduleClient'
 import { ACTION_LABELS, ACTIONS, DEFAULT_ZONE, MAX_COUNT, MAX_EVERY, NTH_LABELS, NTH_VALUES, describeSchedule, scheduleTitle, validateSchedule, weekdayPosition } from '../../modules/schedule/recurrence'
 import {
-  WEEKDAYS, applyPreset, blankSchedule, costWords, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, presetOf, presetOptions, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withMonthRule, withRepeat, withStartDate,
+  WEEKDAYS, applyPreset, blankSchedule, costWords, customDefault, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, presetOf, presetOptions, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withMonthRule, withRepeat, withStartDate,
 } from '../../modules/schedule/scheduleDraft'
 
 const INPUT = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
@@ -71,7 +71,7 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
   const choosePreset = (id) => {
     if (id === 'custom') {
       setCustomOpen(true)
-      if (!repeating) onChange(withRepeat(draft, 'day'))
+      onChange(customDefault(draft)) // every 1 week on the start date's weekday, whatever it was before
       return
     }
     setCustomOpen(false)
