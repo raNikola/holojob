@@ -1,0 +1,245 @@
+# SQLite migration plan (TD-01, with TD-02 and TD-04)
+
+Status: **plan only**, 2026-12-15, branch `list-cleanup`. Nothing was implemented, installed, measured on the host or changed in `data/`. The owner approves the stages, the dependency or Node change (section 5) and the product questions (section 11).
+
+Owner direction (2026-12-15) that this plan follows: Holojob will be shared, each person runs their own instance with their own data; storage moves from whole-file JSON to **SQLite**; PostgreSQL is out of scope; optimising the JSON storage is skipped; deleting old backup copies is a separate topic and this plan deletes nothing.
+
+Sources: `docs/redesign/STORAGE_BASELINE.md` (the "before" numbers; cited as *baseline*), `docs/redesign/TECH_DEBT.md` (TD-01, TD-02, TD-04, TD-09, TD-12), `docs/redesign/data-shapes.md` (store shapes), `SHARED_JOB_DB_PLAN.md` (Q6), the benchmark clones read in place.
+
+## 1. Why, and what it must fix (from the baseline)
+
+| Problem (baseline section) | Today | What the database must give |
+|---|---|---|
+| A one-row change rewrites a whole file (3) | 2.3 to 4.2 s, 284 MB (`scored_jobs.json`), 1.5 s, 172 MB (`job_history.json`) | a row update, measured 0.04 to 0.1 ms in the indicative test (5) |
+| Every list request composes all rows (2, 4) | 0.6 to 1.4 s a click, 11 s rebuild after each scoring write, Node heap wall at 3x to 8x | the list reads rows it shows, not every row; no rebuild |
+| Writers are kept apart by convention (6) | Python `flock` with no version check; Node locks per process; two-file commit by hand (`view_guard.py`) | one transaction log and one writer lock enforced by the engine |
+| Ad text is 38 % of the scored file (1) | loaded by every reader | a separate table read only for one ad |
+
+Not fixed by a database alone (baseline 4, 5): the scoring compute (218 s of 223 s), and the click time **unless** the list composition becomes queries (stage 4 below is that work, and it is the largest).
+
+## 2. Scope: what moves and what stays JSON
+
+**Rule used.** A collection that is appended to or updated per record, or that grows with the number of ads, moves. A document the owner edits as a whole, or a small config, stays a file: it is readable, diffable, backed up by the existing helpers, and carries no concurrency problem.
+
+### Moves (one database file)
+
+| Store today | Size / writer today | Becomes | Stage |
+|---|---|---|---|
+| `scored_jobs.json` (284 MB, 19.5 k rows) | Python replaces the whole file (`run_scoring.py`, `import_job_url.py`, `run_rescrape.py`) | `jobs` (typed columns + the rest of the row as JSON text), `job_text` (the ad description), `job_facts` (`llmFacts`) | 4 |
+| `job_history.json` (172 MB, 20.7 k entries; `lastImport`, `lastPartial`, `sourceRuns`) | Python `job_history.py` | `job_history` (one row per ad), `history_meta` (key, JSON) | 3 |
+| `discovered_jobs.json` (28 MB, 4 k rows) and `filtered_ads.json` (8 MB) | Python discovery / staging | `discovered_jobs`, `filtered_ads` (see open question 2: the discovered file is derived data) | 3 |
+| `manual_jobs.json` | Python `manual_jobs.py` | `manual_jobs` | 4 (with `jobs`: a manual add is one transaction) |
+| `job-state.json` (status, Keep per ad) | Node `job-state-store.js`, process-local lock | `job_state` | 2 |
+| `data/ai/usage-ledger.jsonl` | Python `ai_gate.py` under `.ledger.lock`; Node through its CLI | `ai_ledger` (insert-only) | 2 |
+| Paid-answer caches and their journals: `fit3.json`, `jobops-fit.json`, `qualification.json`, reading answers, engine cache, requirement frames, with `paid_journal.py` | Python, whole-file write + append journal to survive a crash | `paid_answers` (feature, key, answer JSON, fingerprint, cost) | 5 |
+| Run records (discovery run log, last pipeline run, Re-scrape records) | Python `run_log.py` | `runs` (id, kind, times, status, record JSON) | 3 |
+| Application store (`applications.json`, events, folded state) | Node `application-store.js`, process-local lock | `applications`, `application_events`, `application_settings` | 6 (owner may defer, open question 3) |
+
+Sizes of the cache and application stores were not measured here (`data/cache` and the application files are private; the baseline did not read them). The importer's dry run (stage 1) reports them as counts and bytes before anything moves.
+
+### Stays JSON
+
+Profile and intelligence (the browser still mirrors them until STEP5; `auto_backup` rules apply), `data/ai/settings.json`, `pricing-overrides.json`, `data/config/*` (selection, sources, mutes, schedules, watchlist, regional rules, qualification config), CVs, résumés, tailored résumé JSON, outreach, interviews, `data/backups`, calibration and analytics scratch, examples. **Secrets (`data/secrets/`) stay outside the database file on purpose**: the database can then be copied, inspected or shared for support without a key in it.
+
+## 3. Schema proposal
+
+One file `data/db/holojob.db` in its own folder (mode 700; the file 600, created with the private-mode helper before SQLite opens it; SQLite gives `-wal` and `-shm` the same permissions as the main file). The path is injected like `HOLOJOB_DATA_DIR`, so the existing per-test isolation and real-data guard cover it unchanged (a test database lives in the test's temp data dir; any open of the real path fails).
+
+Design points: ids are the existing `jobId` strings; timestamps are ISO-8601 text; booleans are 0 and 1 with `CHECK`; JSON is stored as TEXT and only read and written by application code (no SQL JSON functions: portability); everything the list filters, sorts, counts or joins on is a typed column, everything else is in `row_json`; each JSON-bearing table has `row_version INTEGER` (shape version, section 8) and each updatable table has `rev INTEGER` (row revision, section 6).
+
+```sql
+CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL, checksum TEXT NOT NULL);
+
+CREATE TABLE jobs (                          -- the scored row without the ad text and the read facts
+  job_id TEXT PRIMARY KEY, identity_url TEXT, match_key TEXT NOT NULL,
+  title TEXT NOT NULL, company TEXT, location TEXT, provider TEXT, work_mode TEXT, is_remote INTEGER CHECK (is_remote IN (0,1)),
+  posted_at TEXT, first_seen TEXT, last_seen TEXT, closed_at TEXT, is_manual INTEGER NOT NULL DEFAULT 0,
+  salary_min_eur INTEGER, salary_max_eur INTEGER, apply_deadline TEXT,
+  match_score REAL, match_label TEXT, priority TEXT, jobops_score INTEGER, jobops_current INTEGER,
+  qualification TEXT, match_percent INTEGER, apply_recommendation TEXT, blocked INTEGER NOT NULL DEFAULT 0,
+  read_status TEXT, ad_language_foreign INTEGER, rank_excluded INTEGER, protected_ad INTEGER,
+  scoring_version TEXT, row_json TEXT NOT NULL, row_version INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
+CREATE INDEX jobs_match_key ON jobs (match_key);
+CREATE INDEX jobs_list ON jobs (closed_at, jobops_score);        -- Active, ordered by the score
+CREATE INDEX jobs_band ON jobs (qualification, match_percent);
+
+CREATE TABLE job_text  (job_id TEXT PRIMARY KEY REFERENCES jobs(job_id) ON DELETE CASCADE, description TEXT NOT NULL, text_hash TEXT NOT NULL);
+CREATE TABLE job_facts (job_id TEXT PRIMARY KEY REFERENCES jobs(job_id) ON DELETE CASCADE, fingerprint TEXT NOT NULL, facts_json TEXT NOT NULL, row_version INTEGER NOT NULL);
+
+CREATE TABLE job_history (job_id TEXT PRIMARY KEY, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, closed_at TEXT,
+  absent_runs INTEGER, absent_since TEXT, last_listed_at TEXT, entry_json TEXT NOT NULL, row_version INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE history_meta (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);   -- lastImport, lastPartial, sourceRuns, version
+
+CREATE TABLE discovered_jobs (job_id TEXT PRIMARY KEY, row_json TEXT NOT NULL, row_version INTEGER NOT NULL);
+CREATE TABLE filtered_ads    (job_id TEXT PRIMARY KEY, reason TEXT NOT NULL, row_json TEXT NOT NULL);
+CREATE TABLE manual_jobs     (job_id TEXT PRIMARY KEY, row_json TEXT NOT NULL, row_version INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 0);
+
+CREATE TABLE job_state (match_key TEXT PRIMARY KEY, job_id TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('new','saved','rejected')),
+  status_at TEXT, keep INTEGER NOT NULL DEFAULT 0 CHECK (keep IN (0,1)), rev INTEGER NOT NULL DEFAULT 0);
+
+CREATE TABLE ai_ledger (id INTEGER PRIMARY KEY, at TEXT NOT NULL, feature TEXT NOT NULL, provider TEXT, model TEXT, class TEXT NOT NULL,
+  cost_usd REAL NOT NULL, tokens_in INTEGER, tokens_out INTEGER, outcome TEXT NOT NULL, row_json TEXT NOT NULL);
+CREATE INDEX ai_ledger_at ON ai_ledger (at);
+
+CREATE TABLE paid_answers (feature TEXT NOT NULL, answer_key TEXT NOT NULL, fingerprint TEXT, answer_json TEXT NOT NULL, cost_usd REAL,
+  created_at TEXT NOT NULL, row_version INTEGER NOT NULL, PRIMARY KEY (feature, answer_key));
+
+CREATE TABLE runs (run_id TEXT PRIMARY KEY, kind TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, status TEXT, record_json TEXT NOT NULL);
+-- stage 6: applications (application_id PK, job_id, status, ... record_json), application_events (event_id, application_id, at, type, event_json), application_settings
+```
+
+The column list of `jobs` is a first cut from the fields the list code reads (`jobListQuery.js`, `jobListView.js`, `recommendedWindow.js`, `fitTier.js`); the exact set is fixed in stage 0 by reading those modules, not by guessing here. Owner-only fields (manual-job notes, extra links, source URL, application notes, recruiter data) live in `row_json` of tables that no payload builder reads; the data-access layer keeps the existing field whitelists (`SCORING_FIELDS`, `summarizeJob`) and a test (the canary pattern of `manualScoring.test.js`) fails if a repository function that feeds a model call returns them.
+
+Why the ad text is separate: the indicative test (baseline 5) showed that a 14 KB inline row makes every full scan read everything (200 ms to 2.2 s). With `job_text` apart, a scan reads only `jobs`.
+
+## 4. Data-access layer (portable SQL)
+
+Two thin modules, one per runtime, same shape: `scripts/db/` (Node) and `python/storage/` (Python). Each has:
+
+- **`connect(path)`**: the only place that knows SQLite: opens, runs the pragmas (section 6), checks `sqlite_version() >= 3.35` (the floor used here: `ON CONFLICT ... DO UPDATE`, `RETURNING`), and refuses a database whose `schema_migrations` is newer than the code (section 8).
+- **`tx(mode, fn)`**: `'read'` (one snapshot), `'write'` (`BEGIN IMMEDIATE`, commit on return, rollback on throw, bounded retry on `SQLITE_BUSY` after the busy timeout).
+- **One repository per table** (`jobs.get`, `jobs.upsertMany`, `jobState.set(matchKey, patch, expectedRev)`, `aiLedger.append`, `paidAnswers.put`, ...): the only code that contains SQL. Callers never build SQL.
+- **The schema and migrations are `.sql` files in one folder** (`db/migrations/0001_*.sql`, ...), read by both runtimes; either runtime can apply them (the first to start does, under the write lock), so the two sides cannot disagree about the schema.
+
+**Portable-SQL rules** (a checklist for review, and a test greps the repositories for the forbidden items): standard column types only (`INTEGER`, `REAL`, `TEXT`); no `AUTOINCREMENT`, `WITHOUT ROWID`, `INSERT OR REPLACE`, `GLOB`, `STRICT`, `PRAGMA` or `rowid` outside `connect`; upsert as `INSERT ... ON CONFLICT (key) DO UPDATE` (accepted by SQLite 3.24+ and PostgreSQL); `RETURNING` only where needed; placeholders written `?` and translated in one function; text matching with `lower(col) LIKE ?` over values already folded by `text_utils.fold` (no engine-specific collation); no triggers or views that carry logic; ordering always explicit with a tie-break (`ORDER BY score DESC, job_id`); dates compared as ISO text.
+
+**If the engine ever changes** (one paragraph, no comparison): the change is confined to `connect` (driver, pool, pragmas, placeholder style), the two retry-on-busy lines in `tx` (the engine's lock error code), the migration runner's handling of `ALTER TABLE` (SQLite cannot drop or retype a column in place; another engine can), and a review of `LIKE` case behaviour and of integer/real affinity (SQLite does not enforce column types the way a server database does, so the `CHECK` constraints and the import verification are what hold the types). Repositories, schema files and callers do not change.
+
+## 5. Node driver: findings and recommendation
+
+**What the container runs.** The runtime image is `python:3.12-slim-bookworm` with Node installed from NodeSource `setup_20.x` (`Dockerfile`, lines 25 to 40), and the frontend stage and the test container are `node:20-bookworm` (`Dockerfile` line 2, `CLAUDE.md` test commands). The baseline measured `v20.20.2`. **Node 20 has no `node:sqlite`.** Node 20 is past end of life (TD-12).
+
+**How the benchmarks do it** (read in place, nothing copied):
+
+| Solution | Driver | Source |
+|---|---|---|
+| job-ops | **`better-sqlite3` `^11.6.0`** with `drizzle-orm`; `new Database(path)`, `journal_mode = WAL`; the repo pins **Node 22.22.1** (volta); `foreign_keys` toggled by hand during table rebuilds | `job-ops/orchestrator/package.json:61`, `:69`; `job-ops/package.json:36`; `job-ops/orchestrator/src/server/db/index.ts:9-22`; `db/migrate.ts` (the `PRAGMA foreign_keys` pairs) |
+| CareerPulse | Python **`aiosqlite`** (Python, so not a Node comparison); `foreign_keys = ON`, `journal_mode = WAL`; additive migrations by `PRAGMA table_info` then `ALTER TABLE ADD COLUMN`; no busy-timeout setting found | `CareerPulse/pyproject.toml:8` (`aiosqlite>=0.20.0`); `CareerPulse/app/database.py:182-190` |
+
+Both open one WAL database per process; neither shares one file between a Node and a Python process, so **the two-runtime case in section 6 has no benchmark precedent** and is this plan's own design.
+
+**`node:sqlite`** (from my knowledge of Node's documentation; **not verifiable here: no network, nothing installed, so check the documentation of the exact version before approving**): added in v22.5.0 behind `--experimental-sqlite`; usable without the flag from v22.13.0 and v23.4.0, still printing an ExperimentalWarning; synchronous `DatabaseSync` / `StatementSync` API; marked "Stability 1.1 Active development" in the 22 and 24 documentation I know, so the API may change in a minor release. No `transaction()` helper (the repositories write `BEGIN IMMEDIATE`/`COMMIT` themselves, which `tx` does anyway).
+
+**`better-sqlite3`**: a native addon; prebuilt binaries for current Node LTS lines, downloaded at install time (`prebuild-install`; with no matching binary it compiles with `node-gyp`, which needs a compiler that the runtime image does not have); synchronous API, `db.transaction()`, `pragma()`, `backup()`; bundles its own SQLite amalgamation; in wide production use; the choice of the closest benchmark.
+
+| | `node:sqlite` | `better-sqlite3` |
+|---|---|---|
+| Node change | **yes**: Node 22.13+ (a major upgrade, which TD-12 asks for anyway) | none (works on 20; also on 22 and 24) |
+| New dependency | none | one runtime dependency (`package.json` `dependencies`, because the image uses `npm ci --omit=dev`), native, with a build-time download |
+| API stability | experimental, warning on every start | stable, mature |
+| Same SQLite as Python | the version Node bundles | its own bundled version; Python uses the Debian system library (bookworm ships 3.40.x, check in the image); both read the same file, so the `>= 3.35` check in `connect` is what guarantees the common feature set |
+
+**Recommendation: `better-sqlite3`, pinned to an exact version, on the Node the image has now**, behind a one-file driver adapter (`scripts/db/driver.js`) so a later move to `node:sqlite` (when it is stable in the Node LTS the owner chooses) is a change of that file only. Reasons: it decouples the storage move from the Node upgrade (TD-12 stays its own owner decision), it avoids building the data layer on an API marked as changing, and it is what the closest benchmark runs in production.
+
+**Exact consequence if approved:** (1) `package.json` gains one runtime dependency and `package-lock.json` changes; (2) the image build (`npm ci --omit=dev`) needs network access to fetch the prebuilt binary, as it needs it already for every package, and **fails if no prebuilt binary matches** the Node and glibc of the image (then the Dockerfile needs a builder stage with `python3 make g++`, which is a Dockerfile change the owner would approve separately); (3) the test container (`node:20-bookworm`, full image) has a compiler and works; (4) `node_modules` on the host used for the tests would need the package installed by the owner. **If the owner prefers no new dependency:** `node:sqlite`, which needs the Node 22.13+ upgrade first (Dockerfile line 2 and the NodeSource line, the test commands in `CLAUDE.md`) and accepts the experimental status. **Nothing is installed or changed by this plan.**
+
+## 6. Two runtimes, one file: concurrency design
+
+**Pragmas** (set in `connect`, both runtimes): `journal_mode = WAL` (readers never block the writer and the writer never blocks readers; the setting is persistent in the file); `busy_timeout = 30000` (a writer waits for the lock instead of failing; tuned in stage 0 against the longest legitimate write); `foreign_keys = ON`; `synchronous = FULL` (the WAL is synced at each commit; `NORMAL` could lose the last commits on power failure, which for paid answers and the ledger means paid money forgotten; commits are batched, so the cost is small); `wal_autocheckpoint` default. WAL needs both processes on the same host and the same local filesystem: true today (one container, one bind-mounted `data/`), and a rule for the future (the database folder is never on a network share).
+
+**Transaction rules** (each is a code-review item and has a test where it can):
+
+1. **Every write is `BEGIN IMMEDIATE`.** The write lock is taken at the start, so a conflict shows up as a wait (the busy timeout), never as a failure halfway through a read-then-write upgrade (`SQLITE_BUSY_SNAPSHOT`).
+2. **Transactions are short.** No model call, no network, no subprocess and no file write inside one. Batch writes are chunks (for example 500 rows) each in its own transaction.
+3. **A read is one snapshot.** A list request or a status question reads inside one read transaction, so it never sees the scored rows of one run with the ledger of another (baseline 6, point 3).
+4. **No read transaction lives longer than a request** (a long reader holds back WAL checkpoints and the file grows). After a long run, one `wal_checkpoint(TRUNCATE)` at the end.
+5. **Long computation never holds the lock.** Scoring (218 s) reads rows in a snapshot, computes outside any transaction and writes results in chunks with the row-revision check below.
+6. **Optimistic row revision.** A writer that read `rev = r` writes `UPDATE ... SET ..., rev = rev + 1 WHERE job_id = ? AND rev = ?`; zero changed rows is a conflict the caller handles (re-read and retry, or report). This replaces the browser-facing `baseEntry` check and covers every writer, including a Python one.
+7. **Owner state is not rewritten by the pipeline.** Scoring writes `jobs`, `job_text`, `job_facts`, `paid_answers`; it never writes `job_state` or the application tables. This is the structural reason a status change made during a 4-minute Recalculate cannot be lost.
+
+**Who writes what** (a statement of ownership, not a lock: any writer is safe at the engine level, but scoring decisions stay in Python by the architecture rule "the model marks facts, the code scores"):
+
+| Table | Python | Node |
+|---|---|---|
+| `jobs`, `job_text`, `job_facts`, `manual_jobs` | writes (discovery import, scoring, manual add / edit / delete, Re-scrape) | reads |
+| `job_history`, `history_meta`, `discovered_jobs`, `filtered_ads`, `runs` | writes | reads (`runs` also appended by `run-rescrape.js` through the Python CLI, as today) |
+| `ai_ledger` | writes (`ai_gate.py`, the only budget decision) | through the gate CLI, never directly |
+| `paid_answers` | writes | reads (to show answers) |
+| `job_state` | reads (protected-ad checks) | writes |
+| `applications*` (stage 6) | reads | writes |
+
+**How this closes the two gaps in baseline section 6.** *Python `flock` without a version check* (points 1 and 4): there is no whole-file replace left to overwrite another writer's rows; each write is a transaction on rows with a revision check, and the ledger-and-view two-file commit becomes one transaction (`view_guard.py` and `.view.lock` become unnecessary). *Node locks per process* (point 2): the in-process promise chains in `job-state-store.js` and `application-store.js` are replaced by the database's write lock, which is cross-process, so a second Node process, a Python writer or a future second instance on the same file cannot lose an update. **The flock on `.pipeline.lock` stays for one reason only:** it is the product rule "one job run at a time" (`BUSY_MESSAGE`, exit 75), not a data-integrity device any more. Its fd hand-down to child steps can be removed later; that is a separate cleanup, not part of the migration.
+
+**AI gate.** The budget check, the reservation and the ledger insert become one `BEGIN IMMEDIATE` transaction in Python (today `fcntl.flock` on `.ledger.lock`, `ai_gate.py:543-547`). Node keeps calling the CLI, so there is still one decision point. Settings (`data/ai/settings.json`) stay a file.
+
+## 7. Migration strategy (no backups needed; the JSON files stay untouched until cutover)
+
+**Principle.** Until the cutover of a store, the JSON file is the master and is only read. The database is built next to it and is disposable. The importer opens the JSON files read-only and never writes under their folder except its own new files.
+
+1. **Importer** `scripts/import_to_sqlite.py` (Python: it owns the serializers and the row logic). Reads the JSON stores, writes `data/db/holojob.db.new` (a new file; refuses to overwrite an existing one), one transaction per table, in dependency order. Modes: `--dry-run` (counts and bytes per table, rows missing a required field: this is also the TD-04 checker), `--confirm` to write. Idempotent: running it again builds a fresh `.new` file. No model call, no network, prints counts and ids only (CLAUDE.md rule).
+2. **Verification** `scripts/verify_sqlite.py`, run by the owner before any cutover; it passes only if all of these hold:
+   - **Row counts** per table equal the counts of the JSON source (jobs 19.5 k, history 20.7 k, ledger lines, answers, ...).
+   - **Field-level round trip:** for every row, `canonical_json(row rebuilt from the database)` equals `canonical_json(row from the JSON)` (the rebuilt row is columns + `row_json` + `job_text` + `job_facts`); the report is the number of equal rows and the **ids** of any that differ, never their values. A table-level checksum (sha256 over the sorted per-row hashes) is printed for both sides.
+   - **Paid data exactness:** `ai_ledger` row count and the sum of `cost_usd` equal the JSONL file; `paid_answers` count per feature equals the cache files'.
+   - `PRAGMA integrity_check` is `ok`, `PRAGMA foreign_key_check` is empty.
+   - **Same list:** the composed list from the database path and from the JSON path give identical Recommended window ids, Active ids and counts, using the read-only comparison pattern of the Legacy cleanup and the existing parity tests (`jobListParity.test.js`, `view-generation.json`).
+3. **Shadow period (stage 3 to 4, per store):** JSON remains the master. After each run the importer's incremental mode refreshes the database (rows whose hash changed). The Node list reads the database; if the database is missing or older than the files, it falls back to the JSON path. Rolling back at this point is deleting `holojob.db`: nothing was lost because nothing but a derived copy was written.
+4. **Cutover of one store** (with no run in progress; the pipeline lock is taken for the whole window): (a) stop writers (no run holds the lock, Node routes for that store answer 503 for the moment); (b) final import and verification as above; (c) set `HOLOJOB_STORE_<NAME>=sqlite` in the settings file the repositories read (`data/config/storage.json`, a small JSON file, not an env var, so no container recreate is needed); (d) smoke test: one read and one write through each route; (e) release the lock. The JSON file is **not modified, moved or deleted**: it stays as the frozen state at cutover.
+5. **A failed cutover returns to the untouched JSON.** If any step up to (c) fails, the flag is not set, the database is ignored, and the JSON files, which no code wrote, are exactly as before; the only action is to delete `holojob.db.new`. After (c), rollback is `storage.json` back to `json` (the JSON master is intact but misses writes made since the cutover); to keep those writes there is `scripts/export_from_sqlite.py`, which writes `*.json.from-db` files **next to** the old ones, and the owner chooses which to use. The window in which rollback loses data is the time the database was master, which is why the order below starts with the two small stores.
+6. **Cleanup** (stage 7): after an agreed period without rollback, the JSON read and write code of the moved stores is removed; the files themselves are the owner's to delete (the backups topic), this plan deletes nothing.
+
+### Stages, order and size
+
+| # | Stage | Content | Size | Why this order |
+|---|---|---|---|---|
+| 0 | Foundations | `db/migrations` runner, `connect`, `tx`, the repository skeleton in Node and Python, the driver adapter, tests with a temp database (isolation guard covers the path), the portable-SQL check, the `jobs` column list fixed from the list modules. **Needs the owner's driver decision** (section 5). | M | nothing moves; everything after depends on it |
+| 1 | Importer and verifier | `import_to_sqlite.py` (dry run first), `verify_sqlite.py`, `export_from_sqlite.py`, run on a temp copy in tests with synthetic data; the owner runs the dry run on real data (counts only). Doubles as the TD-04 drift report. | M | gives the numbers before any decision about the big stores |
+| 2 | `job_state` and `ai_ledger` | Smallest stores, one per runtime, both with an exact check (row count; ledger cost sum). Removes the Node process-local lock for job state and the `.ledger.lock` for the ledger. | M | a first real cutover with a tiny blast radius; proves the two-runtime locking in production |
+| 3 | History, discovered, filtered, runs | `job_history` (172 MB), `history_meta`, `discovered_jobs`, `filtered_ads`, `runs`; `view_guard` two-file commit becomes one transaction; the list's Python all-ads read (5.8 s) reads the table. | L | the first large store; shadow mode first |
+| 4 | Scored jobs and the list | `jobs`, `job_text`, `job_facts`, `manual_jobs`. **4a:** rows come from SQL into the current JS composition (memory down by the ad text, parse time gone). **4b:** filters, sort, counts and the Recommended window as queries; the 11 s rebuild disappears. | L (4a M, 4b L) | the stage that fixes what the owner feels (baseline 4); 4b is the rewrite the baseline warned about |
+| 5 | Paid answers | `paid_answers`; `paid_journal.py` and its overlay removed (each answer is committed when it is paid for). | M | after the large stores because the answers are money; verified by exact counts |
+| 6 | Application store | `applications*`; delete-manual-job refusing "the application store names the job" becomes one transaction across tables. | M | optional, owner may defer (open question 3) |
+| 7 | Cleanup and re-measure | Remove the JSON paths of moved stores, reduce the flock to run exclusion, update docs, repeat the baseline (section 10). | S | last |
+
+Total: S 1, M 4 to 5, L 2 (three if 4b is counted separately). Sizes are the author's estimate in the repository's S / M / L sense, not hours.
+
+## 8. Validators, schema versions and migrations (TD-04)
+
+The database turns most of TD-04 into structure: column types, `NOT NULL`, `CHECK` and foreign keys are the declared shape for what the list uses, and `schema_migrations` plus numbered SQL files are the migration layer (the pattern of `job-ops/orchestrator/src/server/db/migrate.ts`, which is a hand-written ordered list, applied once, with a test; deviation: the files are plain SQL shared by Node and Python rather than a TypeScript array). What the schema does not cover is the JSON inside `row_json`, `entry_json`, `facts_json`, `answer_json`:
+
+- **`row_version` per JSON-bearing row** records the shape version of that blob. A change of shape is a code migration step registered next to the SQL one (`migrate_rows(table, from_version, to_version)`), run in chunked transactions; readers accept the current and the previous shape during the window, so there is no big-bang rewrite.
+- **Validators** are hand-written functions at the repository boundary (`validateJobRow`, ...): required fields and types, no new dependency (TD-04 leaves a validation dependency open; this plan does not need one). They run on every write in tests and on import, and on write in production for the fields the SQL columns mirror, where a mismatch between a column and its JSON copy is the real risk.
+- **The importer's dry run is the "read-only checker" TD-04 asked for first**: per table, the count of rows missing a required field.
+- **Downgrade safety:** `connect` refuses to open a database whose highest migration is newer than the code (the class of problem where an older image drops unknown keys on its next save).
+
+## 9. Server as single owner, and the browser as a second master (TD-02)
+
+**The interaction, described, not decided.** After this migration the server's database is the only store of the moved collections, and the Node and Python processes are the only code that touches it. The browser is still a master for the worked ads today: whole-list `saveJobs`, `applied_manually`, `applicationTracking`, notes, tailored assets (TD-02). The database does not change that by itself; it changes what a browser write means:
+
+- Routes that already write per ad (`/api/jobs/state` with `baseEntry`, the application store routes, manual-job sync) keep their contracts and are backed by `job_state`, `applications*` and `manual_jobs`. `baseEntry` is replaced by `rev` in the repository, so the browser's compare-and-set keeps working with the engine enforcing it.
+- A **whole-list save** from the browser has no row-level meaning in the database. Importing it as a union (server rows win, nothing deleted: today's rule for `job-state.json`) stays possible; accepting it as a replacement would reintroduce the lost-update problem the migration removes.
+- Fields the browser alone holds (notes, `applicationTracking`, outreach, tailored assets) have **no table** in this plan. They need `jobs_owner` / `job_assets` tables as TD-02's own migration, with the privacy rule that these tables are never read by a payload builder.
+
+**Open question for the owner (recommended option in section 11):** does the SQLite migration wait for TD-02, or run first and leave the browser as it is? The plan assumes it runs first: nothing in stages 0 to 5 needs the browser's data, and the per-ad routes already carry what the browser may write.
+
+## 10. Repeating the storage baseline after migration
+
+Use the existing scripts unchanged for the keys that still exist, and extend them in stage 7 for the new engine: `.venv/bin/python scripts/measure_storage_baseline.py > after.json` and the Node side in the container command in the header of `scripts/measure-storage-baseline.js` (`node --expose-gc --max-old-space-size=12000 ...`); raw results go to `docs/redesign/storage-baseline-raw/` beside the 2026-12-15 files; read-only, counts and timings only, the same margin rule (MemAvailable above 6,000 MB). Same conditions as the baseline section 1 (state them again: Node and SQLite versions, data size).
+
+Comparison table to fill, with the baseline's value as the "before": warm list click (0.6 to 1.4 s), cold build or first request after a scoring write (11.2 s), single-row update (2.3 to 4.2 s and 284 MB), Python all-ads read (5.8 s), Node heap and peak RSS after an index build (2.6 GB), scored/history load (parse 1.5 s and 0.7 s), Recalculate storage in and out (3.8 s), plus new keys: database size, WAL size after a run, writer wait time under a concurrent read, and the 5x growth point (baseline 3).
+
+**Pass criteria, proposed here and to be fixed by the owner before the run** (the working rule: a pre-registered criterion that fails is reported as failed, no tuning): warm click at most 0.3 s at 1x; no rebuild after a scoring write; single-row update at most 50 ms; Node peak RSS after the first list at most 1 GB; the 5x data point still under 1 s per click; `verify_sqlite.py` clean. They are the author's proposal, not calibrated.
+
+## 11. Open questions (product decisions), each with a recommendation
+
+1. **Per-store cutover or one switch?** Recommended: per store in the order of section 7, the two small stores first; a single switch would make the failure window the whole system.
+2. **Is `discovered_jobs.json` (derived data, 28 MB) kept in the database or dropped?** Recommended: keep it as a table in stage 3 (same behaviour), drop it only after the list parity check passes without it; it is the file the two-file commit exists for.
+3. **Does the application store move in this migration (stage 6)?** Recommended: yes, as the last stage, because delete-manual-job and the applied-ads list cross the stores; the owner can end the migration after stage 5 without losing the main gains.
+4. **Backups of the database.** A copy of a live WAL database is only safe through SQLite's backup mechanism, not `cp`. The 284 MB pre-rescore copies of today's design (TD-09) have no direct equivalent. Recommended: decide after stage 4 (a `VACUUM INTO` copy before a re-score, a retention rule); until then the JSON files frozen at cutover are the fallback. This plan deletes no backup.
+5. **Node driver:** `better-sqlite3` on Node 20 now (a dependency, section 5), or Node 22.13+ and `node:sqlite` (no dependency, experimental, a Node upgrade). Recommended: `better-sqlite3`, exact pin, behind the driver adapter.
+6. **Sharing between people** (`SHARED_JOB_DB_PLAN` Q6): Recommended to close it as "each instance has its own database; no shared job database", which matches the owner's direction and keeps personal data on each person's server. A shared anonymous job pool, if wanted, is a separate design.
+7. **Sequence with TD-02:** migration first, browser master unchanged, TD-02 later as its own stage (section 9).
+8. **Pass criteria of section 10:** owner confirms or changes the thresholds before the post-migration measurement.
+
+## 12. Decisions made in this plan on its own (technical)
+
+- One database file in `data/db/` (folder 700, file 600) rather than one file per store: one transaction can span the stores that must agree.
+- Ad text and read facts in separate tables; owner state and the pipeline's tables are disjoint (rule 7 in section 6).
+- `synchronous = FULL` over `NORMAL` because the ledger and paid answers are money.
+- Cutover flag in a small JSON file, not an environment variable (no container recreate).
+- The importer and verifier are Python; Node gets repositories, not a second importer.
+- The flock stays as run exclusion only.
+
+## 13. Not verified here
+
+No network and nothing installed, so: the Node documentation claims about `node:sqlite` and the `better-sqlite3` install behaviour are from memory and marked as such; the SQLite version inside the image was not read (Debian bookworm's library is 3.40.x as far as I know); the sizes of the cache and application stores were not measured; the `jobs` column list is a first cut; the stage sizes are estimates.
