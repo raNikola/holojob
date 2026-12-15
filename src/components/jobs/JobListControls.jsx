@@ -83,7 +83,7 @@ export default function JobListControls({ mode, onMode, recent, onRecent, window
         <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600 dark:text-stone-400">
           {shownText && <span>{shownText}</span>}
           {note && <span className="text-xs text-teal-700 dark:text-teal-300">{note}</span>}
-          {tabs && mode === 'active' && <ListOptionsModal />}
+          {tabs && mode === 'active' && <ListOptionsModal foreignHidden={fit?.counts?.foreignHidden ?? null} />}
         </span>
       </div>
       {tabs && mode === 'active' && !loading && fit?.view === 'recommended' && !fit.applied && (

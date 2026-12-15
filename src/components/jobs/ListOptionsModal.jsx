@@ -25,7 +25,7 @@ function Field({ label, help, children }) {
  * saves only these keys (a partial save, no paid call, no Re-scrape) and the Settings-saved event reloads the list; Cancel, Escape and a click outside discard the
  * draft; "Restore defaults" puts the application defaults into the draft and saves nothing. The four list-order adjustments are in Settings > Job search.
  */
-export default function ListOptionsModal() {
+export default function ListOptionsModal({ foreignHidden = null }) {
   const [saved, setSaved] = useState(null)
   const [form, setForm] = useState(null)
   const [open, setOpen] = useState(false)
@@ -98,6 +98,13 @@ export default function ListOptionsModal() {
               <span>
                 Leave closed and expired ads out of Recommended
                 <span className={`block ${HELP}`}>Saved, applied and Keep ads stay. All active still shows every ad.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm text-stone-800 dark:text-stone-200">
+              <input type="checkbox" className="mt-1" checked={draft.hideForeignLanguageAds} onChange={(e) => setForm({ ...draft, hideForeignLanguageAds: e.target.checked })} />
+              <span>
+                Hide ads not in my languages{foreignHidden !== null && saved?.hideForeignLanguageAds ? ` (${foreignHidden} hidden)` : ''}
+                <span className={`block ${HELP}`}>Left out of Recommended when the ad's text is clearly in another language than your profile's (Serbian, Croatian and Bosnian count as one). An ad whose language is unclear is never hidden; Saved and Keep ads stay. All active and History still show every ad. This hides ads from the list only; it blocks nothing.</span>
               </span>
             </label>
           </fieldset>

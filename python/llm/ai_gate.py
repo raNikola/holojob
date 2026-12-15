@@ -143,6 +143,9 @@ DEFAULT_SETTINGS = {
     "rankWeightModeNotStated": 0,
     "rankExcludeClosed": True,  # owner decision 2026-12-01: closed and expired ads leave Recommended; Saved, applied and Keep ads stay
     "recommendedPercentile": None,
+    # Owner brief 2026-12-15: Recommended leaves out an ad whose detected language is clearly outside the profile's languages (`adLanguageForeign`, stamped at scoring
+    # by ad_text_facts.py; Unknown is never left out, Saved and Keep ads stay). A view option only: it blocks nothing and changes no score.
+    "hideForeignLanguageAds": True,
     # How many ads the Jobs list loads at a time ("Show more" loads the next ones; whole number, 1..MAX_JOBS_PAGE_SIZE; owner decision 2026-11-24, the server
     # pages the list). Not a spend loosening, so saving it needs no confirm. The one place the default is written.
     "jobsPageSize": 100,
@@ -1093,6 +1096,8 @@ def validate_settings(candidate) -> tuple[dict, list[str]]:
             errors.append(f"{key} must be a number from 0 to 100 (points taken off the score)")
     if "rankExcludeClosed" in candidate and not isinstance(candidate["rankExcludeClosed"], bool):
         errors.append("rankExcludeClosed must be true or false")
+    if "hideForeignLanguageAds" in candidate and not isinstance(candidate["hideForeignLanguageAds"], bool):
+        errors.append("hideForeignLanguageAds must be true or false")
     if "recommendedPercentile" in candidate and candidate["recommendedPercentile"] is not None and not (
             _integer(candidate["recommendedPercentile"]) and 1 <= candidate["recommendedPercentile"] <= 100):
         errors.append("recommendedPercentile must be empty or a whole number from 1 to 100")

@@ -55,9 +55,17 @@ def counts_in_window(row: dict, *, matching: bool, line: int | None, cuts: tuple
     return row.get("aiEnrichment") != "missing"
 
 
-def recommended_window_ids(rows: list[dict], *, matching: bool, target: int | None, line: int | None, cuts: tuple[int, int] = DEFAULT_CUTS) -> list[str]:
-    """The ids of the window in the walk's order: job-ops score high to low, then newest first seen, then the ad id. `target` None or under 1: every counted ad."""
-    ranked = [r for r in rows if counts_in_window(r, matching=matching, line=line, cuts=cuts)]
+def foreign_ad(row: dict) -> bool:
+    """`foreignAd` in recommendedWindow.js: the ad's detected language is clearly outside the profile's (stamped at scoring, ad_text_facts.py) and it is not Saved or Keep."""
+    return row.get("adLanguageForeign") is True and not row.get("protectedAd")
+
+
+def recommended_window_ids(rows: list[dict], *, matching: bool, target: int | None, line: int | None, cuts: tuple[int, int] = DEFAULT_CUTS,
+                           hide_foreign: bool = False) -> list[str]:
+    """The ids of the window in the walk's order: job-ops score high to low, then newest first seen, then the ad id. `target` None or under 1: every counted ad.
+    `hide_foreign` (Settings hideForeignLanguageAds, owner brief 2026-12-15): foreign-language ads are removed BEFORE the window is formed, so it may hold fewer than
+    `target`. A viewing option only: the walk's own count (`counts_in_window`) is unchanged, so it reads and pays for the same ads as before."""
+    ranked = [r for r in rows if counts_in_window(r, matching=matching, line=line, cuts=cuts) and not (hide_foreign and foreign_ad(r))]
     ranked.sort(key=lambda r: str(r.get("jobId")))
     ranked.sort(key=lambda r: str(r.get("firstSeen") or ""), reverse=True)
     ranked.sort(key=lambda r: -r["jobopsScore"])

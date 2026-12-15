@@ -27,6 +27,12 @@ export function windowExclusionOf(row) {
   return null
 }
 
+/**
+ * An ad whose detected language is clearly outside the profile's (`adLanguageForeign`, stamped at scoring by python/job_scoring/ad_text_facts.py). A viewing option only
+ * (owner brief 2026-12-15): it blocks nothing, and Unknown or unclear detection is never foreign. Saved and Keep ads are never hidden by it.
+ */
+export const foreignAd = (row) => row?.adLanguageForeign === true && row?.protectedAd !== true
+
 /** Does the row belong in the main list the way the walk counts it? */
 export function countsInWindow(row, { matching, line }) {
   if (windowExclusionOf(row) || row?.protectedAd === true || isBlockedRow(row)) return false
@@ -53,10 +59,11 @@ export function walkOrder(a, b) {
  * @param {boolean} input.matching  whether any ad of the list is matched at all
  * @param {number|null} input.target  Settings matchTarget; null or under 1 (Settings not read) keeps every qualifying ad
  * @param {number|null} input.line    Settings minFitScore, or null when it is not known
+ * @param {boolean} input.hideForeign  Settings hideForeignLanguageAds: foreign-language ads are removed BEFORE the window is formed (it may then hold fewer than `target`)
  */
-export function recommendedWindowIds(rows, { matching, target = null, line = null }) {
+export function recommendedWindowIds(rows, { matching, target = null, line = null, hideForeign = false }) {
   const min = validMinFitScore(line)
-  const ranked = (rows || []).filter((row) => countsInWindow(row, { matching, line: min })).sort(walkOrder)
+  const ranked = (rows || []).filter((row) => countsInWindow(row, { matching, line: min }) && !(hideForeign && foreignAd(row))).sort(walkOrder)
   const limit = Number.isInteger(target) && target >= 1 ? target : ranked.length
   return new Set(ranked.slice(0, limit).map((row) => row.jobId))
 }

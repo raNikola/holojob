@@ -20,6 +20,7 @@ import data_sufficiency
 import blocking
 import eligibility
 import regional_scoring
+import ad_text_facts
 from dimensions.skill_match import _bank as _skill_bank
 from facts_guard import guard_job, read_freshness
 from llm_enhancer import NoOpEnhancer
@@ -267,6 +268,7 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
         confidence = {"level": "low" if low else "normal", "reasons": low}
         apply_rec, prio = verdict(match_score, red_flags, blocked_by)
         label = match_label(match_score)
+    ad_language = ad_text_facts.ad_language(job)
     result = {
         **job,
         "matchScore": match_score,
@@ -282,6 +284,10 @@ def score_job(job: dict, intelligence: dict, enhancer=None, idf=None) -> dict:
         "readFreshness": read_freshness(job),
         "insufficientReasons": read_reasons,
         "eligibility": eligible,
+        # Free readings of the ad's own text (ad_text_facts.py; owner brief 2026-12-15): the list's language switch and Contract type filter read them. No cap, no block.
+        "adLanguage": ad_language,
+        "adLanguageForeign": ad_text_facts.foreign_language(ad_language, intelligence.get("languages")),
+        "contractWording": ad_text_facts.contract_wording(job),
         "languageGap": language_names,
         "languageState": language_state,
         "clearanceUnconfirmed": clearance_flag,

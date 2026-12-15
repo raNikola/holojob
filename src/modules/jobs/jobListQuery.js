@@ -22,7 +22,7 @@ import { isClosedAd } from './jobHistory.js'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification.js'
 import { listFigures, statusCounts } from './listFigures.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
-import { alwaysShown, recommendedWindowIds } from './recommendedWindow.js'
+import { alwaysShown, foreignAd, recommendedWindowIds } from './recommendedWindow.js'
 import { orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
@@ -52,7 +52,18 @@ function selectableKeys(rows) {
  */
 export function windowFor(active, { ranking = null, reference, minFitScore = null, appliedIds }) {
   const source = stampRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, reference)
-  return recommendedWindowIds(source, { matching: hasMatches(active), target: ranking?.matchTarget ?? null, line: validMinFitScore(minFitScore) })
+  return recommendedWindowIds(source, { matching: hasMatches(active), target: ranking?.matchTarget ?? null, line: validMinFitScore(minFitScore), hideForeign: ranking?.hideForeign === true })
+}
+
+/**
+ * How many ads the language switch took out of the window: the ads that would be in it without the switch and are foreign-language (Saved and Keep ads are never
+ * counted). 0 when the switch is off or the window does not apply.
+ */
+export function foreignHiddenCount(active, { ranking = null, reference, minFitScore = null, appliedIds }) {
+  if (ranking?.hideForeign !== true) return 0
+  const plain = windowFor(active, { ranking: { ...ranking, hideForeign: false }, reference, minFitScore, appliedIds })
+  const source = stampRanking(filterComposed(active, { fitView: 'all' }, { appliedJobIds: appliedIds }), ranking, reference)
+  return source.filter((row) => plain.has(row.jobId) && foreignAd(row)).length
 }
 
 /**
@@ -191,6 +202,7 @@ export function queryJobList({
         ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length,
         ...(matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)) } : {}),
         ...(recommendedApplies ? { recommended: fitViewCut(beforeFitView, 'recommended', min, cut).length } : {}),
+        foreignHidden: recommendedApplies ? foreignHiddenCount(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : 0, // the language switch's "N hidden"
       },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,

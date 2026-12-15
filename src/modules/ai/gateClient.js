@@ -49,7 +49,7 @@ export async function loadMinFitScore() {
 
 // The list-view options (owner decision 2026-12-01: they left Settings for the Jobs page). They stay in the one Settings file (data/ai/settings.json): the
 // server's list and the browser's own list both read them there, and a request parameter for them is refused. The Jobs page edits only these keys.
-export const LIST_OPTION_KEYS = ['minFitScore', 'matchHighPercent', 'matchMainPercent', 'recommendedPercentile', 'rankExcludeClosed', 'rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
+export const LIST_OPTION_KEYS = ['minFitScore', 'matchHighPercent', 'matchMainPercent', 'recommendedPercentile', 'rankExcludeClosed', 'hideForeignLanguageAds', 'rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
 
 /** The four list-order adjustments: Settings > Job search > List order (owner decision 2026-12-10; they were in the Jobs page's List options). */
 export const LIST_ORDER_KEYS = ['rankWeightAdAge', 'rankWeightReposts', 'rankWeightAuthUnconfirmed', 'rankWeightModeNotStated']
@@ -63,12 +63,12 @@ const required = (v) => (String(v).trim() === '' ? NaN : Number(v))
  * The application defaults of the modal's options, as python/llm/ai_gate.py DEFAULT_SETTINGS writes them (a test keeps the two in step). "Restore defaults" in the list
  * options puts these into the modal's draft; nothing is saved until Apply.
  */
-export const LIST_OPTION_DEFAULTS = Object.freeze({ minFitScore: 70, matchHighPercent: 90, matchMainPercent: 65, recommendedPercentile: null, rankExcludeClosed: true })
+export const LIST_OPTION_DEFAULTS = Object.freeze({ minFitScore: 70, matchHighPercent: 90, matchMainPercent: 65, recommendedPercentile: null, rankExcludeClosed: true, hideForeignLanguageAds: true })
 
 /** The modal's options as form text from the stored Settings object (an unset percentile reads empty). */
 export function listOptionsForm(s = {}) {
   return {
-    minFitScore: text(s.minFitScore), matchHighPercent: text(s.matchHighPercent), matchMainPercent: text(s.matchMainPercent), recommendedPercentile: text(s.recommendedPercentile), rankExcludeClosed: Boolean(s.rankExcludeClosed),
+    minFitScore: text(s.minFitScore), matchHighPercent: text(s.matchHighPercent), matchMainPercent: text(s.matchMainPercent), recommendedPercentile: text(s.recommendedPercentile), rankExcludeClosed: Boolean(s.rankExcludeClosed), hideForeignLanguageAds: s.hideForeignLanguageAds !== false,
   }
 }
 
@@ -80,6 +80,7 @@ export function listOptionsPatch(form) {
     matchMainPercent: required(form.matchMainPercent),
     recommendedPercentile: String(form.recommendedPercentile).trim() === '' ? null : Number(form.recommendedPercentile),
     rankExcludeClosed: Boolean(form.rankExcludeClosed),
+    hideForeignLanguageAds: Boolean(form.hideForeignLanguageAds),
   }
 }
 
