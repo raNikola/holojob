@@ -13,7 +13,7 @@ import { isJobStateBackupEntry, mergeStateFromBackup } from './job-state-store.j
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
-import { isMaster, readFilteredDocument, readLedgerDocument } from './master-store.js'
+import { isMaster, readFilteredDocument, readLedgerDocument, readManualDocument, readScoredDocument } from './master-store.js'
 
 const require = createRequire(import.meta.url)
 const { ZipArchive } = require('archiver')
@@ -42,7 +42,8 @@ const sha256Of = (data) => createHash('sha256').update(data).digest('hex')
 
 // Stores that are master in the database (stage 3): their JSON file is frozen, so the archive carries a JSON export of the database's copy under the file's
 // name (a current, complete copy, on demand), and a restore never writes it back over the frozen file: the database is restored from a snapshot, by its own command.
-const MASTER_FILES = { 'data/jobs/job_history.json': ['job_history', readLedgerDocument], 'data/jobs/filtered_ads.json': ['filtered_ads', readFilteredDocument] }
+const MASTER_FILES = { 'data/jobs/job_history.json': ['job_history', readLedgerDocument], 'data/jobs/filtered_ads.json': ['filtered_ads', readFilteredDocument],
+  'data/jobs/scored_jobs.json': ['scored_jobs', readScoredDocument], 'data/jobs/manual_jobs.json': ['manual_jobs', readManualDocument] }
 const masterStoresOf = (root) => Object.entries(MASTER_FILES).filter(([, [flag]]) => isMaster(root, flag)).map(([name]) => name)
 
 function isLeftOut(name) {

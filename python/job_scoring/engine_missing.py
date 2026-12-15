@@ -34,6 +34,7 @@ import ai_gate  # noqa: E402
 import backlog_rows  # noqa: E402
 import pipeline_lock  # noqa: E402
 import row_state  # noqa: E402
+import scored_store  # noqa: E402
 import run_budget  # noqa: E402
 import run_scoring  # noqa: E402
 from ai_selection import require as require_selection  # noqa: E402
@@ -64,7 +65,7 @@ def build(jobs_path: Path, max_ads: int | None, first_ids: set | None = None, *,
         raise SystemExit("no profile on disk: nothing to match against")
     engine.limit = max_ads
     engine.first = set(first_ids or ())
-    jobs = json.loads(jobs_path.read_text(encoding="utf-8"))["jobs"]
+    jobs = scored_store.read(jobs_path)["jobs"]
     engine.pool = list(jobs)  # a copy outside the planned rows still counts as answered
     if rescrape:
         jobs = [j for j in jobs if run_budget.tier_rank(j) in (0, 1)]

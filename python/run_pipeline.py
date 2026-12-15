@@ -38,6 +38,7 @@ PY = ROOT / "python"
 sys.path.insert(0, str(PY / "job_scoring"))
 from atomic_write import write_private_text  # noqa: E402
 import row_state  # noqa: E402
+import scored_store  # noqa: E402
 import pipeline_lock  # noqa: E402
 import view_guard  # noqa: E402
 from work_authorization import outside_allowed_before_enrichment  # noqa: E402
@@ -194,8 +195,8 @@ def summarize(args, steps: list[dict], enrich_line: str | None, share: float | N
             "note": "scored without AI facts for some jobs: no role-track, seniority or work-mode facts, "
                     "so the role-track and visa caps may not apply to them",
         }
-    if SCORED.exists():
-        scored = read_json(SCORED)
+    if scored_store.exists(SCORED):
+        scored = scored_store.read(SCORED)
         jobs = scored.get("jobs") or []
         bands = Counter()
         for j in jobs:
@@ -277,8 +278,12 @@ def execute(args: argparse.Namespace, steps: list[dict]) -> dict:
     if reduced:
         # Written into scored_jobs.json meta, where the scores are read.
         scoring += ["--reduced-quality", reduced]
+    scored_before = scored_store.stamp(SCORED)
     run_step("scoring", scoring, steps)
-    if not SCORED.exists() or datetime.fromtimestamp(SCORED.stat().st_mtime, timezone.utc) < started_at:
+    # a master scored list has no file time: its revision moves with every write
+    refreshed = (scored_store.stamp(SCORED) != scored_before if scored_store.is_master(SCORED)
+                 else SCORED.exists() and datetime.fromtimestamp(SCORED.stat().st_mtime, timezone.utc) >= started_at)
+    if not scored_store.exists(SCORED) or not refreshed:
         raise StepFailed("scoring", "scored_jobs.json was not refreshed by this run")
 
     if args.tailor:

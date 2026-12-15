@@ -14,6 +14,7 @@ import ai_gate
 import backlog_rows
 import regional_scoring
 import run_budget
+import scored_store
 from work_authorization import outside_allowed_before_enrichment
 
 MAX_LISTED = 60
@@ -117,7 +118,7 @@ def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> 
             return {"unavailable": True}
         data = root / "data"
         scored = data / "jobs" / "scored_jobs.json"
-        rows = {str(r.get("jobId")): r for r in (json.loads(scored.read_text(encoding="utf-8"))["jobs"] if scored.exists() else [])}
+        rows = {str(r.get("jobId")): r for r in (scored_store.read(scored)["jobs"] if scored_store.exists(scored) else [])}
         intelligence = data / "intelligence" / "candidate-intelligence.json"
         prefs = (json.loads(intelligence.read_text(encoding="utf-8")).get("jobFitPreferences") or {}) if intelligence.exists() else {}
         settings = ai_gate.load_settings()

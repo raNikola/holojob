@@ -12,6 +12,7 @@ import { maskSecrets } from './secret-mask.js'
 import { computeOutreachMetrics, aggregateAllContacts } from '../src/modules/outreach/outreachMetrics.js'
 import { runAiFeature } from './run-ai.js'
 import { buildAiContext } from '../src/modules/ai/aiContextBuilder.js'
+import { jobsFileExists, readJobsFile } from './master-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -42,9 +43,9 @@ async function fetchPublicPage(url) {
 }
 
 function loadJobsFromDisk() {
-  if (!fs.existsSync(JOBS_PATH)) return []
+  if (!jobsFileExists(JOBS_PATH)) return []
   try {
-    const data = JSON.parse(fs.readFileSync(JOBS_PATH, 'utf-8'))
+    const data = readJobsFile(JOBS_PATH)
     return data.jobs || []
   } catch {
     return []

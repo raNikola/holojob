@@ -40,7 +40,7 @@ import { readAiUsage } from './ai-gate.js'
 import { loadSettings as loadApplicationSettings, loadStore, storePaths } from './application-store.js'
 import { readAll } from './job-all-read.js'
 import { loadState, stateStamp } from './job-state-store.js'
-import { masterStamp } from './master-store.js'
+import { jobsFileExists, masterStamp, readJobsFile } from './master-store.js'
 import { mutesFile, readMutedKeys } from './company-mutes.js'
 import { BodyTooLargeError, MAX_JSON_BODY_BYTES, readJsonBody } from './read-body.js'
 import { ViewUnrecoverable, ensureViewCurrent, viewUnrecoverableAnswer } from './view-guard.js'
@@ -201,7 +201,7 @@ function nameOf(files, extras = []) {
   return hash.digest('hex').slice(0, 20)
 }
 
-const masterStamps = (root) => [`filtered_ads=${masterStamp(root, 'filtered_ads')}`, `job_history=${masterStamp(root, 'job_history')}`] // a master store's file is frozen: its revision names the change
+const masterStamps = (root) => [`filtered_ads=${masterStamp(root, 'filtered_ads')}`, `job_history=${masterStamp(root, 'job_history')}`, `scored_jobs=${masterStamp(root, 'scored_jobs')}`, `manual_jobs=${masterStamp(root, 'manual_jobs')}`] // a master store's file is frozen: its revision names the change
 
 /** A name for the data as it stands now (all the files). */
 export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)], [`state=${stateStamp(root)}`, ...masterStamps(root)])
@@ -211,9 +211,9 @@ const heavyRevisionOf = (root) => nameOf(heavyFiles(root), masterStamps(root))
 
 function readScored(root) {
   const file = path.join(root, 'data/jobs/scored_jobs.json')
-  if (!fs.existsSync(file)) return { meta: null, jobs: [] }
+  if (!jobsFileExists(file)) return { meta: null, jobs: [] }
   let scored
-  try { scored = JSON.parse(fs.readFileSync(file, 'utf-8')) } catch (e) { throw new HttpError(500, `scored_jobs.json is unreadable: ${e.message}`) }
+  try { scored = readJobsFile(file) } catch (e) { throw new HttpError(500, `scored_jobs.json is unreadable: ${e.message}`) }
   if (!scored || !Array.isArray(scored.jobs)) throw new HttpError(500, 'scored_jobs.json holds no job list')
   return scored
 }

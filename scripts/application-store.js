@@ -62,7 +62,7 @@ import {
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
 import { isCvId } from './cv-store.js'
 import { emitSignals } from './signal-log.js'
-import { isMaster, readLedgerDocument, readLedgerJob } from './master-store.js'
+import { isMaster, jobsFileExists, readJobsFile, readLedgerDocument, readLedgerJob } from './master-store.js'
 
 const STORE_REL = 'data/applications'
 const BACKUP_ENTRY_PREFIX = `${STORE_REL}/`
@@ -282,7 +282,7 @@ export const withApplicationLock = withLock
 /** A hand-entered job the owner deleted is remembered by id in manual_jobs.json; no application may be created for it. */
 function isDeletedManualJob(root, jobId) {
   try {
-    const doc = JSON.parse(fs.readFileSync(path.join(root, 'data/jobs/manual_jobs.json'), 'utf-8'))
+    const doc = readJobsFile(path.join(root, 'data/jobs/manual_jobs.json'))
     return Array.isArray(doc?.deleted) && doc.deleted.includes(jobId)
   } catch {
     return false
@@ -328,7 +328,7 @@ export function assertStoreAppendOnly(prev, next) {
 
 function readJson(file) {
   try {
-    return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : null
+    return jobsFileExists(file) ? readJobsFile(file) : null // the scored list comes from the database when that store is master
   } catch {
     return null
   }

@@ -4,11 +4,11 @@
  * Storage: `getDemoBootstrap` reads the profile, intelligence and scored-jobs files directly (inline fs), or the tracked examples in demo mode.
  */
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { PROFILE_PATH } from '../save-profile.js'
 import { INTELLIGENCE_PATH } from '../save-intelligence.js'
 import { ROOT, SCORED_PATH } from './paths.js'
+import { jobsFileExists, readJobsFile } from '../master-store.js'
 
 export function getAppConfig() {
   const demoFlag = (process.env.DEMO_MODE ?? '').toLowerCase()
@@ -21,8 +21,8 @@ export function getAppConfig() {
 function readJsonFile(...paths) {
   for (const filePath of paths) {
     try {
-      if (fs.existsSync(filePath)) {
-        return JSON.parse(fs.readFileSync(filePath, 'utf-8'))
+      if (jobsFileExists(filePath)) {
+        return readJobsFile(filePath)
       }
     } catch {
       // try next path

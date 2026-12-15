@@ -27,6 +27,8 @@ STORES = {
     "ai_ledger": porting.BY_NAME["ledger"],
     "filtered_ads": porting.BY_NAME["filtered"],
     "job_history": porting.BY_NAME["history"],
+    "scored_jobs": porting.BY_NAME["scored"],
+    "manual_jobs": porting.BY_NAME["manual"],
 }
 
 

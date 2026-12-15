@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runTailor } from './run-tailor.js'
+import { jobsFileExists, readJobsFile } from './master-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -65,7 +66,7 @@ export async function runJobImport({ urls = [], tailor = false, profile } = {}) 
 
   let payload = null
   try {
-    if (fs.existsSync(SCORED_PATH)) payload = JSON.parse(fs.readFileSync(SCORED_PATH, 'utf-8'))
+    if (jobsFileExists(SCORED_PATH)) payload = readJobsFile(SCORED_PATH)
   } catch {
     // ignore
   }

@@ -24,6 +24,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from atomic_write import write_private_text
 from job_fingerprint import job_fingerprint
+import scored_store
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")  # tests point it at a temp folder
@@ -152,7 +153,7 @@ def sanitize(payload, *, now: str | None = None, require_description: bool = Tru
 def load(path: Path = MANUAL_PATH) -> list[dict]:
     """The stored manual jobs; a missing or unreadable file is no jobs."""
     try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        doc = scored_store.read(path)
     except (OSError, ValueError):
         return []
     jobs = doc.get("jobs") if isinstance(doc, dict) else None
@@ -162,7 +163,7 @@ def load(path: Path = MANUAL_PATH) -> list[dict]:
 def load_deleted(path: Path = MANUAL_PATH) -> set[str]:
     """Ids of manual jobs the owner deleted (ids only). A stale browser tab must not be able to store one of them again."""
     try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        doc = scored_store.read(path)
     except (OSError, ValueError):
         return set()
     deleted = doc.get("deleted") if isinstance(doc, dict) else None
@@ -176,7 +177,8 @@ def save(jobs: list[dict], path: Path = MANUAL_PATH, *, deleted: set[str] | None
     kept = load_deleted(path) if deleted is None else deleted
     if kept:
         doc["deleted"] = sorted(kept)
-    write_private_text(path, json.dumps(doc, indent=2))
+    if not scored_store.write(path, doc):
+        write_private_text(path, json.dumps(doc, indent=2))
 
 
 def upsert(jobs: list[dict], stored: list[dict]) -> list[dict]:

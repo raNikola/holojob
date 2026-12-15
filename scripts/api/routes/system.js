@@ -17,6 +17,7 @@ import { INTELLIGENCE_PATH } from '../../save-intelligence.js'
 import { getAppConfig, getDemoBootstrap } from '../app-config.js'
 import { sendJson } from '../http.js'
 import { JOBS_PATH, SCORED_PATH } from '../paths.js'
+import { jobsFileExists, jobsFileMtime, readJobsFile } from '../../master-store.js'
 
 function fileMtime(filePath) {
   try {
@@ -31,9 +32,9 @@ export function getPipelineHealth() {
   const scoring = getScoringStatus()
   const tailor = getTailorStatus()
   let scoredMeta = null
-  if (fs.existsSync(SCORED_PATH)) {
+  if (jobsFileExists(SCORED_PATH)) {
     try {
-      scoredMeta = JSON.parse(fs.readFileSync(SCORED_PATH, 'utf-8')).meta
+      scoredMeta = readJobsFile(SCORED_PATH).meta
     } catch {
       // ignore
     }
@@ -58,7 +59,7 @@ export function getPipelineHealth() {
     scoring: {
       ...scoring,
       generatedAt: scoredMeta?.generatedAt ?? scoring.lastRunAt,
-      mtime: fileMtime(SCORED_PATH),
+      mtime: jobsFileMtime(SCORED_PATH),
     },
     tailoring: tailor,
   }

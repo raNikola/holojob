@@ -16,7 +16,7 @@ from .tx import tx
 
 REVISION_STORE = "master"
 
-FLAG_STORE = {"job_history": "history", "filtered_ads": "filtered"}  # flag -> porting store (the masters of stage 3)
+FLAG_STORE = {"job_history": "history", "filtered_ads": "filtered", "scored_jobs": "scored", "manual_jobs": "manual"}  # flag -> porting store (the masters of stages 3 and 4)
 
 
 def is_master(data_dir: Path, flag: str) -> bool:
@@ -132,3 +132,74 @@ def read_ledger_raw(path) -> dict:
     if not isinstance(doc.get("jobs"), dict):
         raise ValueError("the ledger in the database holds no jobs")
     return doc
+
+
+# --- the scored list and the hand-entered jobs, addressed by their file paths (stage 4a, master) ------------------------------------------------------------
+# Everything that used to open `<data>/jobs/scored_jobs.json` or `manual_jobs.json` goes through these. Only the canonical path counts (a scratch scoring beside the
+# real one, a `--scored` temp copy, a fixture outside a data folder's `jobs/` are plain files whatever the flags say).
+
+JOBS_FILES = {"scored_jobs": "scored_jobs.json", "manual_jobs": "manual_jobs.json"}
+
+
+def jobs_dir(path, flag: str) -> Path | None:
+    """The data folder when `path` is that store's canonical file and the store's flag is `sqlite`, else None. A bad storage.json raises."""
+    p = Path(path)
+    if p.name != JOBS_FILES[flag] or p.parent.name != "jobs":
+        return None
+    data_dir = p.parent.parent
+    if not storage_config.config_path(data_dir).exists():
+        return None
+    return data_dir if is_master(data_dir, flag) else None
+
+
+def jobs_exist(data_dir: Path, flag: str) -> bool:
+    """The store holds a document in the database (rows or document parts). A store with neither is as good as an absent file."""
+    table = {"scored_jobs": "jobs", "manual_jobs": "manual_jobs"}[flag]
+    doc_store = FLAG_STORE[flag]
+    conn = storage_config.open_store_db(Path(data_dir))
+    try:
+        with tx(conn, "read"):
+            return bool(conn.execute(f"SELECT EXISTS (SELECT 1 FROM {table}) OR EXISTS (SELECT 1 FROM store_docs WHERE store = ?)", (doc_store,)).fetchone()[0])
+    finally:
+        conn.close()
+
+
+def read_jobs_file(path, flag: str) -> dict:
+    """The document of `path`: from the database when the store is master there, else parsed from the file. Behaves like reading the file: FileNotFoundError when
+    there is none, ValueError when it is not JSON (a database trouble raises its own error and is never taken for "no file")."""
+    data_dir = jobs_dir(path, flag)
+    if data_dir is None:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    if not jobs_exist(data_dir, flag):
+        raise FileNotFoundError(str(path))
+    return read(data_dir, flag)
+
+
+def jobs_file_exists(path, flag: str) -> bool:
+    data_dir = jobs_dir(path, flag)
+    return Path(path).exists() if data_dir is None else jobs_exist(data_dir, flag)
+
+
+def write_jobs_file(path, flag: str, doc: dict) -> bool:
+    """Master: replace the store with `doc` in one transaction and return True (the frozen file is never touched). Not master: return False, the caller writes the file."""
+    data_dir = jobs_dir(path, flag)
+    if data_dir is None:
+        return False
+    write(data_dir, flag, doc)
+    return True
+
+
+def jobs_stamp(path, flag: str) -> str:
+    """What stands for the store's bytes in a check that it did not change between two steps: `db:<revision>` when master, else the file's mtime and size."""
+    data_dir = jobs_dir(path, flag)
+    if data_dir is not None:
+        conn = storage_config.open_store_db(data_dir)
+        try:
+            return f"db:{revision(conn, flag)}"
+        finally:
+            conn.close()
+    p = Path(path)
+    if not p.exists():
+        return "none"
+    st = p.stat()
+    return f"{st.st_mtime_ns}:{st.st_size}"

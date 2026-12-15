@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / "python"))  # match_engine (role class stamp)
 from atomic_write import write_private_text  # noqa: E402
 import claude_code  # noqa: E402
 import manual_jobs  # noqa: E402
+import scored_store  # noqa: E402
 import pipeline_lock  # noqa: E402
 import ceilings  # noqa: E402
 import fit_assess  # noqa: E402
@@ -212,9 +213,9 @@ def extract_job(url: str, use_llm: bool) -> tuple[dict | None, str]:
 
 
 def _load_doc(path: Path) -> dict:
-    if path.exists():
+    if scored_store.exists(path):
         try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
+            doc = scored_store.read(path)
             if isinstance(doc, dict) and isinstance(doc.get("jobs"), list):
                 return doc
         except json.JSONDecodeError:
@@ -235,7 +236,8 @@ def merge_into_scored(scored_new: list[dict], scored_path: Path, *, keep=("tailo
     scored_doc["jobs"] = list(scored_by_id.values())
     scored_doc.setdefault("meta", {})["jobCount"] = len(scored_doc["jobs"])
     scored_doc["meta"][meta_key] = datetime.now(timezone.utc).isoformat()
-    write_private_text(scored_path, json.dumps(scored_doc, indent=2))  # no backup: manual jobs live in manual_jobs.json, only a re-score keeps the old file
+    if not scored_store.write(scored_path, scored_doc):
+        write_private_text(scored_path, json.dumps(scored_doc, indent=2))  # no backup: manual jobs live in manual_jobs.json, only a re-score keeps the old file
 
 
 def _read_job_json(source: str):
@@ -286,7 +288,8 @@ def delete_manual_job(args) -> int:
     if scored_rows:
         scored_doc["jobs"] = [j for j in scored_doc["jobs"] if j.get("jobId") != job_id]
         scored_doc.setdefault("meta", {})["jobCount"] = len(scored_doc["jobs"])
-        write_private_text(args.scored,json.dumps(scored_doc, indent=2))
+        if not scored_store.write(args.scored, scored_doc):
+            write_private_text(args.scored, json.dumps(scored_doc, indent=2))
     return _ok(removed={"manual": int(in_manual), "scored": len(scored_rows)})
 
 

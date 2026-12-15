@@ -608,7 +608,8 @@ def write_run_record(fields: dict) -> None:
 
 
 def scored_rows(path: Path) -> list[dict]:
-    doc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"jobs": []}
+    import scored_store  # noqa: PLC0415 (the master list when the store is in the database)
+    doc = scored_store.read(path) if scored_store.exists(path) else {"jobs": []}
     return [r for r in (doc.get("jobs") if isinstance(doc, dict) else doc) or [] if isinstance(r, dict) and r.get("jobId") is not None]
 
 

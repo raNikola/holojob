@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { jobsFileExists, readJobsFile } from './master-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -23,8 +24,8 @@ function venvReady() {
 }
 
 function readScoredFile() {
-  if (!fs.existsSync(SCORED_PATH)) return null
-  return JSON.parse(fs.readFileSync(SCORED_PATH, 'utf-8'))
+  if (!jobsFileExists(SCORED_PATH)) return null
+  return readJobsFile(SCORED_PATH)
 }
 
 export function getScoringStatus() {
@@ -48,7 +49,7 @@ export function buildScoringCommand() {
 export function scoringInputProblem() {
   if (!venvReady()) return 'not_set_up'
   if (!fs.existsSync(INTELLIGENCE_PATH)) return 'no_intelligence'
-  if (!fs.existsSync(JOBS_PATH) && !fs.existsSync(MANUAL_PATH)) return 'no_jobs'
+  if (!fs.existsSync(JOBS_PATH) && !jobsFileExists(MANUAL_PATH)) return 'no_jobs'
   return null
 }
 
@@ -78,7 +79,7 @@ function checkInputs() {
   }
 
   // Before the first discovery run, hand-entered jobs are a valid input on their own.
-  if (!fs.existsSync(JOBS_PATH) && !fs.existsSync(MANUAL_PATH)) {
+  if (!fs.existsSync(JOBS_PATH) && !jobsFileExists(MANUAL_PATH)) {
     return {
       ok: false,
       exitCode: 1,
@@ -118,8 +119,8 @@ function spawnScoring(args, { readPayload = true } = {}) {
       let payload = null
       let jobCount = 0
       try {
-        if (readPayload && fs.existsSync(SCORED_PATH)) {
-          payload = JSON.parse(fs.readFileSync(SCORED_PATH, 'utf-8'))
+        if (readPayload && jobsFileExists(SCORED_PATH)) {
+          payload = readJobsFile(SCORED_PATH)
           jobCount = payload.jobs?.length ?? 0
         }
       } catch {

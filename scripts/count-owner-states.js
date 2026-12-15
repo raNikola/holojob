@@ -6,8 +6,8 @@
  *
  *   scripts/node-sandbox node scripts/count-owner-states.js
  */
+import { readJobsFile } from './master-store.js'
 import { spawnSync } from 'node:child_process'
-import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
@@ -15,7 +15,7 @@ import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { isActive } from '../src/modules/applications/foldApplication.js'
 
 const DATA_ROOT = '/srv/holojob'
-const read = (rel) => JSON.parse(fs.readFileSync(`${DATA_ROOT}/${rel}`, 'utf-8'))
+const read = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`) // the scored list from the database when that store is master
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', DATA_ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null

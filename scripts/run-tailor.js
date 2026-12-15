@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeProfileFile } from './save-profile.js'
 import { initSseResponse, sseWrite, streamChildProcess } from './stream-spawn.js'
+import { jobsFileExists, readJobsFile } from './master-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -33,7 +34,7 @@ export function getTailorStatus() {
     venvReady: venvReady(),
     profileOnDisk: fs.existsSync(PROFILE_PATH),
     intelligenceOnDisk: fs.existsSync(INTELLIGENCE_PATH),
-    scoredOnDisk: fs.existsSync(SCORED_PATH),
+    scoredOnDisk: jobsFileExists(SCORED_PATH),
     tailoredCount,
     resumesRoot: RESUMES_ROOT,
   }
@@ -78,7 +79,7 @@ function prepareTailor(opts = {}) {
   if (!fs.existsSync(INTELLIGENCE_PATH)) {
     return { error: `Missing ${INTELLIGENCE_PATH}. Generate intelligence in Module 2 first.` }
   }
-  if (!fs.existsSync(SCORED_PATH)) {
+  if (!jobsFileExists(SCORED_PATH)) {
     return { error: `Missing ${SCORED_PATH}. Run scoring first.` }
   }
   const args = [RUN_TAILOR]
@@ -119,8 +120,8 @@ export function previewTailor(opts = {}, { spawnFn = spawn } = {}) {
 
 function loadTailorPayload() {
   try {
-    if (fs.existsSync(SCORED_PATH)) {
-      return JSON.parse(fs.readFileSync(SCORED_PATH, 'utf-8'))
+    if (jobsFileExists(SCORED_PATH)) {
+      return readJobsFile(SCORED_PATH)
     }
   } catch {
     // ignore

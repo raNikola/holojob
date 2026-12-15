@@ -7,13 +7,13 @@
  * let the next entry try (see scripts/api/router.js). The order of the entries is the order of the old if-chain: first match wins.
  */
 
-import fs from 'node:fs'
 import { buildScoringCommand, getScoringStatus, runScoring } from '../../run-scoring.js'
 import { runHttpStatus } from '../../run-rescrape.js'
 import { readJsonBody } from '../../read-body.js'
 import { getAppConfig, getDemoBootstrap } from '../app-config.js'
 import { sendJson } from '../http.js'
 import { SCORED_PATH } from '../paths.js'
+import { jobsFileExists, readJobsFile } from '../../master-store.js'
 
 /** Local scoring: status, the scored job list, the run. */
 export const scoringRoutes = [
@@ -43,11 +43,11 @@ export const scoringRoutes = [
             return true
           }
         }
-        if (!fs.existsSync(SCORED_PATH)) {
+        if (!jobsFileExists(SCORED_PATH)) {
           sendJson(res, 404, { error: 'No scored_jobs.json yet' })
           return true
         }
-        const payload = JSON.parse(fs.readFileSync(SCORED_PATH, 'utf-8'))
+        const payload = readJobsFile(SCORED_PATH) // from the database when the scored list is master there
         sendJson(res, 200, payload)
       } catch (e) {
         sendJson(res, 500, { error: e.message })

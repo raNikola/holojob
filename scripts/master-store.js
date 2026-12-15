@@ -82,3 +82,80 @@ export function ledgerStateAt(dataDir) {
 
 /** What stands for the ledger's bytes in a "did it change" check: `db:<revision>`. */
 export const ledgerStamp = (root) => masterStamp(root, 'job_history')
+
+// --- the scored list and the hand-entered jobs (stage 4a, master) ------------------------------------------------------------------------------------------
+
+const JOBS_FILES = { scored_jobs: 'scored_jobs.json', manual_jobs: 'manual_jobs.json' }
+
+/** The data folder when `file` is that store's canonical file in a folder whose flag is `sqlite`, else null. Same rule as python/storage/master.py `jobs_dir`. */
+export function masterJobsDir(file, flag) {
+  if (path.basename(file) !== JOBS_FILES[flag] || path.basename(path.dirname(file)) !== 'jobs') return null
+  const dataDir = path.dirname(path.dirname(file))
+  if (!fs.existsSync(path.join(dataDir, 'config', 'storage.json'))) return null
+  return isMasterAt(dataDir, flag) ? dataDir : null
+}
+
+/** The scored list as the file held it (ad text and facts back in the rows), from the database. null when the store holds nothing. */
+export function readScoredDocument(root) {
+  const db = openStoreDb(dataDirOf(root))
+  const docs = rows(db, "SELECT key, value_json FROM store_docs WHERE store = 'scored' ORDER BY rowid")
+  const jobs = rows(db, 'SELECT job_id, row_json FROM jobs ORDER BY rowid')
+  if (docs.length === 0 && jobs.length === 0) return null
+  const text = new Map(rows(db, 'SELECT job_id, description FROM job_text').map((r) => [r.job_id, r.description]))
+  const facts = new Map(rows(db, 'SELECT job_id, facts_json FROM job_facts').map((r) => [r.job_id, r.facts_json]))
+  const doc = {}
+  for (const { key, value_json: value } of docs) doc[key] = JSON.parse(value)
+  doc.jobs = jobs.map(({ job_id: id, row_json: json }) => {
+    const row = JSON.parse(json)
+    if (text.has(id)) row.description = text.get(id)
+    if (facts.has(id)) row.llmFacts = JSON.parse(facts.get(id))
+    return row
+  })
+  return doc
+}
+
+/** The hand-entered jobs as the file held them, from the database. null when the store holds nothing. */
+export function readManualDocument(root) {
+  const db = openStoreDb(dataDirOf(root))
+  const docs = rows(db, "SELECT key, value_json FROM store_docs WHERE store = 'manual' ORDER BY rowid")
+  const jobs = rows(db, 'SELECT row_json FROM manual_jobs ORDER BY rowid')
+  if (docs.length === 0 && jobs.length === 0) return null
+  const doc = {}
+  for (const { key, value_json: value } of docs) doc[key] = JSON.parse(value)
+  doc.jobs = jobs.map((r) => JSON.parse(r.row_json))
+  return doc
+}
+
+/**
+ * The parsed document of `file` for a reader that used to `JSON.parse(fs.readFileSync(file))`: from the database when the file is the canonical scored list or manual jobs of a
+ * master store (an absent store throws ENOENT as the file would), else the file. A database trouble throws its own error: never taken for "no file".
+ */
+export function readJobsFile(file) {
+  for (const [flag, reader] of [['scored_jobs', readScoredDocument], ['manual_jobs', readManualDocument]]) {
+    const dataDir = masterJobsDir(file, flag)
+    if (dataDir === null) continue
+    const doc = reader(path.dirname(dataDir))
+    if (doc === null) throw Object.assign(new Error(`ENOENT: ${path.basename(file)} is not in the database`), { code: 'ENOENT' })
+    return doc
+  }
+  return JSON.parse(fs.readFileSync(file, 'utf-8'))
+}
+
+export const jobsFileExists = (file) => {
+  for (const [flag, reader] of [['scored_jobs', readScoredDocument], ['manual_jobs', readManualDocument]]) {
+    const dataDir = masterJobsDir(file, flag)
+    if (dataDir !== null) return reader(path.dirname(dataDir)) !== null
+  }
+  return fs.existsSync(file)
+}
+
+/** Modified time of `file` in ms; for the canonical scored list or manual jobs of a master store, the time of the last write to the database. null when unknown. */
+export function jobsFileMtime(file) {
+  const dataDir = masterJobsDir(file, 'scored_jobs') ?? masterJobsDir(file, 'manual_jobs')
+  const target = dataDir === null ? [file] : [path.join(dataDir, 'db', 'holojob.db'), path.join(dataDir, 'db', 'holojob.db-wal')]
+  let latest = null
+  for (const f of target) {
+    try { latest = Math.max(latest ?? 0, fs.statSync(f).mtimeMs) } catch { /* absent */ }
+  }
+  return latest
+}

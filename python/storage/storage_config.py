@@ -13,8 +13,8 @@ from pathlib import Path
 from job_scoring.atomic_write import write_private_text
 
 MASTER_ONLY_STORES = ("job_state", "ai_ledger")  # json or sqlite (the database is master): stage 2
-MASTER_SHADOW_STORES = ("filtered_ads", "job_history")  # json, shadow (JSON master, the database follows it) or sqlite (master): stage 3
-SHADOW_ONLY_STORES = ("discovered_jobs", "runs", "scored_jobs", "manual_jobs")  # json or shadow only. discovered_jobs.json stays the derived file the pipeline steps pass between them; the run records stay files (owner, 2026-12-15); the scored and manual jobs are shadow only until their own cutover (stage 4a)
+MASTER_SHADOW_STORES = ("filtered_ads", "job_history", "scored_jobs", "manual_jobs")  # json, shadow (JSON master, the database follows it) or sqlite (master): stage 3
+SHADOW_ONLY_STORES = ("discovered_jobs", "runs")  # json or shadow only. discovered_jobs.json stays the derived file the pipeline steps pass between them; the run records stay files (owner, 2026-12-15); the scored and manual jobs are shadow only until their own cutover (stage 4a)
 MASTER_STORES = MASTER_ONLY_STORES + MASTER_SHADOW_STORES  # may be "sqlite"
 SHADOW_STORES = MASTER_SHADOW_STORES + SHADOW_ONLY_STORES  # may be "shadow"
 STORES = MASTER_ONLY_STORES + MASTER_SHADOW_STORES + SHADOW_ONLY_STORES

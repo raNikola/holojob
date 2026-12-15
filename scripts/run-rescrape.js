@@ -16,6 +16,7 @@ import { writeIntelligenceFile } from './save-intelligence.js'
 import { writeProfileFile } from './save-profile.js'
 import { maskSecrets } from './secret-mask.js'
 import { ensureViewCurrent } from './view-guard.js'
+import { readJobsFile } from './master-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -282,7 +283,7 @@ function latestRecordName() {
 
 function readJson(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf-8'))
+    return readJobsFile(file) // the scored list from the database when that store is master
   } catch {
     return null
   }

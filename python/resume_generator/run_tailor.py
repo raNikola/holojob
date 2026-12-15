@@ -20,6 +20,7 @@ if str(ROOT / "python" / "job_scoring") not in sys.path:
 
 from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic  # noqa: E402
 import pipeline_lock  # noqa: E402
+import scored_store  # noqa: E402
 from cover_letter_generator import BANNED_PHRASES, build_cover_letter_context, lint_cover_letter  # noqa: E402
 from llm_tailor import build_prompt, generate_llm_content, load_project_intelligence, project_names  # noqa: E402
 import claude_code  # noqa: E402
@@ -334,7 +335,7 @@ def save_tailored(scored_path: Path, assets_by_id: dict[str, dict]) -> int:
         lock = pipeline_lock.acquire(wait=True)
     try:
         try:
-            scored_doc = json.loads(scored_path.read_text(encoding="utf-8"))
+            scored_doc = scored_store.read(scored_path)
         except (OSError, ValueError) as exc:
             print(f"Could not add the documents to the job list ({type(exc).__name__}); they stay in data/resumes/.", file=sys.stderr)
             return 1
@@ -345,7 +346,7 @@ def save_tailored(scored_path: Path, assets_by_id: dict[str, dict]) -> int:
                 found.add(job["jobId"])
         for job_id in assets_by_id.keys() - found:
             print(f"Job {job_id} is no longer in the job list; its documents stay in data/resumes/{job_id}/.", file=sys.stderr)
-        if found:
+        if found and not scored_store.write(scored_path, scored_doc):
             write_text_atomic(scored_path, json.dumps(scored_doc, indent=2))
         return 0
     finally:
@@ -355,13 +356,13 @@ def save_tailored(scored_path: Path, assets_by_id: dict[str, dict]) -> int:
 def main() -> int:
     args = parse_args()
     for path, label in [(args.profile, "profile"), (args.intelligence, "intelligence"), (args.scored, "scored jobs")]:
-        if not path.exists():
+        if not scored_store.exists(path):
             print(f"Missing {label}: {path}", file=sys.stderr)
             return 1
 
     profile = json.loads(args.profile.read_text(encoding="utf-8"))
     intelligence = json.loads(args.intelligence.read_text(encoding="utf-8"))
-    scored_doc = json.loads(args.scored.read_text(encoding="utf-8"))
+    scored_doc = scored_store.read(args.scored)
     jobs = scored_doc.get("jobs") or []
 
     selected = _select_jobs(jobs, args)

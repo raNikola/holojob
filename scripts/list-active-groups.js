@@ -14,6 +14,7 @@
  * `--protected` writes instead every Applied, Saved or Keep ad, History included, as { id, title, company, closed }: the end-of-run check of Re-scrape
  * (`protected_audit.py`) names the ads it lists on the Activity screen. It stays on the server.
  */
+import { readJobsFile } from './master-store.js'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
@@ -31,7 +32,7 @@ const rootAt = argv.indexOf('--root')
 const DATA_ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/srv/holojob')
 const DETAIL = argv.includes('--detail')
 const PROTECTED_ONLY = argv.includes('--protected')
-const read = (rel) => JSON.parse(fs.readFileSync(`${DATA_ROOT}/${rel}`, 'utf-8'))
+const read = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`) // the scored list from the database when that store is master
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', DATA_ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null

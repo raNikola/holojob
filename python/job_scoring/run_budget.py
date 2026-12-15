@@ -250,7 +250,8 @@ def read_counted(path: Path | None) -> set[str]:
 def prior_view(scored_path: Path) -> dict[str, dict]:
     """jobId -> the few fields of the last scored row that decide the order. A missing or unreadable file is an empty view."""
     try:
-        rows = json.loads(scored_path.read_text(encoding="utf-8")).get("jobs") or []
+        import scored_store  # noqa: PLC0415  (the master list when the store is in the database)
+        rows = scored_store.read(scored_path).get("jobs") or []
     except (OSError, ValueError, AttributeError):
         return {}
     keep = ("matchScore", "applyRecommendation", "blockedBy", "isClosed", "llmFacts", "fitTier")

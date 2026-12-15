@@ -43,8 +43,13 @@ LIMITS = [
 
 
 def _json(path: Path):
+    import sys  # noqa: PLC0415
+    folder = str(Path(__file__).resolve().parents[1] / "job_scoring")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import scored_store  # noqa: PLC0415  (the master document when the store is in the database)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return scored_store.read(path)
     except (OSError, ValueError):
         return None
 

@@ -61,6 +61,27 @@ BOARD_EVIDENCE = {
 STORAGE_MAP = json.loads(Path(__file__).with_name("lifecycle_storage_map.json").read_text(encoding="utf-8"))
 
 
+
+def _scored_store():
+    """`job_scoring/scored_store.py` (the scored list from the database when that store is master)."""
+    folder = str(Path(__file__).resolve().parents[1] / "job_scoring")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import scored_store  # noqa: PLC0415
+    return scored_store
+
+
+def _scored_doc(path: Path) -> dict:
+    return _scored_store().read(path)
+
+
+def _scored_exists(path: Path) -> bool:
+    return _scored_store().exists(path)
+
+
+def _scored_is_master(path: Path) -> bool:
+    return _scored_store().is_master(path)
+
 def source_class(provider) -> str:
     if provider in SNAPSHOT:
         return "snapshot"
@@ -470,7 +491,7 @@ def backend_user_data(root: Path, ledger_ids, application_ids=None) -> dict:
         keys = {p.stem for p in findings.glob("*.json")}
         found["aiFindings"].update(job_id for job_id in ledger_ids if job_key(job_id) in keys)
     try:
-        scored = json.loads((data / "jobs" / "scored_jobs.json").read_text(encoding="utf-8"))
+        scored = _scored_doc(data / "jobs" / "scored_jobs.json")
         found["tailoredLinkInScored"].update(j["jobId"] for j in scored.get("jobs") or [] if j.get("tailoredAssets") and j.get("jobId"))
     except (OSError, ValueError, AttributeError, KeyError):
         pass
@@ -537,10 +558,10 @@ def gather(root: Path, run_id: str | None, *, as_of: str, measure: bool = True, 
     start = json.loads(before.read_text(encoding="utf-8")) if before else ledger
     view_file, scored_file = jobs_dir / "discovered_jobs.json", jobs_dir / "scored_jobs.json"
     view = json.loads(view_file.read_text(encoding="utf-8")) if view_file.exists() else {"jobs": []}
-    scored = json.loads(scored_file.read_text(encoding="utf-8")) if scored_file.exists() else {"jobs": []}
+    scored = _scored_doc(scored_file) if _scored_exists(scored_file) else {"jobs": []}
     return build_report(
         start, ledger, runs, view_bytes=view_file.stat().st_size if view_file.exists() else 0, view_rows=len(view.get("jobs") or []),
-        scored_bytes=scored_file.stat().st_size if scored_file.exists() else 0, scored_rows=len(scored.get("jobs") or []),
+        scored_bytes=(len(json.dumps(scored)) if _scored_is_master(scored_file) else scored_file.stat().st_size) if _scored_exists(scored_file) else 0, scored_rows=len(scored.get("jobs") or []),
         user_data=backend_user_data(root, set(ledger.get("jobs") or {}), application_ids), as_of=as_of, measured=measure_scoring(root) if measure else {},
         applications_joined=application_ids is not None,
     )

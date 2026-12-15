@@ -64,12 +64,18 @@ function fakeSpawn(rows) {
   }
 }
 
-async function makeRoot(scored, shadow) {
+async function makeRoot(scored, shadow, master = false) {
   const root = tempDir('slim-root-')
   const data = path.join(root, 'data')
   fs.mkdirSync(path.join(data, 'jobs'), { recursive: true })
   fs.writeFileSync(path.join(data, 'jobs', 'scored_jobs.json'), JSON.stringify({ meta: { generatedAt: iso(0) }, jobs: scored }))
-  if (shadow) {
+  if (master) {
+    // the store is master: the database is filled by the real cutover and the file is frozen (here made unreadable, so any read of it fails the answer)
+    fs.mkdirSync(path.join(data, 'config'), { recursive: true })
+    const done = await runPython('import os, sys\nfrom pathlib import Path\nfrom storage import cutover\nos.environ["HOLOJOB_PIPELINE_LOCK"] = sys.argv[1] + "/jobs/.pipeline.lock"\ncutover.cutover(Path(sys.argv[1]), "scored_jobs")\ncutover.cutover(Path(sys.argv[1]), "manual_jobs", allow_missing=True)', [data])
+    expect(done.code, done.stderr).toBe(0)
+    fs.writeFileSync(path.join(data, 'jobs', 'scored_jobs.json'), '{ frozen: not json')
+  } else if (shadow) {
     fs.mkdirSync(path.join(data, 'config'), { recursive: true })
     fs.writeFileSync(path.join(data, 'config', 'storage.json'), JSON.stringify({ scored_jobs: 'shadow' }))
     const done = await runPython('import sys\nfrom pathlib import Path\nfrom storage import shadow\nr = shadow.refresh(Path(sys.argv[1]))\nprint([x["result"] if "result" in x else x for x in r])', [data])
@@ -140,6 +146,19 @@ describe('the list from the slim index equals the list from the file', () => {
       compared += 1
     }
     expect(compared).toBeGreaterThan(150)
+  })
+
+  it('answers the same from a master scored list, and never reads the frozen file', async () => {
+    const scored = scoredRows(42, 60, { tied: true })
+    const rows = scored.map(route)
+    const [file, master] = [await makeRoot(scored, false), await makeRoot(scored, false, true)]
+    for (const query of [q({ mode: 'all', filters: JSON.stringify({ fitView: 'all' }) }), q({ mode: 'active' }), q({ mode: 'all', filters: JSON.stringify({ searchText: ['roadmap'], fitView: 'all' }) })]) {
+      const [a, b] = [await ask(file, rows, { query }), await ask(master, rows, { query })]
+      expect(b.status).toBe(200)
+      expect(strip(b.json)).toEqual(strip(a.json))
+    }
+    const [a, b] = [await ask(file, rows, { path: '/api/jobs/list/ad', query: q({ jobId: 'j007' }) }), await ask(master, rows, { path: '/api/jobs/list/ad', query: q({ jobId: 'j007' }) })]
+    expect(strip(b.json)).toEqual(strip(a.json))
   })
 
   it('does not hold the ad text in the index, and does not hand out its own hint', async () => {

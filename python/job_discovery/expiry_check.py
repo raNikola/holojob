@@ -42,6 +42,15 @@ LEFT_UNCLEAR, LEFT_ERROR = "expiry_unclear", "expiry_error"
 TIMEOUT_CODES = ("timeout", "unreachable")
 
 
+
+def _scored_store():
+    """`job_scoring/scored_store.py` (the scored list from the database when that store is master)."""
+    folder = str(Path(__file__).resolve().parents[1] / "job_scoring")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import scored_store  # noqa: PLC0415
+    return scored_store
+
 def _same_page(a: str, b: str) -> bool:
     x, y = urlsplit(a), urlsplit(b)
     return (x.hostname or "").lower() == (y.hostname or "").lower() and x.path.rstrip("/") == y.path.rstrip("/")
@@ -254,7 +263,8 @@ def main(argv=None) -> int:
     ledger = job_history.load(ledger_file)
     active = json.loads(args.active_json.read_text(encoding="utf-8"))
     scored = data / "scored_jobs.json"
-    rows = {str(r.get("jobId")): r for r in (json.loads(scored.read_text(encoding="utf-8")).get("jobs") or [])} if scored.exists() else {}
+    store = _scored_store()
+    rows = {str(r.get("jobId")): r for r in (store.read(scored).get("jobs") or [])} if store.exists(scored) else {}
     gate = ai_gate.load_settings()
     cuts = tuple(ai_gate.match_thresholds())
     protected, window = candidate_ids(active, rows, target=ai_gate.match_target(gate), line=ai_gate.min_fit_score(gate), cuts=cuts)

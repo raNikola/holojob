@@ -16,6 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadStore, normalizeUrl, withApplicationLock } from './application-store.js'
 import { removeJobStateEntries } from './job-state-store.js'
+import { readJobsFile } from './master-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -37,7 +38,7 @@ export function applicationsForJob(store, jobId, urls = []) {
 
 function serverJobUrl(root, jobId) {
   try {
-    const doc = JSON.parse(fs.readFileSync(path.join(root, 'data/jobs/manual_jobs.json'), 'utf-8'))
+    const doc = readJobsFile(path.join(root, 'data/jobs/manual_jobs.json'))
     return (doc.jobs ?? []).find((j) => j?.jobId === jobId)?.jobUrl ?? null
   } catch {
     return null

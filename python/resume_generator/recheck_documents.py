@@ -29,6 +29,7 @@ if str(ROOT / "python" / "job_scoring") not in sys.path:
     sys.path.append(str(ROOT / "python" / "job_scoring"))
 
 import verdicts  # noqa: E402
+import scored_store  # noqa: E402
 from document_text import extract_text  # noqa: E402
 from provenance_checker import build_canonical_facts, check_document  # noqa: E402
 
@@ -95,7 +96,7 @@ def load_inputs(profile_path: Path = PROFILE_PATH, intelligence_path: Path = INT
     intelligence = json.loads(intelligence_path.read_text(encoding="utf-8"))
     jobs: dict[str, dict] = {}
     try:
-        jobs = {j["jobId"]: j for j in json.loads(scored_path.read_text(encoding="utf-8")).get("jobs") or [] if j.get("jobId")}
+        jobs = {j["jobId"]: j for j in scored_store.read(scored_path).get("jobs") or [] if j.get("jobId")}
     except (OSError, ValueError):
         pass  # without the job list a document is checked without its target's title, company and location
     return profile, intelligence, jobs

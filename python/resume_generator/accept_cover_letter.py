@@ -25,6 +25,7 @@ from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic
 from llm_tailor import load_project_intelligence, project_names  # noqa: E402
 from provenance_checker import build_canonical_facts, check_draft  # noqa: E402
 from verdicts import record_verdicts  # noqa: E402
+import scored_store  # noqa: E402
 
 PROFILE_PATH = ROOT / "data/profile/candidate-profile.json"
 INTELLIGENCE_PATH = ROOT / "data/intelligence/candidate-intelligence.json"
@@ -55,7 +56,7 @@ def accept(job_id: str, *, resumes_root: Path = RESUMES_ROOT, profile_path: Path
         return {"ok": False, "error": "no_profile"}
     job: dict = {}
     try:
-        for row in json.loads(scored_path.read_text(encoding="utf-8")).get("jobs") or []:
+        for row in scored_store.read(scored_path).get("jobs") or []:
             if row.get("jobId") == job_id:
                 job = row
                 break

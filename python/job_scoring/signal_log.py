@@ -46,8 +46,13 @@ def signals_path(root: Path) -> Path:
 
 
 def _read_json(path: Path):
+    import sys as _sys  # noqa: PLC0415
+    _here = str(Path(__file__).resolve().parent)
+    if _here not in _sys.path:
+        _sys.path.append(_here)
+    import scored_store  # noqa: PLC0415  (the master document when the store is in the database)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return scored_store.read(path)
     except (OSError, ValueError):
         return None
 

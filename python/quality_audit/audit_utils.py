@@ -29,9 +29,14 @@ WORD_RE = re.compile(r"\b\w+\b", re.I)
 
 
 def load_json(path: Path) -> Any:
-    if not path.exists():
+    import sys  # noqa: PLC0415
+    folder = str(Path(__file__).resolve().parents[1] / "job_scoring")
+    if folder not in sys.path:
+        sys.path.append(folder)
+    import scored_store  # noqa: PLC0415  (the master list when the scored store is in the database)
+    if not scored_store.exists(path):
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    return scored_store.read(path)
 
 
 def now_iso() -> str:
