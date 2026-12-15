@@ -326,3 +326,8 @@ Cross-check against gates.language_text_readable (window / active): English but 
 4b. Copies of one posting (dedupe_jobs.posting_key) among the window: 0 of 198 window ads share their posting with another Active ad (0 other Active copies); copy groups in Active: 0
 
 4b note: no copy group of one posting exists in the Active list by this key, so the nine hidden copies of the earlier measurement are not reproduced here.
+
+### 5.5 After the build (2026-12-15)
+
+The language and contract-wording readings moved into `python/job_scoring/ad_text_facts.py` (the app stamps them at scoring; this script imports them). No number of section 5 changes: the window still has 182 English, 13 other (fr / es / it / nl) and 3 unclassified of 198; with the profile languages (Serbian and English) the list switch would hide 13 of the 198 window ads, none looked wrongly detected on its ratios; 11 window ads have a generic heading and name a language outside the declared list.
+
