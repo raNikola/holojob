@@ -1,6 +1,6 @@
 # Technical debt: inventory, ranking and refactor proposal
 
-Status: read-only assessment, 2026-12-15, branch `list-cleanup` at `c5ca3b2`. Nothing was refactored, run, measured on the host or sent anywhere. The owner decides what is done and in which order.
+Status: read-only assessment, 2026-12-15, branch `list-cleanup` at `c5ca3b2`; item statuses for TD-01, 02, 04, 05, 06, 08 updated the same day (see each item). Nothing was refactored, run, measured on the host or sent anywhere. The owner decides what is done and in which order.
 
 **Basis.** No earlier written assessment survives: `docs/ROADMAP.md` says the 2026-12-11 package "was delivered to the owner as a report, not committed", and no copy exists in the job temp directories or `~/holojob-eval`. The only written trace is the "Tech debt leftovers" list of 2026-11-02 (commit `215a2cd`, since removed from ROADMAP). This document starts from that list, re-checks each line against the code (section 4), and adds what the code shows today. Sizes come from `git ls-files` line counts; structure from `graphify-out/holojob/architecture.json` (stale: 31 files changed, 10 missing, 23 new since its build, so it was used for fan-in only; `graphify update .` is due); duplication from a read-only 8-line-window hash scan of `src`, `scripts`, `python`; data sizes from `ls -l` on `data/jobs` (names and sizes only, no content). Docs read by heading, not whole.
 
@@ -38,12 +38,16 @@ Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes a
 
 ### TD-01: whole-file JSON job stores (L, High)
 
+**Status 2026-12-15:** measured (`STORAGE_BASELINE.md`); owner direction: SQLite, PostgreSQL out of scope, JSON optimisation skipped. **Plan written: `SQLITE_MIGRATION_PLAN.md`** (schema, data-access layer, two-runtime concurrency, driver recommendation, staged migration with no backups, verification). Nothing implemented; waits for the owner's driver decision and the open questions in the plan's section 11.
+
 - **What and where.** `data/jobs/scored_jobs.json` 283,917,422 bytes, `job_history.json` 172,131,447, `discovered_jobs.json` 27,867,462 (4,055 rows on 2026-12-15; the earlier 15,755 was not the row count of this file). The Node list route (`scripts/job-list.js`: `JSON.parse(fs.readFileSync(file))`, line 211) holds the whole index in memory and rebuilds it whenever the revision (size and mtime of the files) changes, which every scoring write does. Python steps read and rewrite the same files whole (`run_scoring.py`, `job_history.py`, `importer.py`, `staging.py`).
 - **Why it matters.** `SHARED_JOB_DB_PLAN.md` line 275 judged "JSON files rewritten wholesale by one writer" fine at 4 MB / 14.5 MB / 5.2 MB; the files are now 7x / 12x / 55x that. Costs already visible: memory peak in the Node server on each rebuild; a crash during a write of 284 MB (mitigated by atomic replace, not removed); `data/backups/auto/scored_jobs.json/` holds three pre-rescore copies of 241 to 284 MB; every list revision change re-parses everything. Open decision Q6 in the plan (SQLite or JSON) is unanswered.
 - **First, in place.** (1) A measurement, run by the owner: peak RSS of the server after one index build, time of one build, wall time of one scoring write, on a scratch copy (the repo's `scripts/measure_scoring_pass.py` pattern: profile on a copy, prove identical output). (2) The existing parity tests (`jobListParity.test.js`, `test_view_guard.py`, `view-generation.json` fixture) stay green as the proof of "same rows".
 - **Benchmark.** `job-ops/orchestrator/src/server/db/schema.ts`, `db/migrate.ts`, `repositories/jobs.ts` (one SQL schema with migrations and a repository per table); `applypack/prisma/schema.prisma`. **Deviation:** Holojob keeps JSON files with one writer today, and the storage engine is an open question (`SHARED_JOB_DB_PLAN.md` Q6). A database is a product-architecture change, so only the measurement is proposed now; the move is the owner's decision.
 
 ### TD-02: the browser as a second master (L, High)
+
+**Status 2026-12-15:** unchanged. How it interacts with a server-owned database, and the open sequencing question, are described in `SQLITE_MIGRATION_PLAN.md` section 9 (not decided).
 
 - **What and where.** STEP5 server master is "not built" (`STEP5_SERVER_MASTER_PLAN.md` line 3). `saveJobs` is called from 8 files (22 references: `jobsStore.js`, `jobStorage.js`, `JobsHolder.jsx`, `SettingsHome.jsx`, `OutreachDashboard.jsx`, `ApplicationHome.jsx`, `jobTexts.js`); the whole list is saved from memory. `applied_manually` has 42 references in code beside the application store (`allAds.js:124`, `:216`). `applicationTracking` is read by about 25 `src/` modules and 17 tests (DECISIONS "Legacy cleanup": a stored format; removal "is its own migration, ROADMAP Phase 3"). 17 files use `localStorage`; the allowlist (`src/modules/browserStorage/allowlist.js`, 25 keys) is enforced by a test.
 - **Why it matters.** Notes, status, Keep, outreach and tailored assets of worked ads live in one browser profile. Clearing site data, a second device or a private window loses or forks them; the server's per-ad precondition (2026-12-14, `baseEntry` on `/api/jobs/state`) fixed the lost-update race for status but not the single copy. Two truths for "applied" is the most likely source of a wrong Active count.
@@ -59,6 +63,8 @@ Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes a
 
 ### TD-04: no schema or migration layer (M, Medium)
 
+**Status 2026-12-15:** designed inside the SQLite plan (`SQLITE_MIGRATION_PLAN.md` section 8: numbered SQL migrations shared by Node and Python, `row_version` for JSON blobs, hand-written validators at the repository boundary, the importer's dry run as the drift checker). Not built.
+
 - **What and where.** `docs/redesign/data-shapes.md` documents 33 shapes (1,812 lines); in code there is no validator (no `jsonschema`, `pydantic`, `zod`; only `python/calibration/bench_fit/adapters.py` mentions one). Version fields exist on few files (`run_log.py` `"version": 1`; `job-state.json` v1). Readers tolerate missing fields case by case.
 - **Why it matters.** A malformed or half-migrated file surfaces as a wrong list or a crash far from the cause (the `view-guard` and "unreadable file" paths exist because of it). It is also the precondition for TD-01 and TD-02: a migration needs a declared shape.
 - **First, in place.** A read-only checker run by the owner on a scratch copy that reports, per shape, count of rows missing a required field (counts only, via `scripts/inspect-private-data.py` style). That measures the real drift before any validator is added.
@@ -66,12 +72,16 @@ Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes a
 
 ### TD-05: rules written twice (M, Medium)
 
+**Status 2026-12-15: parity fixtures built** (`tests/fixtures/parity/*.json`, read by `tests/js/parity.test.js` and `tests/python/test_parity_fixtures.py`; findings, two fixes and two recorded differences in `docs/redesign/PARITY.md`). Not covered because there is no second implementation: blocking and the percentage (Python only), language detection (Python only), the text-date reader (Python only), salary parsing (Python only).
+
 - **What and where.** The browser modules also run on the Node server (`job-list.js` imports `src/modules/jobs/*`), and the pipeline runs the same rules in Python. Pairs found by file name: `qualification` (3 JS, 1 py), `jobDeadline.js` / `deadline.py`, `languages.js` / `profile_languages.py` / `gates.py`, `workAuthorization.js` / `gates.py` / `location_text.py`, `jobSalary.js` / provider pay, `recommendedWindow.js` / `window`. Parity tests exist for two: `jobListParity.test.js` and `test_window_parity.py` (with `tests/fixtures/recommended-window.json` as the shared fixture, the good pattern).
 - **Why it matters.** The standing rule is "the code scores and applies caps". If the list's reading of an eligibility or deadline differs from the scorer's, the owner sees an ad as open that the pipeline blocked, or the reverse. The whole-word language matcher fix (`18a5131`) had to touch "the engine gates and the blocking readers that share it", which shows the cost.
 - **First, in place.** One shared fixture per pair (input rows to expected decision), read by both a Vitest and a pytest file, as `recommended-window.json` does. Start with qualification, deadline and language.
 - **Benchmark.** `job-ops/shared/src` (one shared package imported by server and client). Deviation: Holojob mixes JS and Python, so a shared package is impossible; shared fixtures are the compatible form.
 
 ### TD-06: flaky tests and isolation (M, Medium)
+
+**Status 2026-12-15: fixed** (`docs/DECISIONS.md` "Safety nets"). The four flakes were root-caused, not retried: the JS run-lock test (a background reconcile read the next test's data folder), the two Python tests (`monkeypatch.undo()` also undid the isolation, so a test took the real run lock), `rowActionsReal` (a fixed pause as "loaded", and a click lost to the first list answer). `rowActionsReal` did flake, under load, which the text below could not confirm. Isolation now prevents instead of detecting: per-test data folder, injected path, a guard in JS and Python that fails hard on the real `data/` (`ARCHITECTURE.md` "Tests and pre-push hook"). Stability evidence is in DECISIONS.
 
 - **What and where.** Known: `tests/js/rescrape.test.js` run-lock (ROADMAP line 186, open); `test_cancel.py::test_a_cancelled_run_whose_dropped_ads_could_not_be_saved_...` and `test_view_guard.py::test_recovery_import_of_a_staged_run_...` (DECISIONS line 1454, cause not pinned, "known flaky tech debt"); `tests/js/rowActionsReal.dom.test.js` was named in the brief as intermittent, but no document records a flake for it (DECISIONS line 3564 only describes it), so it stays unverified here. Size: 3,295 Python test functions in 241 files, 2,719 JS in 264; 33 test files use sleeps, timers or `waitFor`. Isolation: the real-data guards detect a change after the fact; ROADMAP line 190 "per-test data directory: open".
 - **Why it matters.** A flaky test teaches the owner to ignore a red gate, and the pre-push hook is the only gate. Detect-not-prevent means one bad test can still write real `data/` (the 2026-11-09 incident).
@@ -86,6 +96,8 @@ Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes a
 - **Benchmark.** None read for this; `job-ops/orchestrator/src/server/infra` was seen to exist but not opened. Flag: no benchmark claim made.
 
 ### TD-08: untested risky paths (S, Medium)
+
+**Status 2026-12-15: three of four closed, with tests.** `claude_code._call` now fails on a non-zero exit with no answer (a real bug: it was read as an empty successful answer); a failure outside the draft in one job of a bulk tailoring run no longer discards the other jobs (real bug, `run_tailor.main`); the provenance company match is whole-word (real bug: "Zed" made "Zeditor" known; it can raise more `needs_review` statuses, no rule changed). Infostud/Workable layout drift stays open.
 
 Still open from the 2026-11-02 list, confirmed on today's code: `python/llm/claude_code.py::_call` never reads the exit code (no `returncode` in the file); `provenance_auditor.py:101` still matches companies with `cl in k or k in cl`; a failure outside the draft in a bulk tailoring run stops `run_tailor.main()`; `ARCHITECTURE.md` problem 4 (Infostud/Workable parsing breaks silently), now partly covered (`test_infostud_*.py`, `tests/fixtures/postings/*.json`; Workable client has none by name). Each is a small test for a rule that would hurt (standing rule 4), so no pinned snapshots. Benchmark: none.
 
@@ -118,10 +130,10 @@ Still open from the 2026-11-02 list, confirmed on today's code: `python/llm/clau
 | Hard-coded `serbia` group | Open, TD-13 (55 files) |
 | `test_llm_tailor.py` strict xfails (fact gate, hidden reasons, redaction, no confirm) | The file has no strict xfail now (only a docstring mention); three remain in `test_import_layouts.py` and one in `test_filtered_ads.py` by design |
 | `run-tailor.js` and `/api/tailor/*` untested | Fixed: `tests/js/tailorRoutes.test.js` exists |
-| Empty stdout with non-zero exit from the Claude CLI | Open (no `returncode` in `claude_code.py`), TD-08 |
+| Empty stdout with non-zero exit from the Claude CLI | Fixed 2026-12-15 (test in `test_llm_tailor.py`), TD-08 |
 | "dynamic" not in `BANNED_PHRASES` | Not re-checked |
-| `provenance_auditor` company match | Open, `provenance_auditor.py:101`, TD-08 |
-| Bulk tailoring run that aborts | Open, TD-08 |
+| `provenance_auditor` company match | Fixed 2026-12-15 (whole-word match, test in `test_provenance_auditor.py`), TD-08 |
+| Bulk tailoring run that aborts | Fixed 2026-12-15 (`run_tailor.main` keeps the other jobs; test in `test_llm_tailor.py`), TD-08 |
 | `chmod 600` of top-level `data/` files; "Fetching is paused" log noise | Owner steps, not verifiable here |
 
 **Fixed since, from the brief:** legacy cleanup 2026-12-14 (four dead routes and their wrappers, unread constants; DECISIONS "Legacy cleanup"); scheduler built 2026-12-15 (replaces ARCHITECTURE open problem 9 "nightly run"); Applications finish and corrections (event-sourced store, `atApply`, derived next action, `tailorRoutes` test); Eligibility B2B wording 2026-12-15; classification retired 2026-12-10 (code left, TD-11); scoring pass speed 2026-12-09; atomic writes and per-ad preconditions 2026-12-14; secrets and AI key moved off `localStorage` (BROWSER_STORAGE_POLICY findings 1 and 2 are now legacy read-and-remove code only, `aiSettings.js:82-103`, `linkedinCookie.js`).

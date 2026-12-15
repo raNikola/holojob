@@ -183,11 +183,9 @@ One status each: **open** (seen in the code or tests today), **not verified** (c
 
 **Tests and tooling**
 
-- Flaky run-lock test in `tests/js/rescrape.test.js`: open (the test is still there).
-- Bulk tailoring run that aborts outside the draft: open (only the malformed-draft case is tested, `test_llm_tailor.py`).
-- `claude_code._call` with empty stdout and a non-zero exit: open (no such test found).
-- `provenance_auditor.py` company match `cl in k or k in cl`: open (`python/quality_audit/provenance_auditor.py`).
-- Test isolation by per-test data directory: open (the guards detect a change, they do not prevent it).
+- Built 2026-12-15 on `list-cleanup` (TD-06, TD-08; `docs/DECISIONS.md` "Safety nets"): the flaky run-lock test (`rescrape.test.js`, root cause: the background reconcile of one test read the next test's data folder), the two flaky Python tests (root cause: `monkeypatch.undo()` also undid the isolation, so a test took the real run lock), `rowActionsReal` (root cause: a fixed pause used as "the list is loaded", and a tab click lost to the first list answer); the per-test data directory with a guard that refuses the real `data/` in both JS and Python; `claude_code._call` with a non-zero exit and empty stdout is a failure now; a failure outside the draft in one job of a bulk tailoring run keeps the other jobs' documents; the provenance company match is a whole-word match.
+- Parity fixtures for the rules written on both sides (TD-05, `docs/redesign/PARITY.md`): built.
+- SQLite migration: plan written (`docs/redesign/SQLITE_MIGRATION_PLAN.md`), nothing implemented; waits for the owner's decisions (driver, open questions).
 - Graphify build exits non-zero (Wave 4): not verified. Run the zero-token cycle on the real repo and file the upstream issue: not verified.
 
 **Verified done, removed from the open list:** `scoringBehind` after a cancel (`scoringIsBehind` in `scripts/run-rescrape.js`); `lastImport.meta` after a partial import (`lastPartial`, `import_meta.py`); backup includes `analytics` (`DATA_DIRS` in `scripts/backup-handler.js`); tests for `run-tailor.js` and `/api/tailor/*` (`tests/js/tailorRoutes.test.js`).
