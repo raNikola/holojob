@@ -26,7 +26,7 @@ Depth: `docs/ARCHITECTURE.md`. Terms: `docs/GLOSSARY.md`. Phases: `docs/ROADMAP.
 | Concern | Location |
 |---|---|
 | React UI | `src/components/<area>/`, state and logic in `src/modules/<area>/`, helpers `src/utils/`, shared JSON `src/data/` |
-| Node API + runners | `scripts/api-handler.js` (routes), `local-server.js`, `run-*.js` (spawn Python), `cv-store.js`, `save-*.js` |
+| Node API + runners | `scripts/api-handler.js` (dispatcher), `scripts/api/` (route table and `routes/<domain>.js`), `local-server.js`, `run-*.js` (spawn Python), `cv-store.js`, `save-*.js` |
 | Discovery | `python/job_discovery/` (`run_discovery.py`, `providers/`, `dedupe_jobs.py`); company boards in `companies/*.json` |
 | Enrichment, scoring, judge | `python/job_scoring/` (`enrich_jobs.py`, `scorer.py`, `dimensions/`, `eligibility.py`, `blocking.py`, `ceilings.py`, `role_class.py`, `work_authorization.py`, `geography.py`, `labels.py`, `llm_enhancer.py`, `llm_client.py`, `job_history.py`, `salary.py`) |
 | Re-scrape and paid steps | `python/run_rescrape.py` (orchestrator), `python/job_scoring/run_budget.py` (limits, stop codes), `classify_new.py`, `engine_missing.py`, `kept_ads.py`, `auto_backup.py` |

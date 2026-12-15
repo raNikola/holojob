@@ -3,6 +3,7 @@ paths:
   - "scripts/request-guard.js"
   - "scripts/read-body.js"
   - "scripts/api-handler.js"
+  - "scripts/api/**"
   - "scripts/secret-mask.js"
   - "scripts/secret-paths.js"
   - "scripts/backup-handler.js"
