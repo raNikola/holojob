@@ -13,7 +13,7 @@ No `paths:` filter: loads in every session.
    b. changes a product rule not already decided, or the order or cost of paid steps;
    c. hits a limit (rule 1);
    d. fails verification and the cause cannot be fixed inside the phase;
-   e. is not in the plan;
+   e. is a product rule that is not decided (a technical design decision the plan does not define is NOT a stop: Code decides it from the repo rules and the benchmarks under ~/holojob-eval/benchmarks/, names the source in the report, and the owner may veto afterwards);
    f. completes a feature the owner can test: do the whole feature, then stop and report how to test it.
    Edge cases are decided by the repo rules and listed in the report; they are not a reason to stop. Build, up and push stay the owner's (rule 3): commits continue, and at the stop give one fish command block with everything the owner has to run. One report at the stop, value first, covering every phase done since the last stop.
 7. **Push notification at every stop (owner decision, 2026-12-15).** When you finish a prompt or stop for any reason, send the owner one push with the native PushNotification tool before the final report. One line under 200 characters, no markdown, starting with what he must do or what happened, for example "Stage 3 built, needs your deploy block" or "Blocked: needs owner approval for X". Also report in the final report whether the push was requested successfully.
