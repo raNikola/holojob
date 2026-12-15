@@ -120,6 +120,21 @@ def new_record(run_id: str, trigger: str) -> dict:
     }
 
 
+SCHEDULE_ID = re.compile(r"^[0-9A-Za-z_-]{1,40}$")
+
+
+def set_schedule(record: dict, schedule_id: str, scheduled_at: str, name: str | None = None, **more) -> None:
+    """A scheduled run says which schedule and which occurrence started it (identity: the id and the UTC time) and, for a skipped one, why (a fixed code).
+    Ids and times only; the owner's own schedule name is kept (local)."""
+    if not SCHEDULE_ID.match(schedule_id or ""):
+        raise ValueError("Bad schedule id")
+    block = {"id": schedule_id, "scheduledAt": str(scheduled_at)[:40]}
+    if name:
+        block["name"] = _clean(name)[:80]
+    block.update({key: value for key, value in more.items() if value is not None})
+    record["schedule"] = block
+
+
 def add_issue(record: dict, level: str, message: str, source: str | None = None) -> None:
     record["issues"].append({"level": level, "source": source, "message": _clean(message)})
 

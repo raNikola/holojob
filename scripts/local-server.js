@@ -10,6 +10,7 @@ import { handleApiRoutes } from './api-handler.js'
 import { installLogMasking } from './secret-mask.js'
 import { ensureClaudeLogin } from './claude-auth.js'
 import { reconcileOnStart } from './run-rescrape.js'
+import { scheduleService } from './schedule-service.js'
 import { allowedOriginsFromEnv } from './request-guard.js'
 
 installLogMasking()
@@ -92,6 +93,11 @@ ensureClaudeLogin().then((status) => {
 })
 
 reconcileOnStart() // a run that died with the last server becomes interrupted; none is resumed
+try {
+  scheduleService.start() // the scheduled runs: one timer in this process, nothing is made up for the time the server was down
+} catch (e) {
+  console.warn(`⚠ The scheduler did not start: ${String(e.message).slice(0, 200)}`) // the app still serves; scheduled runs do not run until a restart
+}
 
 server.listen(PORT, () => {
   console.log(`Holojob running at http://localhost:${PORT}`)

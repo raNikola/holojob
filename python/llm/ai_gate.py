@@ -251,6 +251,18 @@ def _limit(value) -> float:
     return number if number > 0 and math.isfinite(number) else 0.0
 
 
+def budget_used_up(settings: dict | None = None, now: datetime | None = None) -> str | None:
+    """"daily" or "monthly" when the paid spend of today (or this month, settings timezone) has reached its limit, else None. A limit of 0 counts as used up:
+    no paid call could go. Call caps are not part of it. The scheduler uses this to run the free steps only (owner brief 2026-12-15)."""
+    settings = load_settings() if settings is None else settings
+    used = totals(now, settings)
+    if used["today"]["cost"] >= _limit(settings.get("dailyLimit")):
+        return "daily"
+    if used["thisMonth"]["cost"] >= _limit(settings.get("monthlyLimit")):
+        return "monthly"
+    return None
+
+
 def run_limits(settings: dict | None = None) -> tuple[float, int] | None:
     """The per-run limit of Re-scrape's paid steps: (US dollars, ads), or None when either is unset or 0 (then they spend nothing)."""
     settings = load_settings() if settings is None else settings

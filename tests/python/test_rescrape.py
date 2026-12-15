@@ -9,6 +9,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -526,6 +527,7 @@ def test_the_steps_never_judge_and_carry_no_limit_in_code():
 
 FAKE_DISCOVERY = """
 import json, os, sys, time
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 sys.path.append({job_discovery!r}); sys.path.append({job_scoring!r})
@@ -553,6 +555,7 @@ sys.exit(int(os.environ.get("FAKE_DISCOVERY_EXIT", "0")))
 
 FAKE_SCORING = """
 import os, sys
+from datetime import datetime, timezone
 from pathlib import Path
 marks = Path({marks!r})
 print("scoring output line one\\nthe reason it failed api_key=hunter2", flush=True)
@@ -566,6 +569,7 @@ sys.exit(int(os.environ.get("FAKE_SCORING_EXIT", "0")))
 
 FAKE_PAID = """
 import json, os, sys, uuid
+from datetime import datetime, timezone
 from datetime import datetime, timezone
 from pathlib import Path
 marks = Path({marks!r})
@@ -1124,3 +1128,112 @@ def test_reading_walks_to_the_target_from_settings_and_the_two_walks_share_the_s
     assert int(flag(second, "--walk-cap")) == int(flag(first, "--walk-cap")) - 2
     assert "--qualify" not in first["argv"], "candidate data is not sent while matching is off in Settings"
     assert on_disk(RUN_ID)["paid"]["groups"]["rank"]["reading"]["done"] == 2, "the second walk adds to the first, it does not replace it"
+
+
+# --- scheduled runs (owner brief 2026-12-15) -----------------------------------------------------------------------------------------------------------
+
+SCHEDULED = ("--trigger", "scheduled", "--schedule-id", "sch-1", "--scheduled-at", "2026-12-16T06:00:00+00:00")
+
+
+def test_a_scheduled_run_is_the_same_run_with_the_trigger_scheduled_and_its_identity(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10)
+    assert fake.start(args=("--providers", "serbia", *SCHEDULED)).wait(30) == 0
+    saved = on_disk(RUN_ID)
+    assert saved["trigger"] == "scheduled" and saved["status"] in ("ok", "waiting") and saved["runType"] == "full"
+    assert saved["schedule"] == {"id": "sch-1", "scheduledAt": "2026-12-16T06:00:00+00:00"}
+    assert [e for e in events_of(saved) if e["type"] == "run_start"][0]["trigger"] == "scheduled"
+    assert order(fake) == PASSES, "the same passes in the same order as a manual run"
+    assert {c["trigger"] for c in paid_calls(fake) if c["trigger"]} <= {"manual"}, "the AI gate trigger stays manual: the automation switch is not read"
+    assert lock_is_free()
+
+
+def test_a_scheduled_run_needs_its_schedule_id_and_time(fake):
+    assert run_rescrape.main(["start", "--run-id", "x2", "--providers", "serbia", "--trigger", "scheduled"]) == 2
+    assert run_rescrape.main(["start", "--run-id", "x2", "--providers", "serbia", "--trigger", "scheduled", "--schedule-id", "bad id!", "--scheduled-at", "t"]) == 2
+    assert on_disk("x2") is None
+
+
+def test_used_up_paid_budget_with_the_free_option_runs_the_free_steps_only_and_says_so(fake, tmp_path):
+    set_settings(tmp_path, dailyLimit=0.5, monthlyLimit=50, runLimitUsd=1.0, runLimitAds=10)
+    ledger = tmp_path / "ai" / "usage-ledger.jsonl"
+    now = datetime.now(timezone.utc).isoformat()
+    ledger.write_text("".join(json.dumps(r) + "\n" for r in (
+        {"type": "call", "id": "c1", "ts": now, "feature": "jobops-fit", "provider": "openai", "model": "m", "class": "paid", "decision": "allowed", "cost": 0.6},)))
+    assert fake.start(args=("--providers", "serbia", *SCHEDULED, "--when-budget-used-up", "free")).wait(30) == 0
+    assert paid_calls(fake) == [], "no paid pass and no scratch scoring for one"
+    assert (fake.marks / "discovery-done").exists() and (fake.marks / "scoring-done").exists(), "discovery and the real scoring still ran"
+    saved = on_disk(RUN_ID)
+    assert saved["schedule"]["freeOnly"] == "daily" and saved["status"] == "waiting"
+    messages = [i["message"] for i in saved["issues"]]
+    assert "Paid budget used up: paid steps skipped" in messages and "Stopped: daily AI budget (reading)" in messages
+    assert saved["paid"]["groups"]["all"]["reading"]["stopped"] == "daily" and saved["paid"]["groups"]["all"]["jobops"]["stopped"] == "daily"
+    assert [e.get("reason") for e in events_of(saved) if e["type"] == "step_skipped" and e.get("step") == "reading"] == ["paid_budget_used_up"]
+
+
+def test_used_up_paid_budget_without_the_free_option_skips_the_whole_run_with_the_reason(fake, tmp_path):
+    set_settings(tmp_path, dailyLimit=10, monthlyLimit=50)
+    (tmp_path / "ai" / "usage-ledger.jsonl").write_text(json.dumps(
+        {"type": "call", "id": "c1", "ts": datetime.now(timezone.utc).isoformat(), "feature": "jobops-fit", "provider": "openai", "model": "m", "class": "paid", "decision": "allowed", "cost": 60}) + "\n")
+    assert fake.start(args=("--providers", "serbia", *SCHEDULED, "--when-budget-used-up", "skip")).wait(30) == 0  # the month is used up (60 >= 50)
+    saved = on_disk(RUN_ID)
+    assert saved["status"] == "skipped" and saved["schedule"]["skipReason"] == "budget_used_up" and saved["finishedAt"]
+    assert "Scheduled run skipped — the paid budget is used up." in [i["message"] for i in saved["issues"]]
+    assert not (fake.marks / "discovery-started").exists() and not (fake.marks / "scoring-done").exists() and paid_calls(fake) == []
+    assert lock_is_free()
+
+
+def test_process_pending_is_fully_paid_so_a_used_up_budget_skips_it_even_with_the_free_option(fake, tmp_path):
+    set_settings(tmp_path, dailyLimit=0, monthlyLimit=50)  # a limit of 0 counts as used up: no paid call could go
+    assert fake.start(args=("--mode", "pending", *SCHEDULED, "--when-budget-used-up", "free")).wait(30) == 0
+    saved = on_disk(RUN_ID)
+    assert saved["status"] == "skipped" and saved["schedule"]["skipReason"] == "budget_used_up_pending" and saved["runType"] == "pending"
+    assert paid_calls(fake) == [] and not (fake.marks / "scoring-done").exists()
+
+
+def test_a_budget_that_is_not_used_up_runs_in_full_with_both_options(fake, tmp_path):
+    set_settings(tmp_path, runLimitUsd=1.0, runLimitAds=10)  # daily 10, monthly 50, nothing spent
+    for option in ("free", "skip"):
+        run_id = f"b{option}"
+        assert fake.start(run_id=run_id, args=("--providers", "serbia", *SCHEDULED, "--when-budget-used-up", option)).wait(30) == 0
+        saved = on_disk(run_id)
+        assert saved["status"] in ("ok", "waiting") and "freeOnly" not in saved["schedule"] and "skipReason" not in saved["schedule"]
+    assert order(fake) == PASSES * 2
+
+
+def test_the_gate_says_used_up_from_the_spent_cost_and_counts_a_zero_limit(tmp_path, monkeypatch):
+    import ai_gate  # noqa: PLC0415
+    base = {"dailyLimit": 5, "monthlyLimit": 20}
+    monkeypatch.setattr(ai_gate, "totals", lambda now=None, settings=None: {"today": {"cost": 4.99}, "thisMonth": {"cost": 19.0}})
+    assert ai_gate.budget_used_up(base) is None
+    monkeypatch.setattr(ai_gate, "totals", lambda now=None, settings=None: {"today": {"cost": 5.0}, "thisMonth": {"cost": 5.0}})
+    assert ai_gate.budget_used_up(base) == "daily"
+    monkeypatch.setattr(ai_gate, "totals", lambda now=None, settings=None: {"today": {"cost": 1.0}, "thisMonth": {"cost": 20.0}})
+    assert ai_gate.budget_used_up(base) == "monthly"
+    monkeypatch.setattr(ai_gate, "totals", lambda now=None, settings=None: {"today": {"cost": 0.0}, "thisMonth": {"cost": 0.0}})
+    assert ai_gate.budget_used_up({"dailyLimit": 0, "monthlyLimit": 20}) == "daily"
+
+
+def test_record_skip_writes_a_finished_skipped_record_without_the_lock_and_refuses_an_unknown_reason(held):
+    args = ["record-skip", "--run-id", "sk1", "--reason", "manual_active", "--schedule-id", "sch-1", "--scheduled-at", "2026-12-16T06:00:00+00:00", "--schedule-name", "Morning"]
+    assert run_rescrape.main(args) == 0, "it takes no lock: it works while a run holds it"
+    saved = on_disk("sk1")
+    assert saved["status"] == "skipped" and saved["trigger"] == "scheduled" and saved["finishedAt"] and "orchestrator" not in saved
+    assert saved["schedule"] == {"id": "sch-1", "scheduledAt": "2026-12-16T06:00:00+00:00", "name": "Morning", "skipReason": "manual_active"}
+    assert [i["message"] for i in saved["issues"]] == ["Scheduled run skipped — a manual run is active."]
+    assert run_rescrape.main([*args[:4], "made_up", *args[5:]]) == 2 and on_disk("sk1")["schedule"]["skipReason"] == "manual_active"
+    assert run_rescrape.main(["record-skip", "--run-id", "sk3", "--reason", "same_time", "--schedule-id", "x y", "--scheduled-at", "t"]) == 2
+
+
+def test_every_skip_reason_has_a_text_that_starts_the_same_way():
+    assert set(run_rescrape.skip_reasons()) >= {"manual_active", "pending_active", "scheduled_active", "same_time", "budget_used_up", "budget_used_up_pending"}
+    assert all(text.startswith("Scheduled run skipped — ") and text.endswith(".") for text in run_rescrape.skip_reasons().values())
+
+
+def test_a_free_steps_only_skip_reaches_the_protected_ads_audit_as_the_known_budget_reason():
+    """Owner standing rule 2026-12-08: an Applied, Saved or Keep ad a step leaves unread is shown on Activity with a reason. The free-only mode's skip is recorded as the
+    daily or monthly stop code, which the audit already turns into the reason `budget` (no new code, so `run-history.js` and `runView.js` already have its words)."""
+    import protected_audit  # noqa: PLC0415
+    for code in ("daily", "monthly"):
+        groups = {"all": {"reading": {"stopped": code}, "jobops": {"stopped": code}}}
+        assert protected_audit._step_reason("reading", groups, False) == "budget"
+        assert protected_audit._step_reason("jobops", groups, False) == "budget"

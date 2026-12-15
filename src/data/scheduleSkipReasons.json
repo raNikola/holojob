@@ -1,0 +1,12 @@
+{
+  "manual_active": "Scheduled run skipped — a manual run is active.",
+  "pending_active": "Scheduled run skipped — Process pending jobs is active.",
+  "scheduled_active": "Scheduled run skipped — the previous scheduled run is still running.",
+  "other_active": "Scheduled run skipped — another pipeline run is active.",
+  "same_time": "Scheduled run skipped — another schedule started at the same time.",
+  "budget_used_up": "Scheduled run skipped — the paid budget is used up.",
+  "budget_used_up_pending": "Scheduled run skipped — the paid budget is used up, and Process pending jobs is fully paid.",
+  "no_intelligence": "Scheduled run skipped — there is no candidate intelligence on the server yet.",
+  "not_set_up": "Scheduled run skipped — the job tools are not set up on the server.",
+  "not_started": "Scheduled run skipped — the run did not start."
+}

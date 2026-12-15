@@ -148,6 +148,10 @@ def parse_args() -> argparse.Namespace:
         metavar="RUN_ID",
         help="Recalculate scores (the Jobs screen): also write a minimal run record under this id (time, duration, counts). Only that route passes it.",
     )
+    p.add_argument("--trigger", choices=("manual", "scheduled"), default="manual", help="with --record-run: the record's trigger (the scheduler passes scheduled)")
+    p.add_argument("--schedule-id", default=None)
+    p.add_argument("--scheduled-at", default=None)
+    p.add_argument("--schedule-name", default=None)
     return p.parse_args()
 
 
@@ -156,11 +160,14 @@ def _record_recalculation(run_id: str, args: argparse.Namespace) -> int:
     the scoring itself is untouched, and a record that cannot be written never fails or changes the scoring."""
     try:
         from job_discovery import run_log  # noqa: PLC0415 - only this route writes a record
-        record = run_log.new_record(run_id, "manual")
+        scheduled = getattr(args, "trigger", "manual") == "scheduled" and getattr(args, "schedule_id", None) and getattr(args, "scheduled_at", None)
+        record = run_log.new_record(run_id, "scheduled" if scheduled else "manual")
+        if scheduled:
+            run_log.set_schedule(record, args.schedule_id, args.scheduled_at, getattr(args, "schedule_name", None))
         record["runType"] = "recalculate"  # no `orchestrator`: nothing here can be cancelled
         saved = run_log.save(record) is not None
         if saved:
-            run_log.event(record, "run_start", trigger="manual", mode="recalculate")
+            run_log.event(record, "run_start", trigger=record["trigger"], mode="recalculate")
     except Exception as exc:  # noqa: BLE001
         print(f"run record not started: {exc}", file=sys.stderr)
         saved = False

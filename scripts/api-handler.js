@@ -37,6 +37,7 @@ import {
 } from './run-quality-audit.js'
 import { FILE_LIMITS, IMPORT_ERRORS, MAX_IMPORT_BODY_BYTES, importImpact, parseImportFile, parseImportSource } from './run-profile-import.js'
 import { handleAiSettingsRequest } from './ai-settings-handler.js'
+import { handleSchedulesRequest } from './schedules-handler.js'
 import { handleSecretsRequest } from './secrets-handler.js'
 import { handleSourcesRequest } from './sources-handler.js'
 import { handleWatchlistRequest } from './watchlist-handler.js'
@@ -222,7 +223,7 @@ function serveResumeFile(res, jobId, filename) {
  */
 export async function handleApiRoutes(req, res) {
   if (guardApiRequest(req, res)) return true
-  return (await handleAiSettingsRequest(req, res)) || (await handleSecretsRequest(req, res)) || (await handleSourcesRequest(req, res)) || (await handleWatchlistRequest(req, res)) || (await handleMutesRequest(req, res)) || (await handleSourceAnalyticsRequest(req, res)) || (await handleUpdateCheckRequest(req, res)) || (await handleApiRequest(req, res))
+  return (await handleAiSettingsRequest(req, res)) || (await handleSchedulesRequest(req, res)) || (await handleSecretsRequest(req, res)) || (await handleSourcesRequest(req, res)) || (await handleWatchlistRequest(req, res)) || (await handleMutesRequest(req, res)) || (await handleSourceAnalyticsRequest(req, res)) || (await handleUpdateCheckRequest(req, res)) || (await handleApiRequest(req, res))
 }
 
 /**

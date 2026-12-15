@@ -128,9 +128,13 @@ function recordExists(runId) {
 
 let starting = false
 
-/** POST /api/rescrape. Answers once the orchestrator holds the lock and its record is on disk, or has refused. */
+/**
+ * POST /api/rescrape. Answers once the orchestrator holds the lock and its record is on disk, or has refused.
+ * `options.schedule` ({ id, scheduledAt, name, whenBudgetUsedUp: 'free' | 'skip' }) is how the scheduler starts the same run with the record's trigger
+ * "scheduled": it is an argument of this function and never read from the request body, so the browser cannot claim it.
+ */
 export async function startRescrape(body = {}, options = {}) {
-  const { reconcile = reconcileRuns, writeMirrors = writeRequestMirrors, spawnFn = spawn, python = VENV_PYTHON, script = SCRIPT } = options
+  const { reconcile = reconcileRuns, writeMirrors = writeRequestMirrors, spawnFn = spawn, python = VENV_PYTHON, script = SCRIPT, schedule = null } = options
   // "Process pending jobs" (owner brief 2026-12-09) is the same run with no discovery: no providers, no country.
   // "Check expired ads" (owner brief 2026-12-11) is the same run with no discovery and no paid step: it reads public ad pages and closes only on a proven gone signal.
   const mode = body.mode ?? 'full'
@@ -154,7 +158,8 @@ export async function startRescrape(body = {}, options = {}) {
     if (missing) return { status: 422, body: { ok: false, error: 'no_intelligence', message: missing } }
 
     const runId = randomBytes(6).toString('hex')
-    const args = [script, 'start', '--run-id', runId, ...(mode !== 'full' ? ['--mode', mode] : ['--providers', providers]), ...(country ? ['--country', country] : [])]
+    const scheduled = schedule ? ['--trigger', 'scheduled', '--schedule-id', schedule.id, '--scheduled-at', schedule.scheduledAt, ...(schedule.name ? ['--schedule-name', schedule.name] : []), '--when-budget-used-up', schedule.whenBudgetUsedUp === 'skip' ? 'skip' : 'free'] : []
+    const args = [script, 'start', '--run-id', runId, ...(mode !== 'full' ? ['--mode', mode] : ['--providers', providers]), ...(country ? ['--country', country] : []), ...scheduled]
     // Its own session and no pipes: nothing that happens to this process or the browser can reach the run.
     const child = spawnFn(python, args, { cwd: ROOT, detached: true, stdio: 'ignore', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
     return await new Promise((resolve) => {

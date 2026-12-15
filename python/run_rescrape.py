@@ -14,6 +14,8 @@ The browser only starts it and reads its status (scripts/run-rescrape.js), so cl
 
     run_rescrape.py start --run-id ID --providers P [--country C]    0 ok, 1 failed, 2 bad input, 75 another run holds the lock
     run_rescrape.py start --run-id ID --mode pending                 "Process pending jobs": the same run with no discovery (owner brief 2026-12-09)
+    run_rescrape.py start ... --trigger scheduled --schedule-id ID --scheduled-at ISO [--when-budget-used-up free|skip]   a scheduled run (owner brief 2026-12-15)
+    run_rescrape.py record-skip --run-id ID --reason CODE --schedule-id ID --scheduled-at ISO [--mode M]   the record of a scheduled occurrence that was not started
     run_rescrape.py reconcile      JSON: is a run alive; marks dead records interrupted; reports a stale commit marker
     run_rescrape.py cancel --run-id ID    JSON: ask a running Re-scrape to stop (S6); takes no lock, writes one small file, changes no data
     run_rescrape.py hold           prints "locked" and keeps the lock until stdin closes; 75 when held (backup restore)
@@ -76,6 +78,12 @@ RUN_ID = re.compile(r"^[0-9A-Za-z]{1,32}$")
 OUTPUT_TAIL_LINES = 3
 CANCEL_POLL_SECONDS = 0.2
 CANCEL_GRACE_SECONDS = float(os.environ.get("HOLOJOB_CANCEL_GRACE_SECONDS") or 20)
+def skip_reasons() -> dict[str, str]:
+    """A skipped scheduled occurrence: fixed code -> the words. Activity reads the same file (src/data/scheduleSkipReasons.json). Read when a skip is written, not at import."""
+    return json.loads((ROOT / "src" / "data" / "scheduleSkipReasons.json").read_text(encoding="utf-8"))
+
+
+PAID_OFF_ISSUE = "Paid budget used up: paid steps skipped"  # the free-steps-only mode of a scheduled run (owner brief 2026-12-15)
 RUN_TYPES = {"full": "full", "pending": "pending", "expiry": "expiry"}  # --mode -> the record's `runType` (Activity: Run full pipeline / Process pending jobs / Check expired ads)
 FINISHED = ("ok", "waiting", "partial", "failed", "skipped", "interrupted", "cancelled")
 
@@ -271,6 +279,7 @@ class PaidBudget:
     """
 
     DONE_KEY = {"reading": "read", "fit": "assessed", "jobops": "scored", "engine": "filled"}
+    paid_off: str | None = None  # a scheduled run's free-steps-only mode: the stop code (daily / monthly) every paid pass is skipped with (set by `intake`)
 
     def __init__(self, record: dict, scratch: Path):
         sys.path.append(str(PY / "llm"))
@@ -458,8 +467,8 @@ class PaidBudget:
         waiting = sum(step["waiting"] or 0 for _, _, step in steps)
         # A step that could not say how many wait (it could not send, reported nothing, or had no budget left to count with) still leaves work undone; a step
         # skipped for an unset limit or a switched-off engine fill is a known state of Settings, not a limit that stopped work.
-        unknown = any(step["waiting"] is None and step["stopped"] in (self.rb.STOP_NOT_SENT, self.rb.STOP_NO_REPORT, self.rb.STOP_RUN_USD, self.rb.STOP_RUN_ADS)
-                      for _, _, step in steps)
+        unknown = bool(self.paid_off) or any(step["waiting"] is None and step["stopped"] in (self.rb.STOP_NOT_SENT, self.rb.STOP_NO_REPORT, self.rb.STOP_RUN_USD, self.rb.STOP_RUN_ADS)
+                                             for _, _, step in steps)
         record["paid"] = {"limits": None if self.limits is None else {"usd": self.limits[0], "ads": self.limits[1]},
                           "spentUsd": round(usd, 4), "ads": len(ads), "waiting": waiting, "unknownWaiting": unknown, "groups": self.groups,
                           "backlogLedgerOnly": self.backlog_count, **({"fitLine": self.fit_line} if self.fit_line else {}),
@@ -506,7 +515,7 @@ def expiry_only(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool]:
     return record, True
 
 
-def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
+def intake(record: dict, lock: pipeline_lock.Lock, paid_off: str | None = None) -> tuple[dict, bool, bool]:
     """After a good discovery: the paid steps as ordered passes over three priority groups (new ads, existing Strong / Possible ads, the backlog), a free
     scoring pass for the engine to read, and the real scoring. Returns (the record, the final scoring succeeded, a paid step failed).
 
@@ -516,10 +525,15 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
     plans from a scored list (its score, requirements and gates), so it reads a scratch scoring written beside the real one, never `scored_jobs.json`: the
     pre-re-score backups are not used up and the list the owner sees changes only once, at the end. The scratch scoring is redone only when a step changed
     what scoring reads (an ad read) since the last one.
+
+    `paid_off` ("daily" or "monthly") is a scheduled run's free-steps-only mode (owner brief 2026-12-15): the paid budget is used up, so every paid pass is skipped,
+    once, with that stop code; the order of the passes is untouched, and the expiry check, the free steps and the real scoring still run. What waits shows as waiting.
     """
     paid_failed = False
     with tempfile.TemporaryDirectory(prefix="holojob-rescrape-") as scratch:
         budget = PaidBudget(record, Path(scratch))
+        if paid_off:
+            budget.paid_off = {"daily": budget.rb.STOP_DAILY, "monthly": budget.rb.STOP_MONTHLY}[paid_off]
         budget.prepare_backlog(record)
         record = run_expiry(record, budget, lock)  # free, before any walk: an ad it closes leaves the lists the passes below are given
         if (record.get("expiry") or {}).get("closed"):
@@ -536,6 +550,11 @@ def intake(record: dict, lock: pipeline_lock.Lock) -> tuple[dict, bool, bool]:
                 continue
             if run_log.cancel_requested(record):
                 run_log.event(record, "step_skipped", step=name, reason="cancelled")
+                continue
+            if budget.paid_off:  # free steps only: no paid pass, no scratch scoring for one, no fit line for a reading that will not run
+                if name not in budget.groups.get(SKIP_GROUP, {}):
+                    budget.skipped(name, budget.paid_off)
+                    run_log.event(record, "step_skipped", step=name, reason="paid_budget_used_up")
                 continue
             if name in ("engine", "jobops"):  # both read the scored view and send candidate data, so both need the owner's switch in Settings
                 allowed, refused = ((budget.engine_allowed, budget.rb.STOP_ENGINE_NOT_ALLOWED) if name == "engine"
@@ -612,11 +631,15 @@ def start(args) -> int:
     "nothing imported, so no scoring" gate that only a discovery can raise, needs no providers, and runs `intake` unchanged (same passes in the same order,
     both walks, one shared budget from Settings, final scoring), under the same lock, record, event log and cancel. One orchestrator, two entry modes."""
     mode = getattr(args, "mode", "full") or "full"
+    trigger = getattr(args, "trigger", "manual") or "manual"  # the RECORD's trigger only: every step still runs with the manual AI trigger (the automation switch is not read)
     if not RUN_ID.match(args.run_id):
         print("Bad run id", file=sys.stderr)
         return 2
     if mode not in RUN_TYPES or (mode == "full" and not args.providers):
         print("Bad mode, or no providers for a full run", file=sys.stderr)
+        return 2
+    if trigger not in ("manual", "scheduled") or (trigger == "scheduled" and not (run_log.SCHEDULE_ID.match(getattr(args, "schedule_id", None) or "") and getattr(args, "scheduled_at", None))):
+        print("Bad trigger, or a scheduled run without its schedule id and time", file=sys.stderr)
         return 2
     lock = pipeline_lock.acquire()
     if lock is None:
@@ -624,13 +647,26 @@ def start(args) -> int:
         return pipeline_lock.EXIT_LOCKED
     try:
         run_log.sweep_interrupted()
-        record = run_log.new_record(args.run_id, "manual")
+        record = run_log.new_record(args.run_id, trigger)
         record["orchestrator"] = "rescrape"  # the only run a cancel may address
         record["runType"] = RUN_TYPES[mode]
+        paid_off = None
+        if trigger == "scheduled":
+            run_log.set_schedule(record, args.schedule_id, args.scheduled_at, getattr(args, "schedule_name", None))
+            # Decided here, holding the lock, from the same totals the gate uses: no gap between the check and the run. Expiry is free and never affected.
+            if mode in ("full", "pending"):
+                sys.path.append(str(PY / "llm"))
+                import ai_gate  # noqa: PLC0415 - lazy: `reconcile` stays stdlib-only
+                paid_off = ai_gate.budget_used_up()
+            if paid_off and (mode == "pending" or getattr(args, "when_budget_used_up", "free") == "skip"):
+                return finish_skipped(record, "budget_used_up_pending" if mode == "pending" else "budget_used_up", mode)
+            if paid_off:
+                record["schedule"]["freeOnly"] = paid_off
+                run_log.add_issue(record, "warning", PAID_OFF_ISSUE)
         if run_log.save(record) is None:
             print("Cannot write the run record; nothing started.", file=sys.stderr)
             return 1
-        run_log.event(record, "run_start", trigger="manual", mode=mode)
+        run_log.event(record, "run_start", trigger=trigger, mode=mode)
         succeeded = True
         paid_failed = False
         try:
@@ -641,7 +677,7 @@ def start(args) -> int:
                 # No discovery: the ledger and the list stay as they are, and the paid passes work on what is already there. Nothing was "imported", so the
                 # gate that skips scoring after an empty discovery does not apply; a cancel can only stop the paid steps and the scoring.
                 run_log.event(record, "step_skipped", step="discovery", reason="not_requested")
-                record, succeeded, paid_failed = intake(record, lock)
+                record, succeeded, paid_failed = intake(record, lock, paid_off)
             for name, cmd in (step_commands(args) if mode == "full" else []):  # discovery
                 record, succeeded, _ = run_step(record, name, cmd, lock)
                 if not succeeded:
@@ -653,7 +689,7 @@ def start(args) -> int:
                     # the scrape was imported before the request came: it counts, and only the paid steps and scoring are left undone
                     run_log.event(record, "step_skipped", step="scoring", reason="cancelled")
                     break
-                record, succeeded, paid_failed = intake(record, lock)
+                record, succeeded, paid_failed = intake(record, lock, paid_off)
         except Exception as exc:
             succeeded = False
             run_log.add_issue(record, "error", f"The run stopped: {exc}")
@@ -670,6 +706,33 @@ def start(args) -> int:
         return 0 if succeeded else 1
     finally:
         lock.release()
+
+
+def finish_skipped(record: dict, code: str, mode: str) -> int:
+    """A scheduled occurrence that was evaluated and not run: a finished record of status skipped, its reason a fixed code with its words (never silent)."""
+    record["schedule"]["skipReason"] = code
+    record["status"] = "skipped"
+    record["finishedAt"] = run_log.now_iso()
+    run_log.add_issue(record, "warning", skip_reasons()[code])
+    if run_log.save(record) is None:
+        print("Cannot write the run record.", file=sys.stderr)
+        return 1
+    run_log.event(record, "run_start", trigger="scheduled", mode=mode)
+    run_log.event(record, "run_end", status="skipped", reason=code)
+    return 0
+
+
+def record_skip(args) -> int:
+    """`record-skip`: write the finished, skipped record of a scheduled occurrence Node decided not to start (another run holds the lock, and so on). Takes no lock
+    and touches no data: only a record in the run history, so the owner sees the skip and its reason on Activity."""
+    mode = args.mode
+    if not RUN_ID.match(args.run_id) or args.reason not in skip_reasons() or mode not in (*RUN_TYPES, "recalculate") or not run_log.SCHEDULE_ID.match(args.schedule_id or ""):
+        print("Bad run id, reason, mode or schedule id", file=sys.stderr)
+        return 2
+    record = run_log.new_record(args.run_id, "scheduled")
+    record["runType"] = "recalculate" if mode == "recalculate" else RUN_TYPES[mode]
+    run_log.set_schedule(record, args.schedule_id, args.scheduled_at, args.schedule_name)
+    return finish_skipped(record, args.reason, mode)
 
 
 def protected_check(record: dict, cancelled: bool) -> dict:
@@ -826,6 +889,18 @@ def main(argv=None) -> int:
     begin.add_argument("--providers", default="")  # required for --mode full; checked in start()
     begin.add_argument("--mode", choices=sorted(RUN_TYPES), default="full")
     begin.add_argument("--country")
+    begin.add_argument("--trigger", choices=("manual", "scheduled"), default="manual")
+    begin.add_argument("--schedule-id")
+    begin.add_argument("--scheduled-at")
+    begin.add_argument("--schedule-name")
+    begin.add_argument("--when-budget-used-up", choices=("free", "skip"), default="free")
+    skip = commands.add_parser("record-skip")
+    skip.add_argument("--run-id", required=True)
+    skip.add_argument("--mode", choices=(*sorted(RUN_TYPES), "recalculate"), default="full")
+    skip.add_argument("--reason", required=True)
+    skip.add_argument("--schedule-id", required=True)
+    skip.add_argument("--scheduled-at", required=True)
+    skip.add_argument("--schedule-name")
     commands.add_parser("reconcile")
     commands.add_parser("hold")
     stop = commands.add_parser("cancel")
@@ -835,6 +910,8 @@ def main(argv=None) -> int:
         return start(args)
     if args.command == "hold":
         return hold()
+    if args.command == "record-skip":
+        return record_skip(args)
     if args.command == "cancel":
         print(json.dumps(cancel(args.run_id)))
         return 0

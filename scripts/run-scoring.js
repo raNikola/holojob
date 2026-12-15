@@ -89,10 +89,13 @@ function checkInputs() {
 export function runScoring(opts = {}) {
   const args = [RUN_SCORING]
   // Recalculate scores leaves a minimal run record in Activity (owner brief 2026-12-09); the id is made here, the record is written by the process holding the lock.
-  if (opts.record !== false) args.push('--record-run', randomBytes(6).toString('hex'))
+  const runId = opts.runId ?? randomBytes(6).toString('hex')
+  if (opts.record !== false) args.push('--record-run', runId)
+  // The scheduler's own Recalculate scores: the same run with the record's trigger "scheduled" (an argument, never from a request body).
+  if (opts.schedule) args.push('--trigger', 'scheduled', '--schedule-id', opts.schedule.id, '--scheduled-at', opts.schedule.scheduledAt, ...(opts.schedule.name ? ['--schedule-name', opts.schedule.name] : []))
   if (opts.minScore) args.push('--min-score', String(opts.minScore))
   const blocked = checkInputs()
-  return blocked ? Promise.resolve(blocked) : spawnScoring(args)
+  return blocked ? Promise.resolve(blocked) : spawnScoring(args, { readPayload: !opts.schedule })
 }
 
 function spawnScoring(args, { readPayload = true } = {}) {
