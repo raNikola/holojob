@@ -11,7 +11,7 @@ import { useDelayedFlag } from '../../hooks/useDelayedFlag'
 import { useRunHistory } from '../../modules/activity/useRunHistory.js'
 import {
   NUMBER_HELP, OUTCOME_IDS, OUTCOME_LABELS, OUTCOME_TONES, PROOF_HELP, RETENTION_NOTE, RUN_TYPE_LABELS, costText, filterRuns, formatDuration, formatTime, outcomeLabel, outcomeOf, expirySummary, paidSummary, protectedSummary,
-  runTypeLabel, savedShort, show, statusSentence, stepLines, triggerLabel,
+  isSkippedOccurrence, runTypeLabel, savedShort, show, statusSentence, stepLines, triggerText,
   recommendedNowText,
 } from '../../modules/activity/runView.js'
 import { Notify } from '../../context/ToastContext'
@@ -42,15 +42,17 @@ function RunCard({ run, open, onToggle, recommendedNow = null }) {
         <span className="font-medium">{runTypeLabel(run)}</span>
         <span className="text-sm">{formatTime(run.startedAt)}</span>
         <Badge variant={OUTCOME_TONES[outcomeOf(run)] ?? 'low'}>{outcomeLabel(run)}</Badge>
-        <span className={`text-sm ${muted}`}>{triggerLabel(run.trigger)}</span>
+        <span className={`text-sm ${muted}`}>{triggerText(run)}</span>
         <span className={`text-sm ${muted}`}>{run.status === 'running' ? 'In progress' : formatDuration(run.durationSeconds)}</span>
         <span className={`text-sm ${muted}`}>{run.issuesCount === 0 ? 'No issues' : `${run.issuesCount} ${run.issuesCount === 1 ? 'issue' : 'issues'}`}</span>
       </div>
-      <p className={`mt-1 text-sm ${muted}`} data-testid="run-facts">
-        {Number.isFinite(run.counts.new) ? `${run.counts.new.toLocaleString()} new ${run.counts.new === 1 ? 'job' : 'jobs'}` : 'New jobs not recorded'} · {costText(run)}
-      </p>
+      {!isSkippedOccurrence(run) && (
+        <p className={`mt-1 text-sm ${muted}`} data-testid="run-facts">
+          {Number.isFinite(run.counts.new) ? `${run.counts.new.toLocaleString()} new ${run.counts.new === 1 ? 'job' : 'jobs'}` : 'New jobs not recorded'} · {costText(run)}
+        </p>
+      )}
       {stepLines(run).length > 0 && <ul className={`mt-1 flex flex-wrap gap-x-4 text-xs ${muted}`} aria-label="Steps">{stepLines(run).map((line) => <li key={line}>{line}</li>)}</ul>}
-      {!run.classification && !['recalculate', 'pending', 'expiry'].includes(run.runType) && (
+      {!run.classification && !isSkippedOccurrence(run) && !['recalculate', 'pending', 'expiry'].includes(run.runType) && (
         <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
           <Figure label="Returned" value={show(run.counts.returned)} />
           <Figure label="Collected" value={show(run.counts.collected)} />

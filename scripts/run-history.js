@@ -51,6 +51,10 @@ const EVENT_TYPES = [
 const reasonTable = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/proofReasons.json'), 'utf-8'))
 export const KNOWN_PROOF_CODES = new Set(Object.keys(reasonTable))
 
+/** The fixed reasons a scheduled occurrence was skipped, with their words (src/data/scheduleSkipReasons.json, the file python run_rescrape.py reads too). */
+const skipReasons = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/data/scheduleSkipReasons.json'), 'utf-8'))
+const PAID_OFF_ISSUE = 'Paid budget used up: paid steps skipped'
+
 function runsDir() {
   return path.join(process.env.HOLOJOB_ANALYTICS_DIR || path.join(ROOT, 'data/analytics'), 'runs')
 }
@@ -121,6 +125,8 @@ const WHOLE = [
   /^skipped by owner for this run$/,
   /^skipped by owner \(switched off in (?:Settings > )?Sources\)$/,
 ]
+// A scheduled run (owner brief 2026-12-15): the skipped occurrence's reason and the free-steps-only note are fixed texts.
+WHOLE.push(...Object.values(skipReasons).map((one) => new RegExp(`^${one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)), new RegExp(`^${PAID_OFF_ISSUE}$`))
 const PREFIXES = [
   'Staging failed, so this run is not fully saved: ', 'An old commit marker could not be removed: ',
   'Commit marker not written, so a stop during this save would go unnoticed: ',
@@ -469,6 +475,20 @@ function projectProtected(block) {
   return { checked: count(block.checked), more: count(block.more), left, ...(expected.length ? { expected: Object.fromEntries(expected.map(([reason, n]) => [reason, count(n)])) } : {}) }
 }
 
+/** The schedule a scheduled run came from: its id and name, the occurrence time, why it was skipped (a fixed code) and whether only the free steps ran. Null for any other run. */
+function projectSchedule(block) {
+  if (!block || typeof block !== 'object') return null
+  const id = typeof block.id === 'string' && /^[0-9A-Za-z_-]{1,40}$/.test(block.id) ? block.id : null
+  if (!id) return null
+  return {
+    id,
+    name: text(block.name, 80),
+    scheduledAt: time(block.scheduledAt),
+    skipReason: Object.hasOwn(skipReasons, block.skipReason) ? block.skipReason : null,
+    freeOnly: block.freeOnly === 'daily' || block.freeOnly === 'monthly' ? block.freeOnly : null,
+  }
+}
+
 /** The Fit 3 classification run (python classify_new.py): counts, the cost and a fixed stop code only. Null for any other run. */
 function projectClassification(block) {
   if (!block || typeof block !== 'object') return null
@@ -513,6 +533,7 @@ export function project(record, { alive = true, cancelRequested = false } = {}) 
   return {
     runId: record.runId,
     trigger: pick(record.trigger, TRIGGERS, 'unknown'),
+    schedule: projectSchedule(record.schedule),
     runType: runTypeOf(record),
     scoring: record.scoring && typeof record.scoring === 'object' ? { jobs: count(record.scoring.jobs) } : null, // a Recalculate scores record: how many ads it scored
     status,

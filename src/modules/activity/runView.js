@@ -1,6 +1,7 @@
 // What the Activity screen says about a run, in one place. Pure: the API's answer in, words out. It shows what the API returned and
 // invents nothing: a value the API says is null is "Not recorded", never 0, and a proof the record never held is not "Not proven".
 import reasons from '../../data/proofReasons.json'
+import skipReasons from '../../data/scheduleSkipReasons.json'
 import { cancelledText } from '../jobs/rescrapeRun.js'
 
 export const NOT_RECORDED = 'Not recorded'
@@ -93,7 +94,7 @@ export function outcomeOf(run) {
   return wentWrong(run) ? 'warning' : 'success'
 }
 /** The badge words: a limit says how many ads wait (`statusLabel`); every other outcome has its own label. */
-export const outcomeLabel = (run) => (['limit', 'error'].includes(outcomeOf(run)) ? statusLabel(run.status, run) : OUTCOME_LABELS[outcomeOf(run)])
+export const outcomeLabel = (run) => (isSkippedOccurrence(run) ? 'Skipped' : ['limit', 'error'].includes(outcomeOf(run)) ? statusLabel(run.status, run) : OUTCOME_LABELS[outcomeOf(run)])
 
 const STEP_WORDS = { discovery: 'Discovery', classification: 'Classification', reading: 'Reading', fit: 'Fit assessment', jobops: 'job-ops fit score', 'fit-line': 'Fit line', 'scoring-prepare': 'Scoring preparation', engine: 'Engine fill', scoring: 'Scoring' }
 const STEP_STATE_WORDS = { ok: 'done', failed: 'failed', skipped: 'skipped', running: 'running', waiting: 'done, ads waiting', partial: 'partly done', cancelled: 'cancelled', interrupted: 'interrupted', unknown: 'not recorded' }
@@ -112,6 +113,10 @@ export const costText = (run) => (Number.isFinite(run?.paid?.spentUsd) ? `$${run
 export const filterRuns = (runs, { type = '', outcome = '' } = {}) => runs.filter((run) => (!type || (run.runType ?? 'legacy') === type) && (!outcome || outcomeOf(run) === outcome))
 
 export const triggerLabel = (trigger) => TRIGGER_LABELS[trigger] ?? TRIGGER_LABELS.unknown
+/** "Scheduled" and, when the owner named the schedule, "Scheduled: Morning". */
+export const triggerText = (run) => (run?.trigger === 'scheduled' && run.schedule?.name ? `${triggerLabel('scheduled')}: ${run.schedule.name}` : triggerLabel(run?.trigger))
+/** A skipped scheduled occurrence: it started nothing, so the figures of a run do not apply. */
+export const isSkippedOccurrence = (run) => Boolean(run?.schedule?.skipReason)
 export const sourceStatusLabel = (status) => SOURCE_STATUS_LABELS[status] ?? SOURCE_STATUS_LABELS.unknown
 
 /** "Saved 455 (3 new, 452 already known and refreshed)". A cancelled run adds that nothing else changed. */
@@ -332,6 +337,7 @@ export function statusSentence(run) {
   if (run.classification) return classificationSentence(run)
   switch (run.status) {
     case 'waiting':
+      if (run.schedule?.freeOnly) return `The ${run.schedule.freeOnly === 'daily' ? 'daily' : 'monthly'} paid budget was used up, so only the free steps ran. The ads that wait for a paid step are counted below.`
       return 'The run finished, but a limit stopped some work and the ads that waited are counted below. The next run continues with them; nothing already paid for is repeated.'
     case 'cancelled':
       return cancelledText(run.cancel ? { ...run.cancel, saved: run.cancel.saved ?? run.counts.saved } : undefined)
@@ -340,6 +346,7 @@ export function statusSentence(run) {
         ? 'The record says this run was still going, but nothing is holding the run lock, so it stopped without finishing. It is not resumed.'
         : 'This run stopped without finishing (it was killed, or the server restarted). It is not resumed.'
     case 'skipped':
+      if (run.schedule?.skipReason) return skipReasons[run.schedule.skipReason]
       return 'Every source was skipped, so nothing was searched.'
     case 'failed':
       return run.import?.nothingSaved === 'no_usable_source' ? 'No source gave a usable result, so nothing was imported and the job list was not changed.' : 'This run failed. The issues below say where.'

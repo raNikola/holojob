@@ -409,7 +409,7 @@ describe('the allow-list', () => {
     seeded()
     const [run] = list().body.runs
     expect(Object.keys(run).sort()).toEqual(['canCancel', 'cancel', 'cancelRequested', 'classification', 'counts', 'durationSeconds', 'expiry', 'finishedAt', 'import', 'incompleteCommit', 'inferred', 'issues', 'issuesCount', 'paid',
-      'protectedAds', 'recorded', 'runId', 'runType', 'scoring', 'sources', 'staging', 'startedAt', 'status', 'steps', 'trigger'])
+      'protectedAds', 'recorded', 'runId', 'runType', 'schedule', 'scoring', 'sources', 'staging', 'startedAt', 'status', 'steps', 'trigger'])
     expect(Object.keys(run.sources[0]).sort()).toEqual(['boardsFailed', 'collected', 'completeRead', 'durationSeconds', 'engine', 'error', 'filterReasons', 'filteredOut', 'finishedAt', 'harvested', 'name', 'new', 'proof', 'readClass', 'returned', 'searchStates', 'searches', 'skipReason', 'startedAt', 'status', 'textCheck'])
     expect(Object.keys(run.issues[0]).sort()).toEqual(['level', 'message', 'source'])
     expect(Object.keys(run.steps[0]).sort()).toEqual(['exitCode', 'name', 'status'])
