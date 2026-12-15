@@ -26,14 +26,14 @@ RUN python -m venv .venv-jobdrop && .venv-jobdrop/bin/pip install --no-cache-dir
 # Stage 2b: a fixed SQLite for the runtime's Python. Debian bookworm ships 3.40.1, which has the WAL-reset bug (https://sqlite.org/wal.html: SQLite 3.7.0 to 3.51.2, in WAL
 # mode with two or more connections writing or checkpointing at once; fixed in 3.51.3 and the backports 3.50.7 and 3.44.6). Python's _sqlite3 links the system libsqlite3.so.0
 # dynamically, so a newer library earlier on the loader path is what it really uses. Source: the autoconf tarball of sqlite.org (public domain), pinned by version AND SHA-256.
-# The checksum is NOT in this file: copy it from https://sqlite.org/download.html (the row of sqlite-autoconf-<NUM>.tar.gz; to my knowledge the page lists SHA3-256, which is the default
-# kind here; if it shows SHA-256, pass SQLITE_HASH_KIND=sha256) and pass it with `env SQLITE_HASH=<hex> podman-compose build`. An empty or wrong checksum fails the build here.
-# SQLITE_YEAR is the folder of the download link on that page.
+# Pinned release (owner, 2026-12-15, from sqlite.org/download.html, which lists only this one): sqlite-autoconf-3550000.tar.gz, SHA3-256 below. The URL is
+# https://www.sqlite.org/<SQLITE_YEAR>/sqlite-autoconf-<SQLITE_NUM>.tar.gz; the year directory is NOT confirmed (no network here), so a wrong URL or a wrong hash fails the build in this
+# stage (curl -f, then the checksum), before the deploy chain reaches `podman-compose stop`. If the year is wrong: pass SQLITE_YEAR=<year> to the build, or change the default.
 FROM python:3.12-slim-bookworm AS sqlite
-ARG SQLITE_VERSION=3.53.1
-ARG SQLITE_NUM=3530100
+ARG SQLITE_VERSION=3.55.0
+ARG SQLITE_NUM=3550000
 ARG SQLITE_YEAR=2026
-ARG SQLITE_HASH=
+ARG SQLITE_HASH=21ba795069fe2197759d1622c281c299e1953c6640c327bc5604e2b0a8367a27
 ARG SQLITE_HASH_KIND=sha3_256
 RUN test -n "$SQLITE_HASH" || { echo "SQLITE_HASH is not set: copy the checksum of sqlite-autoconf-${SQLITE_NUM}.tar.gz from https://sqlite.org/download.html" >&2; exit 1; }
 RUN apt-get update && apt-get install -y --no-install-recommends gcc make libc6-dev curl ca-certificates && rm -rf /var/lib/apt/lists/*
