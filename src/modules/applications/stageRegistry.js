@@ -2,8 +2,10 @@
  * The stage registry of the application tracker (docs/redesign/TRACKER_PLAN.md 1.6, 1.7).
  *
  * Work stages have a key that is created once and never changes, and a label the owner
- * can rename. A stage is retired, never deleted, so every event that names a key stays
- * readable. Pure: no I/O, no clock. The store (scripts/application-store.js) reads and
+ * can rename. A stage is retired first; a retired stage may then be deleted for good (owner
+ * decision 2026-12-15). Events are append-only and keep only the key, so a deleted stage leaves
+ * `{ key, label }` in `stages.deleted`: the history keeps a readable name, and the key is never
+ * handed out again. Pure: no I/O, no clock. The store (scripts/application-store.js) reads and
  * writes the settings file and runs the open-application count under its lock.
  */
 
@@ -20,6 +22,7 @@ import {
 } from './applicationEnums.js'
 
 export const SETTINGS_VERSION = 1
+export const DELETE_HELD_MESSAGE = 'Move the cards to another active column first.'
 /**
  * The two whole-number day settings of the tracker (owner decision 2026-12-14), labelled in Settings by what they do. A settings file
  * without a key is valid and reads the default; a key of a removed setting in a file (the old reminder thresholds) is ignored, never
@@ -79,6 +82,14 @@ export function settingsProblem(settings) {
   }
   const work = settings.stages?.work
   if (!Array.isArray(work)) return 'stages.work must be a list'
+  // `stages.deleted` is optional: a file written before stages could be deleted has none
+  const deleted = settings.stages.deleted
+  if (deleted !== undefined) {
+    if (!Array.isArray(deleted)) return 'stages.deleted must be a list'
+    for (const d of deleted) {
+      if (!d || typeof d !== 'object' || typeof d.key !== 'string' || !STAGE_KEY.test(d.key) || typeof d.label !== 'string' || !d.label.trim()) return 'a deleted stage needs a key and a label'
+    }
+  }
   const keys = new Set()
   for (const stage of work) {
     if (!stage || typeof stage !== 'object') return 'a stage is not an object'
@@ -106,6 +117,11 @@ export function retiredStages(settings) {
   return workStages(settings).filter((s) => s.retired)
 }
 
+/** The stages deleted for good, each `{ key, label }` (the label it had when deleted); kept so history stays readable. */
+export function deletedStages(settings) {
+  return settings.stages?.deleted ?? []
+}
+
 /** Whether moving into `key` asks for an interview round: the fixed Interview stage, while it is on the board. */
 export const isInterviewStage = (settings, key) => key === INTERVIEW_STAGE && activeStages(settings).some((s) => s.key === key)
 
@@ -122,7 +138,7 @@ export function moveTargets(settings) {
 /** The name shown for a key: fixed, active or retired. An unknown key falls back to itself. */
 export function labelFor(key, settings) {
   if (FIXED_LABELS[key]) return FIXED_LABELS[key]
-  return workStages(settings).find((s) => s.key === key)?.label ?? key
+  return workStages(settings).find((s) => s.key === key)?.label ?? deletedStages(settings).find((s) => s.key === key)?.label ?? key
 }
 
 /**
@@ -158,7 +174,8 @@ export function keyForLabel(label, settings) {
     .replace(/^_+|_+$/g, '')
     .slice(0, 36)
     .replace(/_+$/g, '') || 'stage'
-  const taken = new Set([...RESERVED_STAGE_KEYS, ...workStages(settings).map((s) => s.key)])
+  // a deleted key is never reused: old events naming it would silently belong to the new column
+  const taken = new Set([...RESERVED_STAGE_KEYS, ...workStages(settings).map((s) => s.key), ...deletedStages(settings).map((s) => s.key)])
   let key = base
   for (let n = 2; taken.has(key); n += 1) key = `${base}_${n}`
   return key
@@ -184,7 +201,7 @@ function requireUniqueLabel(settings, label, exceptKey) {
  */
 export function applyStageOperation(settings, op, openCount = () => 0) {
   const work = workStages(settings).map((s) => ({ ...s }))
-  const next = { ...settings, stages: { work } }
+  const next = { ...settings, stages: { ...settings.stages, work } }
   const find = (key) => work.find((s) => s.key === key)
 
   switch (op.op) {
@@ -248,8 +265,17 @@ export function applyStageOperation(settings, op, openCount = () => 0) {
       work.push({ ...stage, retired: false })
       return { settings: next, change: { action: 'unretire', key: stage.key, old: null, new: stage.label } }
     }
+    case 'delete': {
+      const stage = requireWorkStage(settings, op.key)
+      if (stage.key === INTERVIEW_STAGE) throw new RegistryError(400, 'The Interview stage is fixed and cannot be deleted')
+      if (!stage.retired) throw new RegistryError(400, 'Remove the column first; only a removed column can be deleted')
+      if (openCount(stage.key) > 0) throw new RegistryError(409, DELETE_HELD_MESSAGE)
+      work.splice(work.findIndex((s) => s.key === stage.key), 1)
+      next.stages.deleted = [...deletedStages(settings), { key: stage.key, label: stage.label }]
+      return { settings: next, change: { action: 'delete', key: stage.key, old: stage.label, new: null } }
+    }
     default:
-      throw new RegistryError(400, 'op must be add, rename, move, retire or unretire')
+      throw new RegistryError(400, 'op must be add, rename, move, retire, unretire or delete')
   }
 }
 
@@ -288,11 +314,16 @@ export function withChange(settings, change, at) {
  * Returns { settings, added } with `added` the keys appended.
  */
 export function mergeBackupSettings(current, backup, at) {
-  const have = new Set(workStages(current).map((s) => s.key))
+  const have = new Set([...workStages(current), ...deletedStages(current)].map((s) => s.key))
+  // a key the owner deleted here is not brought back as a column; a key the backup deleted is recorded so its history reads
   const added = workStages(backup).filter((s) => !have.has(s.key)).map((s) => s.key)
-  if (!added.length) return { settings: current, added }
   const extra = workStages(backup).filter((s) => added.includes(s.key)).map((s) => ({ ...s, retired: true }))
-  let merged = { ...current, stages: { work: [...workStages(current), ...extra] } }
+  const taken = new Set([...have, ...added])
+  const gone = deletedStages(backup).filter((d) => !taken.has(d.key))
+  if (!added.length && !gone.length) return { settings: current, added }
+  const stages = { ...current.stages, work: [...workStages(current), ...extra] }
+  if (gone.length) stages.deleted = [...deletedStages(current), ...gone.map(({ key, label }) => ({ key, label }))]
+  let merged = { ...current, stages }
   for (const stage of extra) merged = withChange(merged, { action: 'restore', key: stage.key, old: null, new: stage.label }, at)
-  return { settings: merged, added }
+  return { settings: merged, added: [...added, ...gone.map((d) => d.key)] }
 }

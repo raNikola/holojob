@@ -1589,7 +1589,7 @@ or unknown key. A closed application keeps the stage it reached.
 - **Labels** are unique, case-insensitively, among active stages; at most 10 active work stages. Renaming changes the
   label only, so no event is touched.
 - **Operations** (`POST /api/applications/settings/stages`): `add`, `rename` (label and/or `interview`), `move`
-  (`up`/`down` among active stages), `retire`, `unretire`. A stage is never deleted. `retire` is refused (409 with
+  (`up`/`down` among active stages), `retire`, `unretire`, `delete` (a retired stage only; not Interview; 409 "Move the cards to another active column first." while an open application is in it; the key and last label go to optional `stages.deleted: [{ key, label }]`, which `labelFor` reads and `keyForLabel` never reuses). `retire` is refused (409 with
   `count`) while an open, non-voided application's folded stage is the key, and for the last active stage. `unretire`
   puts the key back at the end with its last label. `add` with the label of a retired stage is refused (409 with
   `retiredKey`).
@@ -1598,7 +1598,7 @@ or unknown key. A closed application keeps the stage it reached.
 - **`trackingEnabled` false:** create, `/events`, `/move` and `settings/stages` answer 409 with `code:
   "tracking_disabled"`. `GET`, `POST /settings`, backup export and restore keep working. Nothing is deleted.
 - **`changes`** keeps the last 50 settings changes (`switch`, `add`, `rename`, `interview`, `move`, `retire`,
-  `unretire`, `restore`), so a rename can be traced. They are not events.
+  `unretire`, `delete`, `restore`), so a rename can be traced. They are not events.
 - **Backup restore:** with no current file the backup's file is written as it is. Otherwise the current switches,
   labels and order win, and a key found only in the backup is appended retired with its label. A stage is never
   dropped. Unreadable or invalid settings on either side are reported as a conflict and left alone.

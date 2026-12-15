@@ -10,7 +10,8 @@ import * as store from '../../scripts/application-store.js'
 import { createBackupStream, importBackupZip } from '../../scripts/backup-handler.js'
 import { deleteCvFile } from '../../scripts/cv-store.js'
 import { daysBetween, daysInCurrentStage, daysInStage, foldApplication, isActive } from '../../src/modules/applications/foldApplication.js'
-import { boardColumn, labelFor } from '../../src/modules/applications/stageRegistry.js'
+import { boardColumn, defaultSettings, labelFor, mergeBackupSettings } from '../../src/modules/applications/stageRegistry.js'
+import { describeEvent } from '../../src/modules/applications/trackerController.js'
 import { writeVerdict } from './helpers/documentVerdict.js'
 
 const require = createRequire(import.meta.url)
@@ -688,6 +689,7 @@ describe('backup', () => {
 const settingsFile = () => path.join(root, 'data/applications/settings.json')
 const settingsBytes = () => (fs.existsSync(settingsFile()) ? fs.readFileSync(settingsFile()) : null)
 const stageOp = (body) => call('POST', '/api/applications/settings/stages', body)
+const getSettingsSync = () => JSON.parse(fs.readFileSync(settingsFile(), 'utf-8'))
 const getSettings = async () => (await call('GET', '/api/applications/settings')).json
 const move = (id, body) => call('POST', `/api/applications/${id}/move`, body)
 const foldedOf = async (id) => foldApplication((await getStore()).applications[id])
@@ -1737,5 +1739,90 @@ describe('isolation', () => {
     walk(path.join(repo, 'src'))
     walk(path.join(repo, 'scripts'))
     expect(hits.sort()).toEqual(['scripts/application-store.js', 'scripts/tighten-data-permissions.sh'])
+  })
+})
+
+// --- permanent delete of a removed column (owner, 2026-12-15) -----------------------------------
+
+describe('delete a removed column', () => {
+  const retireTech = async () => { await stageOp({ op: 'add', label: 'Take-home' }); return 'take_home' }
+
+  it('refuses an active column, the Interview column, a column holding an application, and an unknown key', async () => {
+    const key = await retireTech()
+    expect((await stageOp({ op: 'delete', key })).status).toBe(400)
+    await stageOp({ op: 'add', label: 'Interview' })
+    expect((await stageOp({ op: 'delete', key: 'interview' })).status).toBe(400)
+    expect((await stageOp({ op: 'retire', key: 'interview' })).status).toBe(400)
+    expect((await stageOp({ op: 'delete', key: 'nope' })).status).toBe(404)
+    expect((await stageOp({ op: 'delete', key: 'applied' })).status).toBe(400)
+    // a card in the column (restored, filled, removed again is impossible: retire refuses; so hold it by a restore from a backup shape)
+    const id = (await create()).json.application.id
+    await move(id, { toStage: key })
+    expect((await stageOp({ op: 'retire', key })).status).toBe(409)
+    expect((await stageOp({ op: 'delete', key })).status).toBe(400)
+  })
+
+  it('a retired column that holds an open application is refused with the message; once empty it is deleted and logged', async () => {
+    const key = await retireTech()
+    const id = (await create()).json.application.id
+    await move(id, { toStage: key })
+    // put the application back under a retired stage the way a backup merge can: settings edited on disk
+    const file = settingsFile()
+    const raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    raw.stages.work.find((s) => s.key === key).retired = true
+    fs.writeFileSync(file, JSON.stringify(raw))
+    const refused = await stageOp({ op: 'delete', key })
+    expect(refused.status).toBe(409)
+    expect(refused.json.error).toBe('Move the cards to another active column first.')
+    expect(JSON.parse(fs.readFileSync(file, 'utf-8')).stages.deleted).toBeUndefined()
+    // a closed application on it does not block
+    await addEvent(id, { type: 'outcome_set', data: { outcome: 'withdrawn' } })
+    const ok = await stageOp({ op: 'delete', key })
+    expect(ok.status).toBe(200)
+    expect(ok.json.settings.stages.work.some((s) => s.key === key)).toBe(false)
+    expect(ok.json.settings.stages.deleted).toEqual([{ key, label: 'Take-home' }])
+    expect(ok.json.settings.changes.at(-1)).toMatchObject({ action: 'delete', key, old: 'Take-home' })
+  })
+
+  it('keeps history readable: the events are untouched and the deleted key still reads with its last name', async () => {
+    const key = await retireTech()
+    const id = (await create()).json.application.id
+    await move(id, { toStage: key })
+    await move(id, { toStage: 'screen' })
+    await stageOp({ op: 'rename', key, label: 'Home task' })
+    expect((await stageOp({ op: 'retire', key })).status).toBe(200)
+    const before = storeBytes()
+    const res = await stageOp({ op: 'delete', key })
+    expect(res.status).toBe(200)
+    expect(storeBytes()).toEqual(before)
+    const { settings } = await getSettings()
+    const app = (await getStore()).applications[id]
+    const stageEvent = app.events.find((e) => e.type === 'stage_changed' && e.data.stage === key)
+    expect(labelFor(stageEvent.data.stage, settings)).toBe('Home task')
+    expect(describeEvent(stageEvent, settings).detail).toBe('Home task')
+  })
+
+  it('never hands the deleted key to a new column with the same name', async () => {
+    const key = await retireTech()
+    await stageOp({ op: 'retire', key })
+    await stageOp({ op: 'delete', key })
+    const added = await stageOp({ op: 'add', label: 'Take-home' })
+    expect(added.status).toBe(200)
+    const fresh = added.json.settings.stages.work.at(-1)
+    expect(fresh.key).not.toBe(key)
+    expect(added.json.settings.stages.deleted.map((d) => d.key)).toEqual([key])
+  })
+
+  it('a backup merge does not bring a deleted column back, and carries over the names the backup deleted', async () => {
+    const key = await retireTech()
+    await stageOp({ op: 'retire', key })
+    const withColumn = getSettingsSync()
+    await stageOp({ op: 'delete', key })
+    const current = getSettingsSync()
+    const merged = mergeBackupSettings(current, withColumn, '2026-12-15T10:00:00.000Z')
+    expect(merged.added).toEqual([])
+    expect(merged.settings.stages.work.some((s) => s.key === key)).toBe(false)
+    const fresh = mergeBackupSettings(defaultSettings(), current, '2026-12-15T10:00:00.000Z')
+    expect(fresh.settings.stages.deleted).toEqual([{ key, label: 'Take-home' }])
   })
 })

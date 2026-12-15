@@ -105,7 +105,7 @@ function replaceSettings(result) {
   publish({ ...state, settings: result.settings })
 }
 
-/** One stage registry operation (add, rename, move, retire, unretire; TRACKER_PLAN 1.6). */
+/** One stage registry operation (add, rename, move, retire, unretire, delete; TRACKER_PLAN 1.6). */
 export async function changeStages(op) {
   const result = await request('POST', '/api/applications/settings/stages', op)
   replaceSettings(result)

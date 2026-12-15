@@ -416,7 +416,15 @@ that was ever used undeletable.
 The adaptation (decided, O1):
 - **Count:** only open, non-voided applications whose folded stage is the key. While any exist, the removal is
   refused with the count, and the UI says "Move the N applications out first", as ApplyPack does.
-- **Retire, never delete:** closed and voided applications keep naming the key, and keep its label, because the
+- **Delete a removed column (owner 2026-12-15, built):** a retired column can then be deleted for good (trash icon in
+  Settings > Removed columns, with a confirm). Server op `delete` on `settings/stages`: refused for the Interview key
+  (400), for an active column (400, remove it first), and with 409 `Move the cards to another active column first.`
+  while an open, non-voided application's folded stage is the key (the same count as retire). Closed and voided
+  applications do not block. Events are append-only and keep only the key, so the entry leaves `{ key, label }` in
+  `stages.deleted` (optional, so older files stay valid); `labelFor` reads it, so History, the timeline and Statistics
+  keep the last name. A deleted key is never handed to a new column (`keyForLabel` skips it), and a backup merge
+  does not bring a deleted key back as a column. The settings log gets a `delete` entry.
+- **Retire, then optionally delete:** closed and voided applications keep naming the key, and keep its label, because the
   registry entry stays with `retired: true`.
 - **Atomic:** the count and the write run under the store lock, the same lock every move takes. Unlike ApplyPack,
   whose drag takes no lock, a card cannot land in a column while it is being retired. Unfiled stays as the fallback
@@ -1455,7 +1463,7 @@ stays as history; the new entry supersedes it.
 
 | # | Question | Status | Decision |
 |---|---|---|---|
-| O1 | What "remove a column" means | **Decided** | Columns are retired, never deleted. Retiring is refused while any open, non-voided application is in the column. History keeps the key and label, and a retired column can be restored (1.6, 1.6.1) |
+| O1 | What "remove a column" means | **Decided** | Columns are retired; since 2026-12-15 a retired column can also be deleted for good (1.6.1), its key and last name kept in `stages.deleted`. Retiring is refused while any open, non-voided application is in the column. History keeps the key and label, and a retired column can be restored (1.6, 1.6.1) |
 | O2 | An `interview` mark per work stage | **Decided; refined 2026-12-14** (a move into such a stage asks for the exact date and time, section 5.2; still no interview record or calendar) | Stages can be marked "interview", on by default for Tech and Onsite. The mark only drives the deterministic reminder rules N3 (thank-you) and N4 (next steps). It never creates an interview or a calendar event; real interviews are scheduled in the future Interviews / Calendar modules, with date, time and an optional Google Calendar event (1.6, 5, 8) |
 | O3 | Outcomes on the board | **Decided** | Rejected and Ghosted are Kanban columns. Withdrawn, offer accepted, offer declined and position closed are reachable only through the Closed panel (1.6, 1.9, 3.2) |
 | O4 | Applied-date and CV corrections | **Decided** | Recorded as new events, `applied_date_corrected` and `cv_recorded`. The original CV snapshot and every earlier copy are never replaced (1.4) |

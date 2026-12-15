@@ -966,7 +966,7 @@ export function changeSettings(root, body, { now = () => new Date() } = {}) {
   })
 }
 
-/** One registry operation: add, rename, move, retire or unretire. The retire count runs under the lock. */
+/** One registry operation: add, rename, move, retire, unretire or delete. The retire and delete counts run under the lock. */
 export function changeStageRegistry(root, body, { now = () => new Date() } = {}) {
   return withLock(root, () => {
     const settings = settingsForWrite(root)

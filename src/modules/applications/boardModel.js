@@ -85,6 +85,14 @@ export function buildBoard(store, settings, now) {
   return { columns, closedList, closed: closedList.length, unfiled, total }
 }
 
+/** How many open, non-voided applications sit on the stage `key` (what blocks removing or deleting a column; the server counts the same). */
+export function openCardsIn(store, key) {
+  return Object.values(store?.applications ?? {}).filter((app) => {
+    const folded = foldApplication(app)
+    return !folded.voided && !folded.outcome && folded.stage === key
+  }).length
+}
+
 /** The "Move to" options for a card in `column`: every board column but its own. */
 export function moveChoices(settings, column) {
   return moveTargets(settings).filter((key) => key !== column).map((key) => ({ value: key, label: labelFor(key, settings) }))

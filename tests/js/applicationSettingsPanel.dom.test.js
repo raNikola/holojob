@@ -2,6 +2,7 @@
 // Settings > Applications: switches and numbers edit a draft; one Save writes them once; tracking off greys the rest.
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
+import crypto from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -10,6 +11,7 @@ import path from 'node:path'
 import * as store from '../../scripts/application-store.js'
 import * as client from '../../src/modules/applications/applicationsClient.js'
 import ApplicationSettingsPanel from '../../src/components/settings/ApplicationSettingsPanel.jsx'
+import { defaultSettings } from '../../src/modules/applications/stageRegistry.js'
 import { ToastProvider } from '../../src/context/ToastContext.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -134,5 +136,58 @@ describe('Interview stage', () => {
     const screenRow = container.querySelector('input[aria-label="Name of the Screen column"]').closest('li')
     expect([...screenRow.querySelectorAll('button')].map((b) => b.textContent.trim())).toContain('Remove')
     await expect(client.changeStages({ op: 'retire', key: 'interview' })).rejects.toMatchObject({ status: 400 })
+  })
+})
+
+describe('delete a removed column', () => {
+  const trash = (label) => [...container.querySelectorAll('li')].find((li) => li.textContent.includes(label) && li.querySelector('button[aria-label="Delete column permanently"]'))?.querySelector('button[aria-label="Delete column permanently"]')
+  const dialogButton = (text) => [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === text)
+  const retireOnDisk = (key) => {
+    const raw = fs.existsSync(settingsFile()) ? saved() : defaultSettings()
+    raw.stages.work.find((s) => s.key === key).retired = true
+    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
+    fs.writeFileSync(settingsFile(), JSON.stringify(raw))
+  }
+
+  it('an empty removed column has a trash icon; a click asks first; Cancel changes nothing; Delete permanently writes and the row goes', async () => {
+    await act(async () => { await client.changeStages({ op: 'retire', key: 'onsite' }) })
+    await settle()
+    expect(trash('Onsite')).toBeTruthy()
+    expect(trash('Onsite').textContent.trim()).toBe('')
+    await click(trash('Onsite'))
+    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('permanently')
+    await click(dialogButton('Cancel'))
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(saved().stages.work.some((s) => s.key === 'onsite')).toBe(true)
+    await click(trash('Onsite'))
+    await click(dialogButton('Delete permanently'))
+    await settle()
+    expect(saved().stages.work.some((s) => s.key === 'onsite')).toBe(false)
+    expect(saved().stages.deleted).toEqual([{ key: 'onsite', label: 'Onsite' }])
+    expect(trash('Onsite')).toBeUndefined()
+  })
+
+  it('a removed column that holds an application shows "Move the cards to another active column first." and is not deleted', async () => {
+    const jobId = 'a1b2c3d4e5f60718'
+    const { application } = await client.createApplication({
+      requestId: crypto.randomUUID(), jobId,
+      posting: { jobId, title: 'Role', company: 'Acme', jobUrl: 'https://c.example/job' },
+      attempt: { channel: 'company_site', channelDetail: '', applicationUrl: '', appliedDate: '2026-12-01', cv: { kind: 'unknown' } },
+    })
+    await client.moveApplication(application.id, { toStage: 'onsite' })
+    retireOnDisk('onsite')
+    await act(async () => { await client.refreshApplications() })
+    await settle()
+    await click(trash('Onsite'))
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.textContent).toContain('Move the cards to another active column first.')
+    expect(posts.filter((u) => u.endsWith('/settings/stages'))).toEqual([])
+    expect(saved().stages.work.some((s) => s.key === 'onsite')).toBe(true)
+  })
+
+  it('the Interview column can be neither removed nor deleted', async () => {
+    await act(async () => { await client.changeStages({ op: 'add', label: 'Interview' }) })
+    await expect(client.changeStages({ op: 'retire', key: 'interview' })).rejects.toMatchObject({ status: 400 })
+    await expect(client.changeStages({ op: 'delete', key: 'interview' })).rejects.toMatchObject({ status: 400 })
   })
 })

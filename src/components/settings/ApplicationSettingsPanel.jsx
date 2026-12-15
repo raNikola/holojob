@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, GripVertical, Lock } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, GripVertical, Lock, Trash2 } from 'lucide-react'
+import Modal from '../ui/Modal'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
 import Alert from '../ui/Alert'
 import { changeStages, changeSwitches } from '../../modules/applications/applicationsClient'
-import { activeStages, DAY_SETTINGS, dayRangeText, daySetting, isDaySetting, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
+import { activeStages, DAY_SETTINGS, DELETE_HELD_MESSAGE, dayRangeText, daySetting, isDaySetting, reorderDecision, retiredStages } from '../../modules/applications/stageRegistry'
 import { INTERVIEW_STAGE } from '../../modules/applications/applicationEnums'
-import { buildBoard } from '../../modules/applications/boardModel'
+import { buildBoard, openCardsIn } from '../../modules/applications/boardModel'
 import { useApplications } from '../../hooks/useApplications'
 import { Notify } from '../../context/ToastContext'
 import { todayLocal } from '../../modules/applications/localDay'
@@ -37,6 +38,10 @@ export default function ApplicationSettingsPanel() {
   const [rowError, setRowError] = useState(null)
   // Local draft of the two switches and the two numbers; one Save writes it once. Keys absent from it show the saved value.
   const [form, setForm] = useState({})
+  // The removed column whose permanent delete is being confirmed ({ stage, error }), and the one a delete was refused for (the message is shown on its row).
+  const [deleting, setDeleting] = useState(null)
+  const [heldKey, setHeldKey] = useState(null)
+  const trashRefs = useRef({})
 
   const { settings } = applications
   // counted from the cached store, so a move made on the board is already in it
@@ -120,6 +125,31 @@ export default function ApplicationSettingsPanel() {
       setRowError({ key: fromKey, message: e.message })
     } finally {
       setPendingKey(null)
+      setBusy(false)
+    }
+  }
+
+  // Delete a removed column for good. A column that still holds applications is refused here and by the server alike; nothing asks to confirm then.
+  const askDelete = (stage) => {
+    setError(null)
+    if (openCardsIn(applications.store, stage.key) > 0) { setHeldKey(stage.key); return }
+    setHeldKey(null)
+    setDeleting({ stage, error: null })
+  }
+  const closeDelete = () => {
+    const key = deleting?.stage.key
+    setDeleting(null)
+    setTimeout(() => trashRefs.current[key]?.focus(), 0)
+  }
+  const confirmDelete = async () => {
+    const { stage } = deleting
+    setBusy(true)
+    try {
+      await changeStages({ op: 'delete', key: stage.key })
+      setDeleting(null)
+    } catch (e) {
+      if (e.status === 409) { setDeleting(null); setHeldKey(stage.key) } else setDeleting({ stage, error: e.message })
+    } finally {
       setBusy(false)
     }
   }
@@ -263,7 +293,7 @@ export default function ApplicationSettingsPanel() {
           </ul>
           <p className="mt-2 text-xs text-stone-500">
             Remove hides a column; it never deletes data. Applications already in it must be moved out first, and the
-            history keeps its name. A removed column can be restored below.
+            history keeps its name. A removed column can be restored or deleted permanently below.
           </p>
           <div className="mt-3 flex gap-2">
             <input
@@ -284,15 +314,35 @@ export default function ApplicationSettingsPanel() {
             <h3 className="mb-2 text-sm font-medium text-stone-800 dark:text-stone-200">Removed columns</h3>
             <ul className="space-y-1">
               {retired.map((stage) => (
-                <li key={stage.key} className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
+                <li key={stage.key} className="flex flex-wrap items-center gap-2 text-sm text-stone-600 dark:text-stone-400">
                   <span className="flex-1">{stage.label}</span>
                   <Button variant="ghost" className="!min-h-0 !px-3 !py-1.5" disabled={busy || !stagesOn} onClick={() => run(() => changeStages({ op: 'unretire', key: stage.key }))}>Restore</Button>
+                  <Button
+                    variant="ghost" className="!min-h-0 !px-2 !py-1.5" disabled={busy || !stagesOn}
+                    aria-label="Delete column permanently" title="Delete column permanently"
+                    ref={(el) => { trashRefs.current[stage.key] = el }}
+                    onClick={() => askDelete(stage)}
+                  ><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
+                  {heldKey === stage.key && <p role="alert" className="w-full text-xs text-red-700 dark:text-red-300">{DELETE_HELD_MESSAGE}</p>}
                 </li>
               ))}
             </ul>
           </div>
         )}
       </div>
+      {deleting && (
+        <Modal labelledBy="delete-column-title" onClose={closeDelete} closeDisabled={busy} className="max-w-sm space-y-4 rounded-xl bg-white p-5 shadow-xl dark:bg-stone-900">
+          <div>
+            <h2 id="delete-column-title" className="text-base font-semibold text-stone-900 dark:text-stone-50">Delete “{deleting.stage.label}” permanently?</h2>
+            <p className="text-sm text-stone-600 dark:text-stone-400">This cannot be undone, and the column cannot be restored. Past history keeps showing its name.</p>
+          </div>
+          {deleting.error && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{deleting.error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" autoFocus disabled={busy} onClick={closeDelete}>Cancel</Button>
+            <Button type="button" variant="danger" disabled={busy} onClick={confirmDelete}>Delete permanently</Button>
+          </div>
+        </Modal>
+      )}
     </Card>
   )
 }
