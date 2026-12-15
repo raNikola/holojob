@@ -202,7 +202,7 @@ export function queryJobList({
         ...fitBandCounts(beforeFitView, line), shown: filtered.length, all: beforeFitView.length,
         ...(matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)) } : {}),
         ...(recommendedApplies ? { recommended: fitViewCut(beforeFitView, 'recommended', min, cut).length } : {}),
-        foreignHidden: recommendedApplies ? foreignHiddenCount(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : 0, // the language switch's "N hidden"
+        ...(ranking?.hideForeign === true ? { foreignHidden: recommendedApplies ? foreignHiddenCount(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : 0 } : {}), // the language switch's "N hidden" (only while it is on)
       },
       classOptions: mode === 'all' ? classOptions(base) : [],
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,

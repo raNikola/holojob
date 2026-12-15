@@ -19,6 +19,7 @@ export const RANKING_OFF = Object.freeze({
   weights: Object.freeze({ adAge: 0, reposts: 0, authUnconfirmed: 0, modeNotStated: 0 }),
   excludeClosed: false,
   percentile: null,
+  hideForeign: false,
 })
 
 const DAY_MS = 86400000

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { composeJobList } from './allAds'
 import { getMutes, mutedKeySet, refreshMutes, subscribe as subscribeMutes } from '../mutes/mutesStore'
-import { recommendedParts, viewTotalOf, windowFor } from './jobListQuery'
+import { foreignHiddenCount, recommendedParts, viewTotalOf, windowFor } from './jobListQuery'
 import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification'
 import { isClosedAd } from './jobHistory'
 import { fitBandCounts, validMinFitScore } from './fitTier'
@@ -281,8 +281,9 @@ export function useJobList({ state, setState, profile, demoMode, pipelineApiAvai
     const min = validMinFitScore(localMinFitScore)
     const matched = matching ? { matching, ...matchCounts(beforeFitView, (row) => !isClosedAd(row)) } : {}
     const recommended = fitViewApplies('recommended', min, matching) ? { recommended: fitViewCut(beforeFitView, 'recommended', min, localCut).length } : {}
-    return { view: fitView, applied: fitViewApplies(fitView, min, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, matchCuts: localRanking?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched, ...recommended } }
-  }, [serverShown, serverList.fitView, serverCounts, fitView, localMinFitScore, localLine, localCut, localRanking, matching, layer, beforeFitView, filteredJobs.length])
+    const foreign = localRanking?.hideForeign === true ? { foreignHidden: recommended.recommended === undefined ? 0 : foreignHiddenCount(localActiveRows, { ranking: localRanking, reference, minFitScore: min, appliedIds }) } : {}
+    return { view: fitView, applied: fitViewApplies(fitView, min, matching), minFitScore: min, line: localLine, percentile: layer?.percentile ?? null, matchCuts: localRanking?.matchCuts ?? DEFAULT_MATCH_CUTS, counts: { ...fitBandCounts(beforeFitView, localLine), shown: filteredJobs.length, all: beforeFitView.length, ...matched, ...recommended, ...foreign } }
+  }, [serverShown, serverList.fitView, serverCounts, fitView, localMinFitScore, localLine, localCut, localRanking, matching, layer, beforeFitView, filteredJobs.length, localActiveRows, reference, appliedIds])
   // The two numbers, kept apart (owner brief 2026-12-09): the whole Active list, and the rows shown after the owner's filters.
   const figures = useMemo(() => {
     if (serverShown && serverCounts?.figures) return serverCounts.figures

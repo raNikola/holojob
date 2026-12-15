@@ -47,7 +47,7 @@ describe('the language switch', () => {
     expect(on.counts.fit.foreignHidden).toBe(1)
     const off = list({ marks: { a: FOREIGN }, hide: false })
     expect(off.ids).toEqual(['a', 'b', 'c'])
-    expect(off.counts.fit.foreignHidden).toBe(0)
+    expect(off.counts.fit.foreignHidden).toBeUndefined() // the count exists only while the switch is on
   })
 
   it('never hides an ad whose language is Unknown or unclear, or one in the profile\'s languages', () => {
