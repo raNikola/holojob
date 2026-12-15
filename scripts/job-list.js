@@ -56,6 +56,7 @@ import { importJobsFromFile, slimJob } from '../src/modules/jobs/jobStorage.js'
 import { isActionable } from '../src/modules/jobs/jobHistory.js'
 import { onListJobs } from '../src/modules/jobs/jobFilters.js'
 import { forgetClearRemoteText } from '../src/modules/jobs/workAuthorization.js'
+import { readScoredTexts, readSlimScored } from './db/scored-slim.js'
 import { SORT_COLUMNS } from '../src/modules/jobs/jobTableModel.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -225,8 +226,10 @@ async function buildIndex({ root, python, spawnFn, revision, previous = null }) 
   if (!held) {
     const answer = JSON.parse(await readAll({ root, python, spawnFn }))
     if (answer?.ok !== true || !Array.isArray(answer.rows)) throw new HttpError(500, 'the list of all ads could not be read')
-    const scored = readScored(root)
+    const slim = readSlimScored(path.join(root, 'data')) // the scored rows from the database without the ad text, or null: then the file, as before
+    const scored = slim ?? readScored(root)
     held = {
+      slim: slim !== null,
       // The rows the browser would store after an import of the scored file; the server holds no `offList` row (plan P5, orphans).
       stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,
       server: answer.rows,
@@ -236,7 +239,9 @@ async function buildIndex({ root, python, spawnFn, revision, previous = null }) 
   }
   return {
     revision,
+    root,
     heavy,
+    slim: held.slim,
     stored: held.stored,
     server: held.server,
     meta: held.meta,
@@ -334,10 +339,25 @@ async function readBody(req, res) {
 // --- the routes ----------------------------------------------------------------------------------------------------------------------------------
 
 /** The answer to a checked request over an index (the route, and the screen tests' stand-in server, use this one function). */
+/** A row as the browser gets it: without the slim index's own hint, and (slim index only) with the ad text read for the ads that need it. */
+function outRow(index, row, texts = null) {
+  if (!index.slim) return row
+  const rest = { ...row }
+  delete rest._clearRemote
+  const text = texts?.get(row.jobId)
+  return text === undefined ? rest : { ...rest, description: text }
+}
+const textsOf = (index, ids) => (index.slim ? readScoredTexts(dataDirOf(index.root), ids) : null)
+const dataDirOf = (root) => path.join(root, 'data')
+const wantsText = (request) => { const term = request.filters?.searchText; return Array.isArray(term) ? term.length > 0 : Boolean(term) } // the Search filter, a list of terms or an older client's one string
+
 export async function listAnswer(index, request, limit, now, activeWindowDays, minFitScore = null, ranking = null) {
   const held = new Set(index.stored.map((row) => row.jobId))
+  // The slim index holds no ad text: the Search filter reads it, so for a request with a search term the texts are read for this request alone.
+  const texts = index.slim && wantsText(request) ? textsOf(index, null) : null
+  const stored = texts ? index.stored.map((row) => (texts.has(row.jobId) ? { ...row, description: texts.get(row.jobId) } : row)) : index.stored
   const result = queryJobList({
-    stored: applyExtraRows(index.stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
+    stored: applyExtraRows(stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
     reference: now, mode: request.mode, filters: request.filters, recent: request.recent, sort: request.sort,
     offset: request.ids || request.countsOnly ? 0 : request.offset, limit: request.ids || request.countsOnly ? 1 : limit, today: request.today ?? undefined, withIds: request.ids,
     withCounts: request.ids || request.countsOnly || request.offset === 0, // a "Show more" page (offset above 0) is rows only: the first page's counts stand
@@ -351,7 +371,7 @@ export async function listAnswer(index, request, limit, now, activeWindowDays, m
   const next = request.offset + result.rows.length
   return {
     ok: true, revision: index.revision, mode: request.mode, offset: request.offset, limit, activeWindowDays, fitView, total: result.total,
-    rows: result.rows.map(slimJob), nextOffset: next < result.total ? next : null, counts: result.counts, meta: index.meta, ...extra,
+    rows: result.rows.map((row) => outRow(index, slimJob(row))), nextOffset: next < result.total ? next : null, counts: result.counts, meta: index.meta, ...extra,
   }
 }
 
@@ -359,7 +379,7 @@ function adAnswer(index, jobId) {
   if (!JOB_ID.test(jobId ?? '')) throw new HttpError(400, 'jobId is not valid')
   const stored = index.stored.find((row) => row.jobId === jobId)
   if (!stored) throw new HttpError(404, 'This ad has no scored row. Its text is in the job history: GET /api/jobs/history/<jobId>.')
-  const [row] = overlayTracking(withServerState([stored], index.jobStateDoc), index.applications.store, index.applications.settings)
+  const [row] = overlayTracking(withServerState([outRow(index, stored, textsOf(index, [jobId]))], index.jobStateDoc), index.applications.store, index.applications.settings)
   return { ok: true, revision: index.revision, row }
 }
 
@@ -373,8 +393,9 @@ function rowsAnswer(index, jobIds) {
   if (new Set(jobIds).size !== jobIds.length) throw new HttpError(400, 'jobIds repeats an id')
   const byId = new Map(index.stored.map((row) => [row.jobId, row]))
   // The ad's text stays (a stored row of a kept or off-list ad has no other copy but the ledger's); the facts and the engine's answer, which are large, do not.
-  const forStorage = (row) => {
-    const rest = { ...row }
+  const texts = textsOf(index, jobIds.filter((id) => byId.has(id)))
+  const forStorage = (stored) => {
+    const rest = { ...outRow(index, stored, texts) }
     delete rest.llmFacts
     delete rest.engineShadow
     delete rest.requirementMarks
@@ -393,7 +414,7 @@ function contextAnswer(index) {
   const best = [...scored].sort((a, b) => b.matchScore - a.matchScore)
   return {
     ok: true, revision: index.revision,
-    topJobs: best.filter((job) => isActionable(job)).slice(0, CONTEXT_TOP_JOBS),
+    topJobs: ((jobs) => { const texts = textsOf(index, jobs.map((job) => job.jobId)); return jobs.map((job) => outRow(index, job, texts)) })(best.filter((job) => isActionable(job)).slice(0, CONTEXT_TOP_JOBS)),
     skillGap: best.slice(0, CONTEXT_SKILL_GAP_JOBS).map((job) => ({ jobId: job.jobId, matchScore: job.matchScore, missingSkills: job.missingSkills ?? [] })),
   }
 }

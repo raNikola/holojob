@@ -41,6 +41,14 @@ function wrapStatement(statement) {
     run: guard((...params) => statement.run(...params)),
     get: guard((...params) => statement.get(...params)),
     all: guard((...params) => statement.all(...params)),
+    // one row at a time, for a read of a large table that must not be held whole
+    * iterate(...params) {
+      try {
+        yield* statement.iterate(...params)
+      } catch (err) {
+        throw mapError(err)
+      }
+    },
   }
 }
 

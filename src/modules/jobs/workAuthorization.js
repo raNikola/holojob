@@ -84,6 +84,15 @@ export function clearRemoteText(description) {
   return found
 }
 
+/** The same answer as `clearRemoteText` without the memo, which holds the text as its key: for a caller that keeps the answer itself (scripts/db/scored-slim.js). */
+export const clearRemoteUncached = (description) => findClearRemote(String(description || ''))
+
+/**
+ * The clear-remote phrase of a row. A row of the server's slim list index carries it as `_clearRemote` (the phrase or null, worked out once from the ad text by
+ * `clearRemoteText`, scripts/db/scored-slim.js) because the index does not hold the ad text; every other row is worked out from its own text. The same function either way.
+ */
+export const clearRemoteOf = (job) => (job?._clearRemote !== undefined ? job._clearRemote : clearRemoteText(job?.description))
+
 function findClearRemote(description) {
   const text = String(description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/\u2019/g, "'").toLowerCase()
   for (const pattern of CLEAR_REMOTE) {
@@ -105,7 +114,7 @@ export const WORK_MODE_UNKNOWN = 'unknown' // the ad's read (`llmFacts`) is not 
  * text say anything. Display and list order only (owner decision 2026-12-01: an ad that does not say is shown "Not stated", never "Remote: No").
  */
 export function workModeStateOf(job) {
-  if (job?.isRemote === true || clearRemoteText(job?.description)) return 'remote'
+  if (job?.isRemote === true || clearRemoteOf(job)) return 'remote'
   const mode = workModeOf(job)
   if (mode === 'remote' || mode === 'hybrid' || mode === 'onsite') return mode
   if (mode) return mode
@@ -129,7 +138,7 @@ function feasibilityOf(job) {
   if (eligibility.b2b === true) return { code: 'remote_feasible', why: 'The ad also accepts B2B or contractor work.' }
   const facts = job?.llmFacts || {}
   if (String(facts.jobCountry || '').toUpperCase() === SERBIA) return { code: 'remote_feasible', why: 'The job is in Serbia.' }
-  if (job?.isRemote === true || workModeOf(job) === 'remote' || clearRemoteText(job?.description)) {
+  if (job?.isRemote === true || workModeOf(job) === 'remote' || clearRemoteOf(job)) {
     const allowed = (Array.isArray(facts.remoteEligibility) ? facts.remoteEligibility : []).map((c) => String(c).trim().toUpperCase()).filter(Boolean)
     if (!allowed.length) return { code: 'remote_feasible', why: 'Remote, and the ad names no country restriction.' }
     if (allowed.some((c) => REMOTE_OPEN.has(c))) return { code: 'remote_feasible', why: `Remote, open to ${allowed.join(', ')}.` }
