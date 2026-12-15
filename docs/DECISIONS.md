@@ -3787,3 +3787,7 @@ Based on `redesign/FREE_MEASUREMENTS.md` section 5. Nothing here blocks an ad or
 - **Owner decisions:** `discovered_jobs.json` stays a derived file (the database is master, the generation handshake stays, a test rebuilds the file from the database); the database snapshot is the regular backup (before schema changes and before a Recalculate), a verified JSON export is for rollback and on demand, with a restore command that verifies; `runs` stays files.
 - **Built (temp data only):** master mode and cutover/rollback for `filtered_ads` and `job_history`, the shadow refresh refusing master stores, Node twins, a test against new direct readers of the frozen files, the Recalculate snapshot and `scripts/restore_snapshot.py`. Details and edge cases: plan section 20.
 - **Technical decisions (Code, owner may veto):** a rollback export uses its own suffix so the stage 1 `.from-db` files are never overwritten; a rollback keeps the frozen file as `.pre-cutover`; the ledger checksum in master mode is `db:<revision>`; the whole-ledger save is a full replace (measured, no diff write).
+
+### SQLite stage 4a: scored and manual jobs in shadow (2026-12-15)
+
+- Built: `scored_jobs` and `manual_jobs` flags (json or shadow). Measured on synthetic data: serving `scored_jobs.json` from SQL in the same shape is no faster than parsing it (250 to 340 ms against 320 to 350 ms for 127 MB), so no reader was wired. The gain needs a slim list index with the ad text read on demand, and the master cutover. Plan section 21.

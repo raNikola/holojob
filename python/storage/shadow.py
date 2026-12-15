@@ -22,7 +22,7 @@ from .tx import tx
 FORMAT = 2  # the layout of the shadow rows (2: history ad text in history_text, posting_key); part of the recorded fingerprint, so a layout change refreshes every store once
 
 # flag name -> porting store
-FLAGS = {"job_history": "history", "discovered_jobs": "discovered", "filtered_ads": "filtered", "runs": "runs"}
+FLAGS = {"job_history": "history", "discovered_jobs": "discovered", "filtered_ads": "filtered", "runs": "runs", "scored_jobs": "scored", "manual_jobs": "manual"}
 
 
 def fingerprint(store: porting.Store, data_dir: Path) -> str | None:
@@ -85,7 +85,8 @@ def refresh(data_dir: Path, flags=None) -> list[dict]:
             store = porting.BY_NAME[FLAGS[flag]]
             started = time.monotonic()
             before = fingerprint(store, data_dir)
-            if before is not None and before == _recorded(conn, store.name):
+            noted = before if before is not None else "absent"  # a store that has no file yet is also something to remember: it is not refilled at every run
+            if noted == _recorded(conn, store.name):
                 results.append({"store": flag, "result": "unchanged"})
                 continue
             doc, problems = store.read(data_dir)
@@ -96,7 +97,7 @@ def refresh(data_dir: Path, flags=None) -> list[dict]:
                 store.clear(conn)
                 if doc is not None:
                     store.insert(conn, doc)
-                _record(conn, store.name, before)
+                _record(conn, store.name, noted)
             if fingerprint(store, data_dir) != before:  # the source moved while it was read: the recorded fingerprint no longer matches, so readers fall back until the next refresh
                 results.append({"store": flag, "result": "changed-while-reading"})
                 continue

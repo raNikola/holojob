@@ -160,3 +160,26 @@ def test_the_slim_read_has_no_ad_text_and_the_stored_posting_key_of_every_entry(
     finally:
         conn.close()
     assert report["ok"], report  # the split and the rebuild round-trip exactly
+
+
+def test_the_scored_and_manual_jobs_are_shadowed_with_their_text_and_facts_split_and_rebuilt_exactly(tmp_path):
+    scored = {"meta": {"generatedAt": "2026-12-15T10:00:00+00:00", "jobCount": 2}, "jobs": [
+        {"jobId": "a", "title": "Product Manager", "company": "Acme", "jobUrl": "https://x/a", "description": "the ad text", "matchScore": 71.5,
+         "llmFacts": {"_fingerprint": "f1", "requirements": [{"text": "r", "id": 1}]}},
+        {"jobId": "b", "title": "Other", "company": "Beta", "jobUrl": "https://x/b", "description": "", "matchScore": 40}]}
+    manual = {"version": 1, "jobs": [{"jobId": "m1", "title": "Mine", "company": "Me", "manualEntry": True, "notes": "owner only"}]}
+    _write(tmp_path / "jobs" / "scored_jobs.json", scored)
+    _write(tmp_path / "jobs" / "manual_jobs.json", manual)
+    for flag in ("scored_jobs", "manual_jobs"):
+        sc.set_backend(tmp_path, flag, "shadow")
+    assert {r["store"]: r["result"] for r in shadow.refresh(tmp_path)} == {"scored_jobs": "refreshed", "manual_jobs": "refreshed"}
+    assert shadow.read_if_fresh(tmp_path, "scored_jobs") == scored and shadow.read_if_fresh(tmp_path, "manual_jobs") == manual
+    conn = connect(sc.database_path(tmp_path), read_only=True)
+    try:
+        assert porting.verify(conn, tmp_path, ["scored", "manual"])["ok"]
+        assert conn.execute("SELECT count(*) FROM job_text").fetchone()[0] == 2 and conn.execute("SELECT count(*) FROM job_facts").fetchone()[0] == 1
+    finally:
+        conn.close()
+    assert {r["result"] for r in shadow.refresh(tmp_path)} == {"unchanged"}
+    _write(tmp_path / "jobs" / "scored_jobs.json", {**scored, "meta": {**scored["meta"], "jobCount": 3}})  # the file moved: the copy is not served
+    assert shadow.read_if_fresh(tmp_path, "scored_jobs") is None and shadow.read_if_fresh(tmp_path, "manual_jobs") == manual
