@@ -9,7 +9,7 @@ import { closeStoreDbs, StorageConfigError, StorageNotReady } from '../../../scr
 import {
   applyImport, loadState, mergeStateFromBackup, patchState, patchStateBatch, previewImport, removeJobStateEntries, stateStamp,
 } from '../../../scripts/job-state-store.js'
-import { ROOT, tempDir } from './helpers.js'
+import { ROOT, runPython, tempDir } from './helpers.js'
 
 afterEach(() => closeStoreDbs())
 
@@ -106,4 +106,18 @@ describe('job state with the table as master', () => {
     await Promise.all(children)
     expect(Object.keys(loadState(root).doc.jobs)).toHaveLength(120)
   }, 60_000)
+
+  it('reads what the Python cutover command moved, and keeps writing to the same table', async () => {
+    const root = jsonRoot()
+    const entry = { jobId: 'job1', status: 'saved', statusAt: '2026-12-01T00:00:00Z', keep: true }
+    fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
+    fs.writeFileSync(jsonFile(root), JSON.stringify({ version: 1, updatedAt: '2026-12-01T00:00:00Z', jobs: { [key(1)]: entry } }))
+    const out = await runPython('import sys; from storage import cutover; print(cutover.cutover(sys.argv[1], "job_state")["rows"])', [path.join(root, 'data')])
+    expect(out.stderr).toBe('')
+    expect(out.stdout.trim()).toBe('1')
+    expect(loadState(root).doc.jobs).toEqual({ [key(1)]: entry })
+    await patchState(root, { key: key(2), jobId: 'job2', patch: { status: 'saved' } }, { now })
+    expect(Object.keys(loadState(root).doc.jobs)).toEqual([key(1), key(2)])
+    expect(JSON.parse(fs.readFileSync(jsonFile(root), 'utf-8')).jobs[key(2)]).toBeUndefined() // the frozen file is not written
+  })
 })

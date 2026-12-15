@@ -106,3 +106,88 @@ def test_separate_processes_cannot_oversubscribe_a_call_cap_without_the_file_loc
     assert answers.count(True) == 3 and answers.count(False) == 5
     assert not (tmp_path / "ai" / ".ledger.lock").exists()  # the ledger no longer takes the file lock
     assert len([r for r in ai_gate.read_ledger() if r["decision"] == "allowed"]) == 3
+
+
+# --- the cutover command ----------------------------------------------------------------------------------------------------------------------
+
+from storage import cutover, job_state_repo  # noqa: E402
+from job_scoring import pipeline_lock  # noqa: E402
+
+STATE = {"version": 1, "updatedAt": "2026-12-01T00:00:00Z", "jobs": {
+    "url:https://a/1": {"jobId": "j1", "status": "saved", "statusAt": "2026-12-01T00:00:00Z", "keep": True},
+    "tcl:t|c|l": {"jobId": "j2", "status": "new", "statusAt": None, "keep": False}}}
+
+
+@pytest.fixture
+def data(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOLOJOB_PIPELINE_LOCK", str(tmp_path / "jobs" / ".pipeline.lock"))
+    (tmp_path / "jobs").mkdir()
+    (tmp_path / "jobs" / "job-state.json").write_text(json.dumps(STATE, indent=2))
+    return tmp_path
+
+
+def test_cutover_moves_job_state_leaves_the_json_alone_and_the_reader_follows_the_flag(data):
+    file = data / "jobs" / "job-state.json"
+    before = file.read_bytes()
+    report = cutover.cutover(data, "job_state")
+    assert report["flag"] == "sqlite" and report["rows"] == 2 and report["snapshot"] is None  # a brand-new database needs no snapshot
+    assert file.read_bytes() == before
+    assert sc.backend(data, "job_state") == "sqlite" and job_state_repo.load(data) == STATE
+    with pytest.raises(cutover.CutoverRefused, match="already master"):  # a second run would throw away what was written since
+        cutover.cutover(data, "job_state")
+
+
+def test_the_next_store_is_snapshotted_first_and_both_stay_consistent(data, tmp_path, monkeypatch):
+    permissive_ai_budget(tmp_path, monkeypatch)
+    _use_gate()
+    cutover.cutover(data, "job_state")
+    report = cutover.cutover(data, "ai_ledger")
+    assert report["snapshot"].startswith("cutover-") and report["rows"] == 4
+    assert len(ai_gate.read_ledger()) == 4 and job_state_repo.load(data) == STATE
+
+
+def test_a_run_in_progress_refuses_the_cutover_and_changes_nothing(data):
+    held = pipeline_lock.acquire(path=data / "jobs" / ".pipeline.lock")
+    try:
+        with pytest.raises(cutover.CutoverRefused, match="run is in progress"):
+            cutover.cutover(data, "job_state")
+    finally:
+        held.release()
+    assert sc.backend(data, "job_state") == "json" and not (data / "db").exists()
+
+
+def test_a_source_that_changes_during_the_cutover_puts_the_flag_back(data, monkeypatch):
+    seen = iter(["one", "two"])
+    monkeypatch.setattr(cutover, "_fingerprint", lambda store, d: next(seen))
+    with pytest.raises(cutover.CutoverRefused, match="changed during the cutover"):
+        cutover.cutover(data, "job_state")
+    assert sc.backend(data, "job_state") == "json"
+
+
+def test_a_failed_verification_rolls_the_import_back(data, monkeypatch):
+    store = cutover.STORES["job_state"][0]
+    real = store.insert
+    monkeypatch.setattr(store, "insert", lambda conn, doc: real(conn, {**doc, "jobs": {k: v for k, v in list(doc["jobs"].items())[:1]}}))
+    with pytest.raises(cutover.CutoverRefused, match="verification failed"):
+        cutover.cutover(data, "job_state")
+    conn = sc.open_store_db(data)
+    try:
+        assert conn.execute("SELECT count(*) FROM job_state").fetchone()[0] == 0
+    finally:
+        conn.close()
+    assert sc.backend(data, "job_state") == "json"
+
+
+def test_a_missing_source_file_refuses_unless_the_store_is_allowed_to_be_empty(data):
+    (data / "jobs" / "job-state.json").unlink()
+    with pytest.raises(cutover.CutoverRefused, match="nothing to verify against"):
+        cutover.cutover(data, "job_state")
+    assert cutover.cutover(data, "job_state", allow_missing=True)["rows"] == 0
+
+
+def test_rollback_check_exports_and_verifies_but_flips_nothing(data):
+    cutover.cutover(data, "job_state")
+    out = cutover.rollback_check(data, "job_state")
+    assert out["verified"]["ok"] and (data / "jobs" / "job-state.json.from-db").exists()
+    assert sc.backend(data, "job_state") == "sqlite"
+    assert json.loads((data / "jobs" / "job-state.json.from-db").read_text()) == STATE

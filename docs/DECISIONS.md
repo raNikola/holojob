@@ -3762,3 +3762,10 @@ Based on `redesign/FREE_MEASUREMENTS.md` section 5. Nothing here blocks an ad or
 - **Own technical choices:** migration `0002_store_docs` (non-row parts of a file kept as JSON so it can be rebuilt exactly); job-state entries of an unexpected shape and malformed ledger lines refuse the import instead of being repaired; the run `.events.jsonl` files, `paid_answers` (stage 5) and the application store (stage 6) are not imported; `verify_snapshot` opens a snapshot as a plain copy.
 - **Open (plan leaves it undefined):** where the last pipeline run and the Re-scrape records live relative to `runs`; whether row key order must survive an export (today: canonical equality only).
 - **Standing rule 6** (plan phases run back to back, with stop conditions a to f) added to `.claude/rules/standing-rules.md`.
+
+### SQLite stage 2: job state and AI ledger behind a flag (2026-12-15)
+
+- **Built, nothing cut over** (plan section 16): `data/config/storage.json` decides per store; default json; a flag that cannot be honoured fails closed. The ledger (Python gate) and the job state (Node store) work on the tables when the flag says sqlite; the ledger no longer needs `.ledger.lock`, the job state no longer needs the process-local lock.
+- **Cutover is one owner command** (`scripts/store_cutover.py`), under the pipeline lock, import and verify in one transaction, flag, re-check of the source; refused if the store is already master.
+- **Own technical choices:** `stateStamp` names the Jobs list cache from the table; `sha256` of the job state is a canonical-document hash in table mode; the whole ledger is still read per decision (a month-only read is not done: it would trust every old timestamp format); measurement one-offs keep reading the file.
+- **Open decision:** what the JSON readers find after a rollback (plan section 16). Owner's yes needed.

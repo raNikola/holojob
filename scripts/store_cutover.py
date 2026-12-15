@@ -1,0 +1,61 @@
+"""Owner-run cutover of one store to the database (docs/redesign/SQLITE_MIGRATION_PLAN.md section 7). Counts and hashes only.
+
+    HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/store_cutover.py cutover job_state --confirm
+    ... store_cutover.py rollback-check job_state          # writes <file>.from-db and verifies it; flips nothing
+    ... store_cutover.py flag job_state json|sqlite         # the bare flag (storage.json)
+
+Stop the server first (a request in flight is not protected), and let any run finish: the pipeline lock is taken. Without --confirm `cutover` only says what it would do.
+"""
+
+import argparse
+import json
+import os
+import resource
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "python"))
+
+from storage import cutover, storage_config  # noqa: E402
+
+START = time.monotonic()
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", choices=("cutover", "rollback-check", "flag"))
+    p.add_argument("store", choices=sorted(cutover.STORES))
+    p.add_argument("value", nargs="?", choices=("json", "sqlite"))
+    p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data"))
+    p.add_argument("--confirm", action="store_true")
+    p.add_argument("--allow-missing", action="store_true", help="the store's file may be absent (the store is really empty)")
+    a = p.parse_args(argv)
+    print(f"data dir: {a.data_dir.resolve()}", file=sys.stderr)
+    try:
+        if a.command == "cutover":
+            if not a.confirm:
+                print(json.dumps({"would": f"cutover {a.store}", "flag_now": storage_config.backend(a.data_dir, a.store), "needs": "--confirm, server stopped, no run in progress"}))
+                return 0
+            report = cutover.cutover(a.data_dir, a.store, allow_missing=a.allow_missing)
+        elif a.command == "rollback-check":
+            report = cutover.rollback_check(a.data_dir, a.store)
+        else:
+            if a.value is None or not a.confirm:
+                print("flag needs a value (json|sqlite) and --confirm", file=sys.stderr)
+                return 2
+            storage_config.set_backend(a.data_dir, a.store, a.value)
+            report = {"store": a.store, "flag": a.value}
+    except (cutover.CutoverRefused, storage_config.StorageConfigError) as err:
+        print(f"refused: {err}", file=sys.stderr)
+        return 1
+    report["wall_seconds"] = round(time.monotonic() - START, 2)
+    report["peak_rss_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+    print(json.dumps(report, indent=2, default=str))
+    ok = report.get("verified", {"ok": True}).get("ok", True) if isinstance(report.get("verified", {}), dict) else True
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

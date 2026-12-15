@@ -507,10 +507,11 @@ def compare(store: Store, source_doc: dict, db_doc: dict) -> dict:
             "source_checksum": a["checksum"], "db_checksum": b["checksum"], "source_sums": a["sums"], "db_sums": b["sums"]}
 
 
-def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source", allow_missing=()) -> dict:
+def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source", allow_missing=(), allow_nothing: bool = False) -> dict:
     """The database against the JSON files (`files_from="source"`) or against the `.from-db` export (`"export"`, the rollback check).
     Also PRAGMA integrity_check and foreign_key_check. A selected store whose file is absent FAILS (a verifier that passes on nothing proves nothing),
-    unless it is named in `allow_missing`, and then it must have no rows in the database. If no selected store has a file, the whole check fails."""
+    unless it is named in `allow_missing`, and then it must have no rows in the database. If no selected store has a file, the whole check fails
+    (unless `allow_nothing`, which a cutover of a store that is really empty sets knowingly)."""
     results = []
     with_file = 0
     for store in select(stores):
@@ -532,9 +533,9 @@ def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source", all
         results.append(compare(store, doc, db_doc))
     integrity = [r[0] for r in conn.execute("PRAGMA integrity_check")]
     fk = [tuple(r) for r in conn.execute("PRAGMA foreign_key_check")]
-    ok = all(r["ok"] for r in results) and integrity == ["ok"] and not fk and with_file > 0
+    ok = all(r["ok"] for r in results) and integrity == ["ok"] and not fk and (with_file > 0 or allow_nothing)
     report = {"ok": ok, "data_dir": str(Path(data_dir).resolve()), "stores": results, "integrity_check": integrity, "foreign_key_violations": len(fk)}
-    if with_file == 0:
+    if with_file == 0 and not allow_nothing:
         report["problem"] = "no store file was found under the data dir: nothing was verified"
     return report
 

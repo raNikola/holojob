@@ -1,0 +1,115 @@
+"""Cutover of one store to the database (SQLITE_MIGRATION_PLAN section 7, steps 4 and 5). Owner-run: `scripts/store_cutover.py`.
+
+cutover: pipeline lock taken (a run in progress refuses) -> source file(s) fingerprinted -> database opened (a brand-new one is created; an existing
+one is snapshotted first) -> in ONE write transaction the store's tables are emptied, imported afresh from the JSON and verified (a failed verification
+rolls the transaction back, nothing changed) -> the flag is set -> the fingerprint is taken again: if a writer changed the source meanwhile the flag is
+put back and the cutover reports failure -> the master store is read back through its own reader. The JSON files are never modified.
+
+Refused when the store is already master: re-importing the frozen JSON would discard everything written since.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+
+from job_scoring import pipeline_lock
+
+from . import porting, storage_config
+from .connect import connect
+from .snapshot import create_snapshot
+from .tx import tx
+
+# store flag name -> (porting store, tables to empty, store_docs name or None)
+STORES = {
+    "job_state": (porting.BY_NAME["job_state"], ("job_state",), "job_state"),
+    "ai_ledger": (porting.BY_NAME["ledger"], ("ai_ledger",), None),
+}
+
+
+class CutoverRefused(Exception):
+    pass
+
+
+def _fingerprint(store: porting.Store, data_dir: Path) -> str:
+    path = store.source_path(data_dir)
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "absent"
+
+
+def lock_file(data_dir: Path) -> Path:
+    return Path(os.environ.get("HOLOJOB_PIPELINE_LOCK") or Path(data_dir) / "jobs" / ".pipeline.lock")
+
+
+def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
+    data_dir = Path(data_dir)
+    if name not in STORES:
+        raise CutoverRefused(f"unknown store: {name}")
+    store, tables, docs_name = STORES[name]
+    if storage_config.backend(data_dir, name) == "sqlite":
+        raise CutoverRefused(f"{name} is already master in the database; a second cutover would replace it with the frozen JSON")
+    lock = pipeline_lock.acquire(path=lock_file(data_dir))
+    if lock is None:
+        raise CutoverRefused(pipeline_lock.BUSY_MESSAGE)
+    try:
+        before = _fingerprint(store, data_dir)
+        doc, problems = store.read(data_dir)
+        if problems:
+            raise CutoverRefused("the source does not fit: " + "; ".join(problems[:10]))
+        if doc is None and not allow_missing:
+            raise CutoverRefused(f"no {store.name} file under {data_dir}: nothing to verify against (check the data dir; --allow-missing for a store that is really empty)")
+        db_file = storage_config.database_path(data_dir)
+        existed = db_file.exists()
+        conn = connect(db_file)  # a new file is migrated; an existing out-of-date one is snapshotted first by connect()
+        try:
+            snapshot = create_snapshot(conn, db_file.parent / "snapshots", "cutover") if existed else None
+            with tx(conn, "write"):
+                for table in tables:
+                    conn.execute(f"DELETE FROM {table}")
+                if docs_name:
+                    conn.execute("DELETE FROM store_docs WHERE store = ?", (docs_name,))
+                if doc is not None:
+                    store.insert(conn, doc)
+                result = porting.verify(conn, data_dir, [store.name], allow_missing=[store.name] if allow_missing else (), allow_nothing=allow_missing)
+                if not result["stores"] or not result["stores"][0]["ok"]:
+                    raise CutoverRefused("verification failed; nothing was changed: " + str(result["stores"]))
+            integrity = [r[0] for r in conn.execute("PRAGMA integrity_check")]
+            if integrity != ["ok"]:
+                raise CutoverRefused("integrity_check is not ok after the import")
+        finally:
+            conn.close()
+        storage_config.set_backend(data_dir, name, "sqlite")
+        after = _fingerprint(store, data_dir)
+        if after != before:
+            storage_config.set_backend(data_dir, name, "json")
+            raise CutoverRefused("the source changed during the cutover (a writer was running): the flag was put back to json; stop the server and try again")
+        check = porting.verify(connect(db_file, read_only=True), data_dir, [store.name], allow_missing=[store.name] if allow_missing else (), allow_nothing=allow_missing)
+        if not check["ok"]:
+            storage_config.set_backend(data_dir, name, "json")
+            raise CutoverRefused("verification after the flag failed: the flag was put back to json")
+        return {"store": name, "rows": result["stores"][0].get("db_rows"), "checksum": result["stores"][0].get("db_checksum"),
+                "snapshot": snapshot["path"].name if snapshot else None, "flag": "sqlite", "data_dir": str(data_dir.resolve())}
+    finally:
+        lock.release()
+
+
+def rollback_check(data_dir: Path, name: str) -> dict:
+    """Step 5, first half: write the store's JSON from the database as `.from-db` files (never over the originals) and verify them. Does NOT flip
+    the flag and does not move any file: what happens after a passing check (which file the JSON reader finds) is an open decision of the plan."""
+    data_dir = Path(data_dir)
+    if name not in STORES:
+        raise CutoverRefused(f"unknown store: {name}")
+    store = STORES[name][0]
+    if storage_config.backend(data_dir, name) != "sqlite":
+        raise CutoverRefused(f"{name} is not master in the database; nothing to roll back")
+    lock = pipeline_lock.acquire(path=lock_file(data_dir))
+    if lock is None:
+        raise CutoverRefused(pipeline_lock.BUSY_MESSAGE)
+    try:
+        conn = connect(storage_config.database_path(data_dir), read_only=True)
+        try:
+            return porting.export_all(conn, data_dir, [store.name])
+        finally:
+            conn.close()
+    finally:
+        lock.release()
