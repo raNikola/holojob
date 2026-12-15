@@ -22,6 +22,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
+import { BusyError } from './db/driver.js'
 import { tx } from './db/tx.js'
 import { openStoreDb, storageBackend } from './db/storage.js'
 import { readRawBody, MAX_LARGE_BODY_BYTES } from './read-body.js'
@@ -67,8 +68,30 @@ const dataDirOf = (root) => path.join(root, 'data')
 const useDb = (root) => storageBackend(dataDirOf(root), 'job_state') === 'sqlite'
 
 const locks = new Map()
+const WRITE_WAIT_MS = 20000 // how long a write waits for another process's write before it answers 503 `busy`
+const WRITE_RETRY_PAUSE_MS = 50
+
+/**
+ * A write transaction that never parks the event loop for long (owner decision 2026-12-15, B; numbers in the migration plan, section 22). The Node connection waits at most
+ * NODE_BUSY_TIMEOUT_MS (scripts/db/storage.js) for the lock; when another process (a Python write of the history ledger) still holds it, the wait goes on in async pauses between
+ * attempts, so health, the list and every other request keep being served. After WRITE_WAIT_MS the answer is a controlled 503, not a hang. `fn` runs once, only after the lock is held.
+ */
+async function writeWhenFree(db, fn) {
+  const deadline = Date.now() + WRITE_WAIT_MS
+  for (;;) {
+    let started = false
+    try {
+      return tx(db, 'write', () => { started = true; return fn() }, { retries: 0 })
+    } catch (err) {
+      if (started || !(err instanceof BusyError)) throw err
+      if (Date.now() >= deadline) throw new StateError(503, 'The database is busy with another write. Try again in a moment.', { code: 'busy' })
+      await new Promise((resolve) => setTimeout(resolve, WRITE_RETRY_PAUSE_MS))
+    }
+  }
+}
+
 function withLock(root, fn) {
-  if (useDb(root)) return Promise.resolve().then(() => tx(openStoreDb(dataDirOf(root)), 'write', () => fn()))
+  if (useDb(root)) return Promise.resolve().then(() => writeWhenFree(openStoreDb(dataDirOf(root)), fn)) // a missing database rejects, it never throws here
   const key = statePaths(root).file
   const run = (locks.get(key) ?? Promise.resolve()).then(fn)
   locks.set(key, run.catch(() => {}))

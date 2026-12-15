@@ -57,6 +57,9 @@ export function storageBackend(dataDir, store) {
   return readConfig(dataDir)[store] ?? 'json'
 }
 
+/** The Node server's connection waits this long for a lock, then the caller pauses asynchronously and tries again (job-state-store.js `writeWhenFree`): a sync wait parks the whole event loop. Python keeps the 30 s default. */
+export const NODE_BUSY_TIMEOUT_MS = 100
+
 const open = new Map()
 
 /** The master database, opened once per data folder. It must exist and be current: Node never migrates (single migration owner). */
@@ -65,7 +68,7 @@ export function openStoreDb(dataDir) {
   const cached = open.get(file)
   if (cached) return cached
   if (!fs.existsSync(file)) throw new StorageNotReady('storage.json says sqlite but data/db/holojob.db does not exist')
-  const db = connect(file, { migrate: false })
+  const db = connect(file, { migrate: false, busyTimeoutMs: NODE_BUSY_TIMEOUT_MS })
   try {
     if (pendingVersions(db, loadMigrations()).length > 0) throw new StorageNotReady('the database schema is older than this code: run scripts/migrate_sqlite.py')
   } catch (err) {
