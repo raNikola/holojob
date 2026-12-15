@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { replaceFileAtomic } from '../../scripts/atomic-file.js'
 import { saveProfileToDisk } from '../../scripts/save-profile.js'
-import { isRealData } from './setup/realDataGuard.js'
+import { expectRefusals, forgetRefusals, isRealData, withoutGuard } from './setup/realDataGuard.js'
 
 const REAL_DATA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../data')
 const PROBE = path.join(REAL_DATA, 'profile', '__guard_probe__.json')
@@ -14,9 +14,11 @@ const PROBE_DIR = path.join(REAL_DATA, '__guard_probe_dir__')
 
 // If the guard ever fails, these tests must not leave a stray file in the real data/ folder behind. The cleanup cannot use fs (the guard
 // refuses it, which is the point), so it uses rm; it only runs for a probe that exists, and then the test has already failed.
+const exists = (target) => withoutGuard(() => fs.existsSync(target))
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const target of [PROBE, PROBE_DIR]) if (fs.existsSync(target)) execFileSync('rm', ['-rf', target])
+  forgetRefusals() // this file provokes refusals on purpose; the guard's own afterEach would count them as a test reaching the real folder
+  for (const target of [PROBE, PROBE_DIR]) if (exists(target)) execFileSync('rm', ['-rf', target])
 })
 
 describe('no test can change the real data/ folder', () => {
@@ -41,8 +43,8 @@ describe('no test can change the real data/ folder', () => {
       symlinkSync: () => fs.symlinkSync(source, PROBE),
     }
     for (const [name, attempt] of Object.entries(attempts)) expect(attempt, name).toThrow(/under the real data\/ folder/)
-    expect(fs.existsSync(PROBE)).toBe(false)
-    expect(fs.existsSync(PROBE_DIR)).toBe(false)
+    expect(exists(PROBE)).toBe(false)
+    expect(exists(PROBE_DIR)).toBe(false)
   })
 
   it('refuses the promise and callback forms, and a relative path or a URL that resolves there', async () => {
@@ -52,7 +54,7 @@ describe('no test can change the real data/ folder', () => {
     expect(() => fs.writeFileSync(path.relative(process.cwd(), PROBE), 'x')).toThrow(/real data/)
     expect(() => fs.writeFileSync(path.join(REAL_DATA, 'profile', '..', 'profile', '__guard_probe__.json'), 'x')).toThrow(/real data/)
     expect(() => fs.writeFileSync(new URL(`file://${PROBE}`), 'x')).toThrow(/real data/)
-    expect(fs.existsSync(PROBE)).toBe(false)
+    expect(exists(PROBE)).toBe(false)
   })
 
   it('names the path relative to the repo and never anything else', () => {
@@ -62,9 +64,40 @@ describe('no test can change the real data/ folder', () => {
     expect(message).not.toContain('CANARY')
   })
 
-  it('reading is not blocked, and neither is a temp directory or a folder that only starts with "data"', () => {
+  it('refuses every way of reading, listing or looking there too, except the tracked synthetic examples', async () => {
+    const profile = path.join(REAL_DATA, 'profile', 'candidate-profile.json')
+    const attempts = {
+      readFileSync: () => fs.readFileSync(profile),
+      readdirSync: () => fs.readdirSync(path.join(REAL_DATA, 'jobs')),
+      statSync: () => fs.statSync(profile),
+      lstatSync: () => fs.lstatSync(profile),
+      existsSync: () => fs.existsSync(PROBE),
+      accessSync: () => fs.accessSync(profile),
+      createReadStream: () => fs.createReadStream(profile),
+      openSync_r: () => fs.openSync(profile, 'r'),
+      opendirSync: () => fs.opendirSync(path.join(REAL_DATA, 'jobs')),
+      copyFileSync_source: () => fs.copyFileSync(profile, path.join(os.tmpdir(), 'never-written.json')),
+      relative: () => fs.readFileSync(path.relative(process.cwd(), profile)),
+      production: () => fs.readFileSync('/srv/holojob/data/jobs/scored_jobs.json'),
+    }
+    for (const [name, attempt] of Object.entries(attempts)) expect(attempt, name).toThrow(/under the real data\/ folder/)
+    await expect(fs.promises.readFile(profile)).rejects.toThrow(/real data/)
+    await expect(fs.promises.readdir(path.join(REAL_DATA, 'jobs'))).rejects.toThrow(/real data/)
+    expect(fs.readFileSync(path.join(REAL_DATA, 'examples', 'candidate-profile.example.json'), 'utf8')).toContain('basicProfile')
+    expect(fs.readdirSync(path.join(REAL_DATA, 'examples')).length).toBeGreaterThan(0)
+    expect(() => fs.writeFileSync(path.join(REAL_DATA, 'examples', 'candidate-profile.example.json'), 'x')).toThrow(/real data/) // read-only even there
+  })
+
+  it('records every refusal, so code that swallows the exception still fails its test', () => {
+    const seen = expectRefusals(() => {
+      try { fs.readFileSync(path.join(REAL_DATA, 'profile', 'candidate-profile.json')) } catch { /* what the product code does in many places */ }
+      try { fs.writeFileSync(PROBE, 'x') } catch { /* swallowed */ }
+    })
+    expect(seen).toEqual(['fs.readFileSync data/profile/candidate-profile.json', 'fs.writeFileSync data/profile/__guard_probe__.json'])
+  })
+
+  it('a temp directory, or a folder that only starts with "data", is not the real data/', () => {
     expect(() => fs.readFileSync(path.join(REAL_DATA, '..', 'package.json'))).not.toThrow()
-    expect(() => fs.existsSync(PROBE)).not.toThrow()
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-ok-'))
     fs.writeFileSync(path.join(tmp, 'a.json'), '{}')
     replaceFileAtomic(path.join(tmp, 'b.json'), '{}')
@@ -72,6 +105,30 @@ describe('no test can change the real data/ folder', () => {
     expect(isRealData(path.join(os.tmpdir(), 'data', 'x'))).toBe(false)
     expect(isRealData(5)).toBe(false)
     expect(isRealData(REAL_DATA)).toBe(true)
+    expect(isRealData('/srv/holojob/data/jobs')).toBe(true)
+  })
+
+  it('every test has its own empty data folder (HOLOJOB_DATA_DIR) that is not the real one', () => {
+    const own = process.env.HOLOJOB_DATA_DIR
+    expect(own).toBeTruthy()
+    expect(isRealData(own)).toBe(false)
+    expect(fs.readdirSync(own).sort()).toEqual(['ai', 'analytics', 'applications', 'cache', 'config', 'intelligence', 'jobs', 'profile'])
+    expect(fs.readdirSync(path.join(own, 'jobs'))).toEqual([])
+    expect(process.env.HOLOJOB_CONFIG_DIR).toBe(path.join(own, 'config'))
+    fs.writeFileSync(path.join(own, 'jobs', 'x.json'), '{}') // writable, and gone with the test
+  })
+
+  it('a folder of one test is gone and not the next test\'s', () => {
+    expect(fs.existsSync(path.join(process.env.HOLOJOB_DATA_DIR, 'jobs', 'x.json'))).toBe(false)
+  })
+
+  it('a Python process the test starts is guarded too', () => {
+    const python = [path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), '.venv/bin/python'), '/usr/bin/python3'].find((p) => withoutGuard(() => fs.existsSync(p)))
+    if (!python) return
+    const code = `open(${JSON.stringify(path.join(REAL_DATA, 'profile', 'candidate-profile.json'))})`
+    const done = spawnSync(python, ['-c', code], { encoding: 'utf8', env: process.env })
+    expect(done.status).not.toBe(0)
+    expect(done.stderr).toContain('real data folder')
   })
 
   it('the 2026-11-09 incident cannot happen again: a mocked write plus the atomic rename does not reach the real profile', () => {
@@ -79,8 +136,8 @@ describe('no test can change the real data/ folder', () => {
     vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {})
     vi.spyOn(fs, 'mkdirSync').mockImplementation(() => {})
     expect(() => replaceFileAtomic(PROBE, '{"a":1}', { mode: 0o600 })).toThrow(/real data/)
-    expect(() => saveProfileToDisk({ basicProfile: {} })).toThrow(/real data/) // the default path is the real profile mirror
-    expect(fs.existsSync(PROBE)).toBe(false)
+    expect(() => saveProfileToDisk({ basicProfile: {} })).toThrow(/real data|backup before writing/) // the default path is the real profile mirror: refused (now already at the backup's read)
+    expect(exists(PROBE)).toBe(false)
   })
 })
 
@@ -92,7 +149,7 @@ describe('the guard also covers modules that use named imports from node:fs', ()
     expect(() => writeNamed(PROBE)).toThrow(/real data/)
     expect(() => renameNamed(path.join(tmp, 's.txt'), PROBE)).toThrow(/real data/)
     await expect(writeNamedPromise(PROBE)).rejects.toThrow(/real data/)
-    expect(fs.existsSync(PROBE)).toBe(false)
+    expect(exists(PROBE)).toBe(false)
     writeNamed(path.join(tmp, 'ok.txt')) // a temp path still works
     expect(fs.existsSync(path.join(tmp, 'ok.txt'))).toBe(true)
   })

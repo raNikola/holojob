@@ -26,9 +26,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { knownContactIdentity } from './application-store.js'
+import { dataPath } from './data-dir.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const PROFILE_PATH = path.join(ROOT, 'data/profile/candidate-profile.json')
+const profilePath = () => dataPath('profile', 'candidate-profile.json')
 
 export class RedactionError extends Error {}
 
@@ -55,7 +56,7 @@ export function setIdentitySource(fn) {
 }
 
 /** The owner's identifiers from data/profile/candidate-profile.json. Missing file = none; unreadable file throws. */
-export function readOwnerIdentity(file = PROFILE_PATH) {
+export function readOwnerIdentity(file = profilePath()) {
   if (!fs.existsSync(file)) return emptyIdentity()
   let profile
   try {

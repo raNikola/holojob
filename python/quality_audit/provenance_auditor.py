@@ -46,6 +46,13 @@ def _known_companies(profile: dict, intelligence: dict) -> set[str]:
     return known
 
 
+def _same_company(claim: str, known: str) -> bool:
+    """One name holds the other as whole words ("acme" in "acme corp"), never as a piece of a word ("zed" in "zeditor")."""
+    if not claim or not known:
+        return False
+    return bool(re.search(rf"(?<!\w){re.escape(known)}(?!\w)", claim) or re.search(rf"(?<!\w){re.escape(claim)}(?!\w)", known))
+
+
 def _certification_names(profile: dict) -> set[str]:
     """The profile's own certification list: such a name is a certification even without the word "certified"."""
     parsed = (profile.get("resume") or {}).get("parsedData") or {}
@@ -98,7 +105,7 @@ def audit_provenance(
     for match in COMPANY_RE.finditer(content):
         company = match.group(1).strip()
         cl = company.lower()
-        if cl and not any(cl in k or k in cl for k in known_companies):
+        if cl and not any(_same_company(cl, k) for k in known_companies):
             if len(company) > 3 and company not in ("HR", "IT"):
                 issues.append(f"Unknown company reference: {company}")
                 severe.append(f"Unknown company: {company}")

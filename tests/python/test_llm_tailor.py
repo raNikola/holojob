@@ -123,6 +123,8 @@ class Cli:
         self.reply = json.dumps(good_output())
         self.stdout = None  # the raw envelope, when a test wants a broken one
         self.raises = None
+        self.returncode = 0
+        self.stderr = ""
 
     def __call__(self, args, *rest, **kwargs):
         assert args[0] == "claude", args
@@ -130,7 +132,7 @@ class Cli:
         if self.raises:
             raise self.raises
         stdout = self.stdout if self.stdout is not None else json.dumps({"result": self.reply})
-        return SimpleNamespace(stdout=stdout, stderr="", returncode=0)
+        return SimpleNamespace(stdout=stdout, stderr=self.stderr, returncode=self.returncode)
 
     @property
     def prompt(self):
@@ -649,6 +651,45 @@ def test_a_malformed_draft_does_not_stop_a_bulk_run_or_lose_other_jobs(allowed, 
     assert {k: v["contentEngine"] for k, v in saved.items()} == {
         "job-1": "claude-code", "job-2": "rule-based", "job-3": "claude-code"}
     assert any("skills must be a list" in issue for issue in saved["job-2"]["llmIssues"])
+
+
+def test_a_cli_that_exits_non_zero_with_nothing_to_say_is_a_failure_not_an_empty_answer(allowed):
+    """TECH_DEBT TD-08: `_call` never read the exit code, so a crash with empty output counted as a finished, empty answer."""
+    allowed.stdout = ""
+    allowed.returncode = 137
+    allowed.stderr = "Killed. mail me at owner@example.com"
+    text, err = claude_code.complete("hello")
+    assert text is None and "137" in err
+    assert "owner@example.com" not in err, "provider text is redacted before it reaches an error"
+    assert not any(r.get("ok") for r in ai_gate.read_ledger() if r.get("type") == "call"), "the ledger does not record a finished call"
+
+
+def test_a_non_zero_exit_that_still_carries_a_result_keeps_it(allowed):
+    allowed.returncode = 1
+    allowed.stdout = json.dumps({"result": "partial but real"})
+    assert claude_code.complete("hello") == ("partial but real", "")
+
+
+def test_a_failure_outside_the_draft_in_one_job_keeps_the_documents_of_the_others(allowed, tmp_path, monkeypatch, capsys):
+    """TECH_DEBT TD-08: an error in job 2 outside the draft (not a malformed draft) used to end the whole run, so the assets of job 1 were never saved."""
+    prof, intel, scored = tmp_path / "p.json", tmp_path / "i.json", tmp_path / "s.json"
+    prof.write_text(json.dumps(profile()), encoding="utf-8")
+    intel.write_text(json.dumps(intelligence()), encoding="utf-8")
+    scored.write_text(json.dumps({"jobs": [{**JOB, "jobId": f"job-{n}"} for n in (1, 2, 3)]}), encoding="utf-8")
+    allowed.reply = json.dumps(good_output())
+    real = run_tailor.tailor_job
+
+    def tailor_job(job, *args, **kwargs):
+        if job["jobId"] == "job-2":
+            raise OSError("disk full")
+        return real(job, *args, **kwargs)
+
+    monkeypatch.setattr(run_tailor, "tailor_job", tailor_job)
+    monkeypatch.setattr("sys.argv", ["run_tailor.py", "--job-ids", "job-1,job-2,job-3", "--profile", str(prof),
+                                     "--intelligence", str(intel), "--scored", str(scored), "--confirm"])
+    assert run_tailor.main() == 1, "the run still says that one job failed"
+    saved = {j["jobId"]: j.get("tailoredAssets") for j in json.loads(scored.read_text(encoding="utf-8"))["jobs"]}
+    assert saved["job-1"] and saved["job-3"] and not saved["job-2"]
 
 
 def test_bullets_given_as_a_string_are_not_written_one_letter_per_line(allowed, tmp_path):

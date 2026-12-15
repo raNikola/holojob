@@ -142,6 +142,21 @@ export function viewport(wide = true) {
 
 export const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
 
+/**
+ * Wait until `check()` is truthy (and return it). `settle()` is 30 ms of waiting, which is a guess about how long the server and the
+ * render take: it holds on an idle machine and fails on a loaded one (rowActionsReal, 2026-12-15). A test that needs something to be
+ * on the screen or on disk waits for that, with a long limit that only a real hang reaches.
+ */
+export async function until(check, { ms = 30000, what = 'the condition' } = {}) {
+  const end = Date.now() + ms
+  for (;;) {
+    const value = check()
+    if (value) return value
+    if (Date.now() > end) throw new Error(`timed out waiting for ${typeof what === 'function' ? what() : what}`)
+    await settle()
+  }
+}
+
 /** A fresh mount of `file`'s default export under the profile provider, with `stored` in the browser. Modules are new each time, as after a page load. */
 // showNotOnBoard is on by default here: these tests use absent and closed rows as ordinary rows; the default-off behaviour has its own tests.
 export async function mountScreen({ stored = [], file = '../../../src/components/jobs/JobDiscoveryScreen.jsx', props = {}, keepStorage = false, filters = {}, server = true } = {}) {

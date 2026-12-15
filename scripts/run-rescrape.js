@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { dataPath } from './data-dir.js'
 import { writeIntelligenceFile } from './save-intelligence.js'
 import { writeProfileFile } from './save-profile.js'
 import { maskSecrets } from './secret-mask.js'
@@ -20,9 +21,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 const VENV_PYTHON = path.join(ROOT, '.venv/bin/python')
 const SCRIPT = path.join(ROOT, 'python/run_rescrape.py')
-const INTELLIGENCE_PATH = path.join(ROOT, 'data/intelligence/candidate-intelligence.json')
-const JOBS_PATH = path.join(ROOT, 'data/jobs/discovered_jobs.json')
-const SCORED_PATH = path.join(ROOT, 'data/jobs/scored_jobs.json')
+const INTELLIGENCE_PATH = () => dataPath('intelligence', 'candidate-intelligence.json')
+const JOBS_PATH = () => dataPath('jobs', 'discovered_jobs.json')
+const SCORED_PATH = () => dataPath('jobs', 'scored_jobs.json')
 
 const EXIT_LOCKED = 75
 const RECORD_NAME = /^\d{8}T\d{6}Z-([^/]+)\.json$/
@@ -44,7 +45,7 @@ export function runHttpStatus(result) {
 }
 
 function runsDir() {
-  return path.join(process.env.HOLOJOB_ANALYTICS_DIR || path.join(ROOT, 'data/analytics'), 'runs')
+  return path.join(process.env.HOLOJOB_ANALYTICS_DIR || dataPath('analytics'), 'runs')
 }
 
 function cli(command, { python = VENV_PYTHON, script = SCRIPT, spawnFn = spawn, extra = [] } = {}) {
@@ -113,7 +114,7 @@ export async function reconcileOnStart(options) {
 
 function writeRequestMirrors(body) {
   if (body.intelligence) writeIntelligenceFile(body.intelligence)
-  else if (!fs.existsSync(INTELLIGENCE_PATH)) return `Missing ${INTELLIGENCE_PATH}. Generate intelligence in Module 2 first.`
+  else if (!fs.existsSync(INTELLIGENCE_PATH())) return `Missing ${INTELLIGENCE_PATH()}. Generate intelligence in Module 2 first.`
   if (body.profile) writeProfileFile(body.profile)
   return null
 }
@@ -127,6 +128,25 @@ function recordExists(runId) {
 }
 
 let starting = false
+
+// What a start leaves running after it has answered: the run's own process, and the reconcile that follows its exit (it marks a run that crashed
+// without writing its ending). It reads the environment when it starts, so a caller that changes the environment (a test, the next one) must
+// wait for it: `whenIdle()`. Found 2026-12-15: that reconcile of one test swept the planted "running" record of the next.
+const background = new Set()
+function track() {
+  let done
+  const promise = new Promise((resolve) => { done = resolve })
+  background.add(promise)
+  promise.then(() => background.delete(promise))
+  return done
+}
+
+/** Resolves when no started run's process and no reconcile after one is still going. */
+export async function whenIdle(ms = 60000) {
+  let timer
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('a started run did not end')), ms) })
+  try { await Promise.race([Promise.all([...background]), limit]) } finally { clearTimeout(timer) }
+}
 
 /**
  * POST /api/rescrape. Answers once the orchestrator holds the lock and its record is on disk, or has refused.
@@ -162,6 +182,8 @@ export async function startRescrape(body = {}, options = {}) {
     const args = [script, 'start', '--run-id', runId, ...(mode !== 'full' ? ['--mode', mode] : ['--providers', providers]), ...(country ? ['--country', country] : []), ...scheduled]
     // Its own session and no pipes: nothing that happens to this process or the browser can reach the run.
     const child = spawnFn(python, args, { cwd: ROOT, detached: true, stdio: 'ignore', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
+    const ended = track()
+    if (!child.pid) setImmediate(ended) // a stand-in child (a test double) has no process to wait for; a real one that failed to start emits 'error'
     return await new Promise((resolve) => {
       let answered = false
       const answer = (reply) => {
@@ -175,12 +197,14 @@ export async function startRescrape(body = {}, options = {}) {
         if (recordExists(runId)) answer({ status: 202, body: { ok: true, runId } })
         else if (Date.now() - started > START_WAIT_MS) answer({ status: 504, body: { ok: false, error: 'no_answer', message: 'The run did not confirm its start. Reload to see whether it is running.' } })
       }, START_POLL_MS)
-      child.on('error', () => answer({ status: 500, body: { ok: false, error: 'failed', message: 'The run could not be started.' } }))
+      child.on('error', () => { answer({ status: 500, body: { ok: false, error: 'failed', message: 'The run could not be started.' } }); ended() })
       child.on('exit', (code) => {
-        if (code === EXIT_LOCKED) answer({ status: 409, body: RUN_ACTIVE })
-        else {
+        if (code === EXIT_LOCKED) {
+          answer({ status: 409, body: RUN_ACTIVE })
+          ended()
+        } else {
           answer(recordExists(runId) && code === 0 ? { status: 202, body: { ok: true, runId } } : { status: 500, body: { ok: false, error: 'failed', message: `The run stopped at once (exit code ${code}).` } })
-          reconcile({ python, script, spawnFn }).catch(() => {}) // a crash that skipped the orchestrator's own ending shows as interrupted
+          reconcile({ python, script, spawnFn }).catch(() => {}).finally(ended) // a crash that skipped the orchestrator's own ending shows as interrupted
         }
       })
       child.unref?.()
@@ -278,9 +302,9 @@ export function incompleteCommit() {
  * True when the scored file does not come from the latest discovery file: scoring did not finish, or did not run. Unknown is false.
  * Also false while the lock is held: a pipeline's record ends with its discovery, and its scoring is still to come.
  */
-async function scoringIsBehind({ discoveredPath = JOBS_PATH, scoredPath = SCORED_PATH, reconcile = reconcileRuns, ensureView = ensureViewCurrent, ...options }) {
+async function scoringIsBehind({ discoveredPath = JOBS_PATH(), scoredPath = SCORED_PATH(), reconcile = reconcileRuns, ensureView = ensureViewCurrent, ...options }) {
   // The run id is read from the job list, which must be the ledger's view first. If it cannot be rebuilt, nothing is claimed.
-  if (discoveredPath === JOBS_PATH) {
+  if (discoveredPath === JOBS_PATH()) {
     try { await ensureView() } catch { return false }
   }
   const discovered = readJson(discoveredPath)?.meta?.sourceRunId

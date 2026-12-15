@@ -25,6 +25,7 @@ import {
   CLOSED_COLUMNS,
   OUTCOMES,
 } from '../src/modules/applications/applicationEnums.js'
+import { dataUnder } from './data-dir.js'
 import { checkDocumentVerdict } from './document-verdicts.js'
 import { foldApplication, isActive } from '../src/modules/applications/foldApplication.js'
 import { cleanAtApply } from '../src/modules/applications/atApply.js'
@@ -85,7 +86,7 @@ export class StoreError extends Error {
 // --- paths -----------------------------------------------------------------------------------
 
 export function storePaths(root) {
-  const dir = path.join(root, STORE_REL)
+  const dir = path.join(dataUnder(root), 'applications')
   return {
     dir,
     store: path.join(dir, 'applications.json'),

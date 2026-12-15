@@ -111,6 +111,9 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
   const liveBefore = Object.fromEntries(liveFiles.map((file) => [file, sha(file)]))
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'holojob-view-recovery-'))
   let server
+  // The copy's handler must find its data under the copy; an injected data folder (tests) would point it elsewhere. Production never sets it.
+  const injectedDataDir = process.env.HOLOJOB_DATA_DIR
+  delete process.env.HOLOJOB_DATA_DIR
   try {
     log(`Working root (a copy, deleted at the end): ${tempRoot}`)
     copyRoot({ sourceRoot, tempRoot, python })
@@ -176,6 +179,7 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
     if (error instanceof EnvironmentStop) { /* already reported */ } else step('the check itself ran', false, `${error.name}: ${error.message}`)
   } finally {
     server?.close()
+    if (injectedDataDir !== undefined) process.env.HOLOJOB_DATA_DIR = injectedDataDir
     process.chdir(sourceRoot)
     if (!keep) fs.rmSync(tempRoot, { recursive: true, force: true })
   }

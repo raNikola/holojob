@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { dataUnder } from './data-dir.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -62,7 +63,7 @@ export function viewState({ jobsFile, ledgerFile }) {
 }
 
 export function viewPaths(root = ROOT) {
-  const dir = path.join(root, 'data/jobs')
+  const dir = path.join(dataUnder(root), 'jobs')
   return { jobsFile: path.join(dir, 'discovered_jobs.json'), ledgerFile: path.join(dir, 'job_history.json') }
 }
 

@@ -378,13 +378,20 @@ def main() -> int:
               "Use --preview to see exactly what would be sent, then --confirm.", flush=True)
 
     assets_by_id = {}
+    failed = []
     for job in selected:
-        updated = tailor_job(job, profile, intelligence, use_llm=not args.no_llm, confirmed=args.confirm)
+        try:
+            updated = tailor_job(job, profile, intelligence, use_llm=not args.no_llm, confirmed=args.confirm)
+        except Exception as exc:  # one ad's failure must not discard the documents already written for the others
+            failed.append(job.get("jobId"))
+            print(f"Tailoring failed for {job.get('title')} @ {job.get('company')} ({type(exc).__name__}); the other jobs go on.", file=sys.stderr)
+            continue
         assets_by_id[updated["jobId"]] = updated["tailoredAssets"]
         engine = updated.get("tailoredAssets", {}).get("contentEngine", "?")
         print(f"Documents generated [{engine}]: {updated.get('title')} @ {updated.get('company')} -> data/resumes/{updated['jobId']}/")
 
-    return save_tailored(args.scored, assets_by_id)
+    saved = save_tailored(args.scored, assets_by_id) if assets_by_id else 0
+    return saved or (1 if failed else 0)
 
 
 if __name__ == "__main__":

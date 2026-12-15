@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startListServer, scoredRow, routeRow as listRouteRow } from './setup/jobsListServer.js'
-import { mountScreen, settle, stubServer, viewport } from './setup/jobsScreenHarness.js'
+import { mountScreen, settle, stubServer, until, viewport } from './setup/jobsScreenHarness.js'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 })
 
@@ -54,7 +54,7 @@ afterEach(async () => {
 
 const rowOf = (id) => screen.row(`Product Manager ${id}`)
 const has = (id, label) => Boolean(rowOf(id)?.querySelector(`button[aria-label="${label}"]`))
-const click = (id, label) => screen.click(rowOf(id).querySelector(`button[aria-label="${label}"]`))
+const click = async (id, label) => { await until(() => has(id, label), { what: () => `the ${label} button of ${id}; the screen shows ${shown()} and: ${screen.text().slice(0, 400)}` }); return screen.click(rowOf(id).querySelector(`button[aria-label="${label}"]`)) }
 const shown = () => IDS.filter((id) => rowOf(id))
 const showing = () => Number(/Showing (\d+)/.exec(screen.text())?.[1])
 const stateOnDisk = () => { try { return JSON.parse(fs.readFileSync(path.join(server.root, 'data/jobs/job-state.json'), 'utf-8')).jobs } catch { return {} } }

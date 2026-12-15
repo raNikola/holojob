@@ -140,3 +140,13 @@ def test_a_stated_certification_passes(source, claim):
 ], ids=["percent", "decimal", "thousands", "case", "plus", "range-end", "years-field", "years-field-plus", "years-field-both", "year"])
 def test_a_stated_metric_passes(source, claim):
     assert not metric_issues(audit_provenance(f"Reached {claim} overall.", source, {}))
+
+
+# --- the company match (TECH_DEBT TD-08) ----------------------------------------------------------------------------------------------
+
+
+def test_a_company_the_cv_never_names_is_flagged_even_when_a_known_name_is_a_piece_of_it():
+    """`cl in k or k in cl` accepted any claim that merely contained a known company's letters: "Zed" in the CV made "Zeditor" known."""
+    known = profile(raw="Zed — Product Manager, 2019-2022")
+    result = audit_provenance("Led the roadmap at Zeditor Systems, shipping weekly.\n", known, {})
+    assert any("Unknown company" in i for i in result["provenanceIssues"]) and result["provenanceSafe"] is False

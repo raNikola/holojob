@@ -121,6 +121,9 @@ def _call(args: list[str], prompt: str, timeout: int, cwd: str | None) -> tuple[
         return None, f"Unparseable Claude Code output: {safe_error(proc.stdout)}", {}
     if data.get("is_error"):
         return None, safe_error(data.get("result")) or "Claude Code error", usage_of(data)
+    if proc.returncode != 0 and not data.get("result"):
+        # A crash, a kill or a login problem prints nothing usable and exits non-zero: that is a failure, never an empty answer that counts as done.
+        return None, f"Claude Code exited with code {proc.returncode}: {safe_error(proc.stderr)}".rstrip(": "), usage_of(data)
     return data.get("result") or "", "", usage_of(data)
 
 

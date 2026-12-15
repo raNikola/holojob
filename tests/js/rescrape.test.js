@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cancelRescrape, reconcileRuns, readEventsFile, rescrapeStatus, startRescrape, withRunLock } from '../../scripts/run-rescrape.js'
+import { cancelRescrape, reconcileRuns, readEventsFile, rescrapeStatus, startRescrape, whenIdle, withRunLock } from '../../scripts/run-rescrape.js'
 
 const REPO = path.resolve(import.meta.dirname, '../..')
 let hasPython = true
@@ -24,8 +24,10 @@ beforeEach(() => {
   process.env.PYTHONDONTWRITEBYTECODE = '1'
   process.env.FAKE_MARKS = dir
 })
-afterEach(() => {
+afterEach(async () => {
   try { fs.writeFileSync(path.join(dir, 'go'), 'x') } catch { /* gone */ }
+  // A run this test started, and the reconcile that follows its exit, read the environment when they run: let them end before the next test sets its own.
+  await whenIdle()
   for (const k of ENV) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] }
 })
 
