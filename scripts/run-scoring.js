@@ -44,6 +44,14 @@ export function buildScoringCommand() {
   return 'source .venv/bin/activate && python python/job_scoring/run_scoring.py'
 }
 
+/** Why a scoring run cannot start, as a fixed code (`not_set_up`, `no_intelligence`, `no_jobs`), or null. The scheduler records a skip for it instead of failing silently. */
+export function scoringInputProblem() {
+  if (!venvReady()) return 'not_set_up'
+  if (!fs.existsSync(INTELLIGENCE_PATH)) return 'no_intelligence'
+  if (!fs.existsSync(JOBS_PATH) && !fs.existsSync(MANUAL_PATH)) return 'no_jobs'
+  return null
+}
+
 function checkInputs() {
   if (!venvReady()) {
     return {

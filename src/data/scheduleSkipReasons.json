@@ -7,6 +7,7 @@
   "budget_used_up": "Scheduled run skipped — the paid budget is used up.",
   "budget_used_up_pending": "Scheduled run skipped — the paid budget is used up, and Process pending jobs is fully paid.",
   "no_intelligence": "Scheduled run skipped — there is no candidate intelligence on the server yet.",
+  "no_jobs": "Scheduled run skipped — there are no jobs to score yet.",
   "not_set_up": "Scheduled run skipped — the job tools are not set up on the server.",
   "not_started": "Scheduled run skipped — the run did not start."
 }

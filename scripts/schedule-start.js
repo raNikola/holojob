@@ -14,7 +14,7 @@ import { runKind } from '../src/modules/schedule/recurrence.js'
 import { searchCountry } from '../src/utils/searchCountry.js'
 import { getRun } from './run-history.js'
 import { isRunBusy, startRescrape } from './run-rescrape.js'
-import { runScoring } from './run-scoring.js'
+import { runScoring, scoringInputProblem } from './run-scoring.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const VENV_PYTHON = path.join(ROOT, '.venv/bin/python')
@@ -79,6 +79,7 @@ export function recordSkip({ runId, mode, reason, schedule, spawnFn = spawn, pyt
  */
 export function createStarter({
   start = startRescrape, score = runScoring, busy = isRunBusy, active = activeRun, skipRecord = recordSkip, country = mirrorCountry, newId = () => randomBytes(6).toString('hex'),
+  inputProblem = scoringInputProblem, hasRecord = (runId) => runStatusOf(runId) !== null,
 } = {}) {
   return async function startOccurrence(s, { scheduledAt }) {
     const kind = runKind(s.actions)
@@ -90,10 +91,19 @@ export function createStarter({
       return { outcome: 'skipped', reason, runId }
     }
     if (kind === 'score') {
+      const problem = inputProblem()
+      if (problem) return skip(problem)
       if (await busy()) return skip(busyReason(active()))
       const runId = newId()
-      // Local scoring, not awaited to its end: the lock is taken by the process itself; if it was taken meanwhile the process says so (75) and the skip is recorded then.
-      score({ runId, schedule }).then((result) => (result.exitCode === 75 ? skipRecord({ runId: newId(), mode, reason: busyReason(active()), schedule }) : null)).catch(() => {})
+      // Local scoring, not awaited to its end. The process takes the lock itself: if it was taken meanwhile it exits 75, and a process that never wrote its record (it could not
+      // start) leaves nothing on Activity. Either way the skip is written under the same run id, so the table and Activity agree and nothing fails silently.
+      const unrecorded = (reason) => skipRecord({ runId, mode, reason, schedule })
+      score({ runId, schedule })
+        .then((result) => {
+          if (result.exitCode === 75) return unrecorded(busyReason(active()))
+          return !result.ok && !hasRecord(runId) ? unrecorded('not_started') : null
+        })
+        .catch(() => (hasRecord(runId) ? null : unrecorded('not_started')))
       return { outcome: 'started', runId }
     }
     const body = { mode: kind, ...(kind === 'full' && country() ? { country: country() } : {}) }

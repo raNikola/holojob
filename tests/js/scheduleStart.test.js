@@ -8,12 +8,14 @@ import { busyReason, createStarter, activeRun, recentRunCosts } from '../../scri
 const sched = (actions, over = {}) => ({ id: 'a', name: 'Morning', actions, freeOnlyWhenBudgetUsed: true, ...over })
 const AT = { scheduledAt: '2026-12-16T06:00:00.000Z' }
 
-function rig({ startAnswer = { status: 202, body: { ok: true, runId: 'run1' } }, busy = false, active = null, country = 'Serbia' } = {}) {
+function rig({ startAnswer = { status: 202, body: { ok: true, runId: 'run1' } }, busy = false, active = null, country = 'Serbia', problem = null, scoreResult = { exitCode: 0, ok: true }, recorded = true } = {}) {
   const calls = { start: [], score: [], skip: [] }
   let n = 0
   const starter = createStarter({
     start: async (body, options) => { calls.start.push({ body, options }); return startAnswer },
-    score: async (options) => { calls.score.push(options); return { exitCode: 0 } },
+    score: async (options) => { calls.score.push(options); if (scoreResult instanceof Error) throw scoreResult; return scoreResult },
+    inputProblem: () => problem,
+    hasRecord: () => recorded,
     busy: async () => busy,
     active: () => active,
     skipRecord: async (args) => { calls.skip.push(args); return 0 },
@@ -51,6 +53,38 @@ describe('which run an action set starts', () => {
     expect(result).toEqual({ outcome: 'started', runId: 'id1' })
     expect(calls.start).toEqual([])
     expect(calls.score[0]).toEqual({ runId: 'id1', schedule: { id: 'a', scheduledAt: AT.scheduledAt, name: 'Morning' } })
+  })
+})
+
+describe('a scheduled Recalculate never fails silently', () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  const schedule = { id: 'a', scheduledAt: AT.scheduledAt, name: 'Morning' }
+
+  it('missing tools, intelligence or jobs are a recorded skip with their own reason, and nothing is spawned', async () => {
+    for (const problem of ['not_set_up', 'no_intelligence', 'no_jobs']) {
+      const { starter, calls } = rig({ problem })
+      expect(await starter(sched(['score']), AT)).toEqual({ outcome: 'skipped', reason: problem, runId: 'id1' })
+      expect(calls.score).toEqual([])
+      expect(calls.skip).toEqual([{ runId: 'id1', mode: 'recalculate', reason: problem, schedule }])
+    }
+  })
+  it('a process that finds the lock taken (exit 75) is recorded as skipped under the run id the table already holds', async () => {
+    const { starter, calls } = rig({ scoreResult: { exitCode: 75, ok: false }, active: { trigger: 'manual', runType: 'full' }, recorded: false })
+    expect(await starter(sched(['score']), AT)).toEqual({ outcome: 'started', runId: 'id1' })
+    await settle()
+    expect(calls.skip).toEqual([{ runId: 'id1', mode: 'recalculate', reason: 'manual_active', schedule }])
+  })
+  it('a process that failed to start and left no record, or a spawn error, is recorded as not started; one that left its own record is not doubled', async () => {
+    for (const scoreResult of [{ exitCode: 1, ok: false }, new Error('spawn failed')]) {
+      const { starter, calls } = rig({ scoreResult, recorded: false })
+      await starter(sched(['score']), AT)
+      await settle()
+      expect(calls.skip.map((s) => [s.runId, s.reason])).toEqual([['id1', 'not_started']])
+    }
+    const failedButRecorded = rig({ scoreResult: { exitCode: 1, ok: false }, recorded: true })
+    await failedButRecorded.starter(sched(['score']), AT)
+    await settle()
+    expect(failedButRecorded.calls.skip).toEqual([])
   })
 })
 
