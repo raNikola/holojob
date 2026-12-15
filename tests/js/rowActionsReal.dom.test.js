@@ -28,6 +28,18 @@ beforeEach(async () => {
   failWrites = false
   server = await startListServer({ scored: ROWS, routeRows: ROWS.map((r) => listRouteRow(r)), pageSize: 50, withApplications: true, withJobState: true, settings: { minFitScore: 50, matchTarget: TARGET } })
   const realFetch = globalThis.fetch
+  // Node 26's fetch refuses the jsdom AbortSignal the screen passes ("Expected signal to be an instance of AbortSignal"; Node 22 accepted it).
+  // The request goes without it, and an abort of the jsdom signal still rejects the call with an AbortError, as the screen expects.
+  const nodeFetch = (target, { signal, ...rest } = {}) => {
+    const call = realFetch(target, rest)
+    if (!signal) return call
+    return new Promise((resolve, reject) => {
+      const abort = () => reject(new DOMException('The operation was aborted.', 'AbortError'))
+      if (signal.aborted) return abort()
+      signal.addEventListener('abort', abort, { once: true })
+      call.then(resolve, reject)
+    })
+  }
   stubServer({ ledger }) // health, the Active period and the ledger; every other /api/jobs and /api/applications call goes to the real server
   const stub = globalThis.fetch
   vi.stubGlobal('fetch', async (url, options = {}) => {
@@ -39,7 +51,7 @@ beforeEach(async () => {
         if (failWrites) return { ok: false, status: 500, json: async () => ({ error: 'disk full' }) }
       }
       if (target === '/api/jobs/list' && options.method === 'POST' && listHeld) await new Promise((resolve) => listHeld.push(resolve))
-      return realFetch(`${server.base}${url}`, options)
+      return nodeFetch(`${server.base}${url}`, options)
     }
     return stub(url, options)
   })

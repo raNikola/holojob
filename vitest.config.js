@@ -10,6 +10,11 @@ export default defineConfig({
     environment: 'node',
     // Four workers at most, so a run does not starve the home server.
     maxWorkers: 4,
+    // Node 25+ ships a built-in Web Storage global; without --localstorage-file it shadows the jsdom localStorage / sessionStorage and the
+    // DOM tests fail with "Cannot read properties of undefined". The workers start without it (TD-12, docs/DECISIONS.md "Node runtime").
+    // `pool` is explicit because the option lives under the pool that runs the files (forks is Vitest 3's default).
+    pool: 'forks',
+    poolOptions: { forks: { execArgv: ['--no-experimental-webstorage'] } },
     setupFiles: ['tests/js/setup/findingsRoot.js', 'tests/js/setup/realDataGuard.js'],
     // The second guard: owner-private files are fingerprinted before and after the run (catches what a spawned process writes).
     globalSetup: ['tests/js/setup/realDataFingerprint.js'],
