@@ -10,7 +10,8 @@ import { saveIntelligenceToDataDir } from '../../modules/jobs/intelligenceSync'
 import { validateProfileForIntelligence } from '../../modules/intelligence/intelligenceValidators'
 import { regenerateIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
 import { parseAnswerList } from '../../utils/answerList'
-import { Notify } from '../../context/ToastContext'
+import { Notify, useToast } from '../../context/ToastContext'
+import { saveProfileAndRegenerate } from '../../modules/cvs/regenerateAfterApply'
 
 function Section({ title, onEdit, children }) {
   return (
@@ -68,6 +69,8 @@ export default function ReviewScreen({ mode = 'onboarding', onEditStep, onComple
   const [syncLines, setSyncLines] = useState([])
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const { toast } = useToast()
 
   useEffect(() => {
     let cancelled = false
@@ -118,9 +121,15 @@ export default function ReviewScreen({ mode = 'onboarding', onEditStep, onComple
     }
   }
 
-  const handleSaveProfile = () => {
+  // Saves and refreshes the intelligence with the Regenerate Intelligence function (local, rule-based). The profile is saved either way; the toast says whether the
+  // intelligence was refreshed, and why not. The toast outlives this screen, which `onComplete` may leave.
+  const handleSaveProfile = async () => {
+    setSaving(true)
     markOnboardingComplete()
-    onComplete?.({ profileSaved: true })
+    const outcome = await saveProfileAndRegenerate(profile).catch((e) => ({ kind: 'failed', title: 'Profile saved, intelligence not refreshed', detail: e?.message || 'Unexpected error.' }))
+    setSaving(false)
+    toast({ key: 'profile-saved', ...outcome })
+    onComplete?.({ profileSaved: true, intelligenceRefreshed: outcome.kind === 'activated' })
   }
 
   return (
@@ -186,8 +195,8 @@ export default function ReviewScreen({ mode = 'onboarding', onEditStep, onComple
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           {isEdit ? (
             <>
-              <Button onClick={handleSaveProfile} className="px-6">
-                Save profile
+              <Button onClick={handleSaveProfile} className="px-6" disabled={saving || generating}>
+                {saving ? 'Saving…' : 'Save profile'}
               </Button>
               <Button onClick={handleGenerateIntelligence} variant="secondary" className="px-6" disabled={generating}>
                 {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Brain className="h-4 w-4" />}

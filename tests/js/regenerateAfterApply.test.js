@@ -11,7 +11,7 @@ vi.mock('../../src/modules/intelligence/intelligenceValidators', () => ({ valida
 vi.mock('../../src/modules/intelligence/intelligenceExport', () => ({ regenerateIntelligence: mocks.regenerate, saveIntelligence: mocks.save }))
 vi.mock('../../src/modules/jobs/intelligenceSync', () => ({ saveIntelligenceToDataDir: mocks.sync }))
 
-const { regenerateAndSync } = await import('../../src/modules/cvs/regenerateAfterApply')
+const { regenerateAndSync, saveProfileAndRegenerate } = await import('../../src/modules/cvs/regenerateAfterApply')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -44,5 +44,21 @@ describe('regenerateAndSync', () => {
     const result = await regenerateAndSync({})
     expect(result.ok).toBe(false)
     expect(result.error).toContain('not synced to disk: API unavailable')
+  })
+})
+
+describe('saveProfileAndRegenerate (Save profile in the Review step)', () => {
+  it('refreshes the intelligence with the same function as the button and says so', async () => {
+    const outcome = await saveProfileAndRegenerate({ p: 1 })
+    expect(mocks.regenerate).toHaveBeenCalledWith({ p: 1 })
+    expect(mocks.sync).toHaveBeenCalledWith({ generated: true })
+    expect(outcome).toMatchObject({ kind: 'activated', title: 'Profile saved' })
+    expect(outcome.detail).toMatch(/Recalculate scores/) // scoring stays a separate action
+  })
+  it('on a validation failure the profile stays saved and the message says why the intelligence was not refreshed', async () => {
+    mocks.validate.mockReturnValue({ valid: false, errors: ['Email is required.'] })
+    const outcome = await saveProfileAndRegenerate({})
+    expect(outcome).toEqual({ kind: 'failed', title: 'Profile saved, intelligence not refreshed', detail: 'Email is required.' })
+    expect(mocks.regenerate).not.toHaveBeenCalled()
   })
 })
