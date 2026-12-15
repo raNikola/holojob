@@ -68,7 +68,7 @@ describe('the table', () => {
     expect(row.textContent).toContain('Morning')
     expect(row.textContent).toContain('Every day at 07:00 (Europe/Belgrade)')
     expect(row.textContent).toContain('Partial')
-    expect(row.textContent).toContain('Enabled')
+    expect(row.querySelector('[role="switch"]').getAttribute('aria-label')).toBe('Enabled')
     expect(button('Edit schedule')).toBeTruthy()
     expect(button('Remove schedule')).toBeTruthy()
     expect(row.textContent).toMatch(/16 Dec 2026/) // the next run, in the schedule's own zone
@@ -79,13 +79,81 @@ describe('the table', () => {
     const row = document.body.querySelector('[data-testid="schedule-row"]')
     expect(row.textContent).toContain('Skipped')
     expect(row.textContent).toContain('See Activity for the reason')
-    expect(row.textContent).toContain('Paused')
+    expect(row.querySelector('[role="switch"]').getAttribute('aria-label')).toBe('Paused')
   })
   it('says so when there are none', async () => {
     stubServer({ schedules: [] })
     await mount()
     expect(document.body.textContent).toContain('No scheduled runs yet.')
     expect(button('Save').disabled).toBe(true)
+  })
+})
+
+describe('the table: fixed columns, a switch, icon actions', () => {
+  const widths = () => [...container.querySelectorAll('[data-testid="schedule-table"] colgroup col')].map((c) => c.className)
+  it('has fixed column widths that do not depend on the content, the same with an Enabled and a Paused row', async () => {
+    stubServer({ schedules: [cfg({ id: 'a' }), cfg({ id: 'b', name: 'A much longer name for the second schedule than the first one', enabled: false, time: '19:00' })] })
+    await mount()
+    const table = container.querySelector('[data-testid="schedule-table"]')
+    expect(table.className).toContain('table-fixed')
+    expect(widths()).toEqual(['', 'w-44', 'w-48', 'w-20', 'w-24'])
+    const rows = [...container.querySelectorAll('[data-testid="schedule-row"]')]
+    expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['enabled', 'paused'])
+    expect(rows.map((r) => r.querySelectorAll('td').length)).toEqual([5, 5])
+    await click(rows[0].querySelector('[role="switch"]'))
+    expect(widths()).toEqual(['', 'w-44', 'w-48', 'w-20', 'w-24']) // toggling changes no width
+  })
+  it('the State is a switch with no text, the same size in both states; its label and tooltip say Enabled or Paused', async () => {
+    stubServer({ schedules: [cfg({ id: 'a' }), cfg({ id: 'b', enabled: false })] })
+    await mount()
+    const switches = [...container.querySelectorAll('[role="switch"]')]
+    expect(switches.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-checked'), b.textContent])).toEqual([['Enabled', 'true', ''], ['Paused', 'false', '']])
+    expect(switches[0].className).toBe(switches[1].className) // the button is the same size; the track is too
+    expect(switches[0].firstElementChild.className).toMatch(/h-6 w-11/)
+    expect(switches[1].firstElementChild.className).toMatch(/h-6 w-11/)
+    expect(switches.map((b) => b.parentElement.querySelector('[role="tooltip"]').textContent)).toEqual(['Enabled', 'Paused'])
+  })
+  it('a switch toggle changes the draft only: Save goes live, and nothing is sent before it', async () => {
+    stubServer({ schedules: [cfg()] })
+    await mount()
+    expect(button('Save').disabled).toBe(true)
+    await click(container.querySelector('[role="switch"]'))
+    expect(container.querySelector('[role="switch"]').getAttribute('aria-label')).toBe('Paused')
+    expect(puts).toEqual([])
+    expect(button('Save').disabled).toBe(false)
+    await click(container.querySelector('[role="switch"]'))
+    expect(button('Save').disabled).toBe(true) // back to the saved one: nothing to save
+  })
+  it('a paused row is dimmed and its Next run is a dash; an enabled row shows the date', async () => {
+    stubServer({ schedules: [cfg({ id: 'a' }), cfg({ id: 'b', enabled: false })] })
+    await mount()
+    const [on, off] = [...container.querySelectorAll('[data-testid="schedule-row"]')]
+    expect(on.querySelector('[data-testid="next-cell"]').textContent).toMatch(/2026/)
+    expect(off.querySelector('[data-testid="next-cell"]').textContent).toBe('\u2014')
+    expect(on.querySelector('td').className).not.toContain('opacity-60')
+    expect(off.querySelector('td').className).toContain('opacity-60')
+    expect(off.querySelector('[role="switch"]').closest('td').className).not.toContain('opacity') // the switch stays at full strength
+  })
+  it('the actions are two icons in one row, labelled Edit schedule and Remove schedule, with no text and no confirmation', async () => {
+    stubServer({ schedules: [cfg()] })
+    await mount()
+    const actions = [...container.querySelector('[data-testid="schedule-row"]').querySelectorAll('td:last-child button')]
+    expect(actions.map((b) => b.getAttribute('aria-label'))).toEqual(['Edit schedule', 'Remove schedule'])
+    expect(actions.map((b) => b.textContent)).toEqual(['', ''])
+    expect(actions.every((b) => b.querySelector('svg'))).toBe(true)
+    expect(actions[0].parentElement.parentElement).toBe(actions[1].parentElement.parentElement) // one row
+    await click(actions[1])
+    expect(dialog()).toBeNull() // no confirmation
+    expect(container.textContent).toContain('No scheduled runs yet.')
+    expect(puts).toEqual([]) // the removal applies on the page Save
+    await click(button('Save'))
+    expect(puts[0]).toEqual({ schedules: [] })
+  })
+  it('keeps the "nothing runs while Holojob is down" sentence on the page and the limits out of the footer', async () => {
+    stubServer()
+    await mount()
+    expect(container.textContent).toContain('Nothing runs while Holojob is down')
+    expect(container.textContent).not.toContain('Longest repeat')
   })
 })
 

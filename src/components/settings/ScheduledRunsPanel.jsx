@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Pencil, Trash2 } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
 import Badge from '../ui/Badge'
@@ -27,6 +27,37 @@ function zoneNames() {
   }
 }
 const ZONES = zoneNames()
+
+const TIP = 'pointer-events-none absolute bottom-full left-1/2 z-30 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-stone-900 px-2 py-1 text-xs font-medium text-stone-50 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 dark:bg-stone-100 dark:text-stone-900'
+
+/** The on/off switch of a schedule. No text and the same size either way; the thumb's side says the state as well as the colour; the tooltip and the label say it in words. */
+function StateSwitch({ enabled, onToggle }) {
+  const word = enabled ? 'Enabled' : 'Paused'
+  return (
+    <span className="group relative inline-flex">
+      <button type="button" role="switch" aria-checked={enabled} aria-label={word} onClick={onToggle}
+        className="inline-flex h-11 w-11 items-center justify-center rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/60 hover:bg-stone-100 dark:hover:bg-stone-800">
+        <span className={`relative inline-block h-6 w-11 shrink-0 rounded-full border transition-colors ${enabled ? 'border-teal-600 bg-teal-600 dark:border-teal-400 dark:bg-teal-500' : 'border-stone-400 bg-stone-200 dark:border-stone-500 dark:bg-stone-700'}`}>
+          <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all dark:bg-stone-50 ${enabled ? 'left-6' : 'left-0.5'}`} />
+        </span>
+      </button>
+      <span role="tooltip" className={TIP}>{word}</span>
+    </span>
+  )
+}
+
+/** An icon-only action: the label is both the accessible name and the tooltip. */
+function IconAction({ label, icon: Icon, onClick }) {
+  return (
+    <span className="group relative inline-flex">
+      <button type="button" aria-label={label} onClick={onClick}
+        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100 hover:text-stone-900 focus:outline-none focus:ring-2 focus:ring-teal-500/60 active:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-stone-50 dark:active:bg-stone-700">
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <span role="tooltip" className={TIP}>{label}</span>
+    </span>
+  )
+}
 
 /** The form of one schedule (Google Calendar's "Custom recurrence"). No fetching: it renders the same in tests. */
 export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, costHistory = null, now, disabled = false }) {
@@ -283,7 +314,9 @@ export default function ScheduledRunsPanel() {
             <p className="text-sm text-stone-600 dark:text-stone-400">No scheduled runs yet.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] text-left text-sm" data-testid="schedule-table">
+              {/* A fixed layout with set widths: the columns do not move when a row is paused, a status changes or a date is longer. */}
+              <table className="w-full min-w-[44rem] table-fixed text-left text-sm" data-testid="schedule-table">
+                <colgroup><col /><col className="w-44" /><col className="w-48" /><col className="w-20" /><col className="w-24" /></colgroup>
                 <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
                   <tr><th className="py-2 pr-3">Schedule</th><th className="py-2 pr-3">Last run</th><th className="py-2 pr-3">Next run</th><th className="py-2 pr-3">State</th><th className="py-2"><span className="sr-only">Actions</span></th></tr>
                 </thead>
@@ -292,28 +325,24 @@ export default function ScheduledRunsPanel() {
                     const runtime = runtimeOf(s)
                     const words = lastWords(runtime?.last)
                     const next = valid[i] ? nextFor(toConfig(s), runtime, now) : null
+                    const dim = s.enabled ? '' : 'opacity-60' // a paused row is dimmed; the switch and the actions stay at full strength
                     return (
-                      <tr key={s._key} className="border-t border-stone-200 align-top dark:border-stone-800" data-testid="schedule-row">
-                        <td className="py-2 pr-3">
+                      <tr key={s._key} className="border-t border-stone-200 align-top dark:border-stone-800" data-testid="schedule-row" data-state={s.enabled ? 'enabled' : 'paused'}>
+                        <td className={`break-words py-2 pr-3 ${dim}`}>
                           <p className="font-medium">{scheduleTitle(s)}{valid[i] ? '' : ' (not valid)'}</p>
-                          <p className="text-xs text-stone-500 dark:text-stone-400">{valid[i] ? describeSchedule(s) : 'Open it to see what is missing.'}</p>
+                          <p className="text-xs text-stone-600 dark:text-stone-400">{valid[i] ? describeSchedule(s) : 'Open it to see what is missing.'}</p>
                         </td>
-                        <td className="py-2 pr-3">
+                        <td className={`py-2 pr-3 ${dim}`}>
                           <Badge variant={words.tone}>{words.text}</Badge>
-                          {runtime?.last?.outcome === 'skipped' && <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">See Activity for the reason.</p>}
-                          {runtime?.last?.scheduledAt && <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">{formatInZone(Date.parse(runtime.last.scheduledAt), s.zone)}</p>}
+                          {runtime?.last?.outcome === 'skipped' && <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">See Activity for the reason.</p>}
+                          {runtime?.last?.scheduledAt && <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">{formatInZone(Date.parse(runtime.last.scheduledAt), s.zone)}</p>}
                         </td>
-                        <td className="py-2 pr-3">{next ? formatInZone(next.at, s.zone) : <span className="text-stone-500">None</span>}</td>
-                        <td className="py-2 pr-3">
-                          <button type="button" role="switch" aria-checked={s.enabled} aria-label={`${scheduleTitle(s)}: ${s.enabled ? 'Enabled' : 'Paused'}`} onClick={() => update(s._key, { ...s, enabled: !s.enabled })}
-                            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40">
-                            <Badge variant={s.enabled ? 'high' : 'low'}>{s.enabled ? 'Enabled' : 'Paused'}</Badge>
-                          </button>
-                        </td>
-                        <td className="py-2 text-right">
-                          <div className="flex flex-wrap justify-end gap-1">
-                            <Button variant="ghost" onClick={() => edit(s)} aria-label="Edit schedule">Edit</Button>
-                            <Button variant="ghost" onClick={() => remove(s._key)} aria-label="Remove schedule">Remove schedule</Button>
+                        <td className={`py-2 pr-3 ${dim}`} data-testid="next-cell">{!s.enabled ? '\u2014' : next ? formatInZone(next.at, s.zone) : <span className="text-stone-600 dark:text-stone-400">None</span>}</td>
+                        <td className="py-2 pr-3"><StateSwitch enabled={s.enabled} onToggle={() => update(s._key, { ...s, enabled: !s.enabled })} /></td>
+                        <td className="py-2">
+                          <div className="flex justify-end gap-1">
+                            <IconAction label="Edit schedule" icon={Pencil} onClick={() => edit(s)} />
+                            <IconAction label="Remove schedule" icon={Trash2} onClick={() => remove(s._key)} />
                           </div>
                         </td>
                       </tr>
