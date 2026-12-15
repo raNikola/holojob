@@ -2,8 +2,7 @@ import { useState } from 'react'
 import Button from '../ui/Button'
 import Modal from '../ui/Modal'
 import RoundFields from './RoundFields'
-import { cleanRoundName } from '../../modules/applications/interviewRounds'
-import { isInterviewAt } from '../../modules/applications/localDay'
+import { cleanRoundName, roundIsComplete } from '../../modules/applications/interviewRounds'
 
 /**
  * Asks for an interview round: its name and its exact date and time, both required, a past time is fine. Used when a card moves into the
@@ -12,7 +11,7 @@ import { isInterviewAt } from '../../modules/applications/localDay'
  */
 export default function InterviewRoundDialog({ title, intro, confirmLabel, onConfirm, onCancel }) {
   const [round, setRound] = useState({ name: '', at: '' })
-  const valid = Boolean(cleanRoundName(round.name)) && isInterviewAt(round.at)
+  const valid = roundIsComplete(round)
   return (
     <Modal
       labelledBy="interview-round-title"

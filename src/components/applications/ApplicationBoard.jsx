@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bell } from 'lucide-react'
+import { ArrowRightLeft, Bell } from 'lucide-react'
 import Alert from '../ui/Alert'
 import { addEvent, moveApplication } from '../../modules/applications/applicationsClient'
 import { boardFootnote, buildBoard, dropDecision } from '../../modules/applications/boardModel'
@@ -13,6 +13,7 @@ import CardIconButton from './CardIconButton'
 import SegmentedControl from '../ui/SegmentedControl'
 import FollowUpNotice from './FollowUpNotice'
 import InterviewRoundDialog from './InterviewRoundDialog'
+import MoveDialog from './MoveDialog'
 import ReminderDialog, { hasReminder, reminderReason } from './ReminderDialog'
 import { followUpNoticeFor } from '../../modules/applications/outcomeNotice'
 import { isInterviewStage, labelFor } from '../../modules/applications/stageRegistry'
@@ -20,7 +21,7 @@ import { nowLocal, todayLocal as today } from '../../modules/applications/localD
 
 const NO_IDS = new Set()
 
-function Card({ card, settings, busy, error, adClosed, onOpen, onReminder, onAddRound, onDragStart, onDragEnd }) {
+function Card({ card, settings, busy, error, adClosed, onOpen, onReminder, onMove, onAddRound, onDragStart, onDragEnd }) {
   return (
     <li
       draggable={!busy}
@@ -34,17 +35,20 @@ function Card({ card, settings, busy, error, adClosed, onOpen, onReminder, onAdd
           <span className="block font-medium text-stone-900 dark:text-stone-100">{card.company || '—'}</span>
           <span className="block text-stone-600 dark:text-stone-400">{card.title || '—'}</span>
         </button>
-        {hasReminder(card) && (
-          <CardIconButton
-            icon={Bell}
-            tone="amber"
-            label="Reminder"
-            detail={reminderReason(card.next)}
-            data-reminder-for={card.appId}
-            disabled={busy}
-            onClick={() => onReminder(card)}
-          />
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          {hasReminder(card) && (
+            <CardIconButton
+              icon={Bell}
+              tone="amber"
+              label="Reminder"
+              detail={reminderReason(card.next)}
+              data-reminder-for={card.appId}
+              disabled={busy}
+              onClick={() => onReminder(card)}
+            />
+          )}
+          <CardIconButton icon={ArrowRightLeft} label="Move" data-move-for={card.appId} disabled={busy} onClick={() => onMove(card)} />
+        </div>
       </div>
       {adClosed && <p className="mt-1"><span title={AD_CLOSED_NOTE}><Badge variant="low">Ad closed</Badge></span></p>}
       {card.next && (
@@ -75,7 +79,8 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   const [followUp, setFollowUp] = useState(false) // the follow-up email notice, after a saved manual Ghosted or Rejected
   const [segment, setSegment] = useState('active') // Active (the columns) or Closed
   const [reminding, setReminding] = useState(null) // the card whose reminder dialog is open
-  const [focusAfter, setFocusAfter] = useState(null) // the appId whose reminder button gets the focus back once the dialog is closed
+  const [focusAfter, setFocusAfter] = useState(null) // { appId, attr }: the card button (reminder or move) that gets the focus back once its dialog is closed
+  const [moving, setMoving] = useState(null) // the card whose Move dialog is open
   const [asking, setAsking] = useState(null) // { card, toStage|null }: a move into Interview, or Add round, waiting for the round's name and date and time
 
   const board = useMemo(
@@ -83,17 +88,17 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
     [applications.status, applications.store, applications.settings],
   )
 
-  // Focus returns to the card's reminder button when its dialog closes. A saved action usually removes the reminder (or moves the card to
-  // another column), so the button is found by its appId after the render, falling back to the card's own open button; and only while
-  // nothing else holds the focus (a click elsewhere is never overridden).
+  // Focus returns to the button that opened the dialog when it closes. A saved action usually removes the reminder (or moves the card to
+  // another column), so the button is found by its appId after the render (once the card's write has finished), falling back to the
+  // card's own open button; and only while nothing else holds the focus (a click elsewhere is never overridden).
   useEffect(() => {
-    if (!focusAfter || reminding) return
-    const all = [...document.querySelectorAll('[data-reminder-for],[data-card-open]')]
-    const el = all.find((b) => b.dataset.reminderFor === focusAfter && !b.disabled) ?? all.find((b) => b.dataset.cardOpen === focusAfter)
+    if (!focusAfter || reminding || moving || busy[focusAfter.appId]) return
+    const all = [...document.querySelectorAll('[data-reminder-for],[data-move-for],[data-card-open]')]
+    const el = all.find((b) => b.getAttribute(focusAfter.attr) === focusAfter.appId && !b.disabled) ?? all.find((b) => b.dataset.cardOpen === focusAfter.appId)
     if (!el) return
     if (document.activeElement && document.activeElement !== document.body) setFocusAfter(null)
     else { el.focus(); setFocusAfter(null) }
-  }, [focusAfter, reminding, board, busy])
+  }, [focusAfter, reminding, moving, board, busy])
 
   if (applications.status === 'error') return <Alert variant="error" title="The application tracker could not be loaded">{applications.error}</Alert>
   if (!board) return <p className="text-sm text-stone-500">Loading the application tracker…</p>
@@ -111,7 +116,9 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
   }
 
   const openReminder = (card) => setReminding(card)
-  const closeReminder = (card) => { setReminding(null); setFocusAfter(card.appId) }
+  const closeReminder = (card) => { setReminding(null); setFocusAfter({ appId: card.appId, attr: 'data-reminder-for' }) }
+  const openMove = (card) => setMoving(card)
+  const closeMove = (card) => { setMoving(null); setFocusAfter({ appId: card.appId, attr: 'data-move-for' }) }
 
   // Add round on a card in the Interview stage: one more `interview_set` event for the stage it is in
   const handleAddRound = (card) => setAsking({ card, toStage: null })
@@ -179,6 +186,19 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
           onClose={() => closeReminder(reminding)}
         />
       )}
+      {moving && (
+        <MoveDialog
+          card={moving}
+          settings={applications.settings}
+          onCancel={() => closeMove(moving)}
+          onConfirm={(toStage, round) => {
+            const card = moving
+            closeMove(card)
+            // the same entry as a drop: a move into Interview with its round is written by `handleMove` either way
+            handleMove(card, toStage, round)
+          }}
+        />
+      )}
       {asking && (
         <InterviewRoundDialog
           title={asking.toStage ? 'First interview round' : 'Add round'}
@@ -221,7 +241,7 @@ export default function ApplicationBoard({ onOpenJob, adClosed = NO_IDS }) {
               </h3>
               <ul className="space-y-2">
                 {column.cards.map((card) => (
-                  <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onReminder={openReminder} onAddRound={handleAddRound} onDragStart={handleDragStart} onDragEnd={endDrag} />
+                  <Card key={card.appId} card={card} adClosed={adClosed.has(card.jobId)} settings={applications.settings} busy={Boolean(busy[card.appId])} error={errors[card.appId]} onOpen={handleOpen} onReminder={openReminder} onMove={openMove} onAddRound={handleAddRound} onDragStart={handleDragStart} onDragEnd={endDrag} />
                 ))}
               </ul>
             </section>

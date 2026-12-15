@@ -4,6 +4,8 @@
  * reminder rules read the date and time of the latest round (`nudges.js`). Pure.
  */
 
+import { isInterviewAt } from './localDay.js'
+
 /** The names the dropdown offers; "Custom" opens a text box for a free name. */
 export const ROUND_NAMES = ['HR/Recruiter', 'Technical', 'Assignment', 'CTO/CEO', 'Lead/Head']
 export const CUSTOM_ROUND = 'Custom'
@@ -20,6 +22,9 @@ export function cleanRoundName(raw) {
 
 /** The dropdown value of a stored name: the name itself when it is one of the offered ones, `Custom` for any other text, '' for none. */
 export const roundChoice = (name) => (!name ? '' : ROUND_NAMES.includes(name) ? name : CUSTOM_ROUND)
+
+/** Whether a round is complete: a usable name and an exact date and time. The one check behind the round dialog and the Move dialog. */
+export const roundIsComplete = (round) => Boolean(cleanRoundName(round.name)) && isInterviewAt(round.at)
 
 /** "Technical on 2026-12-20 14:30". A round stored before names existed has none: it reads "Interview". */
 export const roundText = (round) => `${round.name || 'Interview'} on ${round.at.slice(0, 10)} ${round.at.slice(11, 16)}`
