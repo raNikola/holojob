@@ -1,0 +1,79 @@
+"""Which store is master: `<data>/config/storage.json` = {"job_state": "json"|"sqlite", "ai_ledger": ...} (SQLITE_MIGRATION_PLAN section 7, step 4c).
+
+A small JSON file, not an environment variable, so a cutover needs no container recreate. Missing file or missing key = "json" (nothing moves until the
+owner's cutover command writes the flag). An unreadable file or an unknown value FAILS (never falls back to json: that would split the truth in two).
+Twin of scripts/db/storage-config.js.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from job_scoring.atomic_write import write_private_text
+
+STORES = ("job_state", "ai_ledger")  # the stores that can be master in SQLite so far; each later stage adds its own
+BACKENDS = ("json", "sqlite")
+
+
+class StorageConfigError(Exception):
+    """storage.json cannot be trusted; nothing is read from or written to either store until it is fixed."""
+
+
+class StorageNotReady(Exception):
+    """The flag says sqlite but the database is missing or its schema is not current. Nothing is read or written (fail closed)."""
+
+
+def config_path(data_dir: Path) -> Path:
+    return Path(data_dir) / "config" / "storage.json"
+
+
+def database_path(data_dir: Path) -> Path:
+    return Path(data_dir) / "db" / "holojob.db"
+
+
+def read_config(data_dir: Path) -> dict:
+    path = config_path(data_dir)
+    if not path.exists():
+        return {}
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        raise StorageConfigError("storage.json is unreadable; refusing to guess which store is master") from err
+    if not isinstance(doc, dict):
+        raise StorageConfigError("storage.json is not an object")
+    for key, value in doc.items():
+        if key not in STORES or value not in BACKENDS:
+            raise StorageConfigError(f"storage.json has an unknown store or backend: {key}")
+    return doc
+
+
+def backend(data_dir: Path, store: str) -> str:
+    if store not in STORES:
+        raise ValueError(f"unknown store: {store}")
+    return read_config(data_dir).get(store, "json")
+
+
+def set_backend(data_dir: Path, store: str, value: str) -> None:
+    if store not in STORES or value not in BACKENDS:
+        raise ValueError("unknown store or backend")
+    doc = read_config(data_dir)
+    doc[store] = value
+    write_private_text(config_path(data_dir), json.dumps(doc, indent=2) + "\n")
+
+
+def open_store_db(data_dir: Path):
+    """The master database for a store whose flag is sqlite: must exist and be current (no migration here, no snapshot: `scripts/migrate_sqlite.py` does that)."""
+    from .connect import connect
+    from .migrate import load_migrations, pending_versions
+    file = database_path(data_dir)
+    if not file.exists():
+        raise StorageNotReady("storage.json says sqlite but data/db/holojob.db does not exist")
+    conn = connect(file, run_migrations=False)
+    try:
+        if pending_versions(conn, load_migrations()):
+            raise StorageNotReady("the database schema is older than this code: run scripts/migrate_sqlite.py")
+    except BaseException:
+        conn.close()
+        raise
+    return conn

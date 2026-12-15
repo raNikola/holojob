@@ -355,16 +355,12 @@ class Ledger(Store):
         return _real(row.get("cost")) or 0.0
 
     def insert(self, conn, doc):
+        from . import ledger_repo
         calls = {}
         for number, row in enumerate(doc["lines"], 1):
             if row["type"] == "call":
                 calls[row.get("id")] = row
-            base = row if row["type"] == "call" else calls.get(row.get("id"), {})
-            outcome = (_str(row.get("decision")) or "") if row["type"] == "call" else ("ok" if row.get("ok") is True else "error")
-            conn.execute(
-                "INSERT INTO ai_ledger (id, at, feature, provider, model, class, cost_usd, tokens_in, tokens_out, outcome, row_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (number, row["ts"], _str(base.get("feature")) or "", _str(base.get("provider")), _str(base.get("model")), _str(base.get("class")) or "",
-                 self.cost(row), _int(row.get("inputTokens")), _int(row.get("outputTokens")), outcome, _dumps(row)))
+            conn.execute(ledger_repo.INSERT_WITH_ID, (number, *ledger_repo.columns(row, calls.get(row.get("id")))))
 
     def compose(self, conn):
         return {"lines": [json.loads(r[0]) for r in conn.execute("SELECT row_json FROM ai_ledger ORDER BY id")]}

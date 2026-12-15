@@ -9,7 +9,17 @@ import json
 import sys
 from pathlib import Path
 
-LEDGER = Path(__file__).resolve().parents[1] / "data/ai/usage-ledger.jsonl"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "python"))
+
+
+def _lines(path):
+    if path is not None:
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    import os
+
+    from storage import ledger_repo
+    return ledger_repo.lines(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")
 
 
 def summarise(lines):
@@ -37,12 +47,12 @@ def summarise(lines):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ledger", type=Path, default=LEDGER)
+    ap.add_argument("--ledger", type=Path, default=None, help="a JSONL file; default: the master ledger (file or database)")
     ap.add_argument("--mark", action="store_true")
     ap.add_argument("--since", type=int, default=0)
     ap.add_argument("--billed", type=float, default=None)
     a = ap.parse_args(argv)
-    lines = a.ledger.read_text(encoding="utf-8").splitlines() if a.ledger.exists() else []
+    lines = _lines(a.ledger)
     if a.mark:
         print(len(lines))
         return 0

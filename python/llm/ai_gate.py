@@ -547,9 +547,64 @@ def _locked():
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _append(row: dict) -> None:
-    """Append one line; the ledger is never rewritten or truncated. A resolved API key is masked first (secret_store)."""
+# Where the ledger lives is `<data>/config/storage.json` "ai_ledger" (python/storage/storage_config.py): "json" (the default) is the JSONL file
+# under the flock, "sqlite" is the ai_ledger table of data/db/holojob.db, where a write transaction (BEGIN IMMEDIATE) replaces the .ledger.lock for the
+# ledger and the check-and-record of reserve() stays one atomic step. The flock stays for settings.json and the pricing overrides.
+_local = threading.local()
+
+
+def _data_dir() -> Path:
+    return ai_dir().parent
+
+
+def _storage():
+    path = str(ROOT / "python")
+    if path not in sys.path:
+        sys.path.append(path)
+    import storage.storage_config as config  # noqa: PLC0415 - lazy: this file is also run as a script from python/llm
+    return config
+
+
+def _ledger_backend() -> str:
+    return _storage().backend(_data_dir(), "ai_ledger")
+
+
+def _ledger_conn():
+    """This thread's connection to the master database (opened once per thread and data folder; fails closed when it is not ready)."""
+    cache = _local.__dict__.setdefault("conns", {})
+    key = str(_data_dir())
+    if key not in cache:
+        cache[key] = _storage().open_store_db(_data_dir())
+    return cache[key]
+
+
+@contextmanager
+def _ledger_locked():
+    """The one-writer-at-a-time step of every ledger write (and of reserve's check-and-record)."""
+    if _ledger_backend() == "json":
+        with _locked():
+            yield
+        return
+    from storage.tx import tx  # noqa: PLC0415
+    conn = _ledger_conn()
+    with tx(conn, "write"):
+        _local.tx_conn = conn
+        try:
+            yield
+        finally:
+            _local.tx_conn = None
+
+
+def _append(row: dict, base: dict | None = None) -> None:
+    """Append one row; the ledger is never rewritten or truncated. A resolved API key is masked first (secret_store). `base` is the call row of a result row."""
     row = {k: secret_store.mask(v) if isinstance(v, str) else v for k, v in row.items()}
+    if _ledger_backend() == "sqlite":
+        from storage import ledger_repo  # noqa: PLC0415
+        conn = getattr(_local, "tx_conn", None)
+        if conn is None:
+            raise RuntimeError("ledger write outside _ledger_locked()")
+        ledger_repo.append(conn, row, base)
+        return
     with open(ledger_path(), "a", encoding="utf-8", opener=_private_opener) as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
         handle.flush()
@@ -557,6 +612,15 @@ def _append(row: dict) -> None:
 
 
 def read_ledger() -> list[dict]:
+    if _ledger_backend() == "sqlite":
+        from storage import ledger_repo  # noqa: PLC0415
+        conn = getattr(_local, "tx_conn", None)
+        if conn is not None:
+            return ledger_repo.read_all(conn)
+        from storage.tx import tx  # noqa: PLC0415
+        conn = _ledger_conn()
+        with tx(conn, "read"):
+            return ledger_repo.read_all(conn)
     path = ledger_path()
     if not path.exists():
         return []
@@ -754,7 +818,7 @@ def refuse(provider: str, model: str | None, reason, *, base_url: str | None = N
 def record_refused(decision: Decision, skipped: int = 1) -> None:
     """Record a refusal found by check(); `skipped` is how many calls the caller then did not make."""
     row = {**decision.row, "decision": "refused", "reason": decision.reason, "skipped": skipped}
-    with _locked():
+    with _ledger_locked():
         _append(row)
 
 
@@ -840,8 +904,8 @@ class Ticket:
             result["attempts"] = attempts
         if reported_cost_usd is not None:
             result["providerReportedCostUsd"] = reported_cost_usd
-        with _locked():
-            _append(result)
+        with _ledger_locked():
+            _append(result, base=self.row)
 
 
 def reserve(provider: str, model: str | None, prompt_chars: int, *, base_url: str | None = None,
@@ -849,7 +913,7 @@ def reserve(provider: str, model: str | None, prompt_chars: int, *, base_url: st
             output_tokens: int | None = None, now: datetime | None = None,
             service_tier: str | None = None) -> Ticket:
     """Check and record one call before it is made. Raises AiRefused (already recorded) when it may not go."""
-    with _locked():
+    with _ledger_locked():
         settings = load_settings()
         row, price = _call_row(provider, model, prompt_chars, base_url, feature, job_id, trigger, output_tokens,
                                settings, now, service_tier)
@@ -887,7 +951,7 @@ def record_cache_hit(provider: str, model: str | None, *, feature: str | None = 
         "tokensAreEstimate": False, "cost": 0.0, "currency": load_pricing().get("currency"),
         "costIsEstimate": True,
     }
-    with _locked():
+    with _ledger_locked():
         _append(row)
 
 
@@ -911,7 +975,7 @@ def usage_summary(now: datetime | None = None) -> dict:
         "settings": public_settings(settings),
         "settingsFile": str(settings_path()),
         "settingsFileExists": settings_path().exists(),
-        "ledgerFile": str(ledger_path()),
+        "ledgerFile": str(ledger_path() if _ledger_backend() == "json" else _storage().database_path(_data_dir())),
         "pricingFile": str(pricing_path()),
         "pricingOverridesFile": str(pricing_overrides_path()),
         "pricing": load_pricing(),

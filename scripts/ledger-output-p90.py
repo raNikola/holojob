@@ -12,7 +12,17 @@ import math
 import sys
 from pathlib import Path
 
-LEDGER = Path(__file__).resolve().parents[1] / "data/ai/usage-ledger.jsonl"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "python"))
+
+
+def _lines(path):
+    if path is not None:
+        return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    import os
+
+    from storage import ledger_repo
+    return ledger_repo.lines(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")
 
 
 def p90(values: list[int]) -> int | None:
@@ -45,9 +55,9 @@ def measured_outputs(lines: list[str]) -> dict[str, list[int]]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ledger", type=Path, default=LEDGER)
+    ap.add_argument("--ledger", type=Path, default=None, help="a JSONL file; default: the master ledger (file or database)")
     a = ap.parse_args(argv)
-    lines = a.ledger.read_text(encoding="utf-8").splitlines() if a.ledger.exists() else []
+    lines = _lines(a.ledger)
     by_feature = measured_outputs(lines)
     allv = [v for vs in by_feature.values() for v in vs]
     for name in sorted(by_feature):

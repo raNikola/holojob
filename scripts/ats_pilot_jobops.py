@@ -115,9 +115,14 @@ def score(args) -> int:
     scratch = _outside_data(args.dir)
     ai = scratch / "ai"
     ai.mkdir(parents=True, exist_ok=True)
-    for name in ("settings.json", "usage-ledger.jsonl"):  # copies: the gate's limits count the owner's real usage, and nothing is written back
-        if (DATA / "ai" / name).exists() and not (ai / name).exists():
-            shutil.copyfile(DATA / "ai" / name, ai / name)
+    if (DATA / "ai" / "settings.json").exists() and not (ai / "settings.json").exists():  # copies: the gate's limits count the owner's real usage, and nothing is written back
+        shutil.copyfile(DATA / "ai" / "settings.json", ai / "settings.json")
+    if not (ai / "usage-ledger.jsonl").exists():  # the master ledger (file or database) as a JSONL copy; the scratch gate runs on the file
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+        from storage import ledger_repo
+        copied = ledger_repo.lines(DATA)
+        if copied:
+            (ai / "usage-ledger.jsonl").write_text("\n".join(copied) + "\n", encoding="utf-8")
     os.environ["HOLOJOB_AI_DIR"] = str(ai)
     os.environ["HOLOJOB_PIPELINE_LOCK"] = str(scratch / ".pipeline.lock")
     os.environ.setdefault("HOLOJOB_CONFIG_DIR", str(DATA / "config"))  # the AI selection (read only)
