@@ -26,6 +26,7 @@ Status of each package: `docs/ROADMAP.md`, "Scheduled runs and notifications".
 - Time zone: the local time in the chosen zone is kept. A local time that does not exist (clock change) runs at the first valid moment after it; a time that occurs twice runs once, the first time.
 - The recurrence logic is a neutral shared module with tests (Notifications reuses it). New server routes and the scheduler are new modules, not in `api-handler.js`.
 - Settings UI: a "Scheduled runs" panel with the usual draft and one Save button; a table of schedules; the form copies Google Calendar's "Custom recurrence"; a "Next run" line; a non-blocking warning at save when two schedules fall at the same time. Cost line: estimated runs per month times the average cost of the last few runs of the same action type (Full and Pending separate); "estimate not available" when there is not enough history, never an invented number; labelled as an estimate; a warning when the sum of all schedules exceeds the monthly limit. Saving over budget is allowed.
+- Recurrence wording and the 40-character limit: `docs/DECISIONS.md`, "Scheduled runs" (one shared `summarizeRecurrence`; N = 1 reads Daily, Weekly on, Monthly on).
 - Activity: scheduled runs show trigger "Scheduled"; skipped occurrences are listed with their reason.
 
 ### Owner addendum 2026-12-15: configuration apart from runtime state

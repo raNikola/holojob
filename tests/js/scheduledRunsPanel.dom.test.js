@@ -66,9 +66,11 @@ describe('the table', () => {
     await mount()
     const row = document.body.querySelector('[data-testid="schedule-row"]')
     expect(row.textContent).toContain('Morning')
-    expect(row.textContent).toContain('Every day at 07:00 (Europe/Belgrade)')
+    expect(row.querySelector('[data-testid="summary"]').textContent).toBe('Daily at 07:00')
+    expect(row.querySelector('[data-testid="summary"]').nextElementSibling.textContent).toBe('Daily at 07:00 (Europe/Belgrade)') // the tooltip: the full form
     expect(row.textContent).toContain('Partial')
     expect(row.querySelector('[role="switch"]').getAttribute('aria-label')).toBe('Enabled')
+    expect(row.querySelector('[data-testid="summary"]').className).toMatch(/truncate/)
     expect(button('Edit schedule')).toBeTruthy()
     expect(button('Remove schedule')).toBeTruthy()
     expect(row.textContent).toMatch(/16 Dec 2026/) // the next run, in the schedule's own zone
@@ -314,6 +316,42 @@ describe('the form', () => {
       container.remove()
       vi.unstubAllGlobals()
     }
+  })
+  it('while Custom is chosen the closed dropdown shows the rule in the short form (no time, no zone), cut at 40 characters, with the full form as its tooltip', async () => {
+    stubServer({ schedules: [cfg({ startDate: '2026-12-16' })] })
+    await mount()
+    await click(button('Edit schedule'))
+    const select = () => document.body.querySelector('[aria-label="Repeat"]')
+    const shown = () => select().selectedOptions[0].textContent
+    const tip = () => select().parentElement.querySelector('[role="tooltip"]').textContent
+    expect(shown()).toBe('Daily')
+    await change(select(), 'custom')
+    expect(shown()).toBe('Weekly on Wed') // not the word "Custom..."
+    const days = [...document.body.querySelectorAll('[role="group"][aria-label="Repeat on"] button')]
+    await click(days[4])
+    await click(days[6])
+    await click(document.body.querySelectorAll('input[name="sched-ends"]')[2])
+    await change(document.body.querySelector('[aria-label="Number of occurrences"]'), '10')
+    expect(shown()).toBe('Weekly on Wed, Fri, Sun, 10 times')
+    expect(tip()).toBe('Weekly on Wednesday, Friday, Sunday, 10 times')
+    expect(select().className).toMatch(/overflow-hidden/)
+    await change(document.body.querySelector('[aria-label="Repeat every (number)"]'), '2')
+    for (const i of [0, 1, 3, 5]) await click(days[i])
+    expect(shown()).toHaveLength(40)
+    expect(shown()).toBe('Every 2 weeks on Mon, Tue, Wed, Thu, ...') // the first 37 characters and "...": exactly 40
+    expect(shown()).toHaveLength(40)
+    expect(tip()).toBe('Every 2 weeks on Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday, 10 times')
+  })
+  it('reopening a Custom schedule shows Custom with the fields filled with its rule; a preset-like rule shows as the preset', async () => {
+    stubServer({ schedules: [cfg({ startDate: '2026-12-16', repeat: { type: 'repeat', every: 2, unit: 'week', weekdays: [1, 4] } })] })
+    await mount()
+    await click(button('Edit schedule'))
+    expect(document.body.querySelector('[aria-label="Repeat"]').selectedOptions[0].textContent).toBe('Every 2 weeks on Mon, Thu')
+    expect(document.body.querySelector('[aria-label="Repeat every (number)"]').value).toBe('2')
+    expect(document.body.querySelector('[aria-label="Repeat unit"]').value).toBe('week')
+    const pressed = [...document.body.querySelectorAll('[role="group"][aria-label="Repeat on"] button')].filter((d) => d.getAttribute('aria-pressed') === 'true')
+    expect(pressed.map((d) => d.getAttribute('aria-label'))).toEqual(['Monday', 'Thursday'])
+    expect(document.body.querySelector('#sched-zone').value).toBe('Europe/Belgrade') // the zone stays a list in the dialog, only the summary leaves it out
   })
   it('Custom month: on day N, or on the nth or last weekday; limits are hints under the fields; N is validated', async () => {
     stubServer({ schedules: [cfg({ startDate: '2026-12-16' })] })

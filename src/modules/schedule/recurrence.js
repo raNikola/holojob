@@ -299,23 +299,40 @@ export function runsPerMonth(s, nowMs, { evaluated = 0 } = {}) {
 
 // ---- words ----
 
-const orderedWeekdays = (days) => [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WEEKDAY_LABELS[d]).join(', ')
+/** The most characters of a recurrence summary shown in a box, the dots included. One constant for the Repeat dropdown and the table. */
+export const SUMMARY_MAX = 40
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const longDate = (text) => {
+  const d = parseDate(text)
+  return d ? `${d.d} ${MONTHS[d.mo - 1]} ${d.y}` : String(text ?? '')
+}
 
-/** "Every 2 weeks on Mon, Wed at 07:00 (Europe/Belgrade), until 2027-01-31". */
-export function describeSchedule(s) {
-  const at = `${s.time} (${s.zone})`
-  if (s.repeat.type === 'none') return `Once on ${s.startDate} at ${at}`
+/**
+ * The one sentence for a recurrence. N = 1 reads "Daily", "Weekly on ...", "Monthly on ..."; N > 1 reads "Every 2 weeks on ...", "Every 3 months on ...".
+ * Short form (the default): weekdays abbreviated, Monday first, no time zone ("Weekly on Wed, Fri, Sun at 03:30, 10 times").
+ * Full form (`full`): weekday names and the time zone ("... on Wednesday, Friday, Sunday at 03:30 (Europe/Belgrade), 10 times"), for the tooltip.
+ * `time: false` leaves out "at HH:MM" (the Repeat dropdown has no time). The same function serves the table and the dropdown.
+ */
+export function summarizeRecurrence(s, { full = false, time = true } = {}) {
+  const at = time ? ` at ${s.time}${full ? ` (${s.zone})` : ''}` : ''
+  if (s.repeat.type === 'none') return `Once on ${longDate(s.startDate)}${at}`
   const { every, unit, weekdays } = s.repeat
+  const names = (day) => (full ? WEEKDAY_NAMES[day] : WEEKDAY_LABELS[day])
+  const days = [...(weekdays ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(names).join(', ')
   let base
-  if (unit === 'day') base = every === 1 ? `Every day at ${at}` : `Every ${every} days at ${at}`
-  else if (unit === 'week') base = `${every === 1 ? 'Every week' : `Every ${every} weeks`} on ${orderedWeekdays(weekdays)} at ${at}`
+  if (unit === 'day') base = every === 1 ? 'Daily' : `Every ${every} days`
+  else if (unit === 'week') base = `${every === 1 ? 'Weekly' : `Every ${every} weeks`} on ${days}`
   else {
-    const on = s.repeat.on?.type === 'nth' ? `the ${NTH_LABELS[s.repeat.on.nth]} ${WEEKDAY_NAMES[s.repeat.on.weekday]}` : `day ${parseDate(s.startDate).d}`
-    base = `${every === 1 ? 'Every month' : `Every ${every} months`} on ${on} at ${at}`
+    const on = s.repeat.on?.type === 'nth' ? `the ${NTH_LABELS[s.repeat.on.nth]} ${names(s.repeat.on.weekday)}` : `day ${parseDate(s.startDate)?.d ?? ''}`.trim()
+    base = `${every === 1 ? 'Monthly' : `Every ${every} months`} on ${on}`
   }
-  if (s.ends?.type === 'date') return `${base}, until ${s.ends.date}`
-  if (s.ends?.type === 'count') return `${base}, ${s.ends.count} ${s.ends.count === 1 ? 'time' : 'times'}`
-  return base
+  const end = s.ends?.type === 'date' ? `, until ${longDate(s.ends.date)}` : s.ends?.type === 'count' ? `, ${s.ends.count} ${s.ends.count === 1 ? 'time' : 'times'}` : ''
+  return `${base}${at}${end}`
+}
+
+/** A summary of up to SUMMARY_MAX characters whole; a longer one cut to its first SUMMARY_MAX - 3 characters plus "..." (exactly SUMMARY_MAX). */
+export function clipSummary(text, max = SUMMARY_MAX) {
+  return text.length <= max ? text : `${text.slice(0, max - 3)}...`
 }
 
 /** The name the owner gave, else the actions in words. */

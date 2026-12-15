@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  describeSchedule, effectiveActions, localParts, localToInstant, nextOccurrence, occurrencesBetween, overlaps, runKind, runsPerMonth, scheduleTitle, seriesKey, validateSchedule,
+  SUMMARY_MAX, clipSummary, effectiveActions, summarizeRecurrence, localParts, localToInstant, nextOccurrence, occurrencesBetween, overlaps, runKind, runsPerMonth, scheduleTitle, seriesKey, validateSchedule,
 } from '../../src/modules/schedule/recurrence.js'
 
 const BASE = { id: 's1', name: '', enabled: true, startDate: '2026-12-01', time: '07:00', zone: 'Europe/Belgrade', repeat: { type: 'none' }, ends: { type: 'never' }, actions: ['full'], freeOnlyWhenBudgetUsed: true }
@@ -188,8 +188,6 @@ describe('overlap and estimates', () => {
 
 describe('words', () => {
   it('describes a schedule and titles it by name, else by its actions', () => {
-    expect(describeSchedule(make({ repeat: every(2, 'week', { weekdays: [3, 1] }) }))).toBe('Every 2 weeks on Mon, Wed at 07:00 (Europe/Belgrade)')
-    expect(describeSchedule(make({ startDate: '2026-12-31', repeat: every(1, 'month'), ends: { type: 'count', count: 5 } }))).toBe('Every month on day 31 at 07:00 (Europe/Belgrade), 5 times')
     expect(scheduleTitle(make({ actions: ['pending', 'expiry'] }))).toBe('Process pending jobs + Check expired ads')
     expect(scheduleTitle(make({ name: ' Morning ', actions: ['full'] }))).toBe('Morning')
   })
@@ -233,9 +231,8 @@ describe('monthly on the nth or last weekday', () => {
   it('is part of the series identity and the summary text', () => {
     expect(seriesKey(nth(3, 3))).not.toBe(seriesKey(nth(2, 3)))
     expect(seriesKey(nth(3, 3))).not.toBe(seriesKey(make({ repeat: every(1, 'month') })))
-    expect(describeSchedule(nth(3, 3))).toBe('Every month on the third Wednesday at 07:00 (Europe/Belgrade)')
-    expect(describeSchedule(nth('last', 5))).toBe('Every month on the last Friday at 07:00 (Europe/Belgrade)')
-    expect(describeSchedule(make({ repeat: every(2, 'month', { on: { type: 'nth', nth: 1, weekday: 1 } }) }))).toBe('Every 2 months on the first Monday at 07:00 (Europe/Belgrade)')
+    expect(summarizeRecurrence(nth(3, 3))).toBe('Monthly on the third Wed at 07:00')
+    expect(summarizeRecurrence(nth('last', 5), { full: true })).toBe('Monthly on the last Friday at 07:00 (Europe/Belgrade)')
   })
   it('is validated: only a month repeat has a rule, and the rule must be well formed', () => {
     const ok = (repeat) => validateSchedule(make({ repeat, ends: { type: 'never' } }))
@@ -250,6 +247,45 @@ describe('weeks with several weekdays', () => {
   it('every 1 week on Wednesday, Friday and Sunday, Monday-first weeks', () => {
     const s = make({ startDate: '2026-12-16', repeat: every(1, 'week', { weekdays: [3, 5, 0] }) })
     expect(local(s, '2026-12-01T00:00:00Z', 6)).toEqual(['2026-12-16 07:00', '2026-12-18 07:00', '2026-12-20 07:00', '2026-12-23 07:00', '2026-12-25 07:00', '2026-12-27 07:00'])
-    expect(describeSchedule(s)).toBe('Every week on Wed, Fri, Sun at 07:00 (Europe/Belgrade)')
+  })
+})
+
+describe('the one summary text of a recurrence', () => {
+  const at = (over) => make({ time: '03:30', startDate: '2026-12-16', ...over })
+  it('N = 1 reads Daily, Weekly on, Monthly on; never "Every week" or "Every month"', () => {
+    expect(summarizeRecurrence(at({ repeat: every(1, 'day') }))).toBe('Daily at 03:30')
+    expect(summarizeRecurrence(at({ repeat: every(1, 'week', { weekdays: [3] }) }))).toBe('Weekly on Wed at 03:30')
+    expect(summarizeRecurrence(at({ repeat: every(1, 'month') }))).toBe('Monthly on day 16 at 03:30')
+    for (const unit of ['day', 'week', 'month']) {
+      const text = summarizeRecurrence(at({ repeat: every(1, unit, unit === 'week' ? { weekdays: [1] } : {}) }), { full: true })
+      expect(text).not.toMatch(/^Every (day|week|month)/)
+    }
+  })
+  it('N > 1 reads Every N days, weeks, months', () => {
+    expect(summarizeRecurrence(at({ repeat: every(3, 'day') }))).toBe('Every 3 days at 03:30')
+    expect(summarizeRecurrence(at({ repeat: every(2, 'week', { weekdays: [4, 1] }), time: '07:00' }))).toBe('Every 2 weeks on Mon, Thu at 07:00')
+    expect(summarizeRecurrence(at({ repeat: every(3, 'month') }))).toBe('Every 3 months on day 16 at 03:30')
+    expect(summarizeRecurrence(at({ repeat: every(2, 'month', { on: { type: 'nth', nth: 'last', weekday: 5 } }) }))).toBe('Every 2 months on the last Fri at 03:30')
+  })
+  it('short form: abbreviated weekdays, Monday first, no time zone; the examples of the owner', () => {
+    expect(summarizeRecurrence(at({ repeat: every(1, 'week', { weekdays: [0, 5, 3] }), ends: { type: 'count', count: 10 } }))).toBe('Weekly on Wed, Fri, Sun at 03:30, 10 times')
+    expect(summarizeRecurrence(at({ repeat: every(1, 'month', { on: { type: 'nth', nth: 3, weekday: 3 } }), time: '07:00', ends: { type: 'date', date: '2027-03-16' } }))).toBe('Monthly on the third Wed at 07:00, until 16 Mar 2027')
+  })
+  it('full form: weekday names and the time zone', () => {
+    expect(summarizeRecurrence(at({ repeat: every(1, 'week', { weekdays: [0, 5, 3] }), ends: { type: 'count', count: 10 } }), { full: true })).toBe('Weekly on Wednesday, Friday, Sunday at 03:30 (Europe/Belgrade), 10 times')
+  })
+  it('without the time (the Repeat dropdown), and one occurrence, one time, and a one-time schedule', () => {
+    expect(summarizeRecurrence(at({ repeat: every(1, 'week', { weekdays: [0, 5, 3] }), ends: { type: 'count', count: 10 } }), { time: false })).toBe('Weekly on Wed, Fri, Sun, 10 times')
+    expect(summarizeRecurrence(at({ repeat: every(1, 'day'), ends: { type: 'count', count: 1 } }))).toBe('Daily at 03:30, 1 time')
+    expect(summarizeRecurrence(at({ repeat: { type: 'none' }, startDate: '2026-12-20' }))).toBe('Once on 20 Dec 2026 at 03:30')
+    expect(summarizeRecurrence(at({ repeat: { type: 'none' }, startDate: '2026-12-20' }), { full: true })).toBe('Once on 20 Dec 2026 at 03:30 (Europe/Belgrade)')
+  })
+  it('the 40-character rule: 39 and 40 are shown whole, 41 is cut to 37 characters plus "..." (exactly 40)', () => {
+    expect(SUMMARY_MAX).toBe(40)
+    for (const length of [0, 39, 40]) expect(clipSummary('x'.repeat(length))).toBe('x'.repeat(length))
+    const cut = clipSummary('abcdefghij'.repeat(4) + 'k') // 41
+    expect(cut).toHaveLength(40)
+    expect(cut).toBe(`${'abcdefghij'.repeat(3)}abcdefg...`)
+    expect(clipSummary('y'.repeat(300))).toHaveLength(40)
   })
 })

@@ -8,7 +8,7 @@ import Modal from '../ui/Modal'
 import { Notify } from '../../context/ToastContext'
 import { loadGateUsage } from '../../modules/ai/gateClient'
 import { fetchSchedules, saveSchedules } from '../../modules/schedule/scheduleClient'
-import { ACTION_LABELS, ACTIONS, DEFAULT_ZONE, MAX_COUNT, MAX_EVERY, NTH_LABELS, NTH_VALUES, describeSchedule, scheduleTitle, validateSchedule, weekdayPosition } from '../../modules/schedule/recurrence'
+import { ACTION_LABELS, ACTIONS, DEFAULT_ZONE, MAX_COUNT, MAX_EVERY, NTH_LABELS, NTH_VALUES, clipSummary, summarizeRecurrence, scheduleTitle, validateSchedule, weekdayPosition } from '../../modules/schedule/recurrence'
 import {
   WEEKDAYS, applyPreset, blankSchedule, costWords, customDefault, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, presetOf, presetOptions, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withMonthRule, withRepeat, withStartDate,
 } from '../../modules/schedule/scheduleDraft'
@@ -42,6 +42,18 @@ function StateSwitch({ enabled, onToggle }) {
         </span>
       </button>
       <span role="tooltip" className={TIP}>{word}</span>
+    </span>
+  )
+}
+
+const TIP_WIDE = 'pointer-events-none absolute bottom-full left-0 z-30 mb-1 w-max max-w-[min(20rem,80vw)] rounded-md bg-stone-900 px-2 py-1 text-xs font-medium text-stone-50 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 dark:bg-stone-100 dark:text-stone-900'
+
+/** Wraps a box whose text may be cut: the whole text shows in a tooltip on hover and keyboard focus. The box itself never lets text out of it. */
+function Tip({ text, children, className = '' }) {
+  return (
+    <span className={`group relative block min-w-0 ${className}`}>
+      {children}
+      <span role="tooltip" className={TIP_WIDE}>{text}</span>
     </span>
   )
 }
@@ -115,9 +127,14 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
 
       <fieldset className="space-y-2">
         <legend className={LABEL}>Repeat</legend>
-        <select aria-label="Repeat" className={`${INPUT} max-w-full`} value={showCustom ? 'custom' : preset} disabled={disabled} onChange={(e) => choosePreset(e.target.value)}>
-          {presetOptions(draft.startDate).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </select>
+        <Tip text={summarizeRecurrence(draft, { full: true, time: false })} className="max-w-full sm:max-w-md">
+          <select aria-label="Repeat" className={`${INPUT} w-full min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap`} value={showCustom ? 'custom' : preset} disabled={disabled} onChange={(e) => choosePreset(e.target.value)}>
+            {presetOptions(draft.startDate).map((o) => (
+              // While Custom is chosen, its closed line is the rule itself in the short form (no time, no zone), cut by the shared 40-character rule.
+              <option key={o.id} value={o.id}>{o.id === 'custom' && showCustom ? clipSummary(summarizeRecurrence(draft, { time: false })) : o.label}</option>
+            ))}
+          </select>
+        </Tip>
         {errors.repeat && <p className={ERROR}>{errors.repeat}</p>}
 
         {showCustom && repeating && (
@@ -330,7 +347,9 @@ export default function ScheduledRunsPanel() {
                       <tr key={s._key} className="border-t border-stone-200 align-top dark:border-stone-800" data-testid="schedule-row" data-state={s.enabled ? 'enabled' : 'paused'}>
                         <td className={`break-words py-2 pr-3 ${dim}`}>
                           <p className="font-medium">{scheduleTitle(s)}{valid[i] ? '' : ' (not valid)'}</p>
-                          <p className="text-xs text-stone-600 dark:text-stone-400">{valid[i] ? describeSchedule(s) : 'Open it to see what is missing.'}</p>
+                          {valid[i]
+                            ? <Tip text={summarizeRecurrence(s, { full: true })}><p className="truncate text-xs text-stone-600 dark:text-stone-400" data-testid="summary">{clipSummary(summarizeRecurrence(s))}</p></Tip>
+                            : <p className="text-xs text-stone-600 dark:text-stone-400">Open it to see what is missing.</p>}
                         </td>
                         <td className={`py-2 pr-3 ${dim}`}>
                           <Badge variant={words.tone}>{words.text}</Badge>
