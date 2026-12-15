@@ -21,7 +21,8 @@ export function runPython(code, args = []) {
     child.stdout.on('data', (d) => { stdout += d })
     child.stderr.on('data', (d) => { stderr += d })
     child.on('error', reject)
-    child.on('close', (code) => resolve({ code, stdout, stderr }))
+    // The test container's own Python may carry an affected SQLite (the writer record warns once per process): that line is not the failure under test.
+    child.on('close', (code) => resolve({ code, stdout, stderr: stderr.split('\n').filter((line) => line && !/WAL-reset|^python writer on /.test(line)).join('\n') }))
   })
 }
 

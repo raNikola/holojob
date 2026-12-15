@@ -58,6 +58,9 @@ def connect(
         check_schema_not_newer(conn, load_migrations(migrations_dir))
         if run_migrations and not read_only:
             _migrate_with_snapshot(conn, name, migrations_dir, snapshot_dir)
+        if not read_only and name != ":memory:":
+            from . import writers  # noqa: PLC0415
+            writers.record_once(conn)  # once per process start, whatever the number of connections
         return conn
     except BaseException:
         conn.close()

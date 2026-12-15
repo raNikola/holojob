@@ -23,6 +23,29 @@ WORKDIR /app
 COPY requirements-jobdrop.txt ./
 RUN python -m venv .venv-jobdrop && .venv-jobdrop/bin/pip install --no-cache-dir -r requirements-jobdrop.txt
 
+# Stage 2b: a fixed SQLite for the runtime's Python. Debian bookworm ships 3.40.1, which has the WAL-reset bug (https://sqlite.org/wal.html: SQLite 3.7.0 to 3.51.2, in WAL
+# mode with two or more connections writing or checkpointing at once; fixed in 3.51.3 and the backports 3.50.7 and 3.44.6). Python's _sqlite3 links the system libsqlite3.so.0
+# dynamically, so a newer library earlier on the loader path is what it really uses. Source: the autoconf tarball of sqlite.org (public domain), pinned by version AND SHA-256.
+# The checksum is NOT in this file: copy it from https://sqlite.org/download.html (the row of sqlite-autoconf-<NUM>.tar.gz; to my knowledge the page lists SHA3-256, which is the default
+# kind here; if it shows SHA-256, pass SQLITE_HASH_KIND=sha256) and pass it with `env SQLITE_HASH=<hex> podman-compose build`. An empty or wrong checksum fails the build here.
+# SQLITE_YEAR is the folder of the download link on that page.
+FROM python:3.12-slim-bookworm AS sqlite
+ARG SQLITE_VERSION=3.53.1
+ARG SQLITE_NUM=3530100
+ARG SQLITE_YEAR=2026
+ARG SQLITE_HASH=
+ARG SQLITE_HASH_KIND=sha3_256
+RUN test -n "$SQLITE_HASH" || { echo "SQLITE_HASH is not set: copy the checksum of sqlite-autoconf-${SQLITE_NUM}.tar.gz from https://sqlite.org/download.html" >&2; exit 1; }
+RUN apt-get update && apt-get install -y --no-install-recommends gcc make libc6-dev curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/sqlite.tar.gz "https://www.sqlite.org/${SQLITE_YEAR}/sqlite-autoconf-${SQLITE_NUM}.tar.gz" \
+    && python3 -c "import hashlib, sys; got = hashlib.new('${SQLITE_HASH_KIND}', open('/tmp/sqlite.tar.gz', 'rb').read()).hexdigest(); print('${SQLITE_HASH_KIND}', got); sys.exit(0 if got == '${SQLITE_HASH}'.lower() else 1)" \
+    && tar -xzf /tmp/sqlite.tar.gz -C /tmp \
+    && cd /tmp/sqlite-autoconf-${SQLITE_NUM} \
+    && CFLAGS="-O2 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_DBSTAT_VTAB" ./configure --prefix=/opt/sqlite --disable-static \
+    && make -j"$(nproc)" && make install
+# the library really is the one asked for
+RUN LD_LIBRARY_PATH=/opt/sqlite/lib python3 -c "import sqlite3, sys; sys.exit(0 if sqlite3.sqlite_version == '${SQLITE_VERSION}' else 1)"
+
 # Stage 3: Runtime with Python + Node
 FROM python:3.12-slim-bookworm
 WORKDIR /app
@@ -59,6 +82,10 @@ COPY requirements-jobdrop.txt ./
 # subprocess (python/job_discovery/jobdrop_adapter.py); .venv-jobdrop is not on PATH.
 COPY --from=jobdrop /app/.venv-jobdrop ./.venv-jobdrop
 
+# The fixed SQLite (stage `sqlite`): first on the loader path, so Python's _sqlite3 binds to it instead of Debian's 3.40.1. Node uses its own bundled SQLite.
+COPY --from=sqlite /opt/sqlite/lib /opt/sqlite/lib
+ENV LD_LIBRARY_PATH=/opt/sqlite/lib
+
 # Put the venv first so bare `python` (e.g. `podman exec holojob python ...`)
 # sees the same dependencies as the app, which runs .venv/bin/python.
 ENV PATH="/app/.venv/bin:${PATH}"
@@ -70,6 +97,11 @@ COPY companies ./companies
 COPY data/examples ./data/examples
 COPY --from=frontend /app/dist ./dist
 COPY src ./src
+
+# A bad build can never deploy silently: the Python AND the Node of this image must have a SQLite without the WAL-reset bug (the same numeric rule as the app's own check,
+# python/storage/sqlite_guard.py and scripts/db/sqlite-guard.js, backport lines included).
+RUN python -c "import importlib.util as u, sqlite3, sys; s = u.spec_from_file_location('g', '/app/python/storage/sqlite_guard.py'); m = u.module_from_spec(s); s.loader.exec_module(m); print('python SQLite', sqlite3.sqlite_version); sys.exit(1 if m.is_affected(sqlite3.sqlite_version) else 0)" \
+    && node --input-type=module -e "import { isAffected } from '/app/scripts/db/sqlite-guard.js'; import { DatabaseSync } from 'node:sqlite'; const v = new DatabaseSync(':memory:').prepare('select sqlite_version() v').get().v; console.log('node SQLite', v); process.exit(isAffected(v) ? 1 : 0)"
 
 RUN mkdir -p data/profile data/intelligence data/jobs data/resumes data/outreach data/cache data/analytics data/audits data/interviews
 

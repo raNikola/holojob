@@ -19,7 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
-from storage import cutover, storage_config  # noqa: E402
+sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
+from storage import cutover, storage_config, wal_guard  # noqa: E402
 
 START = time.monotonic()
 
@@ -31,6 +32,8 @@ def main(argv=None) -> int:
     p.add_argument("value", nargs="?", choices=("json", "sqlite", "shadow"))
     p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data"))
     p.add_argument("--confirm", action="store_true")
+    p.add_argument("--image", default=os.environ.get("HOLOJOB_IMAGE") or wal_guard.DEFAULT_IMAGE, help="the image whose own SQLite is checked before a cutover")
+    p.add_argument("--allow-affected-sqlite", metavar="REASON", help="override the SQLite version guard (leaves an Activity warning; never put this in a deploy block)")
     p.add_argument("--allow-missing", action="store_true", help="the store's file may be absent (the store is really empty)")
     a = p.parse_args(argv)
     print(f"data dir: {a.data_dir.resolve()}", file=sys.stderr)
@@ -39,7 +42,17 @@ def main(argv=None) -> int:
             if not a.confirm:
                 print(json.dumps({"would": f"cutover {a.store}", "flag_now": storage_config.backend(a.data_dir, a.store), "needs": "--confirm, server stopped, no run in progress"}))
                 return 0
+            report_guard = None
+            try:
+                report_guard = wal_guard.check(a.data_dir, a.image)
+            except wal_guard.WalGuardRefused as err:
+                if not a.allow_affected_sqlite:
+                    print(f"refused: {err}", file=sys.stderr)
+                    return 1
+                print(f"warning: overridden: {err}", file=sys.stderr)
+                print(f"activity warning recorded: run {wal_guard.record_override(a.data_dir, a.allow_affected_sqlite, str(err))}", file=sys.stderr)
             report = cutover.cutover(a.data_dir, a.store, allow_missing=a.allow_missing)
+            report["sqlite_guard"] = report_guard or "overridden"
         elif a.command == "rollback-check":
             report = cutover.rollback_check(a.data_dir, a.store)
         elif a.command == "rollback":

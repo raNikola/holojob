@@ -7,6 +7,7 @@ import path from 'node:path'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from '../atomic-file.js'
 import { openDriver } from './driver.js'
 import { assertNotRealDatabase } from './isolation.js'
+import { recordWriterOnce } from './writers.js'
 import { MIGRATIONS_DIR, SchemaOutOfDate, checkSchemaNotNewer, isEmptyDatabase, loadMigrations, migrate, pendingVersions } from './migrate.js'
 
 /** The oldest SQLite both runtimes may meet: STRICT tables need 3.37 (Python's image has 3.40.1, Node 26 bundles 3.54.1). */
@@ -54,6 +55,7 @@ export function connect(file, { readOnly = false, migrate: runMigrations = true,
     db.exec('PRAGMA foreign_keys = ON')
     db.exec('PRAGMA synchronous = FULL') // paid answers and the ledger are money: no lost commit on power failure
     if (runMigrations && !readOnly) migrate(db, { dir: migrationsDir }) // reached only for a brand-new empty database or a current one
+    if (!readOnly && file !== ':memory:') recordWriterOnce(db, version) // once per process start, whatever the number of connections
     return db
   } catch (err) {
     db.close()

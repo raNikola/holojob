@@ -8,6 +8,8 @@ services:
       context: .
       args:
         HOLOJOB_COMMIT: ${HOLOJOB_COMMIT:-unknown}
+        SQLITE_HASH: ${SQLITE_HASH:-}  # checksum of sqlite-autoconf-3530100.tar.gz from sqlite.org/download.html; the build fails without it (Dockerfile stage sqlite)
+        SQLITE_HASH_KIND: ${SQLITE_HASH_KIND:-sha3_256}
 
     restart: unless-stopped
     ports:

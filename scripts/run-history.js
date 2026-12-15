@@ -38,7 +38,7 @@ const SOURCE_STATUSES = ['ok', 'partial', 'failed', 'skipped']
 const STEP_NAMES = ['discovery', 'classification', 'reading', 'fit', 'jobops', 'fit-line', 'scoring-prepare', 'engine', 'scoring', 'expiry']
 const CANCEL_OUTCOMES = ['collected_ads_saved', 'stopped_nothing_imported', 'imported_before_cancel', 'finished_before_cancel', 'stopped_pending']
 // Run types of the Activity screen (owner brief 2026-12-09). A record written before `runType` existed is read by its shape: see `runTypeOf`.
-const RUN_TYPES = ['full', 'pending', 'expiry', 'recalculate', 'legacy']
+const RUN_TYPES = ['full', 'pending', 'expiry', 'recalculate', 'storage', 'legacy']
 const IMPORT_KINDS = ['complete', 'partial', 'nothing', 'refused']
 const MAX_EVENTS = 200
 const MAX_EVENT_LOG_BYTES = 1024 * 1024
