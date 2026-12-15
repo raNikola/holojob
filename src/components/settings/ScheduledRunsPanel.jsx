@@ -349,9 +349,10 @@ export default function ScheduledRunsPanel() {
                       <tr key={s._key} className="border-t border-stone-200 dark:border-stone-800" data-testid="schedule-row" data-state={s.enabled ? 'enabled' : 'paused'}>
                         <td className={`${cell} ${dim}`}>
                           <Tip text={valid[i] ? `${scheduleTitle(s)}: ${summarizeRecurrence(s, { full: true })}` : `${scheduleTitle(s)}: open it to see what is missing.`}>
-                            <div className="flex min-w-0 items-baseline gap-2">
-                              <span className="min-w-0 max-w-[55%] shrink-0 truncate font-medium">{scheduleTitle(s)}{valid[i] ? '' : ' (not valid)'}</span>
-                              {valid[i] && <span className="min-w-0 truncate text-xs text-stone-600 dark:text-stone-400" data-testid="summary">{clipSummary(summarizeRecurrence(s))}</span>}
+                            {/* Two lines, one under the other, each on one line and each cut by the 40-character rule; the row keeps its height. */}
+                            <div className="flex min-w-0 flex-col justify-center leading-tight">
+                              <span className="block truncate font-medium" data-testid="schedule-name">{clipSummary(`${scheduleTitle(s)}${valid[i] ? '' : ' (not valid)'}`)}</span>
+                              <span className="block truncate text-xs text-stone-600 dark:text-stone-400" data-testid="summary">{valid[i] ? clipSummary(summarizeRecurrence(s)) : 'Open it to see what is missing.'}</span>
                             </div>
                           </Tip>
                         </td>

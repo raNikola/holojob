@@ -117,13 +117,33 @@ describe('the table: fixed columns, a switch, icon actions', () => {
       const cells = [...row.querySelectorAll('td')]
       expect(cells.every((c) => c.className.includes('whitespace-nowrap') && c.className.includes('h-14'))).toBe(true) // nowrap and one fixed height
     }
-    const name = rows[0].querySelector('td span.font-medium')
-    expect(name.className).toMatch(/truncate/) // the long name is cut by CSS, never wrapped
+    const name = rows[0].querySelector('[data-testid="schedule-name"]')
+    expect(name.className).toMatch(/truncate/) // cut by CSS, never wrapped
     expect(rows[0].querySelector('[data-testid="summary"]').textContent).toHaveLength(40) // cut by the 40-character rule
     expect(rows[0].querySelector('[data-testid="summary"]').textContent.endsWith('...')).toBe(true)
     const tip = rows[0].querySelector('[role="tooltip"]').textContent
     expect(tip).toContain('A very long name that cannot possibly fit')
     expect(tip).toContain('Every 2 weeks on Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday at 07:00 (Europe/Belgrade)')
+  })
+  it('the Schedule cell is two single lines, the name above a smaller summary, each cut at 40 characters, in a row of fixed height', async () => {
+    const at = (n) => 'N'.repeat(n)
+    stubServer({ schedules: [cfg({ id: 'a', name: at(40) }), cfg({ id: 'b', name: at(41), repeat: { type: 'repeat', every: 1, unit: 'week', weekdays: [1, 2, 3, 4, 5] } }), cfg({ id: 'c', name: at(39) })] })
+    await mount()
+    const rows = [...container.querySelectorAll('[data-testid="schedule-row"]')]
+    const [one, two, three] = rows.map((r) => r.querySelector('[data-testid="schedule-name"]').textContent)
+    expect(three).toBe(at(39)) // 39 and 40 whole
+    expect(one).toBe(at(40))
+    expect(two).toBe(`${at(37)}...`) // 41: the first 37 and "..."
+    expect(two).toHaveLength(40)
+    const cell = rows[1].querySelector('td')
+    const [first, second] = [...cell.querySelectorAll('[data-testid="schedule-name"], [data-testid="summary"]')]
+    expect(first.getAttribute('data-testid')).toBe('schedule-name')
+    expect(first.className).toMatch(/font-medium/)
+    expect(second.className).toMatch(/text-xs/) // the smaller second line
+    expect([first, second].every((l) => /block/.test(l.className) && /truncate/.test(l.className))).toBe(true) // one under the other, nowrap
+    expect(second.textContent).toBe('Every weekday at 07:00')
+    expect(cell.className).toContain('h-14')
+    expect(cell.querySelector('[role="tooltip"]').textContent).toBe(`${at(41)}: Every weekday (Monday to Friday) at 07:00 (Europe/Belgrade)`)
   })
   it('the Last run cell keeps its note (date, and the pointer to Activity for a skip) in a tooltip', async () => {
     stubServer({ state: { a: { evaluated: 1, lastAt: '2026-12-15T06:00:00.000Z', last: { scheduledAt: '2026-12-15T06:00:00.000Z', outcome: 'skipped', reason: 'manual_active', runId: 'sk', status: 'skipped' } } } })

@@ -261,6 +261,16 @@ describe('the one summary text of a recurrence', () => {
       expect(text).not.toMatch(/^Every (day|week|month)/)
     }
   })
+  it('Monday to Friday reads "Every weekday" (the five names only in a longer rule)', () => {
+    const wk = (weekdays, n = 1, extra = {}) => at({ repeat: every(n, 'week', { weekdays }), time: '07:00', ...extra })
+    expect(summarizeRecurrence(wk([5, 4, 3, 2, 1]))).toBe('Every weekday at 07:00')
+    expect(summarizeRecurrence(wk([1, 2, 3, 4, 5]), { full: true })).toBe('Every weekday (Monday to Friday) at 07:00 (Europe/Belgrade)')
+    expect(summarizeRecurrence(wk([1, 2, 3, 4, 5], 1, { ends: { type: 'count', count: 4 } }))).toBe('Every weekday at 07:00, 4 times')
+    expect(summarizeRecurrence(wk([1, 2, 3, 4, 5]), { time: false })).toBe('Every weekday')
+    expect(summarizeRecurrence(wk([1, 2, 3, 4, 5, 6]))).toBe('Weekly on Mon, Tue, Wed, Thu, Fri, Sat at 07:00')
+    expect(summarizeRecurrence(wk([1, 2, 3, 4], 1))).toBe('Weekly on Mon, Tue, Wed, Thu at 07:00')
+    expect(summarizeRecurrence(wk([1, 2, 3, 4, 5], 2))).toBe('Every 2 weeks on Mon, Tue, Wed, Thu, Fri at 07:00')
+  })
   it('N > 1 reads Every N days, weeks, months', () => {
     expect(summarizeRecurrence(at({ repeat: every(3, 'day') }))).toBe('Every 3 days at 03:30')
     expect(summarizeRecurrence(at({ repeat: every(2, 'week', { weekdays: [4, 1] }), time: '07:00' }))).toBe('Every 2 weeks on Mon, Thu at 07:00')

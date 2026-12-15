@@ -321,6 +321,7 @@ export function summarizeRecurrence(s, { full = false, time = true } = {}) {
   const days = [...(weekdays ?? [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(names).join(', ')
   let base
   if (unit === 'day') base = every === 1 ? 'Daily' : `Every ${every} days`
+  else if (unit === 'week' && every === 1 && days && [...weekdays].sort().join() === '1,2,3,4,5') base = full ? 'Every weekday (Monday to Friday)' : 'Every weekday'
   else if (unit === 'week') base = `${every === 1 ? 'Weekly' : `Every ${every} weeks`} on ${days}`
   else {
     const on = s.repeat.on?.type === 'nth' ? `the ${NTH_LABELS[s.repeat.on.nth]} ${names(s.repeat.on.weekday)}` : `day ${parseDate(s.startDate)?.d ?? ''}`.trim()
