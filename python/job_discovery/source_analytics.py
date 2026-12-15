@@ -101,7 +101,7 @@ def compute(root: Path | None = None, min_fit: int | None = None, applied_ids=()
     root = Path(root or ROOT)
     now = now or datetime.now(timezone.utc)
     since = now - timedelta(days=days) if isinstance(days, int) and days > 0 else None
-    ledger = (_json(root / "data" / "jobs" / "job_history.json") or {}).get("jobs") or {}
+    ledger = (_ledger_json(root / "data" / "jobs" / "job_history.json") or {}).get("jobs") or {}
     scored = (_json(root / "data" / "jobs" / "scored_jobs.json") or {}).get("jobs") or []
     state = _job_state(root).get("jobs") or {}
     applied = {str(i) for i in applied_ids}
@@ -161,6 +161,23 @@ def compute(root: Path | None = None, min_fit: int | None = None, applied_ids=()
                 row(record["provider"])["duplicates"] += 1
     ordered = sorted(rows.values(), key=lambda r: (-r["ledgerAds"], r["source"]))
     return {"ok": True, "minFitScore": min_fit, "days": days, "sources": ordered, "runsRead": max((t["runs"] for t in runs.values()), default=0), "windowKnown": window is not None, "limits": LIMITS}
+
+
+def _ledger_document(path):
+    """The job history ledger as a reader of the file saw it, but from the database when that store is master there (stage 3): same errors for a missing or damaged file, and a database trouble is raised, never read as "no ledger"."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)
+
+
+def _ledger_json(path):
+    try:
+        return _ledger_document(path)
+    except (OSError, ValueError):
+        return None
 
 
 if __name__ == "__main__":

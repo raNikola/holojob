@@ -188,8 +188,13 @@ def state(jobs_file: Path, ledger_file: Path) -> dict:
     """consistent, and why not. Cheap: it reads the first bytes of two files. Mirrored by scripts/view-guard.js
     (tests/fixtures/view-generation.json holds the cases both run)."""
     jobs_file, ledger_file = Path(jobs_file), Path(ledger_file)
-    ledger_exists, view_exists = ledger_file.exists(), jobs_file.exists()
-    ledger_gen = ledger_generation(ledger_file) if ledger_exists else None
+    data_dir = job_history.master_dir(ledger_file)  # master in the database: the generation is a row there, the frozen file says nothing
+    if data_dir is not None:
+        ledger_exists, ledger_gen = job_history._master().ledger_state(data_dir)
+        view_exists = jobs_file.exists()
+    else:
+        ledger_exists, view_exists = ledger_file.exists(), jobs_file.exists()
+        ledger_gen = ledger_generation(ledger_file) if ledger_exists else None
     view_gen = view_generation(jobs_file) if view_exists else None
     if not ledger_exists:
         consistent, reason = True, "no ledger: nothing to derive the view from"
@@ -241,8 +246,12 @@ def commit(ledger: dict, jobs_file: Path, ledger_file: Path, *, wait: float = LO
     the two writes leaves a view one generation behind, which the next reader rebuilds. Returns the view."""
     jobs_file, ledger_file = Path(jobs_file), Path(ledger_file)
     view = derive_view(ledger)  # before anything is written: a ledger that cannot give a view is never committed
+    data_dir = job_history.master_dir(ledger_file)
     with view_lock(jobs_file.parent, wait):
-        _atomic.write_text_atomic(ledger_file, serialize_ledger(ledger), _atomic.PRIVATE_FILE_MODE)
+        if data_dir is not None:  # the ledger is one database transaction (the commit point); the view is still the file derived from it
+            job_history._master().write(data_dir, "job_history", ledger)
+        else:
+            _atomic.write_text_atomic(ledger_file, serialize_ledger(ledger), _atomic.PRIVATE_FILE_MODE)
         _atomic.write_text_atomic(jobs_file, serialize_view(view), _atomic.PRIVATE_FILE_MODE)
     return view
 
@@ -259,7 +268,7 @@ def ensure(jobs_file: Path, ledger_file: Path, *, wait: float = LOCK_WAIT_SECOND
         if now["consistent"]:
             return {**now, "regenerated": False}
         try:
-            ledger = json.loads(ledger_file.read_text(encoding="utf-8"))
+            ledger = job_history.read_raw(ledger_file)
         except (OSError, ValueError) as exc:
             raise ViewRecoveryError(
                 f"{now['reason']}, and the ledger {ledger_file.name} cannot be read ({type(exc).__name__}: {exc}); "

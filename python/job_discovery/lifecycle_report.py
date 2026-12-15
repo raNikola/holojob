@@ -495,7 +495,7 @@ def _measure_child(root: Path) -> dict:
 
     jobs_dir = root / "data" / "jobs"
     started = time.perf_counter()
-    ledger = json.loads((jobs_dir / "job_history.json").read_text(encoding="utf-8"))
+    ledger = _ledger_document(jobs_dir / "job_history.json")
     read_ledger = time.perf_counter() - started
     intelligence = json.loads((root / "data" / "intelligence" / "candidate-intelligence.json").read_text(encoding="utf-8"))
     view = json.loads((jobs_dir / "discovered_jobs.json").read_text(encoding="utf-8"))["jobs"]
@@ -532,7 +532,7 @@ def gather(root: Path, run_id: str | None, *, as_of: str, measure: bool = True, 
         runs = runs[: index + 1]
     if not runs:
         raise ValueError("no usable staged run")
-    ledger = json.loads((jobs_dir / "job_history.json").read_text(encoding="utf-8"))
+    ledger = _ledger_document(jobs_dir / "job_history.json")
     before = runs[0].ledger_before
     start = json.loads(before.read_text(encoding="utf-8")) if before else ledger
     view_file, scored_file = jobs_dir / "discovered_jobs.json", jobs_dir / "scored_jobs.json"
@@ -633,3 +633,13 @@ def write_report_file(root: Path, run_id: str, report: dict) -> Path:
 
 if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--measure-scoring":
     print(json.dumps(_measure_child(Path(sys.argv[2]))))
+
+
+def _ledger_document(path):
+    """The job history ledger as a reader of the file saw it, but from the database when that store is master there (stage 3): same errors for a missing or damaged file, and a database trouble is raised, never read as "no ledger"."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)

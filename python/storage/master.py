@@ -72,3 +72,63 @@ def read_file_or_master(data_dir: Path, flag: str, path: Path) -> dict:
     if is_master(data_dir, flag):
         return read(data_dir, flag)
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+# --- the job history ledger, addressed by its file path ---------------------------------------------------------------------------------------------
+# Everything that used to open `<data>/jobs/job_history.json` goes through these when the store is master. Only the canonical path counts: a ledger given
+# by `--ledger`, or a temp copy outside a data folder's `jobs/`, is a plain file whatever the flags say.
+
+LEDGER_NAME = "job_history.json"
+
+
+def ledger_dir(path) -> Path | None:
+    """The data folder when `path` is `<data>/jobs/job_history.json` and that folder's `job_history` flag is `sqlite`, else None. A bad storage.json raises."""
+    p = Path(path)
+    if p.name != LEDGER_NAME or p.parent.name != "jobs":
+        return None
+    data_dir = p.parent.parent
+    if not storage_config.config_path(data_dir).exists():
+        return None
+    return data_dir if is_master(data_dir, "job_history") else None
+
+
+def ledger_state(data_dir: Path) -> tuple[bool, int | None]:
+    """(the ledger exists in the database, its generation). One read transaction. A ledger with no rows and no meta does not exist."""
+    conn = storage_config.open_store_db(Path(data_dir))
+    try:
+        with tx(conn, "read"):
+            rows = conn.execute("SELECT EXISTS (SELECT 1 FROM job_history) OR EXISTS (SELECT 1 FROM history_meta)").fetchone()[0]
+            row = conn.execute("SELECT value_json FROM history_meta WHERE key = 'generation'").fetchone()
+            gen = json.loads(row[0]) if row else None
+            return bool(rows), gen if isinstance(gen, int) and not isinstance(gen, bool) else None
+    finally:
+        conn.close()
+
+
+def ledger_sha(path) -> str:
+    """What stands for the ledger's bytes in a check that the ledger did not change between two steps: `db:<revision>` in master mode (it moves with every write), else the file's sha256."""
+    import hashlib  # noqa: PLC0415
+    data_dir = ledger_dir(path)
+    if data_dir is not None:
+        conn = storage_config.open_store_db(data_dir)
+        try:
+            return f"db:{revision(conn, 'job_history')}"
+        finally:
+            conn.close()
+    p = Path(path)
+    return hashlib.sha256(p.read_bytes()).hexdigest() if p.exists() else "none"
+
+
+def read_ledger_raw(path) -> dict:
+    """For readers that parsed the file themselves: the ledger document, from the database when it is master there. Behaves like reading the file:
+    FileNotFoundError when there is no ledger, ValueError when it is not a ledger (a database trouble raises its own error and is never swallowed into "no ledger")."""
+    data_dir = ledger_dir(path)
+    if data_dir is None:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    exists, _ = ledger_state(data_dir)
+    if not exists:
+        raise FileNotFoundError(str(path))
+    doc = read(data_dir, "job_history")
+    if not isinstance(doc.get("jobs"), dict):
+        raise ValueError("the ledger in the database holds no jobs")
+    return doc

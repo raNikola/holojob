@@ -354,7 +354,7 @@ class PaidBudget:
             run_log.add_issue(record, "warning", "Muted companies: the Active list could not be built, so the protected ads are not known and no muted company's ads were left out of the paid steps this run")
             return
         try:
-            ledger = json.loads((data_dir() / "jobs" / "job_history.json").read_text(encoding="utf-8")).get("jobs") or {}
+            ledger = _ledger_document(data_dir() / "jobs" / "job_history.json").get("jobs") or {}
         except (OSError, ValueError):
             ledger = {}
         active = json.loads(self.active_file.read_text(encoding="utf-8"))
@@ -922,6 +922,16 @@ def main(argv=None) -> int:
         return 0
     print(json.dumps(reconcile()))
     return 0
+
+
+def _ledger_document(path):
+    """The job history ledger as a reader of the file saw it, but from the database when that store is master there (stage 3): same errors for a missing or damaged file, and a database trouble is raised, never read as "no ledger"."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[0])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)
 
 
 if __name__ == "__main__":

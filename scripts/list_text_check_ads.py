@@ -61,7 +61,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     jobs_dir = args.data / "jobs"
     try:
-        ledger = json.loads((jobs_dir / "job_history.json").read_text(encoding="utf-8"))
+        ledger = _ledger_document(jobs_dir / "job_history.json")
         scored = json.loads((jobs_dir / "scored_jobs.json").read_text(encoding="utf-8")).get("jobs") or []
     except (OSError, ValueError) as exc:
         print(f"cannot read the ledger or the scored list: {type(exc).__name__}", file=sys.stderr)
@@ -77,6 +77,16 @@ def main(argv=None) -> int:
     for r in rows:
         print(f"{r['jobId']}\t{r['tier']}\t{r['textCheck']}\t{r['source']}\t{'closed' if r['closed'] else 'open'}\t{r['title']}")
     return 0
+
+
+def _ledger_document(path):
+    """The job history ledger as a reader of the file saw it, but from the database when that store is master there (stage 3): same errors for a missing or damaged file, and a database trouble is raised, never read as "no ledger"."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1] / "python")
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)
 
 
 if __name__ == "__main__":

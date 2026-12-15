@@ -28,6 +28,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { allowedOriginsSetting } from './request-guard.js'
+import { isMaster, readLedgerDocument } from './master-store.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SOURCE_ROOT = path.resolve(HERE, '..')
@@ -120,6 +121,10 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
     const jobsDir = path.join(tempRoot, 'data/jobs')
     fs.mkdirSync(jobsDir, { recursive: true })
     for (const name of [LEDGER, VIEW]) fs.copyFileSync(path.join(liveDir, name), path.join(jobsDir, name))
+    if (isMaster(sourceRoot, 'job_history')) { // the frozen file is not the ledger: the copy gets the database's ledger (generation first, as the file held it)
+      const { generation, ...rest } = readLedgerDocument(sourceRoot)
+      fs.writeFileSync(path.join(jobsDir, LEDGER), JSON.stringify({ ...(generation === undefined ? {} : { generation }), ...rest }, null, 1))
+    }
     const ledgerCopy = path.join(jobsDir, LEDGER)
     const viewCopy = path.join(jobsDir, VIEW)
 

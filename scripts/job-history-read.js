@@ -7,7 +7,9 @@
  */
 
 import fs from 'node:fs'
+import path from 'node:path'
 import { storePaths } from './application-store.js'
+import { ledgerStamp, masterLedgerDir, readLedgerDocument } from './master-store.js'
 
 const PREFIX = '/api/jobs/history/'
 // The same job id the application store accepts.
@@ -37,6 +39,19 @@ function buildIndex(text) {
 
 /** The index of the ledger at `file`, or null when there is no file. Throws when the file cannot be read as a ledger. */
 async function ledgerIndex(file) {
+  if (masterLedgerDir(file)) { // master in the database: the file is frozen; the index is rebuilt when the ledger's revision moves
+    const root = path.dirname(path.dirname(path.dirname(file)))
+    const signature = ledgerStamp(root)
+    if (cached?.signature === signature) return cached.index
+    const doc = readLedgerDocument(root)
+    if (!doc) {
+      cached = null
+      return null
+    }
+    const index = buildIndex(JSON.stringify(doc))
+    cached = { signature, index }
+    return index
+  }
   let stat
   try {
     stat = await fs.promises.stat(file)

@@ -63,7 +63,7 @@ def gather(root: Path) -> dict:
     """What the sources hold: {"ledgerAds": n, "ledgerWithAts": {platform: n}, "textWithAts": {platform: n},
     "origins": {platform: {slug: set(origin)}}}. Origins: ledger (an ad's URL fields), adText (a link inside the ad's text),
     applications (an application's URL), scrape (a direct URL a search kept)."""
-    ledger = _json(root / "data" / "jobs" / "job_history.json")
+    ledger = _ledger(root / "data" / "jobs" / "job_history.json")
     store = _json(root / "data" / "applications" / "applications.json")
     origins: dict[str, dict[str, set[str]]] = {p: {} for p in bh.PLATFORMS}
     with_ats = {p: 0 for p in bh.PLATFORMS}
@@ -163,6 +163,17 @@ def main() -> int:
 
     run(args.root, apply=args.apply, get=lambda url: requests.get(url, timeout=30))
     return 0
+
+
+def _ledger(path):
+    """The job history ledger: the file, or the database's copy when the store is master there (stage 3; the file is frozen then)."""
+    import sys  # noqa: PLC0415
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+    from storage import master  # noqa: PLC0415
+    try:
+        return master.read_ledger_raw(path)
+    except (OSError, ValueError):
+        return {}
 
 
 if __name__ == "__main__":

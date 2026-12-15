@@ -459,8 +459,39 @@ class StagingRun:
         return ok, problems
 
 
+def _master():
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master
+
+
+def _in_database(source) -> bool:
+    """True when this file is the job history ledger and that store is master in the database: the file is frozen, so it must not be kept as "the ledger before the run"."""
+    return _master().ledger_dir(source) is not None
+
+
+def _keep_database_ledger(base: Path, run_id: str, source: Path, suffix: str) -> dict | None:
+    """The ledger as it is in the database now, written to the staging folder in the file's own form (the importer reads it back as JSON)."""
+    master = _master()
+    data_dir = master.ledger_dir(source)
+    exists, _ = master.ledger_state(data_dir)
+    if not exists:
+        return None
+    document = master.read(data_dir, "job_history")
+    target = base / f"{run_id}{suffix}"
+    text = json.dumps(document, indent=2)
+    _atomic.write_text_atomic(target, text, _atomic.PRIVATE_FILE_MODE)
+    data = target.read_bytes()
+    return {"file": target.name, "linked": False, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "fromDatabase": True}
+
+
 def _keep_file(base: Path, run_id: str, source: Path | None, suffix: str) -> dict | None:
     """Hard link a data file as it is now, so the bytes this run started from survive the run's own commit."""
+    if source is not None and _in_database(source):
+        return _keep_database_ledger(base, run_id, source, suffix)
     if source is None or not Path(source).is_file():
         return None
     target = base / f"{run_id}{suffix}"

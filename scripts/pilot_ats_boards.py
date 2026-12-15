@@ -171,7 +171,7 @@ def main() -> int:
     intelligence = load_intelligence(DATA / "intelligence" / "candidate-intelligence.json")
     config = resolve_search_config(intelligence, country=None, locations=None)
     terms, locations, remote, country = config["search_terms"], config["locations"], config["remote_filters"], config["country"]
-    ledger = json.loads((DATA / "jobs" / "job_history.json").read_text(encoding="utf-8"))["jobs"]
+    ledger = _ledger(DATA / "jobs" / "job_history.json")["jobs"]
     ids, urls, copies = ledger_index(ledger)
     site_of = {i: (e.get("job") or {}).get("site") or e.get("provider") for i, e in ledger.items()}
 
@@ -231,6 +231,14 @@ def main() -> int:
     if args.out:
         args.out.write_text(json.dumps({"summary": summary, "boards": results}, indent=1, ensure_ascii=False), encoding="utf-8")
     return 0
+
+
+def _ledger(path):
+    """The job history ledger: the file, or the database's copy when the store is master there (stage 3; the file is frozen then)."""
+    import sys  # noqa: PLC0415
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)
 
 
 if __name__ == "__main__":

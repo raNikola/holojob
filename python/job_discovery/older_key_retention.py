@@ -102,7 +102,7 @@ def parse_coverage(path: Path | None) -> tuple[int | None, str | None]:
 
 def live_ledger_sha(root: Path) -> str:
     file = Path(root).joinpath(*LEDGER_FILE)
-    return hashlib.sha256(file.read_bytes()).hexdigest() if file.exists() else "none"
+    return job_history._master().ledger_sha(file)  # the file's sha256, or `db:<revision>` once the ledger is master in the database
 
 
 def live_store_sha(root: Path) -> str:
@@ -273,13 +273,21 @@ def _backup(root: Path, ledger_file: Path, result: dict, stamp: str) -> Path:
     make_private_dirs(target)
     copy_to = target / "data" / "jobs" / ledger_file.name
     make_private_dirs(copy_to.parent)
-    shutil.copy2(ledger_file, copy_to)
-    copy_to.chmod(PRIVATE_FILE_MODE)
-    if _sha(copy_to) != _sha(ledger_file):
-        raise SystemExit("the backup copy of the ledger does not match its source; nothing was changed")
+    in_database = job_history.master_dir(ledger_file) is not None
+    if in_database:  # master in the database: the frozen file is not the ledger, so the backup is a JSON export of the database's ledger, read back and compared
+        document = job_history.load(ledger_file, read_only=True)
+        write_text_atomic(copy_to, json.dumps(document, indent=2), new_file_mode=PRIVATE_FILE_MODE)
+        if json.loads(copy_to.read_text(encoding="utf-8")) != document:
+            raise SystemExit("the backup export of the ledger does not match the database; nothing was changed")
+    else:
+        shutil.copy2(ledger_file, copy_to)
+        copy_to.chmod(PRIVATE_FILE_MODE)
+        if _sha(copy_to) != _sha(ledger_file):
+            raise SystemExit("the backup copy of the ledger does not match its source; nothing was changed")
     write_text_atomic(target / "removed-ids.txt", "\n".join(result["candidates"]) + "\n", new_file_mode=PRIVATE_FILE_MODE)
     manifest = {"created": stamp, "days": result["days"], "removed": len(result["candidates"]),
                 "files": {"data/jobs/" + ledger_file.name: {"sha256": _sha(copy_to), "bytes": copy_to.stat().st_size}},
-                "restore": f"copy data/jobs/{ledger_file.name} from this folder back to data/jobs/ while no run is active"}
+                "restore": ("an export of the ledger in the database: stop the server, run `store_cutover.py rollback job_history --confirm`, then copy data/jobs/" + ledger_file.name + " from this folder over the restored file" if in_database
+                            else f"copy data/jobs/{ledger_file.name} from this folder back to data/jobs/ while no run is active")}
     write_text_atomic(target / "manifest.json", json.dumps(manifest, indent=1), new_file_mode=PRIVATE_FILE_MODE)
     return target

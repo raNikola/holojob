@@ -13,6 +13,7 @@ import { isJobStateBackupEntry, mergeStateFromBackup } from './job-state-store.j
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
+import { isMaster, readFilteredDocument, readLedgerDocument } from './master-store.js'
 
 const require = createRequire(import.meta.url)
 const { ZipArchive } = require('archiver')
@@ -38,6 +39,11 @@ const MANIFEST_NAME = 'backup-manifest.json'
 const MANIFEST_VERSION = '2.0'
 
 const sha256Of = (data) => createHash('sha256').update(data).digest('hex')
+
+// Stores that are master in the database (stage 3): their JSON file is frozen, so the archive carries a JSON export of the database's copy under the file's
+// name (a current, complete copy, on demand), and a restore never writes it back over the frozen file: the database is restored from a snapshot, by its own command.
+const MASTER_FILES = { 'data/jobs/job_history.json': ['job_history', readLedgerDocument], 'data/jobs/filtered_ads.json': ['filtered_ads', readFilteredDocument] }
+const masterStoresOf = (root) => Object.entries(MASTER_FILES).filter(([, [flag]]) => isMaster(root, flag)).map(([name]) => name)
 
 function isLeftOut(name) {
   return isSecretPath(name) || isStagingPath(name) || name === 'data/jobs/.view.lock' || RUN_STATE_FILES.has(name)
@@ -73,6 +79,12 @@ export function createBackupStream(root, clientPayload = {}) {
 
   const contents = new Map()
   for (const [name, abs] of collectFiles(root)) contents.set(name, fs.readFileSync(abs))
+  const masterStores = masterStoresOf(root)
+  for (const name of masterStores) {
+    const doc = MASTER_FILES[name][1](root)
+    if (doc) contents.set(name, Buffer.from(JSON.stringify(doc, null, 2)))
+    else contents.delete(name)
+  }
   const fromBrowser = {
     profile: ['data/profile/candidate-profile.json', clientPayload.profile],
     intelligence: ['data/intelligence/candidate-intelligence.json', clientPayload.intelligence],
@@ -94,6 +106,7 @@ export function createBackupStream(root, clientPayload = {}) {
     version: MANIFEST_VERSION,
     app: 'holojob',
     browserState,
+    ...(masterStores.length ? { masterStores } : {}),
     files,
   }, null, 2), { name: MANIFEST_NAME })
 
@@ -191,6 +204,7 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
   let jobState = null
   const storeEntries = []
   const dataRoot = path.resolve(root, 'data') + path.sep
+  const inDatabase = new Set(masterStoresOf(root))
 
   for (const entry of entries) {
     if (safeRelativePath(entry.entryName) === null) {
@@ -215,6 +229,10 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
       continue
     }
     if (RUN_STATE_FILES.has(name) || isStagingPath(name)) continue
+    if (inDatabase.has(name)) { // never over the frozen file: the database is the store here
+      refused.push(`${name} (this store is in the database: restore a database snapshot)`)
+      continue
+    }
     if (isStoreBackupEntry(name)) {
       storeEntries.push({ name, data: entry.getData() })
       continue

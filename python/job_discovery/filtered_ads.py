@@ -228,7 +228,7 @@ def _ledger_ids(root: Path) -> set[str]:
     """Read only. Unlike job_history.load this never sets a bad ledger aside: a backfill must not touch it."""
     path = staging.jobs_dir(Path(root)) / "job_history.json"
     try:
-        ledger = json.loads(path.read_text(encoding="utf-8"))
+        ledger = _ledger_document(path)
     except FileNotFoundError:
         return set()
     except (OSError, ValueError) as exc:
@@ -287,3 +287,13 @@ def backfill(root: Path, time_of, *, dry_run: bool = False) -> dict:
     if not dry_run:
         report["written"] = save(root, store)
     return report
+
+
+def _ledger_document(path):
+    """The ledger as the file holds it, or the database's document when the history is master there (stage 3)."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)

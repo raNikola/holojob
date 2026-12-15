@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { dataUnder } from './data-dir.js'
+import { ledgerStateAt, masterLedgerDir } from './master-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -50,9 +51,11 @@ function peek(file, pattern) {
 
 /** Is the view the ledger's? The same rules as view_guard.state. */
 export function viewState({ jobsFile, ledgerFile }) {
-  const ledgerExists = fs.existsSync(ledgerFile)
+  const dataDir = masterLedgerDir(ledgerFile) // master in the database: the generation is a row there, the frozen file says nothing (a database trouble throws)
+  const inDatabase = dataDir ? ledgerStateAt(dataDir) : null
+  const ledgerExists = inDatabase ? inDatabase.exists : fs.existsSync(ledgerFile)
   const viewExists = fs.existsSync(jobsFile)
-  const ledgerGeneration = ledgerExists ? peek(ledgerFile, LEDGER_GENERATION) : null
+  const ledgerGeneration = inDatabase ? inDatabase.generation : (ledgerExists ? peek(ledgerFile, LEDGER_GENERATION) : null)
   const viewGeneration = viewExists ? peek(jobsFile, VIEW_GENERATION) : null
   let consistent
   if (!ledgerExists) consistent = true

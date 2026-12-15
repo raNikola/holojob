@@ -99,7 +99,7 @@ def _index(rows) -> tuple[dict[str, list], dict[str, list]]:
 
 
 def check(root: Path) -> dict:
-    ledger = _json(root / "data" / "jobs" / "job_history.json")
+    ledger = _store(root, "job_history", "job_history.json")
     filtered = _store(root, "filtered_ads", "filtered_ads.json")
     store = _json(root / "data" / "applications" / "applications.json")
 

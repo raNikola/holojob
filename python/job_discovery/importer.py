@@ -831,7 +831,7 @@ def dry_run(root: Path, run_id: str) -> DryRun:
 
     jobs_dir = staging.jobs_dir(root)
     committed_view = _load_json(jobs_dir / "discovered_jobs.json")
-    committed_ledger = _load_json(jobs_dir / "job_history.json")
+    committed_ledger = _ledger_or_none(jobs_dir / "job_history.json")
     out.committed_run_id = ((committed_view or {}).get("meta") or {}).get("sourceRunId") if isinstance(committed_view, dict) else None
     out.comparable = bool(
         isinstance(committed_view, dict) and isinstance(committed_ledger, dict) and out.committed_run_id == run_id
@@ -953,3 +953,20 @@ def import_staged_run(root: Path, run_id: str, *, allow_older: bool = False, req
     out.usage = staging.usage(root)
     out.ok = True
     return out
+
+
+def _ledger_document(path):
+    """The job history ledger as a reader of the file saw it, but from the database when that store is master there (stage 3): same errors for a missing or damaged file, and a database trouble is raised, never read as "no ledger"."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)
+
+
+def _ledger_or_none(path):
+    try:
+        return _ledger_document(path)
+    except (OSError, ValueError):
+        return None

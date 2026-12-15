@@ -92,7 +92,7 @@ def _read_json(path: Path):
 def derived(root: Path, job_id: str) -> dict:
     """The answer for one ad. The ad is the ledger's, else the scored list's (a hand-entered job is there). Raises ValueError when a file is unreadable."""
     jobs_dir = Path(root) / "data" / "jobs"
-    ledger = _read_json(jobs_dir / "job_history.json")
+    ledger = _ledger_or_none(jobs_dir / "job_history.json")
     entries = ledger.get("jobs") if isinstance(ledger, dict) and isinstance(ledger.get("jobs"), dict) else {}
     entry = entries.get(job_id)
     job = entry.get("job") if isinstance(entry, dict) and isinstance(entry.get("job"), dict) else None
@@ -122,6 +122,25 @@ def main(argv=None) -> int:
         return EXIT_UNREADABLE
     print(json.dumps(answer))
     return 0
+
+
+def _ledger_document(path):
+    """The job history ledger as a reader of the file saw it, but from the database when that store is master there (stage 3): same errors for a missing or damaged file, and a database trouble is raised, never read as "no ledger"."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)
+
+
+def _ledger_or_none(path):
+    try:
+        return _ledger_document(path)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{Path(path).name} cannot be read ({type(exc).__name__})") from exc
 
 
 if __name__ == "__main__":

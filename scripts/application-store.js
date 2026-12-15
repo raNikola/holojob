@@ -62,6 +62,7 @@ import {
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
 import { isCvId } from './cv-store.js'
 import { emitSignals } from './signal-log.js'
+import { isMaster, readLedgerDocument, readLedgerJob } from './master-store.js'
 
 const STORE_REL = 'data/applications'
 const BACKUP_ENTRY_PREFIX = `${STORE_REL}/`
@@ -339,7 +340,7 @@ function findPostingSource(root, jobId, browserPosting) {
   const scored = readJson(paths.scored)
   const fromScored = Array.isArray(scored?.jobs) ? scored.jobs.find((j) => j?.jobId === jobId) : null
   if (fromScored) return { job: fromScored, capturedFrom: 'scored_jobs' }
-  const fromLedger = readJson(paths.ledger)?.jobs?.[jobId]?.job
+  const fromLedger = isMaster(root, 'job_history') ? readLedgerJob(root, jobId) : readJson(paths.ledger)?.jobs?.[jobId]?.job
   if (fromLedger) return { job: fromLedger, capturedFrom: 'job_history' }
   if (browserPosting && typeof browserPosting === 'object') return { job: browserPosting, capturedFrom: 'browser' }
   return null
@@ -1403,7 +1404,7 @@ async function loadMigrationInput(root, body) {
     store: loadStore(root),
     settings: loadSettings(root),
     scored: readJson(paths.scored),
-    ledger: readJson(paths.ledger),
+    ledger: isMaster(root, 'job_history') ? readLedgerDocument(root) : readJson(paths.ledger),
   }
 }
 

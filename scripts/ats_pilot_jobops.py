@@ -69,7 +69,7 @@ def prepare(args) -> int:
     inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
     boards, _ = p.select_boards(inventory)
     config = resolve_search_config(load_intelligence(DATA / "intelligence" / "candidate-intelligence.json"), country=None, locations=None)
-    ledger = json.loads((DATA / "jobs" / "job_history.json").read_text(encoding="utf-8"))["jobs"]
+    ledger = _ledger(DATA / "jobs" / "job_history.json")["jobs"]
     ids, urls, copies = p.ledger_index(ledger)
     rows, meta, dropped, relevant_total = [], {}, Counter(), 0
     for n, b in enumerate(boards[: args.max_requests]):
@@ -372,6 +372,14 @@ def main() -> int:
     d.add_argument("--delay", type=float, default=3.0)
     args = ap.parse_args()
     return {"prepare": prepare, "score": score, "report": report, "verify": verify, "match": match_cmd, "result": result_cmd}[args.cmd](args)
+
+
+def _ledger(path):
+    """The job history ledger: the file, or the database's copy when the store is master there (stage 3; the file is frozen then)."""
+    import sys  # noqa: PLC0415
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+    from storage import master  # noqa: PLC0415
+    return master.read_ledger_raw(path)
 
 
 if __name__ == "__main__":

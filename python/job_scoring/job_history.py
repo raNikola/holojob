@@ -119,12 +119,40 @@ def ledger_path(jobs_file: Path) -> Path:
     return jobs_file.with_name(LEDGER_FILE)
 
 
+def _master():
+    """`storage.master`, imported lazily: this module is loaded by file path in places where python/ is not on sys.path."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    return master
+
+
+def master_dir(path: Path):
+    """The data folder when this ledger is master in the database (stage 3, flag `job_history` = sqlite and `path` is the canonical `<data>/jobs/job_history.json`), else None."""
+    return _master().ledger_dir(path)
+
+
 def load(path: Path, *, read_only: bool = False) -> dict:
     """The ledger, or an empty one when there is none. An unreadable ledger is moved aside by the run that commits.
 
     `read_only` is for a reader that must change nothing (a scrape): it gets an empty ledger for an unreadable file and
     leaves the file where it is, so the committing run, or the owner, still finds it.
+
+    Master in the database: the ledger comes from there; a database that is missing, old or unreadable RAISES (never an empty ledger: the importer would
+    start from nothing and `save` would replace the master with it), and nothing is ever set aside.
     """
+    data_dir = master_dir(path)
+    if data_dir is not None:
+        master = _master()
+        exists, _ = master.ledger_state(data_dir)
+        if not exists:
+            return empty_ledger()
+        doc = master.read(data_dir, "job_history")
+        if not isinstance(doc.get("jobs"), dict):
+            raise ValueError("the ledger in the database holds no jobs")
+        return doc
     if not path.exists():
         return empty_ledger()
     try:
@@ -143,7 +171,16 @@ def load(path: Path, *, read_only: bool = False) -> dict:
 
 def save(path: Path, ledger: dict) -> None:
     ledger["updatedAt"] = now_iso()
+    data_dir = master_dir(path)
+    if data_dir is not None:
+        _master().write(data_dir, "job_history", ledger)  # one transaction; the frozen file is never touched
+        return
     write_private_text(path, json.dumps(ledger, indent=2))
+
+
+def read_raw(path: Path) -> dict:
+    """The ledger document for a reader that wants the file's own errors (missing, not JSON): the database's document when master, else the parsed file."""
+    return _master().read_ledger_raw(path)
 
 
 TEXT_CHECK_FIELD = "textCheck"  # = role_filter.TEXT_CHECK_FIELD (this module loads without the providers); a test keeps them equal

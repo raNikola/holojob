@@ -318,7 +318,15 @@ def main(argv=None) -> int:
     except Exception as exc:  # noqa: BLE001 - master mode never reads the frozen file instead
         print(json.dumps({"ok": False, "message": f"the filtered ads cannot be read from the database: {type(exc).__name__}"}))
         return EXIT_UNREADABLE
-    ledger = _shadow(args.root, "job_history", slim=True)  # no ad text: copyGroup comes from the stored posting key
+    try:
+        mastered_ledger = _master(args.root, "job_history", slim=True)
+    except Exception as exc:  # noqa: BLE001 - master mode never reads the frozen file instead
+        print(json.dumps({"ok": False, "message": f"the job history cannot be read from the database: {type(exc).__name__}"}))
+        return EXIT_UNREADABLE
+    ledger = mastered_ledger if mastered_ledger is not None else _shadow(args.root, "job_history", slim=True)  # no ad text: copyGroup comes from the stored posting key
+    if mastered_ledger is not None and not isinstance(ledger.get("jobs"), dict):
+        print(json.dumps({"ok": False, "message": "the job history in the database holds no jobs"}))
+        return EXIT_UNREADABLE
     if ledger is None or not isinstance(ledger.get("jobs"), dict):
         try:
             ledger = read_ledger(jobs / "job_history.json")

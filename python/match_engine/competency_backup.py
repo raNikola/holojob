@@ -35,6 +35,7 @@ if str(ROOT / "python") not in sys.path:
     sys.path.insert(0, str(ROOT / "python"))
 
 from match_engine import competency_report  # noqa: E402 (puts job_scoring on the path)
+import job_history  # noqa: E402
 import pipeline_lock  # noqa: E402
 from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic  # noqa: E402
 from requirement_frames import frame_key  # noqa: E402
@@ -81,7 +82,14 @@ def ignored_by_git(path: Path, root: Path) -> bool:
     return subprocess.run(["git", "-C", str(root), "check-ignore", "-q", str(path)], capture_output=True).returncode == 0
 
 
+def _refuse_when_in_database(root: Path, what: str) -> None:
+    """This tool copies the ledger FILE. Once the job history is master in the database that file is frozen and stale: a backup of it would pass for a current one."""
+    if job_history.master_dir(root / "data" / "jobs" / "job_history.json") is not None:
+        raise SystemExit(f"refusing to {what}: the job history is master in the database, so data/jobs/job_history.json is a frozen copy. Take a database snapshot instead.")
+
+
 def backup(root: Path = ROOT, stamp: str | None = None) -> Path:
+    _refuse_when_in_database(root, "back up")
     stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
     target = root / BACKUPS_DIR / f"competency-2c3-{stamp}"
     if (root / BACKUPS_DIR).resolve() not in target.resolve().parents:
@@ -143,6 +151,7 @@ def restore(source: Path, root: Path = ROOT) -> list[str]:
     Holds the pipeline lock (data/jobs/.pipeline.lock under `root`) for the whole copy, like the web restore: while a
     discovery, scoring or Re-scrape run holds it, nothing is restored (no waiting), so a restore never overlaps a write."""
     manifest = verify(source)
+    _refuse_when_in_database(root, "restore")
     lock = pipeline_lock.acquire(path=root / "data" / "jobs" / ".pipeline.lock")
     if lock is None:
         raise SystemExit(pipeline_lock.BUSY_MESSAGE.replace("nothing started", "nothing restored"))
