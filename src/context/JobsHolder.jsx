@@ -12,6 +12,7 @@ import { autoLoadJobs } from '../modules/jobs/autoLoadJobs'
 import { useJobsSync } from '../hooks/useJobs'
 import { importJobsFromFile, loadJobs, saveJobs, updateFilters } from '../modules/jobs/jobStorage'
 import { useRescrapeRun } from '../modules/jobs/useRescrapeRun'
+import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn'
 import { cancelledText } from '../modules/jobs/rescrapeRun'
 import { loadIntelligence } from '../modules/intelligence/intelligenceExport'
 import { useJobList } from '../modules/jobs/useJobList'
@@ -136,6 +137,13 @@ export function JobsProvider({ children }) {
   }, [routeEnabled, serverOn, refreshList, setRunToast])
 
   const rescrape = useRescrapeRun({ enabled: pipelineApiAvailable, onFinished: handleRescrapeFinished })
+
+  // A tab left in the background for a while: a run may have started and ended on the server meanwhile (a scheduled one has no browser). On return the run status is asked
+  // for again, which follows a run that is still going and reads the list when it ends, and the list is read again where it stands.
+  useRefreshOnReturn(useCallback(() => {
+    rescrape.refresh()
+    if (routeEnabled) refreshList()
+  }, [rescrape, routeEnabled, refreshList]), { enabled: pipelineApiAvailable })
 
   // While a run is active, one toast that cannot be closed and goes when the run ends; it links to the Pipeline tab, where the progress is.
   useStickyToast(RUN_ACTIVE_TOAST, rescrape.view.active
