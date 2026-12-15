@@ -4,7 +4,7 @@
  * the store folder {applications.json, settings.json, files/**} -> data/backups/applications-<ts>/ with a
  * manifest.json (sha256 and size per file). Nothing in the store folder is written. New folders are 700, files 600.
  *
- *   podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm \
+ *   podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm \
  *     node scripts/export-applications-snapshot.js
  *
  * Prints counts and the store sha256 only, never a value from a record.

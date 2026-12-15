@@ -47,5 +47,5 @@ board's public API and writes `data/jobs/harvested_boards.json`; the providers r
 ## Validate after editing
 
 ```bash
-podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run validate:companies
+podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run validate:companies
 ```

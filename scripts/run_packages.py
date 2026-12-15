@@ -75,7 +75,7 @@ STATE = RUNS / "state.json"
 PROGRESS = RUNS / "progress.log"
 PAUSED_EXIT = 75  # EX_TEMPFAIL: not a failure, run the same command again after the reset
 TEMPLATE = "scripts/package-report-template.md"
-NODE_IMAGE = "docker.io/library/node:20-bookworm"
+NODE_IMAGE = "docker.io/library/node:26-bookworm"
 MAX_TURNS = 400
 VENV_PY = REPO / ".venv/bin/python"
 # The trusted copy of scripts/node-sandbox, outside every worktree (headless writes under .claude/ are refused).

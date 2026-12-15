@@ -238,7 +238,7 @@ tail -f /srv/holojob/.claude/package-runs/progress.log
   - `node-sandbox node SCRIPT.js [ARG ...]`
 
   It runs one fixed container:
-  - `node:20-bookworm`, `--network none`, `--security-opt label=disable`;
+  - `node:26-bookworm`, `--network none`, `--security-opt label=disable`;
   - the package worktree read-write;
   - `/srv/holojob/data` read-only, at its own path, with `data/secrets` masked by an empty tmpfs (`notmpcopyup`, checked: 0 files visible);
   - the shared `node_modules` as a podman overlay: Vitest writes its temp config there, the writes are discarded and the host copy never changes.

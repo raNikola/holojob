@@ -43,9 +43,9 @@ Depth: `docs/ARCHITECTURE.md`. Terms: `docs/GLOSSARY.md`. Phases: `docs/ROADMAP.
 
 `node` and `npm` are not on the host's PATH. Lint, JS tests and build run in a throwaway node container (always `--security-opt label=disable`, never `:Z`); pytest runs on the host against `.venv` (Python 3.12). `npm test` and `npm run test:python` work on neither side. In fish or bash:
 
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run lint
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run test:js
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run build
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
     .venv/bin/python -m pytest tests/python -q
 
 The pipeline scripts run inside the app container:

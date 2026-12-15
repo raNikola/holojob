@@ -44,7 +44,7 @@ fi
 in_node() {
   podman run --rm --security-opt label=disable -e NPM_CONFIG_UPDATE_NOTIFIER=false \
     -v "$tree:/work" -v "$node_modules:/work/node_modules" -w /work \
-    docker.io/library/node:20-bookworm "$@"
+    docker.io/library/node:26-bookworm "$@"
 }
 
 step() {

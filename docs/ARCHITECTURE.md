@@ -537,9 +537,9 @@ which would relabel the repo). pytest runs directly against the host `.venv`
 (Python 3.12, from `uv venv -p 3.12 .venv` and
 `uv pip install -r requirements.txt`), never inside the image. In fish or bash:
 
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run lint
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run test:js
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run build
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
     .venv/bin/python -m pytest tests/python -q
 
 `npm test` and `npm run test:python` work on neither side: the host has no npm,

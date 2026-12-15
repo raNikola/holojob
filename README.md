@@ -146,9 +146,9 @@ Browser AI features (copilot, interview coach) keep their own provider settings 
 On DS9 `node` and `npm` are not on the host's PATH, so lint, vitest and build run in a throwaway container (always `--security-opt label=disable`, never `:Z`, which would relabel the repo), and pytest runs against the host `.venv` (Python 3.12). The commands work in fish or bash:
 
 ```bash
-podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run lint
-podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run test:js
-podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run build
+podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
+podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
+podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
 .venv/bin/python -m pytest tests/python -q
 sh scripts/test-tier.sh fast|full    # the two pre-push tiers
 ```
@@ -161,7 +161,7 @@ sh scripts/test-tier.sh fast|full    # the two pre-push tiers
 |---|---|
 | `npm run setup` fails on Python | Use Python 3.11 or 3.12 with `python3` on PATH. 3.15 cannot install the pinned pandas 2.3.3 |
 | Discovery stops with a message about the country | Set the country in the candidate intelligence (regenerate it from the profile form) or pass `--country`; there is no default country |
-| Discovery returns few jobs | Check the network and the slugs in `companies/*.json` (`podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run validate:companies`); LinkedIn rate-limits and Serbia is unsupported by Indeed and Glassdoor |
+| Discovery returns few jobs | Check the network and the slugs in `companies/*.json` (`podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run validate:companies`); LinkedIn rate-limits and Serbia is unsupported by Indeed and Glassdoor |
 | Playwright errors | Re-run `npm run setup`, or `.venv/bin/python -m playwright install chromium` |
 | Tailoring fails without an AI provider | `python python/resume_generator/run_tailor.py --job-id <id> --no-llm` still produces the rule-based CV and cover letter |
 | Port in use | Outside the container set `PORT` in `.env` and restart. In the container the app listens on 5173; change the host port in `docker-compose.yml` (`3073:5173`) |

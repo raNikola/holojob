@@ -1,5 +1,7 @@
+# Node line: 26 (ships node:sqlite for the SQLite plan, docs/redesign/SQLITE_MIGRATION_PLAN.md; fallback 24). The build stage, the runtime's NodeSource
+# setup_26.x and the test image (CLAUDE.md) must name the same line; package.json engines is the floor (>=24).
 # Stage 1: Build frontend (only what vite build reads: vite.config.js imports scripts/, src imports data/examples)
-FROM node:20-bookworm AS frontend
+FROM node:26-bookworm AS frontend
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -35,7 +37,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libasound2 libfreetype6 libfontconfig1 \
     libnss3 libnspr4 libcups2 libdrm2 libgbm1 libxkbcommon0 \
     libatspi2.0-0 libxshmfence1 \
-    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 

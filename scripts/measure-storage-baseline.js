@@ -11,7 +11,7 @@
  * Output: one JSON document on stdout.
  *
  *   podman run --rm --security-opt label=disable -v <worktree>:/work:ro -v /srv/holojob/data:/work/data:ro -w /work \
- *     docker.io/library/node:20-bookworm node --expose-gc scripts/measure-storage-baseline.js [--repeats 3] [--scales 1,2,5] [--min-avail-mb 6000]
+ *     docker.io/library/node:26-bookworm node --expose-gc scripts/measure-storage-baseline.js [--repeats 3] [--scales 1,2,5] [--min-avail-mb 6000]
  *
  * Safety: before each synthetic scale the script estimates the memory it needs from the measured 1x and stops (reporting the scale as not run) when MemAvailable
  * would fall under --min-avail-mb. A timer aborts the process cleanly if MemAvailable drops under the margin while running.

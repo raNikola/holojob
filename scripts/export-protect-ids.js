@@ -3,7 +3,7 @@
  * Writes the job ids the server knows the owner has acted on (Keep, Saved, Rejected in data/jobs/job-state.json), one per line, for
  * `prune-older-key.py --protect-ids`. Read-only on the state file. Ids only. Mode 600.
  *
- *   podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm \
+ *   podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm \
  *     node scripts/export-protect-ids.js data/backups/protect-ids.txt
  *
  * Ids that exist only in the browser are NOT here until the owner imports the browser state (Settings, preview then confirm).

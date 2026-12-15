@@ -65,11 +65,11 @@ The owner decides product behavior; Code decides the technical approach.
 
 ## Test commands
 
-`node` and `npm` are not on the host PATH: lint, vitest and build run in a throwaway node container (always `--security-opt label=disable`, never `:Z`, which relabels the repo). pytest runs on the host `.venv` (Python 3.12), never in the image.
+`node` and `npm` are not on the host PATH (Node line 26, owner decision 2026-12-15, TD-12; use the `-bookworm` image, not `-slim`: the hook tests need `git`): lint, vitest and build run in a throwaway node container (always `--security-opt label=disable`, never `:Z`, which relabels the repo). pytest runs on the host `.venv` (Python 3.12), never in the image.
 
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run lint
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run test:js
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:20-bookworm npm run build
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
+    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
     .venv/bin/python -m pytest tests/python -q            # 4 xdist workers (pytest.ini); add -m "not network" to run offline, -m "not slow" to skip the ~1 s+ kill/cancel tests, -n 0 for one process
     sh scripts/test-tier.sh fast|full                      # the two pre-push tiers by hand (HOLOJOB_NODE_MODULES / HOLOJOB_PYTHON point it at node_modules and the venv when they are not in the repo root)
 
