@@ -45,6 +45,7 @@ The owner decides product behavior; Code decides the technical approach.
 - Report every such decision in the final report with the rule it follows. Do not stop to ask first.
 - Stop and ask only when a change alters a product rule not already decided, or changes the order or cost of paid steps.
 - Look for the answer in the repo docs and stored data before asking.
+- Small UI, wording and display details are decided and fixed by Code, not left as suggestions in the report.
 
 ## Protected ads are never left out silently (owner standing rule 2026-12-08)
 

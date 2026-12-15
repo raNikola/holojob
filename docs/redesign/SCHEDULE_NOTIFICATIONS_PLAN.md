@@ -72,14 +72,15 @@ Status of each package: `docs/ROADMAP.md`, "Scheduled runs and notifications".
 
 ### Owner decisions
 
-- Settings > Notifications is a list of notifications ("Add notification"). Each has a name, the complete Jobs filter (Active / History, every tab including "not matched yet" and Blocked, search, locations, source, status, Remote only, provider, company, salary, hide visa, show ads not on the company's board, hide jobs no longer listed), a time ("When a run finishes" or "On a schedule" with the same recurrence form), and one or more channels: browser / Windows (Web Push), e-mail (SMTP), Telegram.
-- Ntfy is backlog. WhatsApp, Viber and Signal are rejected (paid or fragile).
-- Content is counts only: never titles, companies, applications, notes or contacts. Secrets (Telegram token and chat id, SMTP, VAPID private key) live in Secrets.
+- Settings > Notifications is a list of notifications ("Add notification"). Each has a name, the complete Jobs filter (Active / History, every tab including "not matched yet" and Blocked, search, locations, source, status, Remote only, provider, company, salary, hide visa, show ads not on the company's board, hide jobs no longer listed), a time ("When a run finishes" or "On a schedule" with the same recurrence form), and one or more channels: Telegram, e-mail (SMTP) and, in Package 3, browser / Windows (Web Push).
+- The engine reuses the scheduler's recurrence module (no second implementation).
 - Fixed extra types, off by default and selectable: Pipeline run events and Follow-up due.
+- **Content is counts only:** New matches, Total matches, Waiting for scoring; for run-event notifications also the run status, duration and cost as numbers. Never titles, companies, applications, notes or contacts.
+- Secrets (Telegram token and chat id, SMTP, VAPID private key) live in Secrets.
 
 ### Claude proposals (accepted without objection)
 
-- "Create notification" from the current Jobs filters.
+- "Create notification" from the current Jobs filters (Create-from-Jobs).
 - "Only notify when there are new matches" (default on for filter notifications).
 - Enable / disable per notification.
 - A last-deliveries list per channel.
@@ -90,6 +91,26 @@ Status of each package: `docs/ROADMAP.md`, "Scheduled runs and notifications".
 - The comparison set is reset when the filter changes.
 - A delivery failure never changes the pipeline status.
 
+### Dependencies (owner approval needed before each is added)
+
+- E-mail needs `nodemailer`; Web Push needs `web-push`. Neither is added without the owner's explicit approval.
+- Telegram (Bot API over HTTPS with the built-in `fetch`) and the scheduler need no dependency.
+
+### Channels rejected, and why
+
+- **WhatsApp:** per-message pricing and a service window for business-initiated messages.
+- **Viber:** bot-initiated messages need about 100 EUR monthly deposit since 5 Feb 2024.
+- **Signal:** only the unofficial `signal-cli`, fragile.
+- **ntfy:** stays in the backlog.
+
+### Why no cron
+
+An app that creates a host cron job needs host access, and nothing happens on the server without the owner's approval; the in-process timer needs none. An external cron is only a documented optional alternative and is not built.
+
+### Known open item
+
+A "did not confirm start" (504) is recorded as `not_started` although the run may be running. Check whether a later real run record updates that status, and fix it if not.
+
 ## Package 3 - Web Push (planned, not built)
 
-The browser / Windows channel of the notifications: a service worker, a subscription stored on the server, a VAPID key pair (the private key in Secrets). Planned after Notifications; no design beyond the owner's channel list above.
+The browser / Windows channel of the notifications: a service worker, VAPID keys (the private key in Secrets) and per-browser subscriptions stored on the server. Needs the `web-push` dependency (owner approval, see above). Code cannot test it in a real browser: the owner tests it. Planned after Notifications; no design beyond this and the owner's channel list above.
