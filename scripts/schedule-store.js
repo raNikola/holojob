@@ -49,7 +49,7 @@ export function readSchedules() {
 /** What a draft keeps: only the known fields, in a fixed shape. */
 function clean(s, id) {
   const repeat = s.repeat?.type === 'repeat'
-    ? { type: 'repeat', every: s.repeat.every, unit: s.repeat.unit, ...(s.repeat.unit === 'week' ? { weekdays: [...s.repeat.weekdays].sort((a, b) => a - b) } : {}) }
+    ? { type: 'repeat', every: s.repeat.every, unit: s.repeat.unit, ...(s.repeat.unit === 'week' ? { weekdays: [...s.repeat.weekdays].sort((a, b) => a - b) } : {}), ...(s.repeat.unit === 'month' && s.repeat.on?.type === 'nth' ? { on: { type: 'nth', nth: s.repeat.on.nth, weekday: s.repeat.on.weekday } } : {}) }
     : { type: 'none' }
   const ends = repeat.type === 'none' ? { type: 'never' } : s.ends.type === 'date' ? { type: 'date', date: s.ends.date } : s.ends.type === 'count' ? { type: 'count', count: s.ends.count } : { type: 'never' }
   return {

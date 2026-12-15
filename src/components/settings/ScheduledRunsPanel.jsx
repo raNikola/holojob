@@ -7,9 +7,9 @@ import Alert from '../ui/Alert'
 import { Notify } from '../../context/ToastContext'
 import { loadGateUsage } from '../../modules/ai/gateClient'
 import { fetchSchedules, saveSchedules } from '../../modules/schedule/scheduleClient'
-import { ACTION_LABELS, ACTIONS, DEFAULT_ZONE, MAX_COUNT, MAX_EVERY, describeSchedule, scheduleTitle, validateSchedule } from '../../modules/schedule/recurrence'
+import { ACTION_LABELS, ACTIONS, DEFAULT_ZONE, MAX_COUNT, MAX_EVERY, NTH_LABELS, NTH_VALUES, describeSchedule, scheduleTitle, validateSchedule, weekdayPosition } from '../../modules/schedule/recurrence'
 import {
-  WEEKDAYS, blankSchedule, costWords, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withRepeat,
+  WEEKDAYS, applyPreset, blankSchedule, costWords, formatInZone, isIncluded, lastWords, nextFor, nextRunLine, overlapWarnings, presetOf, presetOptions, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withMonthRule, withRepeat, withStartDate,
 } from '../../modules/schedule/scheduleDraft'
 
 const INPUT = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
@@ -31,6 +31,20 @@ const ZONES = zoneNames()
 export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, costHistory = null, now, disabled = false }) {
   const zones = ZONES
   const repeating = draft.repeat.type === 'repeat'
+  const preset = presetOf(draft)
+  const [customOpen, setCustomOpen] = useState(() => preset === 'custom' || draft.ends.type !== 'never')
+  const showCustom = customOpen || preset === 'custom'
+  const position = weekdayPosition(draft.startDate)
+  const monthRule = draft.repeat.on?.type === 'nth' ? 'nth' : 'day'
+  const choosePreset = (id) => {
+    if (id === 'custom') {
+      setCustomOpen(true)
+      if (!repeating) onChange(withRepeat(draft, 'day'))
+      return
+    }
+    setCustomOpen(false)
+    onChange(applyPreset(draft, id))
+  }
   const set = (patch) => onChange({ ...draft, ...patch })
   const ready = Object.keys(errors).length === 0 // an invalid draft has no next run and no cost: nothing is computed from it
   const cost = ready ? scheduleCost(draft, costHistory, now, runtime?.seriesKey ? runtime.evaluated : 0) : null
@@ -45,7 +59,7 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
       <div className="flex flex-wrap gap-4">
         <div>
           <label htmlFor="sched-start" className={LABEL}>Start date</label>
-          <input id="sched-start" type="date" className={INPUT} value={draft.startDate} disabled={disabled} onChange={(e) => set({ startDate: e.target.value })} />
+          <input id="sched-start" type="date" className={INPUT} value={draft.startDate} disabled={disabled} onChange={(e) => onChange(withStartDate(draft, e.target.value, { custom: showCustom }))} />
           {errors.startDate && <p className={ERROR}>{errors.startDate}</p>}
         </div>
         <div>
@@ -69,13 +83,15 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
 
       <fieldset className="space-y-2">
         <legend className={LABEL}>Repeat</legend>
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Repeat" className={INPUT} value={repeating ? 'repeat' : 'none'} disabled={disabled} onChange={(e) => onChange(e.target.value === 'none' ? withRepeat(draft, 'none') : withRepeat(draft, 'day'))}>
-            <option value="none">Does not repeat</option>
-            <option value="repeat">Repeat every</option>
-          </select>
-          {repeating && (
-            <>
+        <select aria-label="Repeat" className={`${INPUT} max-w-full`} value={showCustom ? 'custom' : preset} disabled={disabled} onChange={(e) => choosePreset(e.target.value)}>
+          {presetOptions(draft.startDate).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select>
+        {errors.repeat && <p className={ERROR}>{errors.repeat}</p>}
+
+        {showCustom && repeating && (
+          <div className="space-y-3 rounded-lg border border-stone-200 p-3 dark:border-stone-700" data-testid="custom-recurrence">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm">Repeat every</span>
               <input aria-label="Repeat every (number)" inputMode="numeric" className={`${INPUT} w-20`} value={draft.repeat.every} disabled={disabled}
                 onChange={(e) => set({ repeat: { ...draft.repeat, every: e.target.value === '' ? '' : Number(e.target.value) } })} />
               <select aria-label="Repeat unit" className={INPUT} value={draft.repeat.unit} disabled={disabled} onChange={(e) => onChange(withRepeat(draft, e.target.value))}>
@@ -83,52 +99,71 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
                 <option value="week">{draft.repeat.every === 1 ? 'week' : 'weeks'}</option>
                 <option value="month">{draft.repeat.every === 1 ? 'month' : 'months'}</option>
               </select>
-            </>
-          )}
-        </div>
-        {errors.every && <p className={ERROR}>{errors.every}</p>}
-        {errors.unit && <p className={ERROR}>{errors.unit}</p>}
-        {repeating && draft.repeat.unit === 'week' && (
-          <div>
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Repeat on">
-              {WEEKDAYS.map(({ day, short, long }) => {
-                const on = (draft.repeat.weekdays ?? []).includes(day)
-                return (
-                  <button key={day} type="button" aria-pressed={on} aria-label={long} title={long} disabled={disabled} onClick={() => onChange(toggleWeekday(draft, day))}
-                    className={`h-11 w-11 rounded-full border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/40 ${on ? 'border-teal-600 bg-teal-600 text-white dark:border-teal-500 dark:bg-teal-500' : 'border-stone-300 bg-white text-stone-700 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-200'}`}>
-                    {short}
-                  </button>
-                )
-              })}
             </div>
-            {errors.weekdays && <p className={ERROR}>{errors.weekdays}</p>}
+            <p className={HINT}>Every 1 to {MAX_EVERY}.</p>
+            {errors.every && <p className={ERROR}>{errors.every}</p>}
+            {errors.unit && <p className={ERROR}>{errors.unit}</p>}
+
+            {draft.repeat.unit === 'week' && (
+              <div>
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Repeat on">
+                  {WEEKDAYS.map(({ day, short, long }) => {
+                    const on = (draft.repeat.weekdays ?? []).includes(day)
+                    return (
+                      <button key={day} type="button" aria-pressed={on} aria-label={long} title={long} disabled={disabled} onClick={() => onChange(toggleWeekday(draft, day))}
+                        className={`h-11 w-11 rounded-full border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/40 ${on ? 'border-teal-600 bg-teal-600 text-white hover:bg-teal-700 dark:border-teal-500 dark:bg-teal-500 dark:text-stone-950 dark:hover:bg-teal-400' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-100 dark:border-stone-600 dark:bg-stone-900 dark:text-stone-200 dark:hover:bg-stone-800'}`}>
+                        {short}
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className={HINT}>Weeks start on Monday. At least one weekday.</p>
+                {errors.weekdays && <p className={ERROR}>{errors.weekdays}</p>}
+              </div>
+            )}
+
+            {draft.repeat.unit === 'month' && (
+              <div className="space-y-2" role="radiogroup" aria-label="Monthly on">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="sched-month" checked={monthRule === 'day'} disabled={disabled} onChange={() => onChange(withMonthRule(draft, 'day'))} />
+                  On day {position.day}
+                </label>
+                <p className={`${HINT} !mt-0 pl-6`}>A month without that day is skipped.</p>
+                <label className="flex flex-wrap items-center gap-2 text-sm">
+                  <input type="radio" name="sched-month" checked={monthRule === 'nth'} disabled={disabled} onChange={() => onChange(withMonthRule(draft, 'nth'))} />
+                  On the
+                  <select aria-label="Which weekday of the month" className={INPUT} value={draft.repeat.on?.nth ?? ''} disabled={disabled || monthRule !== 'nth'} onChange={(e) => onChange(withMonthRule(draft, 'nth', { nth: e.target.value === 'last' ? 'last' : Number(e.target.value), weekday: draft.repeat.on.weekday }))}>
+                    {NTH_VALUES.map((n) => <option key={n} value={n}>{NTH_LABELS[n]}</option>)}
+                  </select>
+                  <select aria-label="Weekday of the month" className={INPUT} value={draft.repeat.on?.weekday ?? ''} disabled={disabled || monthRule !== 'nth'} onChange={(e) => onChange(withMonthRule(draft, 'nth', { nth: draft.repeat.on.nth, weekday: Number(e.target.value) }))}>
+                    {WEEKDAYS.map(({ day, long }) => <option key={day} value={day}>{long}</option>)}
+                  </select>
+                </label>
+                {errors.on && <p className={ERROR}>{errors.on}</p>}
+              </div>
+            )}
+
+            <fieldset className="space-y-2">
+              <legend className={LABEL}>Ends</legend>
+              <label className="flex items-center gap-2 text-sm"><input type="radio" name="sched-ends" checked={draft.ends.type === 'never'} disabled={disabled} onChange={() => set({ ends: { type: 'never' } })} />Never</label>
+              <label className="flex flex-wrap items-center gap-2 text-sm">
+                <input type="radio" name="sched-ends" checked={draft.ends.type === 'date'} disabled={disabled} onChange={() => set({ ends: { type: 'date', date: draft.ends.date ?? draft.startDate } })} />
+                On
+                <input type="date" aria-label="End date" className={INPUT} value={draft.ends.type === 'date' ? draft.ends.date : ''} disabled={disabled || draft.ends.type !== 'date'} onChange={(e) => set({ ends: { type: 'date', date: e.target.value } })} />
+              </label>
+              <label className="flex flex-wrap items-center gap-2 text-sm">
+                <input type="radio" name="sched-ends" checked={draft.ends.type === 'count'} disabled={disabled} onChange={() => set({ ends: { type: 'count', count: draft.ends.count ?? 10 } })} />
+                After
+                <input inputMode="numeric" aria-label="Number of occurrences" className={`${INPUT} w-20`} value={draft.ends.type === 'count' ? draft.ends.count : ''} disabled={disabled || draft.ends.type !== 'count'}
+                  onChange={(e) => set({ ends: { type: 'count', count: e.target.value === '' ? '' : Number(e.target.value) } })} />
+                occurrences
+              </label>
+              {errors.ends && <p className={ERROR}>{errors.ends}</p>}
+              <p className={HINT}>After 1 to {MAX_COUNT} occurrences. "After N" counts the runs this schedule started or skipped on purpose. Times the server was down are not counted and not made up.</p>
+            </fieldset>
           </div>
         )}
-        {repeating && draft.repeat.unit === 'month' && (
-          <p className={HINT}>Runs on the same day of the month as the start date. A month without that day is skipped.</p>
-        )}
       </fieldset>
-
-      {repeating && (
-        <fieldset className="space-y-2">
-          <legend className={LABEL}>Ends</legend>
-          <label className="flex items-center gap-2 text-sm"><input type="radio" name="sched-ends" checked={draft.ends.type === 'never'} disabled={disabled} onChange={() => set({ ends: { type: 'never' } })} />Never</label>
-          <label className="flex flex-wrap items-center gap-2 text-sm">
-            <input type="radio" name="sched-ends" checked={draft.ends.type === 'date'} disabled={disabled} onChange={() => set({ ends: { type: 'date', date: draft.ends.date ?? draft.startDate } })} />
-            On
-            <input type="date" aria-label="End date" className={INPUT} value={draft.ends.type === 'date' ? draft.ends.date : ''} disabled={disabled || draft.ends.type !== 'date'} onChange={(e) => set({ ends: { type: 'date', date: e.target.value } })} />
-          </label>
-          <label className="flex flex-wrap items-center gap-2 text-sm">
-            <input type="radio" name="sched-ends" checked={draft.ends.type === 'count'} disabled={disabled} onChange={() => set({ ends: { type: 'count', count: draft.ends.count ?? 10 } })} />
-            After
-            <input inputMode="numeric" aria-label="Number of occurrences" className={`${INPUT} w-20`} value={draft.ends.type === 'count' ? draft.ends.count : ''} disabled={disabled || draft.ends.type !== 'count'}
-              onChange={(e) => set({ ends: { type: 'count', count: e.target.value === '' ? '' : Number(e.target.value) } })} />
-            occurrences
-          </label>
-          {errors.ends && <p className={ERROR}>{errors.ends}</p>}
-          <p className={HINT}>"After N" counts the runs this schedule started or skipped on purpose. Times the server was down are not counted and not made up.</p>
-        </fieldset>
-      )}
 
       <fieldset className="space-y-2">
         <legend className={LABEL}>What to run</legend>
@@ -324,7 +359,7 @@ export default function ScheduledRunsPanel() {
             {!invalid && dirty && <span className="text-sm text-stone-600 dark:text-stone-400">Unsaved changes.</span>}
           </div>
           {overlapNote && <p className="text-sm text-amber-800 dark:text-amber-300">{overlapNote}</p>}
-          <p className={HINT}>Longest repeat: every {MAX_EVERY}; longest end count: {MAX_COUNT}. Nothing runs while Holojob is down, and what was missed is not made up.</p>
+          <p className={HINT}>Nothing runs while Holojob is down, and what was missed is not made up.</p>
         </div>
       )}
       <Notify when={message} token={message} kind="activated" title="Saved scheduled runs">{message}</Notify>

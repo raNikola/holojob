@@ -3,11 +3,13 @@
  * The rules of a schedule are src/modules/schedule/recurrence.js, which the server uses too.
  */
 
-import { ACTIONS, DEFAULT_ZONE, effectiveActions, nextOccurrence, occurrencesBetween, overlaps, runKind, runsPerMonth, scheduleTitle, seriesKey } from './recurrence.js'
+import {
+  ACTIONS, DEFAULT_ZONE, NTH_LABELS, WEEKDAY_NAMES, effectiveActions, nextOccurrence, occurrencesBetween, overlaps, runKind, runsPerMonth, scheduleTitle, seriesKey, weekdayPosition,
+} from './recurrence.js'
 
 export const CONFIG_KEYS = ['id', 'name', 'enabled', 'startDate', 'time', 'zone', 'repeat', 'ends', 'actions', 'freeOnlyWhenBudgetUsed']
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] // Monday first, as the scheduler counts weeks
-export const WEEKDAYS = WEEK_ORDER.map((d) => ({ day: d, short: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][d], long: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d] }))
+export const WEEKDAYS = WEEK_ORDER.map((d) => ({ day: d, short: ['S', 'M', 'T', 'W', 'T', 'F', 'S'][d], long: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d] }))
 /** Fewer finished runs of a kind than this and the cost line says "estimate not available" instead of a number. */
 export const MIN_COST_RUNS = 3
 
@@ -28,13 +30,88 @@ export function blankSchedule(now = Date.now()) {
 
 const weekdayOf = (date) => new Date(`${date}T00:00:00Z`).getUTCDay()
 
-/** The repeat selector: 'none' or the unit. A change keeps what still applies and gives a week schedule the weekday of its start date. */
+/** The repeat selector of the Custom form: 'none' or the unit. A change keeps what still applies and gives a week schedule the weekday of its start date. */
 export function withRepeat(s, choice) {
   if (choice === 'none') return { ...s, repeat: { type: 'none' }, ends: { type: 'never' } }
   const every = s.repeat?.type === 'repeat' ? s.repeat.every : 1
   const repeat = { type: 'repeat', every, unit: choice }
   if (choice === 'week') repeat.weekdays = s.repeat?.weekdays?.length ? s.repeat.weekdays : [weekdayOf(s.startDate)]
+  if (choice === 'month' && s.repeat?.on) repeat.on = s.repeat.on
   return { ...s, repeat }
+}
+
+/** The month rule of the Custom form: 'day' (the start date's day of the month) or 'nth' (the nth or last weekday; defaults to the start date's own). */
+export function withMonthRule(s, kind, { nth, weekday } = {}) {
+  const { every } = s.repeat
+  if (kind === 'day') return { ...s, repeat: { type: 'repeat', every, unit: 'month' } }
+  const position = weekdayPosition(s.startDate)
+  return { ...s, repeat: { type: 'repeat', every, unit: 'month', on: { type: 'nth', nth: nth ?? (position.nth > 4 ? 'last' : position.nth), weekday: weekday ?? position.weekday } } }
+}
+
+// ---- the repeat dropdown (Google Calendar's), over the one recurrence model ----
+
+const WORKDAYS = [1, 2, 3, 4, 5]
+const WEEKDAY_SET = (days) => [...(days ?? [])].sort((a, b) => a - b).join(',')
+
+/** The presets offered for a start date: [{ id, label }]. Labels follow the start date. "Monthly on the nth weekday" is not offered for a 5th weekday (only "last");
+ *  "Monthly on the last weekday" only when the start date is the last such weekday of its month. */
+export function presetOptions(startDate) {
+  const p = weekdayPosition(startDate)
+  const name = WEEKDAY_NAMES[p.weekday]
+  const options = [
+    { id: 'none', label: 'Does not repeat' },
+    { id: 'daily', label: 'Daily' },
+    { id: 'weekly', label: `Weekly on ${name}` },
+    { id: 'monthly-day', label: `Monthly on day ${p.day}` },
+  ]
+  if (p.nth <= 4) options.push({ id: 'monthly-nth', label: `Monthly on the ${NTH_LABELS[p.nth]} ${name}` })
+  if (p.isLast) options.push({ id: 'monthly-last', label: `Monthly on the last ${name}` })
+  options.push({ id: 'weekdays', label: 'Every weekday (Monday to Friday)' }, { id: 'custom', label: 'Custom...' })
+  return options
+}
+
+/** Fills the same fields as Custom does. The end is kept for a repeating preset and cleared for "Does not repeat". */
+export function applyPreset(s, id) {
+  const p = weekdayPosition(s.startDate)
+  const repeat = (extra) => ({ type: 'repeat', every: 1, ...extra })
+  switch (id) {
+    case 'none': return { ...s, repeat: { type: 'none' }, ends: { type: 'never' } }
+    case 'daily': return { ...s, repeat: repeat({ unit: 'day' }) }
+    case 'weekly': return { ...s, repeat: repeat({ unit: 'week', weekdays: [p.weekday] }) }
+    case 'weekdays': return { ...s, repeat: repeat({ unit: 'week', weekdays: WORKDAYS }) }
+    case 'monthly-day': return { ...s, repeat: repeat({ unit: 'month' }) }
+    case 'monthly-nth': return { ...s, repeat: repeat({ unit: 'month', on: { type: 'nth', nth: p.nth > 4 ? 'last' : p.nth, weekday: p.weekday } }) }
+    case 'monthly-last': return { ...s, repeat: repeat({ unit: 'month', on: { type: 'nth', nth: 'last', weekday: p.weekday } }) }
+    default: return s
+  }
+}
+
+/** Which preset a schedule's recurrence is, for the dropdown: 'custom' when none matches. */
+export function presetOf(s) {
+  const r = s.repeat
+  if (!r || r.type === 'none') return 'none'
+  const p = weekdayPosition(s.startDate)
+  if (r.every !== 1) return 'custom'
+  if (r.unit === 'day') return 'daily'
+  if (r.unit === 'week') {
+    if (WEEKDAY_SET(r.weekdays) === WEEKDAY_SET(WORKDAYS)) return 'weekdays'
+    return WEEKDAY_SET(r.weekdays) === String(p.weekday) ? 'weekly' : 'custom'
+  }
+  if (!r.on || r.on.type === 'day') return 'monthly-day'
+  if (r.on.weekday !== p.weekday) return 'custom'
+  if (r.on.nth === 'last') return p.isLast ? 'monthly-last' : 'custom'
+  return r.on.nth === p.nth && p.nth <= 4 ? 'monthly-nth' : 'custom'
+}
+
+/** A new start date: a preset follows it (Weekly on the new weekday, Monthly on the new day), a Custom recurrence stays as it is. A preset the new date
+ *  cannot offer (nth for a 5th weekday, last for a date that is not the last) becomes its sibling. */
+export function withStartDate(s, date, { custom = false } = {}) {
+  const before = custom ? 'custom' : presetOf(s)
+  const moved = { ...s, startDate: date }
+  if (before === 'custom') return moved
+  const offered = presetOptions(date).map((o) => o.id)
+  const wanted = before === 'monthly-nth' && !offered.includes('monthly-nth') ? 'monthly-last' : before === 'monthly-last' && !offered.includes('monthly-last') ? 'monthly-nth' : before
+  return applyPreset(moved, offered.includes(wanted) ? wanted : 'daily')
 }
 
 export function toggleWeekday(s, day) {

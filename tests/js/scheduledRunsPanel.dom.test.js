@@ -114,30 +114,76 @@ describe('one draft, one Save, configuration only', () => {
     const form = container.querySelector('[data-testid="schedule-form"]')
     expect(form.querySelector('#sched-time').value).toBe('07:00')
     expect(form.querySelector('#sched-zone').value).toBe('Europe/Belgrade')
-    expect(form.querySelector('[aria-label="Repeat unit"]').value).toBe('day')
+    expect(form.querySelector('[aria-label="Repeat"]').value).toBe('daily')
     expect(form.textContent).toContain('Next run:')
     expect(button('Save').disabled).toBe(false)
   })
 })
 
 describe('the form', () => {
-  it('weekday buttons appear for a week, a month explains the skipped days, and at least one weekday is required', async () => {
-    stubServer({ schedules: [cfg()] })
+  it('the Repeat dropdown offers the presets with labels from the start date, and a preset fills the same model as Custom', async () => {
+    stubServer({ schedules: [cfg({ startDate: '2026-12-16' })] })
     await mount()
     await click(button('Edit'))
+    const select = container.querySelector('[aria-label="Repeat"]')
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Does not repeat', 'Daily', 'Weekly on Wednesday', 'Monthly on day 16', 'Monthly on the third Wednesday', 'Every weekday (Monday to Friday)', 'Custom...'])
+    await change(select, 'weekly')
+    expect(container.querySelector('[data-testid="custom-recurrence"]')).toBeNull()
+    expect(container.querySelector('[data-testid="next-run"]').textContent).toMatch(/Next run: Wed/)
+    await change(container.querySelector('#sched-start'), '2026-12-17') // the labels and the preset follow the start date
+    expect([...select.options].map((o) => o.textContent)).toContain('Weekly on Thursday')
+    expect(select.value).toBe('weekly')
+    expect(container.querySelector('[data-testid="next-run"]').textContent).toMatch(/Next run: Thu/)
+    await change(container.querySelector('#sched-start'), '2026-12-30') // a 5th Wednesday: only "last"
+    expect([...select.options].map((o) => o.textContent)).not.toContain('Monthly on the fifth Wednesday')
+    await change(select, 'monthly-last')
+    expect(select.value).toBe('monthly-last')
+  })
+  it('Custom opens inline in the same dialog: every 1 week on Wednesday, Friday and Sunday, weekday circles Monday first, at least one weekday', async () => {
+    stubServer({ schedules: [cfg({ startDate: '2026-12-16' })] })
+    await mount()
+    await click(button('Edit'))
+    await change(container.querySelector('[aria-label="Repeat"]'), 'custom')
+    expect(container.querySelector('[data-testid="custom-recurrence"]')).not.toBeNull()
     await change(container.querySelector('[aria-label="Repeat unit"]'), 'week')
     const days = [...container.querySelectorAll('[role="group"][aria-label="Repeat on"] button')]
+    expect(days.map((d) => d.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
     expect(days.map((d) => d.getAttribute('aria-label'))).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'])
-    const pressed = days.filter((d) => d.getAttribute('aria-pressed') === 'true')
-    expect(pressed).toHaveLength(1) // the weekday of the start date
-    await click(pressed[0])
+    const pressed = () => days.filter((d) => d.getAttribute('aria-pressed') === 'true').map((d) => d.getAttribute('aria-label'))
+    expect(pressed()).toEqual(['Wednesday']) // the weekday of the start date
+    await click(days[4])
+    await click(days[6])
+    expect(pressed()).toEqual(['Wednesday', 'Friday', 'Sunday'])
+    expect(container.querySelector('[data-testid="next-run"]').textContent).toMatch(/Next run: Wed, 16 Dec/)
+    for (const d of [days[2], days[4], days[6]]) await click(d)
     expect(container.textContent).toContain('Choose at least one weekday.')
     expect(button('Save').disabled).toBe(true)
+  })
+  it('Custom month: on day N, or on the nth or last weekday; limits are hints under the fields; N is validated', async () => {
+    stubServer({ schedules: [cfg({ startDate: '2026-12-16' })] })
+    await mount()
+    await click(button('Edit'))
+    await change(container.querySelector('[aria-label="Repeat"]'), 'custom')
     await change(container.querySelector('[aria-label="Repeat unit"]'), 'month')
     expect(container.textContent).toContain('A month without that day is skipped.')
-    expect(button('Save').disabled).toBe(false)
+    expect(container.textContent).toContain('Every 1 to 99.')
+    expect(container.textContent).toContain('After 1 to 999 occurrences.')
+    const radios = [...container.querySelectorAll('input[name="sched-month"]')]
+    await click(radios[1])
+    expect(container.querySelector('[aria-label="Which weekday of the month"]').value).toBe('3')
+    await change(container.querySelector('[aria-label="Which weekday of the month"]'), 'last')
+    await change(container.querySelector('[aria-label="Weekday of the month"]'), '5')
+    expect(container.querySelector('[data-testid="next-run"]').textContent).toMatch(/Next run: Fri, 25 Dec/)
+    await change(container.querySelector('[aria-label="Repeat every (number)"]'), '100')
+    expect(container.textContent).toContain('Repeat every 1 to 99.')
+    expect(button('Save').disabled).toBe(true)
+    await change(container.querySelector('[aria-label="Repeat every (number)"]'), '2')
+    await click(container.querySelectorAll('input[name="sched-ends"]')[2]) // After N occurrences
+    await change(container.querySelector('[aria-label="Number of occurrences"]'), '1000')
+    expect(container.textContent).toContain('Ends after 1 to 999 occurrences.')
+    expect(button('Save').disabled).toBe(true)
   })
-  it('Does not repeat hides the end; Full shows the other three included and greyed; no action blocks Save', async () => {
+  it('Does not repeat hides the Custom form and its end; Full shows the other three included and greyed; no action blocks Save', async () => {
     stubServer({ schedules: [cfg()] })
     await mount()
     await click(button('Edit'))
@@ -150,6 +196,7 @@ describe('the form', () => {
     await click(boxes()[2]) // Check expired ads
     expect(button('Save').disabled).toBe(false)
     await change(container.querySelector('[aria-label="Repeat"]'), 'none')
+    expect(container.querySelector('[data-testid="custom-recurrence"]')).toBeNull()
     expect(container.textContent).not.toContain('Ends')
   })
   it('rejects a time that is not a quarter hour by offering quarter hours only', async () => {

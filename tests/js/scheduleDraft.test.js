@@ -4,6 +4,7 @@ import {
   blankSchedule, costWords, isIncluded, lastWords, MIN_COST_RUNS, nextRunLine, overlapWarnings, scheduleCost, toConfig, toggleAction, toggleWeekday, totalCost, withRepeat,
 } from '../../src/modules/schedule/scheduleDraft.js'
 import { validateSchedule } from '../../src/modules/schedule/recurrence.js'
+import * as presetApi from '../../src/modules/schedule/scheduleDraft.js'
 
 const NOW = Date.parse('2026-12-15T10:00:00Z')
 const base = (over = {}) => ({ ...blankSchedule(NOW), id: 'a', ...over })
@@ -112,5 +113,60 @@ describe('the overlap warning', () => {
     expect(found.length).toBeGreaterThan(0)
     expect(found.every((o) => o.ids.includes('a') && o.ids.includes('new1') && !o.ids.includes('c'))).toBe(true)
     expect(overlapWarnings([base({ id: 'a' }), base({ id: 'b', enabled: false })], NOW)).toEqual([])
+  })
+})
+
+describe('the repeat dropdown presets', () => {
+  const { presetOptions, applyPreset, presetOf, withStartDate, withMonthRule } = presetApi
+  const ids = (date) => presetOptions(date).map((o) => o.id)
+  it('offers Google Calendar\'s list with labels from the start date', () => {
+    expect(presetOptions('2026-12-16').map((o) => o.label)).toEqual([
+      'Does not repeat', 'Daily', 'Weekly on Wednesday', 'Monthly on day 16', 'Monthly on the third Wednesday', 'Every weekday (Monday to Friday)', 'Custom...',
+    ])
+  })
+  it('offers "last" only when the start date is the last such weekday, and only "last" for a 5th weekday', () => {
+    expect(ids('2026-12-23')).toContain('monthly-nth') // 4th Wednesday, and not the last one (30th is)
+    expect(ids('2026-12-23')).not.toContain('monthly-last')
+    expect(ids('2026-12-30')).toEqual(['none', 'daily', 'weekly', 'monthly-day', 'monthly-last', 'weekdays', 'custom']) // the 5th Wednesday
+    expect(presetOptions('2026-12-30').find((o) => o.id === 'monthly-last').label).toBe('Monthly on the last Wednesday')
+    expect(ids('2026-12-25')).toEqual(['none', 'daily', 'weekly', 'monthly-day', 'monthly-nth', 'monthly-last', 'weekdays', 'custom']) // the 4th and the last Friday
+  })
+  it('every preset fills the same model as Custom and is recognised again', () => {
+    const s = base({ startDate: '2026-12-16' })
+    for (const id of ['none', 'daily', 'weekly', 'monthly-day', 'monthly-nth', 'weekdays']) {
+      const filled = applyPreset(s, id)
+      expect(validateSchedule(filled).ok).toBe(true)
+      expect(presetOf(filled)).toBe(id)
+    }
+    expect(applyPreset(s, 'weekly').repeat).toEqual({ type: 'repeat', every: 1, unit: 'week', weekdays: [3] })
+    expect(applyPreset(s, 'weekdays').repeat.weekdays).toEqual([1, 2, 3, 4, 5])
+    expect(applyPreset(s, 'monthly-nth').repeat).toEqual({ type: 'repeat', every: 1, unit: 'month', on: { type: 'nth', nth: 3, weekday: 3 } })
+    const last = base({ startDate: '2026-12-30' })
+    expect(presetOf(applyPreset(last, 'monthly-last'))).toBe('monthly-last')
+    expect(applyPreset(last, 'monthly-nth')).toEqual(applyPreset(last, 'monthly-last')) // a 5th weekday has only "last"
+  })
+  it('a recurrence that is no preset is Custom: every 2 days, Wednesday + Friday + Sunday, a monthly rule on another weekday', () => {
+    const s = base({ startDate: '2026-12-16' })
+    expect(presetOf({ ...s, repeat: { type: 'repeat', every: 2, unit: 'day' } })).toBe('custom')
+    expect(presetOf({ ...s, repeat: { type: 'repeat', every: 1, unit: 'week', weekdays: [3, 5, 0] } })).toBe('custom')
+    expect(presetOf({ ...s, repeat: { type: 'repeat', every: 1, unit: 'month', on: { type: 'nth', nth: 2, weekday: 1 } } })).toBe('custom')
+    expect(validateSchedule({ ...s, repeat: { type: 'repeat', every: 1, unit: 'week', weekdays: [3, 5, 0] } }).ok).toBe(true)
+  })
+  it('a preset follows the start date; a Custom recurrence does not; a preset the new date cannot offer becomes its sibling', () => {
+    const weekly = applyPreset(base({ startDate: '2026-12-16' }), 'weekly')
+    expect(withStartDate(weekly, '2026-12-17').repeat.weekdays).toEqual([4])
+    expect(withStartDate(weekly, '2026-12-17', { custom: true }).repeat.weekdays).toEqual([3])
+    const nth = applyPreset(base({ startDate: '2026-12-16' }), 'monthly-nth')
+    expect(withStartDate(nth, '2026-12-30').repeat.on).toEqual({ type: 'nth', nth: 'last', weekday: 3 })
+    const last = applyPreset(base({ startDate: '2026-12-30' }), 'monthly-last')
+    expect(withStartDate(last, '2026-12-09').repeat.on).toEqual({ type: 'nth', nth: 2, weekday: 3 })
+    expect(withStartDate(applyPreset(base(), 'none'), '2027-01-01').repeat.type).toBe('none')
+  })
+  it('the Custom month choice: on day N, or on the nth or last weekday (default: the start date\'s own)', () => {
+    const monthly = withRepeat(base({ startDate: '2026-12-16' }), 'month')
+    expect(withMonthRule(monthly, 'nth').repeat.on).toEqual({ type: 'nth', nth: 3, weekday: 3 })
+    expect(withMonthRule(monthly, 'nth', { nth: 'last', weekday: 5 }).repeat.on).toEqual({ type: 'nth', nth: 'last', weekday: 5 })
+    expect(withMonthRule(withMonthRule(monthly, 'nth'), 'day').repeat).toEqual({ type: 'repeat', every: 1, unit: 'month' })
+    expect(withRepeat(withMonthRule(monthly, 'nth'), 'week').repeat.on).toBeUndefined() // leaving month drops the rule
   })
 })

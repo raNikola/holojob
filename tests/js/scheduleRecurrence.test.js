@@ -199,3 +199,57 @@ describe('words', () => {
     expect(seriesKey(a)).not.toBe(seriesKey(make({ repeat: every(1, 'day'), time: '08:00' })))
   })
 })
+
+describe('monthly on the nth or last weekday', () => {
+  const nth = (n, weekday, extra = {}) => make({ repeat: every(1, 'month', { on: { type: 'nth', nth: n, weekday } }), ...extra })
+  it('the third Wednesday: 2026-12-16, then January and February', () => {
+    expect(local(nth(3, 3, { startDate: '2026-12-16' }), '2026-12-01T00:00:00Z', 3)).toEqual(['2026-12-16 07:00', '2027-01-20 07:00', '2027-02-17 07:00'])
+  })
+  it('the first and the fourth weekday of a month', () => {
+    expect(local(nth(1, 1, { startDate: '2026-12-01' }), '2026-12-01T10:00:00Z', 3)).toEqual(['2026-12-07 07:00', '2027-01-04 07:00', '2027-02-01 07:00'])
+    expect(local(nth(4, 5, { startDate: '2026-12-01' }), '2026-12-01T00:00:00Z', 2)).toEqual(['2026-12-25 07:00', '2027-01-22 07:00'])
+  })
+  it('the last Friday follows the length of each month, a leap February included', () => {
+    expect(local(nth('last', 5, { startDate: '2027-12-31' }), '2027-12-01T00:00:00Z', 3)).toEqual(['2027-12-31 07:00', '2028-01-28 07:00', '2028-02-25 07:00'])
+    expect(local(nth('last', 2, { startDate: '2028-01-25' }), '2028-01-01T00:00:00Z', 3)).toEqual(['2028-01-25 07:00', '2028-02-29 07:00', '2028-03-28 07:00'])
+  })
+  it('in the start month a rule day before the start date is not an occurrence', () => {
+    expect(local(nth(1, 1, { startDate: '2026-12-10' }), '2026-12-01T00:00:00Z', 2)).toEqual(['2027-01-04 07:00', '2027-02-01 07:00'])
+  })
+  it('every 2 months, with "ends after N" and "on date"', () => {
+    const s = make({ startDate: '2026-12-16', repeat: every(2, 'month', { on: { type: 'nth', nth: 3, weekday: 3 } }), ends: { type: 'count', count: 2 } })
+    expect(local(s, '2026-12-01T00:00:00Z', 5)).toEqual(['2026-12-16 07:00', '2027-02-17 07:00'])
+    const d = make({ startDate: '2026-12-16', repeat: every(1, 'month', { on: { type: 'nth', nth: 3, weekday: 3 } }), ends: { type: 'date', date: '2027-01-20' } })
+    expect(local(d, '2026-12-01T00:00:00Z', 5)).toEqual(['2026-12-16 07:00', '2027-01-20 07:00'])
+  })
+  it('the month-day rule still skips a month without the day', () => {
+    expect(local(make({ startDate: '2027-01-31', repeat: every(1, 'month') }), '2027-01-01T00:00:00Z', 3)).toEqual(['2027-01-31 07:00', '2027-03-31 07:00', '2027-05-31 07:00'])
+  })
+  it('keeps the wall time through a clock change (last Sunday of March 2027 is the change day, 02:30 does not exist)', () => {
+    const s = nth('last', 0, { startDate: '2027-03-28', time: '02:30', zone: 'Europe/Belgrade' })
+    expect(iso(nextOccurrence(s, utc('2027-03-01T00:00:00Z')).at)).toBe('2027-03-28T01:00:00.000Z') // the first moment after the gap: 03:00 local
+    expect(local(nth('last', 0, { startDate: '2027-03-28', time: '07:00' }), '2027-03-01T00:00:00Z', 2)).toEqual(['2027-03-28 07:00', '2027-04-25 07:00'])
+  })
+  it('is part of the series identity and the summary text', () => {
+    expect(seriesKey(nth(3, 3))).not.toBe(seriesKey(nth(2, 3)))
+    expect(seriesKey(nth(3, 3))).not.toBe(seriesKey(make({ repeat: every(1, 'month') })))
+    expect(describeSchedule(nth(3, 3))).toBe('Every month on the third Wednesday at 07:00 (Europe/Belgrade)')
+    expect(describeSchedule(nth('last', 5))).toBe('Every month on the last Friday at 07:00 (Europe/Belgrade)')
+    expect(describeSchedule(make({ repeat: every(2, 'month', { on: { type: 'nth', nth: 1, weekday: 1 } }) }))).toBe('Every 2 months on the first Monday at 07:00 (Europe/Belgrade)')
+  })
+  it('is validated: only a month repeat has a rule, and the rule must be well formed', () => {
+    const ok = (repeat) => validateSchedule(make({ repeat, ends: { type: 'never' } }))
+    expect(ok(every(1, 'month', { on: { type: 'nth', nth: 'last', weekday: 6 } })).ok).toBe(true)
+    expect(ok(every(1, 'month', { on: { type: 'nth', nth: 5, weekday: 6 } })).errors.on).toBeTruthy()
+    expect(ok(every(1, 'month', { on: { type: 'nth', nth: 2, weekday: 7 } })).errors.on).toBeTruthy()
+    expect(ok(every(1, 'week', { weekdays: [1], on: { type: 'day' } })).errors.on).toBeTruthy()
+  })
+})
+
+describe('weeks with several weekdays', () => {
+  it('every 1 week on Wednesday, Friday and Sunday, Monday-first weeks', () => {
+    const s = make({ startDate: '2026-12-16', repeat: every(1, 'week', { weekdays: [3, 5, 0] }) })
+    expect(local(s, '2026-12-01T00:00:00Z', 6)).toEqual(['2026-12-16 07:00', '2026-12-18 07:00', '2026-12-20 07:00', '2026-12-23 07:00', '2026-12-25 07:00', '2026-12-27 07:00'])
+    expect(describeSchedule(s)).toBe('Every week on Wed, Fri, Sun at 07:00 (Europe/Belgrade)')
+  })
+})

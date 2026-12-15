@@ -21,6 +21,9 @@ export const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 export const MAX_EVERY = 99
 export const MAX_COUNT = 999
 export const MAX_NAME = 80
+export const NTH_VALUES = [1, 2, 3, 4, 'last']
+export const NTH_LABELS = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', last: 'last' }
+export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const DAY_MS = 86400000
 const MAX_CANDIDATES = 2000 // a guard against a loop, never reached by a valid schedule
 
@@ -51,6 +54,24 @@ export function dayToDate(day) {
 const dayOfWeek = (day) => new Date(day * DAY_MS).getUTCDay()
 const daysInMonth = (y, mo) => new Date(Date.UTC(y, mo, 0)).getUTCDate()
 const floorDiv = (a, b) => Math.floor(a / b)
+
+/** The day of month of the nth (1 to 4) or last weekday `weekday` (0 = Sunday) in a month, as a number. */
+export function nthWeekdayOfMonth(y, mo, weekday, nth) {
+  const dim = daysInMonth(y, mo)
+  if (nth === 'last') {
+    const lastWeekday = new Date(Date.UTC(y, mo - 1, dim)).getUTCDay()
+    return dim - ((lastWeekday - weekday + 7) % 7)
+  }
+  const first = 1 + ((weekday - new Date(Date.UTC(y, mo - 1, 1)).getUTCDay() + 7) % 7)
+  return first + 7 * (nth - 1)
+}
+
+/** Where a date falls in its month by weekday: { weekday, nth (1 to 5), isLast }. A 5th weekday is always also the last. */
+export function weekdayPosition(date) {
+  const d = parseDate(date)
+  const weekday = new Date(Date.UTC(d.y, d.mo - 1, d.d)).getUTCDay()
+  return { weekday, nth: Math.ceil(d.d / 7), isLast: d.d + 7 > daysInMonth(d.y, d.mo), day: d.d }
+}
 
 // ---- time zones ----
 
@@ -134,6 +155,8 @@ export function validateSchedule(s) {
   else if (r.type === 'repeat') {
     if (!Number.isInteger(r.every) || r.every < 1 || r.every > MAX_EVERY) errors.every = `Repeat every 1 to ${MAX_EVERY}.`
     if (!UNITS.includes(r.unit)) errors.unit = 'Choose day, week or month.'
+    if (r.on !== undefined && r.unit !== 'month') errors.on = 'The monthly rule belongs to a monthly repeat.'
+    else if (r.on !== undefined && !(r.on?.type === 'day' || (r.on?.type === 'nth' && NTH_VALUES.includes(r.on.nth) && Number.isInteger(r.on.weekday) && r.on.weekday >= 0 && r.on.weekday <= 6))) errors.on = 'Choose the day of the month or a weekday of the month.'
     if (r.unit === 'week') {
       const days = r.weekdays
       if (!Array.isArray(days) || days.length === 0 || days.some((x) => !Number.isInteger(x) || x < 0 || x > 6) || new Set(days).size !== days.length) errors.weekdays = 'Choose at least one weekday.'
@@ -173,7 +196,7 @@ export function runKind(actions) {
 
 /** Changing any of these starts a new series: the count of evaluated occurrences starts again. */
 export function seriesKey(s) {
-  return JSON.stringify([s.startDate, s.time, s.zone, s.repeat?.type, s.repeat?.every ?? null, s.repeat?.unit ?? null, [...(s.repeat?.weekdays ?? [])].sort()])
+  return JSON.stringify([s.startDate, s.time, s.zone, s.repeat?.type, s.repeat?.every ?? null, s.repeat?.unit ?? null, [...(s.repeat?.weekdays ?? [])].sort(), s.repeat?.on?.type === 'nth' ? [s.repeat.on.nth, s.repeat.on.weekday] : null])
 }
 
 // ---- occurrences ----
@@ -205,7 +228,11 @@ function* localDays(s, fromDay) {
       const index = startIndex + k * every
       const y = floorDiv(index, 12)
       const mo = (index % 12) + 1
-      if (start.d <= daysInMonth(y, mo)) yield Date.UTC(y, mo - 1, start.d) / DAY_MS // a month without the day is skipped
+      if (s.repeat.on?.type === 'nth') {
+        const d = nthWeekdayOfMonth(y, mo, s.repeat.on.weekday, s.repeat.on.nth)
+        const day = Date.UTC(y, mo - 1, d) / DAY_MS
+        if (day >= start.day) yield day // in the start month the rule's day may be before the start date
+      } else if (start.d <= daysInMonth(y, mo)) yield Date.UTC(y, mo - 1, start.d) / DAY_MS // a month without the day is skipped
     }
   }
 }
@@ -279,7 +306,10 @@ export function describeSchedule(s) {
   let base
   if (unit === 'day') base = every === 1 ? `Every day at ${at}` : `Every ${every} days at ${at}`
   else if (unit === 'week') base = `${every === 1 ? 'Every week' : `Every ${every} weeks`} on ${orderedWeekdays(weekdays)} at ${at}`
-  else base = `${every === 1 ? 'Every month' : `Every ${every} months`} on day ${parseDate(s.startDate).d} at ${at}`
+  else {
+    const on = s.repeat.on?.type === 'nth' ? `the ${NTH_LABELS[s.repeat.on.nth]} ${WEEKDAY_NAMES[s.repeat.on.weekday]}` : `day ${parseDate(s.startDate).d}`
+    base = `${every === 1 ? 'Every month' : `Every ${every} months`} on ${on} at ${at}`
+  }
   if (s.ends?.type === 'date') return `${base}, until ${s.ends.date}`
   if (s.ends?.type === 'count') return `${base}, ${s.ends.count} ${s.ends.count === 1 ? 'time' : 'times'}`
   return base
