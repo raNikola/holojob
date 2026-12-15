@@ -87,6 +87,15 @@ def _runs(root: Path, since: datetime | None) -> tuple[dict[str, dict], dict[str
     return totals, boards
 
 
+def _job_state(root: Path) -> dict:
+    """The owner's statuses, from whichever store is master (data/config/storage.json)."""
+    import sys  # noqa: PLC0415
+    if str(ROOT / "python") not in sys.path:
+        sys.path.append(str(ROOT / "python"))
+    from storage import job_state_repo  # noqa: PLC0415
+    return job_state_repo.load(root / "data")
+
+
 def compute(root: Path | None = None, min_fit: int | None = None, applied_ids=(), days: int | None = None, window_ids=None, now: datetime | None = None) -> dict:
     """`days`: the period in days (None = all time). `window_ids`: the ids of the Recommended window as the list route gives them (None = not known: the column is empty)."""
     root = Path(root or ROOT)
@@ -94,7 +103,7 @@ def compute(root: Path | None = None, min_fit: int | None = None, applied_ids=()
     since = now - timedelta(days=days) if isinstance(days, int) and days > 0 else None
     ledger = (_json(root / "data" / "jobs" / "job_history.json") or {}).get("jobs") or {}
     scored = (_json(root / "data" / "jobs" / "scored_jobs.json") or {}).get("jobs") or []
-    state = (_json(root / "data" / "jobs" / "job-state.json") or {}).get("jobs") or {}
+    state = _job_state(root).get("jobs") or {}
     applied = {str(i) for i in applied_ids}
     window = None if window_ids is None else {str(i) for i in window_ids}
     if min_fit is None:

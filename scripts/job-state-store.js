@@ -12,11 +12,18 @@
  * Moving the browser's statuses and Keep flags here is a union and never automatic: export the browser state, preview (writes
  * nothing), confirm with the preview's hash, backup first, then write. An entry already on the server always wins and nothing is deleted.
  * Rows carry ids, a match key and flags only: no title, company, text, note or contact.
+ *
+ * Where it lives is `data/config/storage.json` "job_state" (scripts/db/storage.js): "json" (the default) is the file above under the process-local lock;
+ * "sqlite" is the job_state table of data/db/holojob.db (SQLITE_MIGRATION_PLAN stage 2), where every write is one BEGIN IMMEDIATE transaction, so the
+ * lock is not needed and a second process (or a second tab's request) cannot interleave. The document shape, the routes and the answers are the same;
+ * `sha256` is then the hash of the canonical document instead of the bytes of a file. The JSON file is not written once the table is master.
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
+import { tx } from './db/tx.js'
+import { openStoreDb, storageBackend } from './db/storage.js'
 import { readRawBody, MAX_LARGE_BODY_BYTES } from './read-body.js'
 import { emitSignals, statusSignals } from './signal-log.js'
 
@@ -56,8 +63,12 @@ function entryChanged(doc, key, hasBase, base) {
   return canonicalJson(now) !== canonicalJson(base ?? null)
 }
 
+const dataDirOf = (root) => path.join(root, 'data')
+const useDb = (root) => storageBackend(dataDirOf(root), 'job_state') === 'sqlite'
+
 const locks = new Map()
 function withLock(root, fn) {
+  if (useDb(root)) return Promise.resolve().then(() => tx(openStoreDb(dataDirOf(root)), 'write', () => fn()))
   const key = statePaths(root).file
   const run = (locks.get(key) ?? Promise.resolve()).then(fn)
   locks.set(key, run.catch(() => {}))
@@ -66,8 +77,41 @@ function withLock(root, fn) {
 
 export const emptyState = () => ({ version: STATE_VERSION, updatedAt: null, jobs: {} })
 
+function loadStateFromDb(root) {
+  const db = openStoreDb(dataDirOf(root))
+  const read = () => {
+    const jobs = {}
+    for (const r of db.prepare('SELECT match_key, job_id, status, status_at, keep FROM job_state ORDER BY rowid').all()) {
+      jobs[r.match_key] = { jobId: r.job_id, status: r.status, statusAt: r.status_at ?? null, keep: r.keep === 1 }
+    }
+    const docs = {}
+    for (const r of db.prepare("SELECT key, value_json FROM store_docs WHERE store = 'job_state'").all()) docs[r.key] = JSON.parse(r.value_json)
+    return { jobs, docs }
+  }
+  const { jobs, docs } = db.inTransaction ? read() : tx(db, 'read', read)
+  if (!Object.keys(jobs).length && !Object.keys(docs).length) return { doc: emptyState(), sha256: 'none' }
+  const doc = { version: docs.version ?? STATE_VERSION, updatedAt: docs.updatedAt ?? null, jobs }
+  return { doc, sha256: sha256(canonicalJson(doc)) }
+}
+
+/** What a change of this store looks like from outside (the list's cache name): the file's size and time, or the table's last write. Reads no row. */
+export function stateStamp(root) {
+  if (useDb(root)) {
+    const db = openStoreDb(dataDirOf(root))
+    const at = db.prepare("SELECT value_json FROM store_docs WHERE store = 'job_state' AND key = 'updatedAt'").get()
+    return `db:${at?.value_json ?? 'none'}:${db.prepare('SELECT count(*) AS n FROM job_state').get().n}`
+  }
+  try {
+    const stat = fs.statSync(statePaths(root).file)
+    return `${stat.size}:${stat.mtimeMs}`
+  } catch {
+    return 'absent'
+  }
+}
+
 /** A missing file is empty. An unreadable or unknown one throws, so nothing is ever written over it. */
 export function loadState(root) {
+  if (useDb(root)) return loadStateFromDb(root)
   const { file } = statePaths(root)
   if (!fs.existsSync(file)) return { doc: emptyState(), sha256: 'none' }
   const bytes = fs.readFileSync(file)
@@ -83,12 +127,35 @@ export function loadState(root) {
   return { doc, sha256: sha256(bytes) }
 }
 
-function writeState(root, doc) {
+/** Write `doc`; `prev` is the document it was made from (the table path writes only the difference). Returns the new version hash. */
+function writeState(root, doc, prev) {
+  if (useDb(root)) return writeStateToDb(root, doc, prev)
   const { file } = statePaths(root)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const text = `${JSON.stringify(doc, null, 2)}\n`
   replaceFileAtomic(file, text, { mode: PRIVATE_FILE_MODE })
   return sha256(text)
+}
+
+function writeStateToDb(root, doc, prev) {
+  const db = openStoreDb(dataDirOf(root))
+  const upsert = db.prepare(
+    'INSERT INTO job_state (match_key, job_id, status, status_at, keep, rev) VALUES (?, ?, ?, ?, ?, 0) '
+    + 'ON CONFLICT (match_key) DO UPDATE SET job_id = excluded.job_id, status = excluded.status, status_at = excluded.status_at, keep = excluded.keep, rev = rev + 1',
+  )
+  const run = () => {
+    for (const [key, entry] of Object.entries(doc.jobs)) {
+      if (prev.jobs[key] && canonicalJson(prev.jobs[key]) === canonicalJson(entry)) continue
+      upsert.run(key, entry.jobId, entry.status, entry.statusAt ?? null, entry.keep ? 1 : 0)
+    }
+    for (const key of Object.keys(prev.jobs)) if (!(key in doc.jobs)) db.prepare('DELETE FROM job_state WHERE match_key = ?').run(key)
+    const put = db.prepare("INSERT INTO store_docs (store, key, value_json) VALUES ('job_state', ?, ?) ON CONFLICT (store, key) DO UPDATE SET value_json = excluded.value_json")
+    put.run('version', JSON.stringify(doc.version ?? STATE_VERSION))
+    put.run('updatedAt', JSON.stringify(doc.updatedAt ?? null))
+  }
+  if (db.inTransaction) run()
+  else tx(db, 'write', run)
+  return sha256(canonicalJson({ version: doc.version ?? STATE_VERSION, updatedAt: doc.updatedAt ?? null, jobs: doc.jobs }))
 }
 
 /** Throws unless `next` holds every entry of `prev` unchanged (entries may only be added). */
@@ -127,7 +194,7 @@ export function patchState(root, body, { now = () => new Date() } = {}) {
     if ('keep' in patch) entry.keep = patch.keep
     if (before && canonicalJson(before) === canonicalJson(entry)) return { status: 200, entry, sha256: current, changed: false }
     const next = { ...doc, updatedAt: at, jobs: { ...doc.jobs, [key]: entry } }
-    return { status: 200, entry, sha256: writeState(root, next), changed: true }
+    return { status: 200, entry, sha256: writeState(root, next, doc), changed: true }
   })
 }
 
@@ -165,7 +232,7 @@ export function patchStateBatch(root, body, { now = () => new Date() } = {}) {
       entries[key] = entry
     }
     if (!changed) return { status: 200, entries, sha256: current, changed: 0 }
-    return { status: 200, entries, sha256: writeState(root, { ...doc, updatedAt: at, jobs }), changed }
+    return { status: 200, entries, sha256: writeState(root, { ...doc, updatedAt: at, jobs }, doc), changed }
   })
 }
 
@@ -180,7 +247,7 @@ export function removeJobStateEntries(root, jobId) {
     if (!keys.length) return { removed: 0 }
     const jobs = { ...doc.jobs }
     for (const k of keys) delete jobs[k]
-    writeState(root, { ...doc, updatedAt: new Date().toISOString(), jobs })
+    writeState(root, { ...doc, updatedAt: new Date().toISOString(), jobs }, doc)
     return { removed: keys.length }
   })
 }
@@ -269,7 +336,9 @@ export function applyImport(root, body, { now = () => new Date() } = {}) {
     try {
       fs.mkdirSync(backups, { recursive: true, mode: PRIVATE_DIR_MODE })
       fs.mkdirSync(dir, { mode: PRIVATE_DIR_MODE })
-      if (fs.existsSync(file)) copyToNewFile(file, path.join(dir, 'job-state.json'), PRIVATE_FILE_MODE)
+      if (useDb(root)) {
+        if (Object.keys(doc.jobs).length) replaceFileAtomic(path.join(dir, 'job-state.json'), `${JSON.stringify(doc, null, 2)}\n`, { mode: PRIVATE_FILE_MODE })
+      } else if (fs.existsSync(file)) copyToNewFile(file, path.join(dir, 'job-state.json'), PRIVATE_FILE_MODE)
       replaceFileAtomic(path.join(dir, 'browser-state.json'), `${JSON.stringify({ version: 1, rows }, null, 2)}\n`, { mode: PRIVATE_FILE_MODE })
     } catch (e) {
       throw new StateError(500, `Backup failed, nothing was imported: ${e.message}`)
@@ -277,7 +346,7 @@ export function applyImport(root, body, { now = () => new Date() } = {}) {
     const at = now().toISOString()
     const next = { ...doc, updatedAt: at, jobs: { ...doc.jobs, ...plan.additions } }
     assertUnionOnly(doc, next)
-    const sha = writeState(root, next)
+    const sha = writeState(root, next, doc)
     return { status: 200, dryRun: false, changed: true, backupPath: path.relative(root, dir), counts: plan.counts, conflicts: plan.conflicts, sha256: sha }
   })
 }
@@ -306,7 +375,7 @@ export function mergeStateFromBackup(root, bytes, { now = () => new Date() } = {
   if (added) {
     const next = { ...doc, updatedAt: now().toISOString(), jobs: { ...doc.jobs, ...additions } }
     assertUnionOnly(doc, next)
-    writeState(root, next)
+    writeState(root, next, doc)
   }
   return { added, kept }
 }

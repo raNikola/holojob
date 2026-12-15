@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { readAiUsage } from './ai-gate.js'
 import { loadSettings as loadApplicationSettings, loadStore, storePaths } from './application-store.js'
 import { readAll } from './job-all-read.js'
-import { loadState, statePaths } from './job-state-store.js'
+import { loadState, stateStamp } from './job-state-store.js'
 import { mutesFile, readMutedKeys } from './company-mutes.js'
 import { BodyTooLargeError, MAX_JSON_BODY_BYTES, readJsonBody } from './read-body.js'
 import { ViewUnrecoverable, ensureViewCurrent, viewUnrecoverableAnswer } from './view-guard.js'
@@ -181,12 +181,13 @@ function heavyFiles(root) {
 }
 function lightFiles(root) {
   const apps = storePaths(root)
-  return [statePaths(root).file, apps.store, apps.settings, mutesFile(root)]
+  return [apps.store, apps.settings, mutesFile(root)] // the owner's statuses are named by stateStamp (file or table)
 }
 
 /** A name for these files as they stand now. Reads no file: only the size and the modification time of each. */
-function nameOf(files) {
+function nameOf(files, extras = []) {
   const hash = crypto.createHash('sha1')
+  for (const extra of extras) hash.update(`${extra};`)
   for (const file of files) {
     let part = 'absent'
     try {
@@ -199,7 +200,7 @@ function nameOf(files) {
 }
 
 /** A name for the data as it stands now (all the files). */
-export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)])
+export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)], [`state=${stateStamp(root)}`])
 
 /** The same for the slow reads alone: unchanged when only the owner's own state moved (a Save, Keep or Dismiss), so those reads are not made again. */
 const heavyRevisionOf = (root) => nameOf(heavyFiles(root))

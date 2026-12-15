@@ -1,0 +1,78 @@
+// Which store is master, and the master database (SQLITE_MIGRATION_PLAN section 7, step 4c). Twin of python/storage/storage_config.py.
+// `<data>/config/storage.json` = { "job_state": "json" | "sqlite", "ai_ledger": ... }. Missing file or key = "json": nothing moves until the owner's
+// cutover command writes the flag. An unreadable file or an unknown value THROWS (never a silent fall back to json: that would split the truth).
+import fs from 'node:fs'
+import path from 'node:path'
+import { connect } from './connect.js'
+import { loadMigrations, pendingVersions } from './migrate.js'
+
+export const STORES = ['job_state', 'ai_ledger']
+const BACKENDS = ['json', 'sqlite']
+
+export class StorageConfigError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'StorageConfigError'
+  }
+}
+
+export class StorageNotReady extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'StorageNotReady'
+  }
+}
+
+export const configPath = (dataDir) => path.join(dataDir, 'config', 'storage.json')
+export const databasePath = (dataDir) => path.join(dataDir, 'db', 'holojob.db')
+
+export function readConfig(dataDir) {
+  let text
+  try {
+    text = fs.readFileSync(configPath(dataDir), 'utf-8')
+  } catch (err) {
+    if (err.code === 'ENOENT') return {}
+    throw new StorageConfigError('storage.json is unreadable; refusing to guess which store is master')
+  }
+  let doc
+  try {
+    doc = JSON.parse(text)
+  } catch {
+    throw new StorageConfigError('storage.json is unreadable; refusing to guess which store is master')
+  }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new StorageConfigError('storage.json is not an object')
+  for (const [key, value] of Object.entries(doc)) {
+    if (!STORES.includes(key) || !BACKENDS.includes(value)) throw new StorageConfigError(`storage.json has an unknown store or backend: ${key}`)
+  }
+  return doc
+}
+
+export function storageBackend(dataDir, store) {
+  if (!STORES.includes(store)) throw new Error(`unknown store: ${store}`)
+  return readConfig(dataDir)[store] ?? 'json'
+}
+
+const open = new Map()
+
+/** The master database, opened once per data folder. It must exist and be current: Node never migrates (single migration owner). */
+export function openStoreDb(dataDir) {
+  const file = databasePath(dataDir)
+  const cached = open.get(file)
+  if (cached) return cached
+  if (!fs.existsSync(file)) throw new StorageNotReady('storage.json says sqlite but data/db/holojob.db does not exist')
+  const db = connect(file, { migrate: false })
+  try {
+    if (pendingVersions(db, loadMigrations()).length > 0) throw new StorageNotReady('the database schema is older than this code: run scripts/migrate_sqlite.py')
+  } catch (err) {
+    db.close()
+    throw err
+  }
+  open.set(file, db)
+  return db
+}
+
+/** For tests and shutdown. */
+export function closeStoreDbs() {
+  for (const db of open.values()) db.close()
+  open.clear()
+}
