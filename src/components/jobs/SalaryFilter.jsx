@@ -80,7 +80,6 @@ export default function SalaryFilter({ from, to, includeUnknown, filters, profil
         {input('from', 'Salary from, EUR per month')}
         <span aria-hidden="true" className="w-4 shrink-0 text-center text-stone-400">–</span>
         {input('to', 'Salary to, EUR per month')}
-        <span className="w-[3.25rem] shrink-0 text-center text-xs text-stone-500">EUR/mo</span>
         {/* Two fixed slots that are always rendered: only their visibility changes, so nothing in the box moves. */}
         <span className={`flex h-6 w-6 shrink-0 items-center justify-center ${draft.from !== '' || draft.to !== '' ? '' : 'invisible'}`}>
           <button

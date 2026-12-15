@@ -177,7 +177,7 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
       >
         <div className={`min-h-0 ${moreOpen && settled ? '' : 'overflow-hidden'}`}>
           {/* One grid: every field has its label above it, the same field height and the same gaps. Source stays in the bar above, Provider (the connector) is here. */}
-          <div className="grid items-start gap-x-4 gap-y-3 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 pt-3 sm:grid-cols-2 xl:grid-cols-4">
             <MultiSelectDropdown
               label="Provider"
               labelExtra={tip('provider', 'Provider')}
@@ -194,19 +194,17 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
               options={companyOptions}
               placeholder="All companies"
             />
-            <Tipped className="min-w-0" help={tip('contractType', 'Contract type')}>
-              <div className="min-w-0 flex-1">
-                <SelectField
-                  id="filter-contract-type"
-                  ariaLabel="Contract type"
-                  title="Contract type (wording detected in the ad)"
-                  value={filters.contractType ?? ''}
-                  onChange={(v) => onChange({ contractType: v })}
-                  options={CONTRACT_FILTER_OPTIONS}
-                  placeholder="Any contract wording"
-                />
-              </div>
-            </Tipped>
+            <SelectField
+              id="filter-contract-type"
+              label="Contract"
+              labelExtra={tip('contractType', 'Contract')}
+              ariaLabel="Contract"
+              title="Contract type (wording detected in the ad)"
+              value={filters.contractType ?? ''}
+              onChange={(v) => onChange({ contractType: v })}
+              options={CONTRACT_FILTER_OPTIONS}
+              placeholder="Any"
+            />
             {showScoreFilters && (
               <SalaryFilter
                 key={`salary-${activeList}`}
