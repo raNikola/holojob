@@ -97,12 +97,27 @@ def refresh(data_dir: Path, flags=None) -> list[dict]:
     return results
 
 
+def _note_refresh(data_dir: Path, results: list[dict], seconds: float) -> None:
+    """What the last refresh did, kept in the database (`store_docs` shadow/lastRefresh): when, how long, and per store the result and its row count. No values."""
+    conn = storage_config.open_store_db(Path(data_dir))
+    try:
+        note = {"at": datetime.now(timezone.utc).isoformat(), "seconds": round(seconds, 3), "stores": {r["store"]: {k: r[k] for k in ("result", "rows", "seconds") if k in r} for r in results}}
+        with tx(conn, "write"):
+            conn.execute("INSERT INTO store_docs (store, key, value_json) VALUES ('shadow', 'lastRefresh', ?) ON CONFLICT (store, key) DO UPDATE SET value_json = excluded.value_json",
+                         (json.dumps(note),))
+    finally:
+        conn.close()
+
+
 def refresh_quietly(data_dir: Path) -> None:
     """For the lock release of a run: never raises, never blocks the run's end on the database. A failure leaves the readers on the file."""
     try:
         if not storage_config.config_path(Path(data_dir)).exists() or not enabled(Path(data_dir)):
             return
-        refresh(data_dir)
+        started = time.monotonic()
+        results = refresh(data_dir)
+        if any(r["result"] != "unchanged" for r in results):  # a refresh that found nothing to do writes nothing
+            _note_refresh(data_dir, results, time.monotonic() - started)
     except Exception as err:  # noqa: BLE001 - the file is the master; a stale shadow is only slower
         try:
             conn = storage_config.open_store_db(Path(data_dir))
