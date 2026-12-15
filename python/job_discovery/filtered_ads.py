@@ -47,8 +47,32 @@ def empty() -> dict:
     return {"version": VERSION, "appliedRuns": [], "ads": {}}
 
 
+def _master(root: Path):
+    """The data folder when this store is master in the database (flag `sqlite`), else None. Imports the storage package lazily: this module is loaded by
+    file path in places where python/ is not on sys.path."""
+    import sys  # noqa: PLC0415
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    data_dir = Path(root) / "data"
+    return (data_dir, master) if master.is_master(data_dir, "filtered_ads") else None
+
+
+def _checked(store, label: str) -> dict:
+    if not (isinstance(store, dict) and store.get("version") == VERSION
+            and isinstance(store.get("appliedRuns"), list) and isinstance(store.get("ads"), dict)):
+        raise FilteredAdsError(f"{label} is not a version {VERSION} store")
+    return store
+
+
 def load(root: Path) -> dict:
-    """The store, or an empty one when there is no file yet. Raises FilteredAdsError when the file cannot be used."""
+    """The store, or an empty one when there is none yet. Raises FilteredAdsError when it cannot be used. When the store is master in the database
+    (flag `sqlite`) it comes from there and nothing falls back to the frozen file: a database that cannot be read raises."""
+    master = _master(root)
+    if master:
+        doc = master[1].read(master[0], "filtered_ads")
+        return empty() if not doc.get("ads") and "version" not in doc else _checked(doc, "the stored filtered ads")
     path = file_path(root)
     try:
         store = json.loads(path.read_text(encoding="utf-8"))
@@ -56,10 +80,7 @@ def load(root: Path) -> dict:
         return empty()
     except (OSError, ValueError) as exc:
         raise FilteredAdsError(f"{path.name} cannot be read: {type(exc).__name__}") from exc
-    if not (isinstance(store, dict) and store.get("version") == VERSION
-            and isinstance(store.get("appliedRuns"), list) and isinstance(store.get("ads"), dict)):
-        raise FilteredAdsError(f"{path.name} is not a version {VERSION} store")
-    return store
+    return _checked(store, path.name)
 
 
 def _bytes(store: dict) -> str:
@@ -68,7 +89,11 @@ def _bytes(store: dict) -> str:
 
 
 def save(root: Path, store: dict) -> bool:
-    """Atomic. A store with nothing new is not written, so a repeat leaves the file and its time alone. True when written."""
+    """Atomic. A store with nothing new is not written, so a repeat leaves the file and its time alone. True when written. In master mode one database
+    transaction replaces the store (and bumps its revision); the frozen file is never touched."""
+    master = _master(root)
+    if master:
+        return master[1].write(master[0], "filtered_ads", store)
     path = file_path(root)
     text = _bytes(store)
     try:

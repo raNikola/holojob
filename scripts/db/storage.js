@@ -6,10 +6,13 @@ import path from 'node:path'
 import { connect } from './connect.js'
 import { loadMigrations, pendingVersions } from './migrate.js'
 
-export const MASTER_STORES = ['job_state', 'ai_ledger'] // may be 'sqlite' (the database is master)
-export const SHADOW_STORES = ['job_history', 'discovered_jobs', 'filtered_ads', 'runs'] // may be 'shadow' (JSON stays master, the database follows it)
-export const STORES = [...MASTER_STORES, ...SHADOW_STORES]
-const allowed = (store) => (MASTER_STORES.includes(store) ? ['json', 'sqlite'] : ['json', 'shadow'])
+const MASTER_ONLY_STORES = ['job_state', 'ai_ledger'] // json or sqlite
+const MASTER_SHADOW_STORES = ['filtered_ads', 'job_history'] // json, shadow (the database follows the JSON) or sqlite (master)
+const SHADOW_ONLY_STORES = ['discovered_jobs', 'runs'] // json or shadow only: the derived view and the run records stay files
+export const MASTER_STORES = [...MASTER_ONLY_STORES, ...MASTER_SHADOW_STORES] // may be 'sqlite' (the database is master)
+export const SHADOW_STORES = [...MASTER_SHADOW_STORES, ...SHADOW_ONLY_STORES] // may be 'shadow'
+export const STORES = [...MASTER_ONLY_STORES, ...MASTER_SHADOW_STORES, ...SHADOW_ONLY_STORES]
+const allowed = (store) => ['json', 'shadow', 'sqlite'].filter((b) => (b !== 'sqlite' || MASTER_STORES.includes(store)) && (b !== 'shadow' || SHADOW_STORES.includes(store)))
 
 export class StorageConfigError extends Error {
   constructor(message) {

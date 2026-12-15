@@ -46,7 +46,7 @@ def data(tmp_path, monkeypatch):
 
 def test_a_flag_value_that_the_store_cannot_have_is_refused(tmp_path):
     with pytest.raises(ValueError):
-        sc.set_backend(tmp_path, "job_history", "sqlite")  # the history is not master in the database (no cutover exists for it yet)
+        sc.set_backend(tmp_path, "discovered_jobs", "sqlite")  # the derived view and the run records stay files (owner, 2026-12-15)
     with pytest.raises(ValueError):
         sc.set_backend(tmp_path, "job_state", "shadow")
     (tmp_path / "config").mkdir(exist_ok=True)

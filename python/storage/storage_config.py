@@ -12,14 +12,17 @@ from pathlib import Path
 
 from job_scoring.atomic_write import write_private_text
 
-MASTER_STORES = ("job_state", "ai_ledger")  # may be "sqlite" (the database is master): stage 2
-SHADOW_STORES = ("job_history", "discovered_jobs", "filtered_ads", "runs")  # may be "shadow" (JSON stays master, the database is refreshed after each run and read while fresh): stage 3
-STORES = MASTER_STORES + SHADOW_STORES
+MASTER_ONLY_STORES = ("job_state", "ai_ledger")  # json or sqlite (the database is master): stage 2
+MASTER_SHADOW_STORES = ("filtered_ads", "job_history")  # json, shadow (JSON master, the database follows it) or sqlite (master): stage 3
+SHADOW_ONLY_STORES = ("discovered_jobs", "runs")  # json or shadow only. discovered_jobs.json stays the derived file the pipeline steps pass between them; the run records stay files (owner, 2026-12-15)
+MASTER_STORES = MASTER_ONLY_STORES + MASTER_SHADOW_STORES  # may be "sqlite"
+SHADOW_STORES = MASTER_SHADOW_STORES + SHADOW_ONLY_STORES  # may be "shadow"
+STORES = MASTER_ONLY_STORES + MASTER_SHADOW_STORES + SHADOW_ONLY_STORES
 BACKENDS = ("json", "sqlite", "shadow")
 
 
 def allowed(store: str) -> tuple[str, ...]:
-    return ("json", "sqlite") if store in MASTER_STORES else ("json", "shadow")
+    return tuple(b for b in ("json", "shadow", "sqlite") if (b != "sqlite" or store in MASTER_STORES) and (b != "shadow" or store in SHADOW_STORES))
 
 
 class StorageConfigError(Exception):

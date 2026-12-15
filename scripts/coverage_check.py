@@ -76,6 +76,15 @@ def _json(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _store(root: Path, flag: str, name: str) -> dict:
+    """A store's document: from the database when the store is master there (its file is frozen), else the file."""
+    sys.path.insert(0, str(ROOT / "python"))
+    from storage import master  # noqa: PLC0415
+    if master.is_master(root / "data", flag):
+        return master.read(root / "data", flag)
+    return _json(root / "data" / "jobs" / name)
+
+
 def _index(rows) -> tuple[dict[str, list], dict[str, list]]:
     """(by url/id key, by company+title key) -> [(id, provider or reason)]."""
     by_url: dict[str, list] = {}
@@ -91,7 +100,7 @@ def _index(rows) -> tuple[dict[str, list], dict[str, list]]:
 
 def check(root: Path) -> dict:
     ledger = _json(root / "data" / "jobs" / "job_history.json")
-    filtered = _json(root / "data" / "jobs" / "filtered_ads.json")
+    filtered = _store(root, "filtered_ads", "filtered_ads.json")
     store = _json(root / "data" / "applications" / "applications.json")
 
     kept_rows = [

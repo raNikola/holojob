@@ -40,6 +40,7 @@ import { readAiUsage } from './ai-gate.js'
 import { loadSettings as loadApplicationSettings, loadStore, storePaths } from './application-store.js'
 import { readAll } from './job-all-read.js'
 import { loadState, stateStamp } from './job-state-store.js'
+import { masterStamp } from './master-store.js'
 import { mutesFile, readMutedKeys } from './company-mutes.js'
 import { BodyTooLargeError, MAX_JSON_BODY_BYTES, readJsonBody } from './read-body.js'
 import { ViewUnrecoverable, ensureViewCurrent, viewUnrecoverableAnswer } from './view-guard.js'
@@ -199,11 +200,13 @@ function nameOf(files, extras = []) {
   return hash.digest('hex').slice(0, 20)
 }
 
+const masterStamps = (root) => [`filtered_ads=${masterStamp(root, 'filtered_ads')}`, `job_history=${masterStamp(root, 'job_history')}`] // a master store's file is frozen: its revision names the change
+
 /** A name for the data as it stands now (all the files). */
-export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)], [`state=${stateStamp(root)}`])
+export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)], [`state=${stateStamp(root)}`, ...masterStamps(root)])
 
 /** The same for the slow reads alone: unchanged when only the owner's own state moved (a Save, Keep or Dismiss), so those reads are not made again. */
-const heavyRevisionOf = (root) => nameOf(heavyFiles(root))
+const heavyRevisionOf = (root) => nameOf(heavyFiles(root), masterStamps(root))
 
 function readScored(root) {
   const file = path.join(root, 'data/jobs/scored_jobs.json')

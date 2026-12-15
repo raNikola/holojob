@@ -1,7 +1,8 @@
 """Owner-run cutover of one store to the database (docs/redesign/SQLITE_MIGRATION_PLAN.md section 7). Counts and hashes only.
 
     HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/store_cutover.py cutover job_state --confirm
-    ... store_cutover.py rollback-check job_state          # writes <file>.from-db and verifies it; flips nothing
+    ... store_cutover.py rollback-check job_state          # writes <file>.rollback-check and verifies it against the database; flips nothing
+    ... store_cutover.py rollback job_state --confirm      # verified export becomes the file, the frozen one is kept as <file>.pre-cutover, the flag goes to json
     ... store_cutover.py flag job_state json|sqlite         # the bare flag (storage.json)
 
 Stop the server first (a request in flight is not protected), and let any run finish: the pipeline lock is taken. Without --confirm `cutover` only says what it would do.
@@ -25,7 +26,7 @@ START = time.monotonic()
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=("cutover", "rollback-check", "flag"))
+    p.add_argument("command", choices=("cutover", "rollback-check", "rollback", "flag"))
     p.add_argument("store", choices=sorted(set(cutover.STORES) | set(storage_config.STORES)))
     p.add_argument("value", nargs="?", choices=("json", "sqlite", "shadow"))
     p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data"))
@@ -41,9 +42,17 @@ def main(argv=None) -> int:
             report = cutover.cutover(a.data_dir, a.store, allow_missing=a.allow_missing)
         elif a.command == "rollback-check":
             report = cutover.rollback_check(a.data_dir, a.store)
+        elif a.command == "rollback":
+            if not a.confirm:
+                print(json.dumps({"would": f"rollback {a.store}", "flag_now": storage_config.backend(a.data_dir, a.store), "needs": "--confirm, server stopped, no run in progress"}))
+                return 0
+            report = cutover.rollback(a.data_dir, a.store)
         else:
             if a.value is None or not a.confirm:
                 print("flag needs a value (json|sqlite) and --confirm", file=sys.stderr)
+                return 2
+            if a.value == "sqlite":  # a bare flag would make an empty or stale database the master: only `cutover` (import, verify, flip) may do that
+                print("refused: a store becomes master only through `cutover`", file=sys.stderr)
                 return 2
             try:
                 storage_config.set_backend(a.data_dir, a.store, a.value)

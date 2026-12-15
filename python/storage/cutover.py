@@ -16,15 +16,17 @@ from pathlib import Path
 
 from job_scoring import pipeline_lock
 
-from . import porting, storage_config
+from . import master, porting, storage_config
 from .connect import connect
 from .snapshot import create_snapshot
 from .tx import tx
 
-# store flag name -> (porting store, tables to empty, store_docs name or None)
+# store flag name -> porting store. The master tables are emptied through the store's own `clear()`, children first.
 STORES = {
-    "job_state": (porting.BY_NAME["job_state"], ("job_state",), "job_state"),
-    "ai_ledger": (porting.BY_NAME["ledger"], ("ai_ledger",), None),
+    "job_state": porting.BY_NAME["job_state"],
+    "ai_ledger": porting.BY_NAME["ledger"],
+    "filtered_ads": porting.BY_NAME["filtered"],
+    "job_history": porting.BY_NAME["history"],
 }
 
 
@@ -45,7 +47,7 @@ def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
     data_dir = Path(data_dir)
     if name not in STORES:
         raise CutoverRefused(f"unknown store: {name}")
-    store, tables, docs_name = STORES[name]
+    store = STORES[name]
     if storage_config.backend(data_dir, name) == "sqlite":
         raise CutoverRefused(f"{name} is already master in the database; a second cutover would replace it with the frozen JSON")
     lock = pipeline_lock.acquire(path=lock_file(data_dir))
@@ -64,12 +66,12 @@ def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
         try:
             snapshot = create_snapshot(conn, db_file.parent / "snapshots", "cutover") if existed else None
             with tx(conn, "write"):
-                for table in tables:
-                    conn.execute(f"DELETE FROM {table}")
-                if docs_name:
-                    conn.execute("DELETE FROM store_docs WHERE store = ?", (docs_name,))
+                store.clear(conn)  # whatever a shadow refresh left is never reused: the master is imported afresh from the file, under the lock
+                conn.execute("DELETE FROM store_docs WHERE store = 'shadow' AND key = ?", (f"{store.name}.fingerprint",))
                 if doc is not None:
                     store.insert(conn, doc)
+                if name in master.FLAG_STORE:
+                    master._bump(conn, name)
                 result = porting.verify(conn, data_dir, [store.name], allow_missing=[store.name] if allow_missing else (), allow_nothing=allow_missing)
                 if not result["stores"] or not result["stores"][0]["ok"]:
                     raise CutoverRefused("verification failed; nothing was changed: " + str(result["stores"]))
@@ -94,12 +96,12 @@ def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
 
 
 def rollback_check(data_dir: Path, name: str) -> dict:
-    """Step 5, first half: write the store's JSON from the database as `.from-db` files (never over the originals) and verify them. Does NOT flip
-    the flag and does not move any file: what happens after a passing check (which file the JSON reader finds) is an open decision of the plan."""
+    """Step 5, first half: write the store's JSON from the database as `.rollback-check` files (never over the originals, and not over the stage 1
+    `.from-db` files, which are the owner's) and verify them against the database. Flips nothing and moves nothing."""
     data_dir = Path(data_dir)
     if name not in STORES:
         raise CutoverRefused(f"unknown store: {name}")
-    store = STORES[name][0]
+    store = STORES[name]
     if storage_config.backend(data_dir, name) != "sqlite":
         raise CutoverRefused(f"{name} is not master in the database; nothing to roll back")
     lock = pipeline_lock.acquire(path=lock_file(data_dir))
@@ -108,8 +110,50 @@ def rollback_check(data_dir: Path, name: str) -> dict:
     try:
         conn = connect(storage_config.database_path(data_dir), read_only=True)
         try:
-            return porting.export_all(conn, data_dir, [store.name])
+            with porting.export_suffix(porting.ROLLBACK_SUFFIX):
+                return porting.export_all(conn, data_dir, [store.name])
         finally:
             conn.close()
+    finally:
+        lock.release()
+
+
+PRE_CUTOVER = ".pre-cutover"
+
+
+def rollback(data_dir: Path, name: str) -> dict:
+    """Step 5: back to the JSON file. Under the pipeline lock: the store is exported from the database and the export verified; the frozen original is moved
+    to `<file>.pre-cutover` (refused when that exists: nothing is ever overwritten), the verified export takes its place, and the flag goes back to `json`
+    LAST. A stop between the moves leaves the flag at `sqlite`, the database still the master, and a repeat finishes the job."""
+    data_dir = Path(data_dir)
+    if name not in STORES:
+        raise CutoverRefused(f"unknown store: {name}")
+    store = STORES[name]
+    if storage_config.backend(data_dir, name) != "sqlite":
+        raise CutoverRefused(f"{name} is not master in the database; nothing to roll back")
+    lock = pipeline_lock.acquire(path=lock_file(data_dir))
+    if lock is None:
+        raise CutoverRefused(pipeline_lock.BUSY_MESSAGE)
+    try:
+        conn = connect(storage_config.database_path(data_dir), read_only=True)
+        try:
+            with porting.export_suffix(porting.ROLLBACK_SUFFIX):
+                report = porting.export_all(conn, data_dir, [store.name])
+                export = store.exported_path(data_dir)
+        finally:
+            conn.close()
+        if not (report.get("verified") or {}).get("ok"):
+            raise CutoverRefused("the export from the database did not verify; nothing was moved and the database is still the master: " + str(report.get("verified")))
+        original = store.source_path(data_dir)
+        pre = original.with_name(original.name + PRE_CUTOVER)
+        if original.exists():
+            if pre.exists():
+                raise CutoverRefused(f"{pre.name} already exists: it holds an earlier frozen file and is never overwritten; move it away and run the rollback again")
+            os.replace(original, pre)
+        if not export.exists():
+            raise CutoverRefused("the verified export is missing; the database is still the master")
+        os.replace(export, original)
+        storage_config.set_backend(data_dir, name, "json")
+        return {"store": name, "flag": "json", "restored": original.name, "frozen_file_kept_as": pre.name if pre.exists() else None, "verified": report["verified"]}
     finally:
         lock.release()

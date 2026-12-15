@@ -68,6 +68,9 @@ def refresh(data_dir: Path, flags=None) -> list[dict]:
     never a value). The database must exist and be current (a brand-new file is created and migrated; an older one is refused, `migrate_sqlite.py` does that)."""
     data_dir = Path(data_dir)
     todo = [f for f in (flags or enabled(data_dir)) if f in FLAGS]
+    masters = [f for f in todo if storage_config.backend(data_dir, f) == "sqlite"]
+    if masters:  # the database IS the store there: refreshing it from the frozen file would erase everything written since the cutover
+        raise storage_config.StorageConfigError("refusing to refresh a store that is master in the database: " + ", ".join(masters))
     if not todo:
         return []
     from .connect import connect

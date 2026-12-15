@@ -40,9 +40,11 @@ def main() -> int:
     parser.add_argument("--jobs-dir", default=str(ROOT / "data" / "jobs"))
     args = parser.parse_args()
     path = Path(args.jobs_dir) / "filtered_ads.json"
+    sys.path.insert(0, str(ROOT / "python"))
+    from storage import master  # noqa: PLC0415
     try:
-        store = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        store = master.read_file_or_master(Path(args.jobs_dir).parent, "filtered_ads", path)
+    except Exception as exc:  # noqa: BLE001
         print(f"cannot read {path.name}: {type(exc).__name__}")
         return 1
     table = classify(store.get("ads") or {})

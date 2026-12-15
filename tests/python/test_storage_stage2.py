@@ -165,7 +165,7 @@ def test_a_source_that_changes_during_the_cutover_puts_the_flag_back(data, monke
 
 
 def test_a_failed_verification_rolls_the_import_back(data, monkeypatch):
-    store = cutover.STORES["job_state"][0]
+    store = cutover.STORES["job_state"]
     real = store.insert
     monkeypatch.setattr(store, "insert", lambda conn, doc: real(conn, {**doc, "jobs": {k: v for k, v in list(doc["jobs"].items())[:1]}}))
     with pytest.raises(cutover.CutoverRefused, match="verification failed"):
@@ -188,6 +188,6 @@ def test_a_missing_source_file_refuses_unless_the_store_is_allowed_to_be_empty(d
 def test_rollback_check_exports_and_verifies_but_flips_nothing(data):
     cutover.cutover(data, "job_state")
     out = cutover.rollback_check(data, "job_state")
-    assert out["verified"]["ok"] and (data / "jobs" / "job-state.json.from-db").exists()
+    assert out["verified"]["ok"] and (data / "jobs" / "job-state.json.rollback-check").exists()
     assert sc.backend(data, "job_state") == "sqlite"
-    assert json.loads((data / "jobs" / "job-state.json.from-db").read_text()) == STATE
+    assert json.loads((data / "jobs" / "job-state.json.rollback-check").read_text()) == STATE

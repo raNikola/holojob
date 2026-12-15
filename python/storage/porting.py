@@ -13,6 +13,7 @@ Verification is `units(read(files))` against `units(compose(database))`. Nothing
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -61,6 +62,23 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+EXPORT_SUFFIX = ".from-db"  # the stage 1 export (the owner's files stay where they are); a master store's rollback check uses ROLLBACK_SUFFIX instead
+
+
+@contextlib.contextmanager
+def export_suffix(suffix: str):
+    """Write and read the exports under another suffix for the length of the block (a CLI-sized switch, not thread-safe)."""
+    global EXPORT_SUFFIX
+    before, EXPORT_SUFFIX = EXPORT_SUFFIX, suffix
+    try:
+        yield
+    finally:
+        EXPORT_SUFFIX = before
+
+
+ROLLBACK_SUFFIX = ".rollback-check"
+
+
 def _put_docs(conn, store: str, doc: dict, skip: tuple[str, ...]) -> None:
     for key, value in doc.items():
         if key not in skip:
@@ -105,7 +123,7 @@ class Store:
 
     def export(self, doc: dict, data_dir: Path) -> Path:
         from job_scoring.atomic_write import write_private_text
-        target = self.source_path(data_dir).with_name(self.source_path(data_dir).name + ".from-db")
+        target = self.exported_path(data_dir)
         write_private_text(target, json.dumps(doc, ensure_ascii=False, indent=2))
         return target
 
@@ -116,7 +134,7 @@ class Store:
         conn.execute("DELETE FROM store_docs WHERE store = ?", (self.name,))
 
     def exported_path(self, data_dir: Path) -> Path:
-        return self.source_path(data_dir).with_name(self.source_path(data_dir).name + ".from-db")
+        return self.source_path(data_dir).with_name(self.source_path(data_dir).name + EXPORT_SUFFIX)
 
     def sums(self, doc: dict) -> dict:
         return {}

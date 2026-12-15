@@ -296,11 +296,28 @@ def _shadow(root: Path, flag: str, slim: bool = False):
         return None
 
 
+def _master(root: Path, flag: str, slim: bool = False):
+    """The store from the database when its flag is `sqlite` (it is master there: the file is frozen), else None. Unlike `_shadow` nothing falls back to the
+    file on a database trouble: the error is the answer (the caller reports it)."""
+    python_dir = str(Path(__file__).resolve().parents[1])
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import master  # noqa: PLC0415
+    if not master.is_master(root / "data", flag):
+        return None
+    return master.read(root / "data", flag, slim=slim)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", type=Path, required=True)
     args = parser.parse_args(argv)
     jobs = args.root / "data" / "jobs"
+    try:
+        mastered_store = _master(args.root, "filtered_ads")
+    except Exception as exc:  # noqa: BLE001 - master mode never reads the frozen file instead
+        print(json.dumps({"ok": False, "message": f"the filtered ads cannot be read from the database: {type(exc).__name__}"}))
+        return EXIT_UNREADABLE
     ledger = _shadow(args.root, "job_history", slim=True)  # no ad text: copyGroup comes from the stored posting key
     if ledger is None or not isinstance(ledger.get("jobs"), dict):
         try:
@@ -308,8 +325,12 @@ def main(argv=None) -> int:
         except LedgerUnreadable as exc:
             print(json.dumps({"ok": False, "message": str(exc)}))
             return EXIT_UNREADABLE
-    store = _shadow(args.root, "filtered_ads")
-    if store is not None and store.get("version") == 1 and isinstance(store.get("ads"), dict):
+    store = mastered_store if mastered_store is not None else _shadow(args.root, "filtered_ads")
+    if mastered_store is not None and not store.get("ads") and "version" not in store:
+        store, state = None, "missing"
+    elif mastered_store is not None and not (store.get("version") == 1 and isinstance(store.get("ads"), dict)):
+        store, state = None, "unreadable"  # master mode: never the frozen file instead
+    elif store is not None and store.get("version") == 1 and isinstance(store.get("ads"), dict):
         state = "ok"
     else:
         store, state = read_filtered(jobs / "filtered_ads.json")
