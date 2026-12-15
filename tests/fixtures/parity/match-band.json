@@ -1,0 +1,239 @@
+{
+ "about": "One rule on two sides: the band of a row. JS src/modules/jobs/qualification.js matchBandOf; Python recommended_window.match_band (and qualification.band for the matched percent). cuts null = the defaults 90 / 65.",
+ "cases": [
+  {
+   "name": "high at the cut",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 90
+   },
+   "cuts": null,
+   "band": "high"
+  },
+  {
+   "name": "main just under high",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 89
+   },
+   "cuts": null,
+   "band": "main"
+  },
+  {
+   "name": "main at the cut",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 65
+   },
+   "cuts": null,
+   "band": "main"
+  },
+  {
+   "name": "low just under main",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 64
+   },
+   "cuts": null,
+   "band": "low"
+  },
+  {
+   "name": "zero is low",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 0
+   },
+   "cuts": null,
+   "band": "low"
+  },
+  {
+   "name": "hundred is high",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 100
+   },
+   "cuts": null,
+   "band": "high"
+  },
+  {
+   "name": "custom cuts high",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 80
+   },
+   "cuts": [
+    80,
+    50
+   ],
+   "band": "high"
+  },
+  {
+   "name": "custom cuts main",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 79
+   },
+   "cuts": [
+    80,
+    50
+   ],
+   "band": "main"
+  },
+  {
+   "name": "custom cuts low",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 49
+   },
+   "cuts": [
+    80,
+    50
+   ],
+   "band": "low"
+  },
+  {
+   "name": "equal cuts: at the cut is high",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 70
+   },
+   "cuts": [
+    70,
+    70
+   ],
+   "band": "high"
+  },
+  {
+   "name": "equal cuts: under is low",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 69
+   },
+   "cuts": [
+    70,
+    70
+   ],
+   "band": "low"
+  },
+  {
+   "name": "a float percent is not matched",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": 70.5
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "a text percent is not matched",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": "70"
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "a boolean percent is not matched",
+   "row": {
+    "qualification": "matched",
+    "matchPercent": true
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "no percent is not matched yet",
+   "row": {
+    "qualification": "matched"
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "not stamped is not matched yet",
+   "row": {
+    "matchPercent": 88
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "unclear",
+   "row": {
+    "qualification": "unclear"
+   },
+   "cuts": null,
+   "band": "unclear"
+  },
+  {
+   "name": "unclear on an ad with no usable text is not matched yet",
+   "row": {
+    "qualification": "unclear",
+    "readStatus": "not_read"
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "unclear, dataStatus not_read: JS reads it as not read",
+   "row": {
+    "qualification": "unclear",
+    "dataStatus": "not_read"
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "unclear, label Not read",
+   "row": {
+    "qualification": "unclear",
+    "matchLabel": "Not read"
+   },
+   "cuts": null,
+   "band": null
+  },
+  {
+   "name": "blocked by blockedBy",
+   "row": {
+    "blockedBy": [
+     {
+      "text": "x"
+     }
+    ],
+    "qualification": "matched",
+    "matchPercent": 99
+   },
+   "cuts": null,
+   "band": "blocked"
+  },
+  {
+   "name": "blocked by the recommendation",
+   "row": {
+    "applyRecommendation": "Blocked",
+    "qualification": "matched",
+    "matchPercent": 99
+   },
+   "cuts": null,
+   "band": "blocked"
+  },
+  {
+   "name": "blocked by the stamp",
+   "row": {
+    "qualification": "blocked"
+   },
+   "cuts": null,
+   "band": "blocked"
+  },
+  {
+   "name": "an empty blockedBy is not blocked",
+   "row": {
+    "blockedBy": [],
+    "qualification": "matched",
+    "matchPercent": 91
+   },
+   "cuts": null,
+   "band": "high"
+  }
+ ]
+}

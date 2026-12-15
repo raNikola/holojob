@@ -1,0 +1,122 @@
+{
+ "about": "Settings matchHighPercent / matchMainPercent to the cuts in force. JS matchCutsOf(settings) ?? DEFAULT_MATCH_CUTS; Python ai_gate.match_thresholds.",
+ "cases": [
+  {
+   "name": "both set",
+   "settings": {
+    "matchHighPercent": 80,
+    "matchMainPercent": 50
+   },
+   "effective": [
+    80,
+    50
+   ]
+  },
+  {
+   "name": "defaults when empty",
+   "settings": {},
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "equal is allowed",
+   "settings": {
+    "matchHighPercent": 70,
+    "matchMainPercent": 70
+   },
+   "effective": [
+    70,
+    70
+   ]
+  },
+  {
+   "name": "high under main falls back",
+   "settings": {
+    "matchHighPercent": 50,
+    "matchMainPercent": 80
+   },
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "over 100 falls back",
+   "settings": {
+    "matchHighPercent": 101,
+    "matchMainPercent": 65
+   },
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "negative falls back",
+   "settings": {
+    "matchHighPercent": 90,
+    "matchMainPercent": -1
+   },
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "a float falls back",
+   "settings": {
+    "matchHighPercent": 90.5,
+    "matchMainPercent": 65
+   },
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "a text falls back",
+   "settings": {
+    "matchHighPercent": "90",
+    "matchMainPercent": 65
+   },
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "a boolean falls back",
+   "settings": {
+    "matchHighPercent": true,
+    "matchMainPercent": false
+   },
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "one missing falls back",
+   "settings": {
+    "matchHighPercent": 95
+   },
+   "effective": [
+    90,
+    65
+   ]
+  },
+  {
+   "name": "bounds 100 and 0",
+   "settings": {
+    "matchHighPercent": 100,
+    "matchMainPercent": 0
+   },
+   "effective": [
+    100,
+    0
+   ]
+  }
+ ]
+}

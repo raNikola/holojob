@@ -22,7 +22,7 @@ def match_band(row: dict, cuts: tuple[int, int] = DEFAULT_CUTS) -> str | None:
         return "blocked"
     percent = row.get("matchPercent")
     if row.get("qualification") == "unclear":
-        return None if row.get("readStatus") == "not_read" or row.get("matchLabel") == "Not read" else "unclear"
+        return None if row.get("readStatus") == "not_read" or row.get("dataStatus") == "not_read" or row.get("matchLabel") == "Not read" else "unclear"
     if row.get("qualification") != "matched" or not isinstance(percent, int) or isinstance(percent, bool):
         return None
     high, main = cuts

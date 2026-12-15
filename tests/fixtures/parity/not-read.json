@@ -1,0 +1,53 @@
+{
+ "about": "An ad with no usable text. JS matchScore.js isNotRead; Python qualification.usable_text is its negation.",
+ "cases": [
+  {
+   "name": "readStatus",
+   "row": {
+    "readStatus": "not_read"
+   },
+   "notRead": true
+  },
+  {
+   "name": "dataStatus",
+   "row": {
+    "dataStatus": "not_read"
+   },
+   "notRead": true
+  },
+  {
+   "name": "label",
+   "row": {
+    "matchLabel": "Not read"
+   },
+   "notRead": true
+  },
+  {
+   "name": "a read row",
+   "row": {
+    "readStatus": "ok",
+    "matchLabel": "Good"
+   },
+   "notRead": false
+  },
+  {
+   "name": "empty row",
+   "row": {},
+   "notRead": false
+  },
+  {
+   "name": "insufficient is not not-read",
+   "row": {
+    "dataStatus": "insufficient"
+   },
+   "notRead": false
+  },
+  {
+   "name": "label case matters",
+   "row": {
+    "matchLabel": "not read"
+   },
+   "notRead": false
+  }
+ ]
+}

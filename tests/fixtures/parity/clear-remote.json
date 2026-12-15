@@ -1,0 +1,145 @@
+{
+ "about": "The phrase that says an ad is fully remote. JS workAuthorization.js clearRemoteText; Python remote_text.clear_remote_text.",
+ "cases": [
+  {
+   "name": "fully remote",
+   "description": "This is a fully remote role.",
+   "phrase": "fully remote"
+  },
+  {
+   "name": "100%",
+   "description": "100% remote, anywhere",
+   "phrase": "100% remote"
+  },
+  {
+   "name": "entirely",
+   "description": "entirely remote team",
+   "phrase": "entirely remote"
+  },
+  {
+   "name": "completely",
+   "description": "completely-remote",
+   "phrase": "completely-remote"
+  },
+  {
+   "name": "work from anywhere",
+   "description": "You can work from anywhere in the EU.",
+   "phrase": "work from anywhere"
+  },
+  {
+   "name": "working remotely from anywhere",
+   "description": "working remotely from anywhere",
+   "phrase": "working remotely from anywhere"
+  },
+  {
+   "name": "remote from anywhere",
+   "description": "remote from anywhere",
+   "phrase": "remote from anywhere"
+  },
+  {
+   "name": "negated",
+   "description": "This is not a fully remote position.",
+   "phrase": null
+  },
+  {
+   "name": "never",
+   "description": "never fully remote",
+   "phrase": null
+  },
+  {
+   "name": "non",
+   "description": "non fully remote",
+   "phrase": null
+  },
+  {
+   "name": "without",
+   "description": "without fully remote options",
+   "phrase": null
+  },
+  {
+   "name": "negation too far back",
+   "description": "not. We are fully remote.",
+   "phrase": "fully remote"
+  },
+  {
+   "name": "a benefit for people",
+   "description": "For fully remote workers we provide a laptop.",
+   "phrase": null
+  },
+  {
+   "name": "employees",
+   "description": "fully remote employees get a stipend",
+   "phrase": null
+  },
+  {
+   "name": "an allowance",
+   "description": "Two weeks of work from anywhere each year.",
+   "phrase": null
+  },
+  {
+   "name": "allowance before",
+   "description": "benefits include work from anywhere",
+   "phrase": null
+  },
+  {
+   "name": "per year",
+   "description": "work from anywhere per year",
+   "phrase": null
+  },
+  {
+   "name": "annually",
+   "description": "work from anywhere annually",
+   "phrase": null
+  },
+  {
+   "name": "tags are ignored",
+   "description": "<p>Fully <b>remote</b></p>",
+   "phrase": "fully remote"
+  },
+  {
+   "name": "case ignored",
+   "description": "FULLY REMOTE",
+   "phrase": "fully remote"
+  },
+  {
+   "name": "curly apostrophe negation",
+   "description": "It isn’t fully remote.",
+   "phrase": null
+  },
+  {
+   "name": "first valid phrase wins",
+   "description": "not fully remote. Later: 100% remote.",
+   "phrase": "100% remote"
+  },
+  {
+   "name": "hybrid",
+   "description": "hybrid, 3 days in office",
+   "phrase": null
+  },
+  {
+   "name": "empty",
+   "description": "",
+   "phrase": null
+  },
+  {
+   "name": "none",
+   "description": null,
+   "phrase": null
+  },
+  {
+   "name": "remote alone",
+   "description": "Remote",
+   "phrase": null
+  },
+  {
+   "name": "remote-first",
+   "description": "remote-first company",
+   "phrase": null
+  },
+  {
+   "name": "whitespace collapses",
+   "description": "fully\n  remote",
+   "phrase": "fully remote"
+  }
+ ]
+}

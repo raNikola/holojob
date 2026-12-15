@@ -1,0 +1,139 @@
+{
+ "about": "Is the ad remote by flag, work mode or clear wording. JS workAuthorization.js workModeStateOf(job) === 'remote'; Python location_match.is_remote_job.",
+ "cases": [
+  {
+   "name": "flag",
+   "job": {
+    "isRemote": true
+   },
+   "remote": true
+  },
+  {
+   "name": "flag false",
+   "job": {
+    "isRemote": false
+   },
+   "remote": false
+  },
+  {
+   "name": "empty",
+   "job": {},
+   "remote": false
+  },
+  {
+   "name": "board remote",
+   "job": {
+    "workMode": "remote"
+   },
+   "remote": true
+  },
+  {
+   "name": "board Remote spaced",
+   "job": {
+    "workMode": " Remote "
+   },
+   "remote": true
+  },
+  {
+   "name": "board onsite",
+   "job": {
+    "workMode": "onsite"
+   },
+   "remote": false
+  },
+  {
+   "name": "board on-site",
+   "job": {
+    "workMode": "on-site"
+   },
+   "remote": false
+  },
+  {
+   "name": "board hybrid",
+   "job": {
+    "workMode": "hybrid"
+   },
+   "remote": false
+  },
+  {
+   "name": "board unknown, ad read remote",
+   "job": {
+    "workMode": "unknown",
+    "llmFacts": {
+     "workMode": "remote"
+    }
+   },
+   "remote": true
+  },
+  {
+   "name": "board unclear, ad read remote",
+   "job": {
+    "workMode": "unclear",
+    "llmFacts": {
+     "workMode": "remote"
+    }
+   },
+   "remote": true
+  },
+  {
+   "name": "board unset, ad read remote",
+   "job": {
+    "llmFacts": {
+     "workMode": "remote"
+    }
+   },
+   "remote": true
+  },
+  {
+   "name": "board hybrid wins over ad read remote",
+   "job": {
+    "workMode": "hybrid",
+    "llmFacts": {
+     "workMode": "remote"
+    }
+   },
+   "remote": false
+  },
+  {
+   "name": "ad read unclear",
+   "job": {
+    "llmFacts": {
+     "workMode": "unclear"
+    }
+   },
+   "remote": false
+  },
+  {
+   "name": "ad read unknown",
+   "job": {
+    "llmFacts": {
+     "workMode": "unknown"
+    }
+   },
+   "remote": false
+  },
+  {
+   "name": "clear text beats onsite",
+   "job": {
+    "workMode": "onsite",
+    "description": "We are fully remote."
+   },
+   "remote": true
+  },
+  {
+   "name": "negated text",
+   "job": {
+    "workMode": "onsite",
+    "description": "not fully remote"
+   },
+   "remote": false
+  },
+  {
+   "name": "remote with hyphen",
+   "job": {
+    "workMode": "remote-first"
+   },
+   "remote": false
+  }
+ ]
+}

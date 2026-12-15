@@ -1,0 +1,53 @@
+{
+ "about": "The ad itself is closed. JS jobHistory.js isClosedAd; Python recommended_window.window_exclusion == 'closed' (checked before the later reasons, so rows carry no other reason).",
+ "cases": [
+  {
+   "name": "class closed",
+   "row": {
+    "class": "closed"
+   },
+   "closed": true
+  },
+  {
+   "name": "class active wins over a stored mark",
+   "row": {
+    "class": "active",
+    "isClosed": true
+   },
+   "closed": false
+  },
+  {
+   "name": "stored mark only",
+   "row": {
+    "isClosed": true
+   },
+   "closed": true
+  },
+  {
+   "name": "stored false",
+   "row": {
+    "isClosed": false
+   },
+   "closed": false
+  },
+  {
+   "name": "stored text true is not true",
+   "row": {
+    "isClosed": "true"
+   },
+   "closed": false
+  },
+  {
+   "name": "empty",
+   "row": {},
+   "closed": false
+  },
+  {
+   "name": "class stale",
+   "row": {
+    "class": "stale"
+   },
+   "closed": false
+  }
+ ]
+}

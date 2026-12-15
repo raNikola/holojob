@@ -1,0 +1,100 @@
+{
+ "about": "The closing day of a board expiresAt. JS jobDeadline.js deadlineDayOf({expiresAt}); Python deadline.deadline_metadata({expiresAt}).applyDeadline. (The text-date reader exists on the Python side only.)",
+ "cases": [
+  {
+   "name": "plain date",
+   "expiresAt": "2026-12-31",
+   "day": "2026-12-31"
+  },
+  {
+   "name": "date time",
+   "expiresAt": "2026-12-31T10:00:00Z",
+   "day": "2026-12-31"
+  },
+  {
+   "name": "date with offset",
+   "expiresAt": "2026-12-31T23:30:00+02:00",
+   "day": "2026-12-31"
+  },
+  {
+   "name": "leap day",
+   "expiresAt": "2028-02-29",
+   "day": "2028-02-29"
+  },
+  {
+   "name": "not a leap year",
+   "expiresAt": "2027-02-29",
+   "day": null
+  },
+  {
+   "name": "month 13",
+   "expiresAt": "2026-13-01",
+   "day": null
+  },
+  {
+   "name": "day 32",
+   "expiresAt": "2026-01-32",
+   "day": null
+  },
+  {
+   "name": "april 31",
+   "expiresAt": "2026-04-31",
+   "day": null
+  },
+  {
+   "name": "empty",
+   "expiresAt": "",
+   "day": null
+  },
+  {
+   "name": "none",
+   "expiresAt": null,
+   "day": null
+  },
+  {
+   "name": "a number",
+   "expiresAt": 20261231,
+   "day": null
+  },
+  {
+   "name": "text",
+   "expiresAt": "soon",
+   "day": null
+  },
+  {
+   "name": "us format",
+   "expiresAt": "12/31/2026",
+   "day": null
+  },
+  {
+   "name": "compact",
+   "expiresAt": "20261231",
+   "day": null
+  },
+  {
+   "name": "week date",
+   "expiresAt": "2026-W10-1",
+   "day": null
+  },
+  {
+   "name": "short year",
+   "expiresAt": "26-12-31",
+   "day": null
+  },
+  {
+   "name": "spaces",
+   "expiresAt": "2026-12-31 ",
+   "day": "2026-12-31"
+  },
+  {
+   "name": "trailing text",
+   "expiresAt": "2026-12-31 and more",
+   "day": "2026-12-31"
+  },
+  {
+   "name": "zero day",
+   "expiresAt": "2026-12-00",
+   "day": null
+  }
+ ]
+}

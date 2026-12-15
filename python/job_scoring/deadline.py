@@ -70,6 +70,8 @@ def _from_match(match: re.Match) -> str | None:
 def _board_date(value) -> str | None:
     if not isinstance(value, str):
         return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value[:10]):
+        return None  # fromisoformat also reads "20261231" and "2026-W10-1"; the Apply by column (jobDeadline.js) reads only YYYY-MM-DD
     try:
         return date.fromisoformat(value[:10]).isoformat()
     except ValueError:

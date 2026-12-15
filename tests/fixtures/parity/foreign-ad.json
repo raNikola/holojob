@@ -1,0 +1,47 @@
+{
+ "about": "A foreign-language ad (display and window only, blocks nothing). JS recommendedWindow.js foreignAd; Python recommended_window.foreign_ad.",
+ "cases": [
+  {
+   "name": "foreign",
+   "row": {
+    "adLanguageForeign": true
+   },
+   "foreign": true
+  },
+  {
+   "name": "foreign but Saved or Keep",
+   "row": {
+    "adLanguageForeign": true,
+    "protectedAd": true
+   },
+   "foreign": false
+  },
+  {
+   "name": "not foreign",
+   "row": {
+    "adLanguageForeign": false
+   },
+   "foreign": false
+  },
+  {
+   "name": "unknown detection",
+   "row": {},
+   "foreign": false
+  },
+  {
+   "name": "text true is not true",
+   "row": {
+    "adLanguageForeign": "true"
+   },
+   "foreign": false
+  },
+  {
+   "name": "protected false",
+   "row": {
+    "adLanguageForeign": true,
+    "protectedAd": false
+   },
+   "foreign": true
+  }
+ ]
+}
