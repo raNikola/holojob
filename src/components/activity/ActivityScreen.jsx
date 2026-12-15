@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import Alert from '../ui/Alert'
 import Badge from '../ui/Badge'
@@ -16,6 +16,7 @@ import {
 } from '../../modules/activity/runView.js'
 import { Notify } from '../../context/ToastContext'
 import { loadJobs } from '../../modules/jobs/jobStorage'
+import { takePendingActivityRun } from '../../modules/appNavigation'
 import { isServerListActive } from '../../modules/jobs/serverListSwitch'
 import { useServerStats } from '../../modules/jobs/useServerStats'
 
@@ -37,7 +38,7 @@ function RunCard({ run, open, onToggle, recommendedNow = null }) {
   const left = protectedSummary(run)
   const id = `run-details-${run.runId}`
   return (
-    <li className="rounded-lg border border-stone-200 p-3 dark:border-stone-800" data-testid="run-row">
+    <li id={`run-${run.runId}`} className="rounded-lg border border-stone-200 p-3 dark:border-stone-800" data-testid="run-row">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-medium">{runTypeLabel(run)}</span>
         <span className="text-sm">{formatTime(run.startedAt)}</span>
@@ -105,6 +106,16 @@ export default function ActivityScreen({ fetchFn }) {
     return next
   })
   const [filters, setFilters] = useState({ type: '', outcome: '' })
+  // A run asked for from outside (the Last run (i) in Settings, the notice): it opens expanded and scrolls into view once the history holds it.
+  const [focusId, setFocusId] = useState(takePendingActivityRun)
+  const wanted = focusId && history.runs.some((run) => run.runId === focusId) ? focusId : null
+  useEffect(() => {
+    if (!wanted) return
+    setOpen((was) => new Set(was).add(wanted))
+    setFilters({ type: '', outcome: '' }) // a filter must not hide the run that was asked for
+    setFocusId(null)
+    requestAnimationFrame(() => document.getElementById(`run-${wanted}`)?.scrollIntoView?.({ block: 'start' }))
+  }, [wanted])
   const shown = filterRuns(history.runs, filters)
   const busy = history.status === 'loading'
   const updating = useDelayedFlag(busy && history.runs.length > 0) // a refresh with runs held: they stay, dimmed, once the wait is real

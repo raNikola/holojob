@@ -5,6 +5,7 @@ import Button from '../ui/Button'
 import Badge from '../ui/Badge'
 import Alert from '../ui/Alert'
 import Modal from '../ui/Modal'
+import LastRunInfo from './LastRunInfo'
 import { Notify } from '../../context/ToastContext'
 import { loadGateUsage } from '../../modules/ai/gateClient'
 import { fetchSchedules, saveSchedules } from '../../modules/schedule/scheduleClient'
@@ -333,7 +334,7 @@ export default function ScheduledRunsPanel() {
             <div>
               {/* The table always fits the panel: a fixed layout, only the Schedule column is flexible, one line and one height per row. */}
               <table className="w-full table-fixed text-left text-sm" data-testid="schedule-table">
-                <colgroup><col /><col className="w-28" /><col className="w-40" /><col className="w-16" /><col className="w-24" /></colgroup>
+                <colgroup><col /><col className="w-36" /><col className="w-40" /><col className="w-16" /><col className="w-24" /></colgroup>
                 <thead className="text-xs uppercase tracking-wide text-stone-500 dark:text-stone-400">
                   <tr><th className="whitespace-nowrap py-2 pr-3">Schedule</th><th className="whitespace-nowrap py-2 pr-3">Last run</th><th className="whitespace-nowrap py-2 pr-3">Next run</th><th className="whitespace-nowrap py-2 pr-3">State</th><th className="py-2"><span className="sr-only">Actions</span></th></tr>
                 </thead>
@@ -344,7 +345,6 @@ export default function ScheduledRunsPanel() {
                     const next = valid[i] ? nextFor(toConfig(s), runtime, now) : null
                     const dim = s.enabled ? '' : 'opacity-60' // a paused row is dimmed; the switch and the actions stay at full strength
                     const cell = 'h-14 whitespace-nowrap py-1 pr-3 align-middle'
-                    const lastNote = [runtime?.last?.scheduledAt && formatInZone(Date.parse(runtime.last.scheduledAt), s.zone), runtime?.last?.outcome === 'skipped' && 'See Activity for the reason.'].filter(Boolean).join('. ')
                     return (
                       <tr key={s._key} className="border-t border-stone-200 dark:border-stone-800" data-testid="schedule-row" data-state={s.enabled ? 'enabled' : 'paused'}>
                         <td className={`${cell} ${dim}`}>
@@ -357,7 +357,7 @@ export default function ScheduledRunsPanel() {
                           </Tip>
                         </td>
                         <td className={`${cell} ${dim}`}>
-                          <Tip text={lastNote || 'Not run yet'}><Badge variant={words.tone}>{words.text}</Badge></Tip>
+                          <div className="flex items-center gap-0.5"><Badge variant={words.tone}>{words.text}</Badge><LastRunInfo last={runtime?.last} zone={s.zone} /></div>
                         </td>
                         <td className={`${cell} ${dim}`} data-testid="next-cell">{!s.enabled ? '\u2014' : next ? formatCompact(next.at, s.zone) : <span className="text-stone-600 dark:text-stone-400">None</span>}</td>
                         <td className={cell}><StateSwitch enabled={s.enabled} onToggle={() => update(s._key, { ...s, enabled: !s.enabled })} /></td>

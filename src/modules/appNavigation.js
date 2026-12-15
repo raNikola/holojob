@@ -230,9 +230,19 @@ export function openSettings(sectionId) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT, { detail: { sectionId } }))
 }
 
-/** Opens the Activity tab of the Jobs screen; App listens (the old event, kept so an old caller still lands on the new place). */
-export function openActivity() {
-  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_ACTIVITY_EVENT))
+let pendingActivityRun = null
+
+/** The run `openActivity({ runId })` asked for, once: the Activity screen calls it on mount and opens that run. */
+export function takePendingActivityRun() {
+  const id = pendingActivityRun
+  pendingActivityRun = null
+  return id
+}
+
+/** Opens the Activity tab of the Jobs screen, with one run open when `runId` is given; App listens (the old event, kept so an old caller still lands on the new place). */
+export function openActivity({ runId = null } = {}) {
+  pendingActivityRun = typeof runId === 'string' && runId ? runId : null
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_ACTIVITY_EVENT, { detail: { runId } }))
 }
 
 /** Opens Sources on its Companies tab (watched and muted companies); App listens. */

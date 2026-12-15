@@ -80,7 +80,7 @@ describe('the table', () => {
     await mount()
     const row = document.body.querySelector('[data-testid="schedule-row"]')
     expect(row.textContent).toContain('Skipped')
-    expect(row.textContent).toContain('See Activity for the reason')
+    expect(row.querySelector('button[aria-label="Last run details: open it in Activity"]')).not.toBeNull() // the reason is one step away: the (i) opens it in Activity
     expect(row.querySelector('[role="switch"]').getAttribute('aria-label')).toBe('Paused')
   })
   it('says so when there are none', async () => {
@@ -98,12 +98,12 @@ describe('the table: fixed columns, a switch, icon actions', () => {
     await mount()
     const table = container.querySelector('[data-testid="schedule-table"]')
     expect(table.className).toContain('table-fixed')
-    expect(widths()).toEqual(['', 'w-28', 'w-40', 'w-16', 'w-24'])
+    expect(widths()).toEqual(['', 'w-36', 'w-40', 'w-16', 'w-24'])
     const rows = [...container.querySelectorAll('[data-testid="schedule-row"]')]
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['enabled', 'paused'])
     expect(rows.map((r) => r.querySelectorAll('td').length)).toEqual([5, 5])
     await click(rows[0].querySelector('[role="switch"]'))
-    expect(widths()).toEqual(['', 'w-28', 'w-40', 'w-16', 'w-24']) // toggling changes no width
+    expect(widths()).toEqual(['', 'w-36', 'w-40', 'w-16', 'w-24']) // toggling changes no width
   })
   it('the table always fits the panel: no horizontal scroll classes, no minimum width, one line and one height per row', async () => {
     stubServer({ schedules: [cfg({ id: 'a', name: 'A very long name that cannot possibly fit in the one flexible column', repeat: { type: 'repeat', every: 2, unit: 'week', weekdays: [1, 2, 3, 4, 5, 6, 0] } }), cfg({ id: 'b', enabled: false })] })
@@ -145,11 +145,14 @@ describe('the table: fixed columns, a switch, icon actions', () => {
     expect(cell.className).toContain('h-14')
     expect(cell.querySelector('[role="tooltip"]').textContent).toBe(`${at(41)}: Every weekday (Monday to Friday) at 07:00 (Europe/Belgrade)`)
   })
-  it('the Last run cell keeps its note (date, and the pointer to Activity for a skip) in a tooltip', async () => {
-    stubServer({ state: { a: { evaluated: 1, lastAt: '2026-12-15T06:00:00.000Z', last: { scheduledAt: '2026-12-15T06:00:00.000Z', outcome: 'skipped', reason: 'manual_active', runId: 'sk', status: 'skipped' } } } })
+  it('the Last run cell is the status badge and an (i) with a label; with no run yet there is no (i)', async () => {
+    stubServer({ schedules: [cfg({ id: 'a' }), cfg({ id: 'b' })], state: { a: { evaluated: 1, lastAt: '2026-12-15T06:00:00.000Z', last: { scheduledAt: '2026-12-15T06:00:00.000Z', outcome: 'started', runId: 'r1', status: 'failed' } } } })
     await mount()
-    const cell = container.querySelectorAll('[data-testid="schedule-row"] td')[1]
-    expect(cell.querySelector('[role="tooltip"]').textContent).toBe('Tue, 15 Dec 2026, 07:00. See Activity for the reason.')
+    const [withRun, never] = [...container.querySelectorAll('[data-testid="schedule-row"]')].map((r) => r.querySelectorAll('td')[1])
+    expect(withRun.textContent).toContain('Failed')
+    expect(withRun.querySelector('button').getAttribute('aria-label')).toBe('Last run details: open it in Activity')
+    expect(never.textContent).toContain('Not run yet')
+    expect(never.querySelector('button')).toBeNull()
   })
   it('the State is a switch with no text, the same size in both states; its label and tooltip say Enabled or Paused', async () => {
     stubServer({ schedules: [cfg({ id: 'a' }), cfg({ id: 'b', enabled: false })] })
