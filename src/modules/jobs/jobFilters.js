@@ -1,6 +1,7 @@
 import { statusFilterLabel } from '../applications/appliedFilter.js'
 import { sourceLabel } from '../sources/sourceLabel.js'
 import { isBlockedByVisa } from './workAuthorization.js'
+import { CONTRACT_FILTER_OPTIONS, matchesContractType } from './contractWording.js'
 import { describeRange, matchesSalary, salaryModeOf, salaryRangeOf } from './salaryFilter.js'
 import geography from '../../data/geography.json' with { type: 'json' }
 
@@ -138,6 +139,7 @@ export function filterJobs(jobs, filters = {}, { appliedJobIds = null } = {}) {
     hideNoLongerListed = false,
     showNotOnBoard = false,
     showOffList = false,
+    contractType = '',
     status = '',
     salaryIncludeUnknown = true,
   } = filters
@@ -163,6 +165,7 @@ export function filterJobs(jobs, filters = {}, { appliedJobIds = null } = {}) {
     if (hideNoLongerListed && isNoLongerListed(job)) return false
     if (!showNotOnBoard && isNotOnBoard(job)) return false
     if (hideNeedsVisa && isBlockedByVisa(job)) return false
+    if (!matchesContractType(job, contractType)) return false
     if (sites.size && !sites.has((job.site || '').toLowerCase())) return false
     if (providers.size && !providers.has(providerOf(job).toLowerCase())) return false
     if (companies.size && !companies.has(companyParts(job.company).key)) return false
@@ -241,6 +244,7 @@ export function activeFilterChips(filters = {}) {
   if (filters.hideNoLongerListed) add('hideNoLongerListed', 'Hiding jobs no longer listed', { hideNoLongerListed: false })
   if (filters.showNotOnBoard) add('showNotOnBoard', "Showing ads not on the company's board", { showNotOnBoard: false })
   if (filters.hideNeedsVisa) add('hideNeedsVisa', 'Hiding jobs that need a visa', { hideNeedsVisa: false })
+  if (filters.contractType) add('contractType', `Contract type: ${CONTRACT_FILTER_OPTIONS.find((o) => o.value === filters.contractType)?.label ?? filters.contractType} (wording detected)`, { contractType: '' })
   return chips
 }
 
@@ -275,6 +279,7 @@ export const CLEAR_ALL_FILTERS = {
   hideNeedsVisa: false,
   hideNoLongerListed: false,
   showNotOnBoard: false,
+  contractType: '',
   status: '',
   ...SALARY_CLEARED,
   salaryIncludeUnknown: true,
@@ -292,6 +297,7 @@ export function userFiltersDiffer(filters = {}) {
     || normalizeMultiFilter(filters.provider).length > 0
     || normalizeMultiFilter(filters.company).length > 0
     || Boolean(filters.status)
+    || Boolean(filters.contractType)
     || Boolean(filters.remoteOnly || filters.hideNeedsVisa || filters.hideNoLongerListed || filters.showNotOnBoard)
     || salaryModeOf(filters) === 'set'
     || filters.salaryIncludeUnknown === false
@@ -310,6 +316,7 @@ export function narrowsNothing(filters = {}) {
     || normalizeMultiFilter(filters.provider).length > 0
     || normalizeMultiFilter(filters.company).length > 0
     || filters.status
+    || filters.contractType
     || filters.remoteOnly || filters.hideNeedsVisa || filters.hideNoLongerListed || filters.showNotOnBoard
     || range.from !== null || range.to !== null
     || filters.salaryIncludeUnknown === false)
@@ -319,7 +326,7 @@ export function narrowsNothing(filters = {}) {
 export const NO_USER_FILTERS = CLEAR_ALL_FILTERS
 
 /** Filters inside "More filters" that are active, so the toggle can show a count. */
-export const MORE_FILTER_KEYS = ['provider', 'company', 'salary', 'hideNeedsVisa', 'hideNoLongerListed', 'showNotOnBoard']
+export const MORE_FILTER_KEYS = ['provider', 'company', 'salary', 'hideNeedsVisa', 'hideNoLongerListed', 'showNotOnBoard', 'contractType']
 export function moreFiltersCount(chips) {
   return chips.filter((c) => MORE_FILTER_KEYS.includes(c.key)).length
 }

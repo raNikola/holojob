@@ -19,6 +19,7 @@ import AuthorizationBadge from './AuthorizationBadge'
 import JobDescription from './JobDescription'
 import { formatSeen, historyBadges } from '../../modules/jobs/jobHistory'
 import { formatMonthlyEur, salaryBadges } from '../../modules/jobs/jobSalary'
+import { contractLine } from '../../modules/jobs/contractWording'
 import FitAssessmentSection from './FitAssessmentSection'
 import MatchSection from './MatchSection'
 import ManualJobSection from './ManualJobSection'
@@ -127,6 +128,12 @@ export default function JobDetailBody({ job, apiAvailable, onJobUpdated, onStatu
           <dt className="text-xs text-stone-500">Remote</dt>
           <dd title={workMode === WORK_MODE_NOT_STATED ? 'Neither the board nor the ad says whether the job is remote, hybrid or onsite.' : workMode === WORK_MODE_UNKNOWN ? "The ad's read is not loaded in this view: open the full details." : undefined}>{WORK_MODE_WORDS[workMode] ?? workMode}</dd>
         </div>
+        {contractLine(job) && (
+          <div className="col-span-2">
+            <dt className="text-xs text-stone-500">Contract wording</dt>
+            <dd title="Read from the ad's own words. It shows what the text mentions, never that the ad accepts one form only; it changes no score and blocks nothing.">{contractLine(job)}</dd>
+          </div>
+        )}
         {(jobStatusLabel(job.status) || job.keptByUser === true) && (
           <div>
             <dt className="text-xs text-stone-500">Status</dt>

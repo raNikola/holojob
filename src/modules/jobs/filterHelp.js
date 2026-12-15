@@ -11,5 +11,6 @@ export const FILTER_HELP = {
   salary: 'The pay the scorer read from the ad, in EUR per month. A job matches when its pay range overlaps yours; a single figure must lie inside it. Jobs with no readable pay follow “Include jobs without salary”.',
   showNotOnBoard: "By default the list leaves out ads the company's board no longer lists in the latest complete check (Not in latest search, Closed), and so does the ranking. Turn this on to see them. An ad you saved or applied to always stays.",
   hideNoLongerListed: 'Hides jobs that have disappeared from the source since they were last seen. Jobs whose status is unknown stay, and so do jobs outside your places or needing a visa.',
+  contractType: 'The contract wording the ad’s text uses: contractor / B2B / freelance words, employment words, both, or neither. It is wording that was detected, not a finding that an ad accepts only one form, and it changes no score and blocks nothing. An ad not scored since this was added matches none of the values until Recalculate scores.',
   hideNeedsVisa: 'Hides jobs whose work-authorization state is “Sponsorship refused” (the ad refuses to sponsor a permit, or requires a right to work you do not hold, with a quote from the ad). “Unconfirmed” jobs stay: silence is not refusal.',
 }

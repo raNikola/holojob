@@ -20,6 +20,8 @@ export const DEFAULT_FILTERS = {
   hideNeedsVisa: false,
   hideNoLongerListed: false,
   showNotOnBoard: false,
+  // Owner brief 2026-12-15: '' (any), contractor, employment, both or none; the wording the ad's text uses (contractWording.js). Not a finding that the ad accepts one form only.
+  contractType: '',
   status: '',
   // salaryMode: untouched | set | cleared (salaryFilter.js). salaryFrom / salaryTo (EUR per month) exist
   // once the range has been edited; state saved by the three-field panel is read by `salaryModeOf`.

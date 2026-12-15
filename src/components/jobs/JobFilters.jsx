@@ -15,6 +15,7 @@ import {
   normalizeTerms,
 } from '../../modules/jobs/jobFilters'
 import { salaryRangeOf } from '../../modules/jobs/salaryFilter'
+import { CONTRACT_FILTER_OPTIONS } from '../../modules/jobs/contractWording'
 import { FILTER_HELP } from '../../modules/jobs/filterHelp'
 import { JOB_STATUSES } from '../../modules/jobs/jobStorage'
 import { hasMatchScores } from '../../modules/jobs/matchScore'
@@ -193,6 +194,19 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
               options={companyOptions}
               placeholder="All companies"
             />
+            <Tipped className="min-w-0" help={tip('contractType', 'Contract type')}>
+              <div className="min-w-0 flex-1">
+                <SelectField
+                  id="filter-contract-type"
+                  ariaLabel="Contract type"
+                  title="Contract type (wording detected in the ad)"
+                  value={filters.contractType ?? ''}
+                  onChange={(v) => onChange({ contractType: v })}
+                  options={CONTRACT_FILTER_OPTIONS}
+                  placeholder="Any contract wording"
+                />
+              </div>
+            </Tipped>
             {showScoreFilters && (
               <SalaryFilter
                 key={`salary-${activeList}`}
