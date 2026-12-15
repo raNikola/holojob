@@ -215,7 +215,7 @@ def build(ledger: dict | None, store: dict | None, filtered_state: str = "ok", r
     no_ad = elsewhere = left_out = 0
     reposts = job_derived.repost_counts(ledger["jobs"], repost_window)
     # computed from the stored ad, so a ledger that keyed copies by title and company alone groups them correctly on read
-    groups = {i: posting_key(e["job"]) for i, e in ledger["jobs"].items() if isinstance(e, dict) and isinstance(e.get("job"), dict)}
+    groups = {i: (e["job"]["_postingKey"] if "_postingKey" in e["job"] else posting_key(e["job"])) for i, e in ledger["jobs"].items() if isinstance(e, dict) and isinstance(e.get("job"), dict)}
     found_roles = {groups[i] for i, e in ledger["jobs"].items() if groups.get(i) and run_id and e.get("lastRunId") == run_id}
     for job_id, entry in ledger["jobs"].items():
         job = entry.get("job") if isinstance(entry, dict) else None
@@ -284,14 +284,14 @@ def read_filtered(path: Path) -> tuple[dict | None, str]:
     return store, "ok"
 
 
-def _shadow(root: Path, flag: str):
+def _shadow(root: Path, flag: str, slim: bool = False):
     """The database's copy of a store when its flag is `shadow` and it was refreshed from the file as it is now (python/storage/shadow.py); else None and the file is read as before."""
     try:
         python_dir = str(Path(__file__).resolve().parents[1])
         if python_dir not in sys.path:
             sys.path.append(python_dir)
         from storage import shadow  # noqa: PLC0415
-        return shadow.read_if_fresh(root / "data", flag)
+        return shadow.read_if_fresh(root / "data", flag, slim=slim)
     except Exception:  # noqa: BLE001 - any trouble: read the file
         return None
 
@@ -301,7 +301,7 @@ def main(argv=None) -> int:
     parser.add_argument("--root", type=Path, required=True)
     args = parser.parse_args(argv)
     jobs = args.root / "data" / "jobs"
-    ledger = _shadow(args.root, "job_history")
+    ledger = _shadow(args.root, "job_history", slim=True)  # no ad text: copyGroup comes from the stored posting key
     if ledger is None or not isinstance(ledger.get("jobs"), dict):
         try:
             ledger = read_ledger(jobs / "job_history.json")

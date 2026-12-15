@@ -263,25 +263,67 @@ class _MapStore(Store):
         return list(entries), dict(entries), {k: v for k, v in doc.items() if k != self.map_key}
 
 
+def posting_key(job: dict):
+    """`dedupe_jobs.posting_key`, loaded by file path (the one definition of a posting; the storage package does not import the discovery package)."""
+    global _POSTING_KEY
+    if _POSTING_KEY is None:
+        import importlib.util
+        import sys
+        spec = importlib.util.spec_from_file_location("_porting_dedupe", Path(__file__).resolve().parents[1] / "job_discovery" / "dedupe_jobs.py")
+        module = importlib.util.module_from_spec(spec)
+        keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            sys.dont_write_bytecode = keep
+        _POSTING_KEY = module.posting_key
+    return _POSTING_KEY(job)
+
+
+_POSTING_KEY = None
+
+
 class History(_MapStore):
     name = "history"
-    tables = ("job_history", "history_meta")
+    tables = ("job_history", "history_text", "history_meta")
     path_parts = ("jobs", "job_history.json")
 
     def insert(self, conn, doc):
         for job_id, e in doc["jobs"].items():
+            job = e.get("job")
+            text = job.get("description") if isinstance(job, dict) else None
+            kept = {**e, "job": {k: v for k, v in job.items() if k != "description"}} if isinstance(text, str) else e  # a text that is not a string stays in the entry
             conn.execute(
-                "INSERT INTO job_history (job_id, first_seen, last_seen, closed_at, absent_runs, absent_since, last_listed_at, entry_json, row_version)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO job_history (job_id, first_seen, last_seen, closed_at, absent_runs, absent_since, last_listed_at, entry_json, row_version, posting_key)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (job_id, _str(e.get("firstSeen")) or "", _str(e.get("lastSeen")) or "", _str(e.get("closedAt")), _int(e.get("absentRuns")),
-                 _str(e.get("absentSince")), _str(e.get("lastListedAt")), _dumps(e), ROW_VERSION))
+                 _str(e.get("absentSince")), _str(e.get("lastListedAt")), _dumps(kept), ROW_VERSION, posting_key(job) if isinstance(job, dict) else None))
+            if isinstance(text, str):
+                conn.execute("INSERT INTO history_text (job_id, description, text_hash) VALUES (?, ?, ?)", (job_id, text, hashlib.sha256(text.encode("utf-8")).hexdigest()))
         for key, value in doc.items():
             if key != "jobs":
                 conn.execute("INSERT INTO history_meta (key, value_json) VALUES (?, ?)", (key, _dumps(value)))
 
     def compose(self, conn):
         meta = {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM history_meta ORDER BY rowid")}
-        jobs = {k: json.loads(v) for k, v in conn.execute("SELECT job_id, entry_json FROM job_history ORDER BY rowid")}
+        texts = dict(conn.execute("SELECT job_id, description FROM history_text"))
+        jobs = {}
+        for job_id, entry_json in conn.execute("SELECT job_id, entry_json FROM job_history ORDER BY rowid"):
+            entry = json.loads(entry_json)
+            if job_id in texts:
+                entry["job"]["description"] = texts[job_id]
+            jobs[job_id] = entry
+        return {**meta, "jobs": jobs}
+
+    def compose_slim(self, conn):
+        """The same document without the ad texts, each entry's `job` carrying `_postingKey` (the stored `dedupe_jobs.posting_key`). For readers that never look at the text."""
+        meta = {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM history_meta ORDER BY rowid")}
+        jobs = {}
+        for job_id, entry_json, key in conn.execute("SELECT job_id, entry_json, posting_key FROM job_history ORDER BY rowid"):
+            entry = json.loads(entry_json)
+            if isinstance(entry.get("job"), dict):
+                entry["job"]["_postingKey"] = key
+            jobs[job_id] = entry
         return {**meta, "jobs": jobs}
 
 

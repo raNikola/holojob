@@ -19,6 +19,8 @@ from pathlib import Path
 from . import porting, storage_config
 from .tx import tx
 
+FORMAT = 2  # the layout of the shadow rows (2: history ad text in history_text, posting_key); part of the recorded fingerprint, so a layout change refreshes every store once
+
 # flag name -> porting store
 FLAGS = {"job_history": "history", "discovered_jobs": "discovered", "filtered_ads": "filtered", "runs": "runs"}
 
@@ -27,16 +29,20 @@ def fingerprint(store: porting.Store, data_dir: Path) -> str | None:
     """Inode, size and mtime of the source (of every run record for `runs`); None when it is absent. Reads no content."""
     path = store.source_path(data_dir)
     try:
-        if path.is_dir():
-            parts = []
-            for f in sorted(path.glob("*.json")):
-                st = f.stat()
-                parts.append([f.name, st.st_ino, st.st_size, st.st_mtime_ns])
-            return json.dumps(parts)
-        st = path.stat()
-        return json.dumps([st.st_ino, st.st_size, st.st_mtime_ns])
+        return f"f{FORMAT}:" + _stat_fingerprint(path)
     except FileNotFoundError:
         return None
+
+
+def _stat_fingerprint(path: Path) -> str:
+    if path.is_dir():
+        parts = []
+        for f in sorted(path.glob("*.json")):
+            st = f.stat()
+            parts.append([f.name, st.st_ino, st.st_size, st.st_mtime_ns])
+        return json.dumps(parts)
+    st = path.stat()
+    return json.dumps([st.st_ino, st.st_size, st.st_mtime_ns])
 
 
 def _recorded(conn, name: str) -> str | None:
@@ -131,7 +137,7 @@ def refresh_quietly(data_dir: Path) -> None:
             pass
 
 
-def read_if_fresh(data_dir: Path, flag: str):
+def read_if_fresh(data_dir: Path, flag: str, *, slim: bool = False):
     """The store's document from the database when its flag is shadow and the database was refreshed from the file as it is now; else None (read the file)."""
     try:
         data_dir = Path(data_dir)
@@ -148,7 +154,7 @@ def read_if_fresh(data_dir: Path, flag: str):
             with tx(conn, "read"):
                 if _recorded(conn, store.name) != current:
                     return None
-                return store.compose(conn)
+                return store.compose_slim(conn) if slim and hasattr(store, "compose_slim") else store.compose(conn)
         finally:
             conn.close()
     except Exception:  # noqa: BLE001 - any trouble: the caller reads the file

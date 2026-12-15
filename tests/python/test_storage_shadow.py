@@ -137,6 +137,26 @@ def test_the_all_ads_answer_is_the_same_with_and_without_the_shadow(data, monkey
     assert shadow.read_if_fresh(data, "job_history") is not None
     used = []
     real = shadow.read_if_fresh
-    monkeypatch.setattr(shadow, "read_if_fresh", lambda d, f: used.append(f) or real(d, f))
+    monkeypatch.setattr(shadow, "read_if_fresh", lambda d, f, **kw: used.append((f, kw.get("slim", False))) or real(d, f, **kw))
     assert answer() == from_files and from_files["rows"]
-    assert used == ["job_history", "filtered_ads"]
+    assert used == [("job_history", True), ("filtered_ads", False)]
+
+
+def test_the_slim_read_has_no_ad_text_and_the_stored_posting_key_of_every_entry(data):
+    long_text = "word " * 200
+    ledger = json.loads(json.dumps(LEDGER))
+    ledger["jobs"]["a"]["job"]["description"] = long_text
+    _write(data / "jobs" / "job_history.json", ledger)
+    shadow.refresh(data, ["job_history"])
+    slim = shadow.read_if_fresh(data, "job_history", slim=True)
+    full = shadow.read_if_fresh(data, "job_history")
+    assert "description" not in slim["jobs"]["a"]["job"] and full["jobs"]["a"]["job"]["description"] == long_text
+    keys = {i: porting.posting_key(e["job"]) for i, e in ledger["jobs"].items()}
+    assert {i: e["job"]["_postingKey"] for i, e in slim["jobs"].items()} == keys and keys["a"] is not None  # the text is long enough to confirm a posting
+    assert {i: {k: v for k, v in e["job"].items() if k != "_postingKey"} for i, e in slim["jobs"].items()}["b"] == ledger["jobs"]["b"]["job"]
+    conn = connect(sc.database_path(data), read_only=True)
+    try:
+        report = porting.verify(conn, data, ["history"])
+    finally:
+        conn.close()
+    assert report["ok"], report  # the split and the rebuild round-trip exactly

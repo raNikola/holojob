@@ -3776,3 +3776,8 @@ Based on `redesign/FREE_MEASUREMENTS.md` section 5. Nothing here blocks an ad or
 - **Own choices:** whole-store replacement on refresh (no row deltas); freshness by inode, size and mtime; the refresh hook sits in the lock release; no speedup is claimed for the shadow read.
 - **Open decision:** moving `job.description` out of the history entries (a `job_text`-style table) so the all-ads read can skip it.
 - **Full gate at the end of the phase:** pytest 6988 passed (2 skipped, 3 xfailed), Vitest 3730 passed (23 skipped), lint and build clean.
+
+### SQLite stage 3, the ad-text split and the master cutover inventory (2026-12-15)
+
+- **Built in shadow:** `history_text` and `job_history.posting_key` (migration 0003); `copyGroup` needs only `posting_key`, so the all-ads read skips the text. Synthetic timings only. Deploy order with a migration: stop, merge, build, `migrate_sqlite.py`, start, `shadow_refresh.py`.
+- **Master cutover of the four stores not built** (plan section 19): it needs the owner's decisions on the derived `discovered_jobs.json`, on backups once a store is master, and on `runs` staying files. Recommendations are in the plan.
