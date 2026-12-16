@@ -1,6 +1,6 @@
 # Plan: authentication (one account per instance)
 
-Status: **plan only, no code changed** (prompt 1 of 2, standing rules 4). Branch `auth`, from `main`. Date 2026-12-16.
+Status: plan written (prompt 1) and **amended for implementation (prompt 2)** on 2026-12-16: section 12 holds the owner's answers and the additions; where section 12 and an earlier section differ, section 12 wins and the earlier text is marked. Branch `auth`, from `main`.
 Supersedes, when built: "no application login" (redesign/DECISIONS.md 2026-10-29 Q3; DECISIONS.md "Access"; `.claude/rules/request-guard.md`). The request-guard rule already carries the line "authentication is to be built" (owner, 2026-12-16).
 
 Source labels used below: **[owner]** the 2026-12-16 brief; **[job-ops]**, **[jobsync]** a benchmark file read directly under `~/holojob-eval/benchmarks/`; **[OWASP]** the OWASP Cheat Sheet Series / ASVS named in the item; **[NIST]** NIST SP 800-63B; **[repo]** an existing Holojob rule or file; **[own]** my proposal.
@@ -65,14 +65,14 @@ auth_events(id INTEGER PRIMARY KEY, at TEXT NOT NULL,
 
 ### 4.3 Sessions
 - Login creates a fresh 32-byte random token (`crypto.randomBytes`); the cookie holds the token, the table holds `sha256(token)`. Any prior cookie is ignored (no fixation). [OWASP Session Management CS]
-- Cookie `holojob_session`: `HttpOnly; SameSite=Strict; Path=/`, `Secure` whenever the request is HTTPS (`X-Forwarded-Proto: https`, the proxy sets it) or `HOLOJOB_COOKIE_SECURE=1`; `Max-Age` equals the absolute lifetime. No token in a URL, a body, a log or a `localStorage` key. [OWASP Session Management CS]
+- Cookie `__Host-holojob_session`: `HttpOnly; Secure; SameSite=Strict; Path=/`, always `Secure` (section 12.1), no `Domain`; `Max-Age` equals the absolute lifetime. No token in a URL, a body, a log or a `localStorage` key. [OWASP Session Management CS]
 - Lifetime: idle 14 days, absolute 30 days (question 1); `last_seen_at` / `idle_expires_at` are refreshed at most once a minute so a read does not write to the database on every request. Expired and revoked rows are deleted by a sweep at start and daily. [own]
 - Several devices at once: each login is its own row; at most 10 active sessions, the oldest is revoked on the eleventh. Nothing in the data layer is per device: every device reads the same profile, jobs and applications, [owner] "the same data from different devices" is already true and is proven by a test (section 8).
 - Logout revokes the row and clears the cookie. Password change revokes **every other** session and rotates the current token. Owner script `revoke-sessions` revokes all. [OWASP Session Management CS]
 - Every `/api` answer carries `Cache-Control: no-store`; the SPA shell and static files get `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` (login clickjacking). A Content-Security-Policy is **not** part of this plan (the build uses inline styles; a separate task). [OWASP HTTP Headers CS]
 
 ### 4.4 Brute force
-Per source address and globally on the one account: after 5 failures in 15 minutes the next attempts are answered 429 with `Retry-After`, doubling from 30 s to a 15 minute cap; a success clears the counter. Counters are in memory (a restart clears them: the cost of an attacker restarting the server is nil, and the owner script `unlock` exists anyway). The global counter cannot lock the owner out of an **existing** session; only new logins wait. The source address is the socket peer, or the first `X-Forwarded-For` hop only when the peer is loopback or the proxy; behind the proxy that is acceptable because the global counter does the real work. [OWASP Authentication CS: throttling; own]
+Per source address and globally on the one account: after 5 failures in 15 minutes the next attempts are answered 429 with `Retry-After`, doubling from 30 s to a 15 minute cap; a success clears the counter. Counters are in memory (a restart clears them: the cost of an attacker restarting the server is nil, and the owner script `unlock` exists anyway). The global counter cannot lock the owner out of an **existing** session; only new logins wait. The source address is the real client address as defined in section 12.1 (never a proxy's), so one client cannot lock out the others and all clients do not look like one. [OWASP Authentication CS: throttling; own]
 
 ### 4.5 CSRF
 Cookie is `SameSite=Strict`, JSON-only bodies force a preflight, and the existing Origin/Host guard stays first. New: a state-changing request that **carries a session cookie** must also carry an allowed `Origin` or `Sec-Fetch-Site: same-origin`; otherwise 403. Requests without a cookie keep today's rules (and are 401 anyway). No separate CSRF token. [OWASP CSRF Prevention CS: SameSite, Origin verification, custom content type]
@@ -158,7 +158,7 @@ All Vitest on a temp data folder (the existing per-test `HOLOJOB_DATA_DIR` and t
 4. Port 3073 stays bound to loopback (`composePorts.test.js`); nothing may publish 5173 directly.
 5. The proxy must not add its own authentication on `/api` (it would swallow our 401s) and must pass `Cookie`, `Set-Cookie` and `Cache-Control` unchanged.
 6. Optional: a coarse proxy-level rate limit on `/api/auth/login`; ours is the backstop, not a replacement.
-Until then, over plain HTTP on the LAN the cookie is not `Secure` and can be read by anyone able to sniff that LAN (question 2).
+Plain HTTP is refused for login except a direct localhost connection (section 12.1); there is no LAN-over-HTTP mode.
 
 ## 10. Decisions I will take myself
 
@@ -183,9 +183,38 @@ Until then, over plain HTTP on the LAN the cookie is not `Secure` and can be rea
 | D17 | A forgotten password is reset only by `reset-password` on DS9 (revokes all sessions, makes a new pepper if needed); there is no e-mail and no self-service reset. | No e-mail infrastructure; shell access on DS9 is the owner's existing trust root; follows from "account created by a script". | [owner] |
 | D18 | Password pepper in `data/secrets/auth.json` (HMAC before scrypt); restore keeps the live account and clears sessions. | Separates the hash from every copy of the database; secrets folder is already excluded from backup and zip restore; a restore must not roll back credentials. | OWASP Password Storage CS; owner hint; repo `secret-paths.js`, `restore.py` |
 
-## 11. Questions only the owner can answer
+## 11. Questions only the owner can answer (answered, see section 12)
 Each has my default; prompt 2 uses the default if you do not change it.
 
 1. **How long may a device stay signed in?** Default: a phone or laptop stays signed in until 14 days without use, and never longer than 30 days; you can end any device from Settings > Security. Shorter is safer, longer is more convenient.
 2. **Plain HTTP on the home network.** Until the secure-access layer exists, opening `http://localhost:3073` or a LAN address works but the cookie is not marked Secure and could be seen by someone on that network. Default: allowed, with the cookie `Secure` only when the page is served over HTTPS. Alternative: refuse login over plain HTTP except from `localhost` (safer, but a LAN IP then does not work).
 3. **Second factor (TOTP).** Not in scope and not in this plan. Do you want it planned as the next step before DS9 is exposed outside the home network? Default: no, decide when the exposure decision is made.
+
+## 12. Owner answers and additions (prompt 2, 2026-12-16)
+
+Answers to section 11 (final): session **14 days idle, 30 days at most**; **HTTPS mandatory**, the cookie always `Secure`, plain HTTP accepted only for a direct localhost connection (development and tests); **no second factor**. Deployment: Caddy locally, Cloudflare Tunnel live. Section 4.3 lifetimes and the cookie flags above are therefore final.
+
+### 12.1 HTTPS, trusted proxy, real client address (replaces question 2's default and the "XFP when proxy sets it" wording)
+- **Trusted proxy** = the socket peer address matches `HOLOJOB_TRUSTED_PROXIES` (comma list of IPs/CIDRs; default `127.0.0.0/8,::1`). Forwarded headers (`X-Forwarded-Proto`, `X-Forwarded-For`, and the optional `HOLOJOB_CLIENT_IP_HEADER`, for example `CF-Connecting-IP`) are read **only** from a trusted peer; from anyone else they are ignored and the socket address is the client. The owner sets the list to the address the proxy appears as inside the container (a podman port forward shows the gateway, not 127.0.0.1); a wrong list fails closed (login refused with `https_required`, one masked log line naming the peer).
+- **Request is secure** when the peer is trusted and a non-empty `X-Forwarded-Proto` has **every** value `https` (a hop that saw plain HTTP makes the whole chain insecure; a client cannot make it "more secure" by adding a value).
+- **Direct localhost** (accepted over HTTP): no forwarded header at all, `Host` is `localhost`, `127.0.0.1` or `[::1]`, and the peer is loopback or a trusted proxy (the podman forward to `127.0.0.1:3073`). Everything else over plain HTTP: `POST /api/auth/login` answers 403 `https_required`; a session cookie is never accepted from an insecure, non-direct request (401), so a cookie that leaks onto HTTP is useless.
+- **Client address:** if the peer is trusted: the configured header when set and a valid IP; else the right-most `X-Forwarded-For` entry that is not itself a trusted proxy; else the peer. Not trusted: the peer. The login throttle (4.4) and the events use only this address; none is stored in the database (memory only).
+- **What the app needs from the HTTPS layer** (replaces nothing in section 9, sharpens it): the proxy sends `X-Forwarded-Proto: https` for tunnel traffic and does not append `http` (Caddy `trusted_proxies` set to the tunnel's address so Caddy keeps the client-facing value); it sends the client address in `X-Forwarded-For` (or `CF-Connecting-IP`); its address is in `HOLOJOB_TRUSTED_PROXIES`; `HOLOJOB_ALLOWED_ORIGINS` has the public host name. The app does not build or check any of that beyond the rules above.
+
+### 12.2 The seven owner checks
+1. **Recovery:** covered (D17); built as `auth-admin.js reset-password` (A7).
+2. **Revoking other devices:** covered (4.3, 4.7); in Settings "Sign out other devices", and `auth-admin.js revoke-sessions` for when no device is signed in (lost phone, only shell access); `auth-admin.js list-sessions` shows the device labels.
+3. **CSRF and login rate limiting:** covered (4.4, 4.5); real client address per 12.1.
+4. **Private files outside `/api`: not covered before, added (A5b, D19).** Checked: the production server (`scripts/local-server.js`) serves only the built `dist/` (the image copies `public`, `src` and `data/examples` into the build; `.dockerignore` keeps `data/*` out), and CVs, resumes, documents and exports are all under `/api` (`/api/cvs/:id/file`, `/api/resumes/:a/:b`, `/api/backup/export`, `/api/interviews/*`), so the gate covers them. Two holes remain and are closed: (a) the static resolver compares with `startsWith(DIST)` (a sibling folder `dist-x` would pass) and has no test: moved to `scripts/static-files.js` (resolve inside `dist` by `path.relative`, no dotfiles, no symlink escape, regular files only) with tests including `..`, encoded and absolute spellings; (b) the **Vite dev server** serves any file of the checkout, `data/` included, over HTTP with no gate: `server.fs.deny` lists every private `data/` folder, `.env*` and `claude-config`, and a test reads that list. A test also asserts every non-`/api` response outside `dist` is 404.
+5. **No account = locked:** covered (D6); the first account is created only by `auth-admin.js create-account`; no route creates one; with no account every private route is 401 `setup_required`, login included, and the SPA shows the setup page.
+6. **Restore keeps the live account, clears sessions:** covered (A1b).
+7. **Scrypt memory under concurrent logins: partly covered (semaphore), tightened, added (D20).** One hash at a time (128 MiB), at most 4 waiting; a fifth request is answered 503 `busy` with `Retry-After` **before** any hashing; the throttle check, the body-size limit (4 KB on `/api/auth/*`) and the length limit (128) all run before scrypt, so a locked or oversized request costs no memory; the semaphore queue is per process and a test fires 50 parallel logins and asserts at most one scrypt in flight and a bounded queue.
+
+### 12.3 Added decisions
+| # | Decision | Reason | Source |
+|---|---|---|---|
+| D19 | Static files: one resolver module, `dist` only, no dotfiles, tested; Vite dev `server.fs.deny` for private folders. | The gate protects `/api` only; a file served outside it is a hole. | OWASP ASVS V12 (files); own |
+| D20 | Scrypt concurrency 1, queue 4, then 503; checks before hashing. | A login flood must not allocate 128 MiB per request. | OWASP Authentication CS (DoS); own |
+| D21 | Trusted proxy by address, forwarded headers only from it; "secure" needs every `X-Forwarded-Proto` value `https`; insecure non-direct requests cannot log in and their cookies are refused. | Owner answer; spoofed headers from a LAN device must not make a request look HTTPS or give a false client address. | owner; OWASP Authentication CS |
+| D22 | Cookie name `__Host-holojob_session`, always `Secure` (also for localhost; Chrome and Firefox accept it there). | Owner answer; the prefix binds the cookie to the exact host and HTTPS. | owner; MDN/RFC 6265bis cookie prefixes |
+| D23 | Owner commands run the migration with the existing snapshot-first `scripts/migrate_sqlite.py`; Node never migrates. Auth with a database that is not current: private routes 503 `auth_unavailable` (fail closed), public ones answer. | The repo has one migration owner. | repo `scripts/db/connect.js` |
