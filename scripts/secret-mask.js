@@ -11,6 +11,8 @@ const RULES = [
   [/(\bauthorization["']?\s*[:=]\s*["']?)(?:(?:bearer|basic|token|digest)\s+)?[^\s"',;]+/gi, `$1${MASK}`],
   // "Bearer abc" outside a header line
   [/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${MASK}`],
+  // The session cookie, as a Cookie or a Set-Cookie value: __Host-holojob_session=<token>
+  [/(__Host-holojob_session=)[^\s;,"']+/g, `$1${MASK}`],
   // Query strings and form bodies: ?key=..., &token=..., li_at=...
   [new RegExp(`([?&;]\\s*${SECRET_NAME}=)[^&\\s"'#<>]+`, 'gi'), `$1${MASK}`],
   // The LinkedIn cookie as a flag or a pair: --li-at abc, li_at=abc, "li_at": "abc"
