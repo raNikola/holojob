@@ -23,7 +23,9 @@ vi.mock('../../scripts/view-guard.js', async (original) => ({ ...(await original
 vi.mock('../../src/utils/apiAvailability.js', async (original) => ({ ...(await original()), ensureApiAvailable: async () => true }))
 vi.mock('../../scripts/backup-handler.js', () => ({ importBackupZip: run.restore, createBackupStream: run.exportZip }))
 
-const { handleApiRoutes } = await import('../../scripts/api-handler.js')
+const { handleApiRoutes: rawApiRoutes } = await import('../../scripts/api-handler.js')
+const { signedIn } = await import('./helpers/signedIn.js')
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 const { ViewUnrecoverable } = await import('../../scripts/view-guard.js')
 const { default: RescrapeProgress } = await import('../../src/components/jobs/RescrapeProgress.jsx')
 const { RUN_ACTIVE, runHttpStatus } = await import('../../scripts/run-rescrape.js')

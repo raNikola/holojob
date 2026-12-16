@@ -16,6 +16,7 @@ import { ROOT } from '../paths.js'
 export const interviewRoutes = [
   {
     id: 'interviews.prep',
+    access: 'private',
     methods: ['GET'],
     prefix: '/api/interviews/',
     handle(req, res, url) {

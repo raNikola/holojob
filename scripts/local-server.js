@@ -13,6 +13,8 @@ import { reconcileOnStart } from './run-rescrape.js'
 import { syncProjections } from './candidate-store.js'
 import { scheduleService } from './schedule-service.js'
 import { allowedOriginsFromEnv } from './request-guard.js'
+import { MIME, STATIC_HEADERS, resolveStatic } from './static-files.js'
+import { startSessionSweep } from './auth/sweep.js'
 
 installLogMasking()
 
@@ -21,35 +23,12 @@ const ROOT = path.resolve(__dirname, '..')
 const DIST = path.join(ROOT, 'dist')
 const PORT = Number(process.env.PORT) || 5173
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.mjs': 'text/javascript',
-}
-
 function serveStatic(res, filePath) {
   const ext = path.extname(filePath)
-  const mime = MIME[ext] || 'application/octet-stream'
   res.statusCode = 200
-  res.setHeader('Content-Type', mime)
+  res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream')
+  for (const [name, value] of Object.entries(STATIC_HEADERS)) res.setHeader(name, value)
   fs.createReadStream(filePath).pipe(res)
-}
-
-function resolveStatic(urlPath) {
-  const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '')
-  const filePath = path.join(DIST, safePath)
-  if (!filePath.startsWith(DIST)) return null
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-    return filePath
-  }
-  return null
 }
 
 const server = http.createServer(async (req, res) => {
@@ -60,7 +39,7 @@ const server = http.createServer(async (req, res) => {
     return
   }
 
-  const staticFile = resolveStatic(url === '/' ? '/index.html' : url)
+  const staticFile = resolveStatic(DIST, url === '/' ? '/index.html' : url)
   if (staticFile) {
     serveStatic(res, staticFile)
     return
@@ -98,6 +77,7 @@ try {
 } catch (e) {
   console.warn(`⚠ The profile files could not be checked against the database: ${String(e.message).slice(0, 160)}`)
 }
+startSessionSweep() // expired and long-revoked sessions are deleted at start and daily
 reconcileOnStart() // a run that died with the last server becomes interrupted; none is resumed
 try {
   scheduleService.start() // the scheduled runs: one timer in this process, nothing is made up for the time the server was down

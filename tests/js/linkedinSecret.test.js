@@ -15,7 +15,9 @@ vi.mock('../../scripts/run-outreach.js', () => ({
   getOutreachStats: vi.fn(() => ({})),
 }))
 
-const { handleApiRoutes } = await import('../../scripts/api-handler.js')
+const { handleApiRoutes: rawApiRoutes } = await import('../../scripts/api-handler.js')
+const { signedIn } = await import('./helpers/signedIn.js')
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 const { createBackupStream, importBackupZip } = await import('../../scripts/backup-handler.js')
 const { scrapeLinkedInContacts, setBridgeRuntime } = await import('../../scripts/linkedin-scraper-bridge.js')
 const { SecretStoreError, clearLinkedInSecret, describeSecrets, exactSecretValues, getLinkedInCookie, redactSecrets, setAiSecret, setLinkedInSecret, setSecretsRoot } = await import('../../scripts/secret-store.js')

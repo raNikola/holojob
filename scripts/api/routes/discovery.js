@@ -20,6 +20,7 @@ import { JOBS_PATH } from '../paths.js'
 export const discoveryRoutes = [
   {
     id: 'discovery.status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/discovery/status',
     async handle(req, res) {
@@ -42,6 +43,7 @@ export const discoveryRoutes = [
   },
   {
     id: 'discovery.jobs',
+    access: 'private',
     methods: ['GET'],
     path: '/api/discovery/jobs',
     async handle(req, res) {
@@ -63,6 +65,7 @@ export const discoveryRoutes = [
   // Re-scrape as one background run (python/run_rescrape.py): the browser starts it and reads its status.
   {
     id: 'discovery.rescrape',
+    access: 'private',
     methods: ['POST'],
     path: '/api/rescrape',
     async handle(req, res) {
@@ -79,6 +82,7 @@ export const discoveryRoutes = [
   // Run history (S7a): read-only, slim, bounded. No lock, no process, no recovery, no ledger or staging.
   {
     id: 'discovery.runs',
+    access: 'private',
     methods: ['GET'],
     path: '/api/runs',
     handle(req, res) {
@@ -94,6 +98,7 @@ export const discoveryRoutes = [
   // One run, live (S7c): the record and its events from a cursor. Node only: no lock, no process, no recovery, no write.
   {
     id: 'discovery.run',
+    access: 'private',
     methods: ['GET'],
     regex: /^\/api\/runs\/([^/]+)$/,
     handle(req, res, url, match) {
@@ -109,6 +114,7 @@ export const discoveryRoutes = [
   // Cancel a running Re-scrape: writes a request file, never signals (S6). Idempotent; an unknown, finished or cancelled run changes nothing.
   {
     id: 'discovery.rescrape-cancel',
+    access: 'private',
     methods: ['POST'],
     path: '/api/rescrape/cancel',
     async handle(req, res) {
@@ -124,6 +130,7 @@ export const discoveryRoutes = [
   },
   {
     id: 'discovery.rescrape-status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/rescrape/status',
     async handle(req, res) {

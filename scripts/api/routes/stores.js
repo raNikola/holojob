@@ -21,17 +21,17 @@ import { ROOT } from '../paths.js'
 
 export const storeRoutes = [
   // Application tracker: the store module owns every route under /api/applications.
-  { id: 'store.applications', handle: (req, res, url) => handleApplicationsRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.job-state', handle: (req, res, url) => handleJobStateRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.ui-prefs', handle: (req, res, url) => handleUiPrefsRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.ad-owner-data', handle: (req, res, url) => handleOwnerDataRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.candidate', handle: (req, res, url) => handleCandidateRequest(req, res, url, { root: ROOT, demoMode: () => getAppConfig().demoMode }) },
+  { id: 'store.applications', access: 'private', handle: (req, res, url) => handleApplicationsRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.job-state', access: 'private', handle: (req, res, url) => handleJobStateRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.ui-prefs', access: 'private', handle: (req, res, url) => handleUiPrefsRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.ad-owner-data', access: 'private', handle: (req, res, url) => handleOwnerDataRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.candidate', access: 'private', handle: (req, res, url) => handleCandidateRequest(req, res, url, { root: ROOT, demoMode: () => getAppConfig().demoMode }) },
   // Before the review handler: that one answers 404 for any other /api/calibration/ URL.
-  { id: 'store.calibration-musts', handle: (req, res, url) => handleMustRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.calibration-review', handle: (req, res, url) => handleCalibrationRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.job-history', handle: (req, res, url) => handleJobHistoryRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.job-texts', handle: (req, res, url) => handleJobTextsRequest(req, res, url, { root: ROOT, readBody: readJsonBody }) },
-  { id: 'store.jobs-all', handle: (req, res, url) => handleJobsAllRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.job-derived', handle: (req, res, url) => handleJobDerivedRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.jobs-list', handle: (req, res, url) => handleJobsListRequest(req, res, url, { root: ROOT, demoMode: () => getAppConfig().demoMode }) },
+  { id: 'store.calibration-musts', access: 'private', handle: (req, res, url) => handleMustRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.calibration-review', access: 'private', handle: (req, res, url) => handleCalibrationRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.job-history', access: 'private', handle: (req, res, url) => handleJobHistoryRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.job-texts', access: 'private', handle: (req, res, url) => handleJobTextsRequest(req, res, url, { root: ROOT, readBody: readJsonBody }) },
+  { id: 'store.jobs-all', access: 'private', handle: (req, res, url) => handleJobsAllRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.job-derived', access: 'private', handle: (req, res, url) => handleJobDerivedRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.jobs-list', access: 'private', handle: (req, res, url) => handleJobsListRequest(req, res, url, { root: ROOT, demoMode: () => getAppConfig().demoMode }) },
 ]

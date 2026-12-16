@@ -30,6 +30,7 @@ export const aiRoutes = [
   // own copy of the draft; the request is the job id and `confirm: true`.
   {
     id: 'ai.cover-letter-accept',
+    access: 'private',
     methods: ['POST'],
     path: '/api/ai/cover-letter/accept',
     async handle(req, res) {
@@ -46,6 +47,7 @@ export const aiRoutes = [
   // AI budget gate: effective settings and today's / this month's usage (python/llm/ai_gate.py).
   {
     id: 'ai.usage',
+    access: 'private',
     methods: ['GET'],
     path: '/api/ai/usage',
     async handle(req, res) {
@@ -59,6 +61,7 @@ export const aiRoutes = [
   },
   {
     id: 'ai.status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/ai/status',
     async handle(req, res) {
@@ -73,6 +76,7 @@ export const aiRoutes = [
   },
   {
     id: 'ai.models',
+    access: 'private',
     methods: ['GET', 'POST'],
     path: '/api/ai/models',
     async handle(req, res) {
@@ -89,6 +93,7 @@ export const aiRoutes = [
   // Read-only: is there a stored finding for these inputs? Makes no call and reserves no budget.
   {
     id: 'ai.findings-check',
+    access: 'private',
     methods: ['POST'],
     path: '/api/ai/findings/check',
     async handle(req, res) {
@@ -103,6 +108,7 @@ export const aiRoutes = [
   },
   {
     id: 'ai.chat',
+    access: 'private',
     methods: ['POST'],
     path: '/api/ai/chat',
     async handle(req, res) {
@@ -121,6 +127,7 @@ export const aiRoutes = [
   },
   {
     id: 'ai.feature',
+    access: 'private',
     methods: ['POST'],
     path: Object.keys(AI_ROUTES),
     async handle(req, res, url) {

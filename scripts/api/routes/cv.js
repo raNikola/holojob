@@ -44,6 +44,7 @@ export const cvAnalysisRoutes = [
   // explicit confirmation in the body, which only the confirm dialog sends.
   {
     id: 'cv.analyze-preview',
+    access: 'private',
     methods: ['POST'],
     path: '/api/ai/cv-analyze/preview',
     async handle(req, res) {
@@ -59,6 +60,7 @@ export const cvAnalysisRoutes = [
   },
   {
     id: 'cv.analyze',
+    access: 'private',
     methods: ['POST'],
     path: '/api/ai/cv-analyze',
     async handle(req, res) {
@@ -83,6 +85,7 @@ export const cvFileRoutes = [
   // Uploaded CVs (data/profile/cvs). The client names a CV only by its id.
   {
     id: 'cv.upload',
+    access: 'private',
     methods: ['POST'],
     path: '/api/cvs',
     async handle(req, res) {
@@ -97,6 +100,7 @@ export const cvFileRoutes = [
   },
   {
     id: 'cv.file',
+    access: 'private',
     regex: /^\/api\/cvs\/([^/]+)(\/file)?$/,
     handle(req, res, url, match) {
       const [, id, isFile] = match
@@ -127,6 +131,7 @@ export const cvFileRoutes = [
   },
   {
     id: 'cv.resume-download',
+    access: 'private',
     methods: ['GET'],
     prefix: '/api/resumes/',
     handle(req, res, url) {

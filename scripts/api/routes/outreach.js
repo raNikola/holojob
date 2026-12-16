@@ -13,6 +13,7 @@ import { sendJson } from '../http.js'
 export const outreachRoutes = [
   {
     id: 'outreach.discover',
+    access: 'private',
     methods: ['POST'],
     path: '/api/outreach/discover',
     async handle(req, res) {
@@ -40,6 +41,7 @@ export const outreachRoutes = [
   },
   {
     id: 'outreach.generate',
+    access: 'private',
     methods: ['POST'],
     path: '/api/outreach/generate',
     async handle(req, res) {
@@ -59,6 +61,7 @@ export const outreachRoutes = [
   },
   {
     id: 'outreach.contacts',
+    access: 'private',
     methods: ['GET'],
     path: '/api/outreach/contacts',
     handle(req, res) {
@@ -73,6 +76,7 @@ export const outreachRoutes = [
   },
   {
     id: 'outreach.stats',
+    access: 'private',
     methods: ['GET'],
     path: '/api/outreach/stats',
     handle(req, res) {

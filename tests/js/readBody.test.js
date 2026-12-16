@@ -5,7 +5,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { handleApiRoutes } from '../../scripts/api-handler.js'
+import { handleApiRoutes as rawApiRoutes } from '../../scripts/api-handler.js'
+import { signedIn } from './helpers/signedIn.js'
+
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 import { handleApplicationsRequest } from '../../scripts/application-store.js'
 import { MAX_CV_BYTES } from '../../scripts/cv-store.js'
 import { MAX_JSON_BODY_BYTES, MAX_LARGE_BODY_BYTES, BodyTooLargeError, readJsonBody, readRawBody } from '../../scripts/read-body.js'

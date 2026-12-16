@@ -20,6 +20,7 @@ import { ROOT } from '../paths.js'
 export const projectRoutes = [
   {
     id: 'projects.scan',
+    access: 'private',
     methods: ['POST'],
     path: '/api/projects/scan',
     async handle(req, res) {
@@ -35,6 +36,7 @@ export const projectRoutes = [
   },
   {
     id: 'projects.status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/projects/status',
     handle(req, res) {
@@ -44,6 +46,7 @@ export const projectRoutes = [
   },
   {
     id: 'projects.intelligence',
+    access: 'private',
     methods: ['GET'],
     path: '/api/projects/intelligence',
     handle(req, res) {
@@ -62,6 +65,7 @@ export const projectRoutes = [
   },
   {
     id: 'projects.candidate-intelligence',
+    access: 'private',
     methods: ['GET'],
     path: '/api/intelligence/candidate',
     handle(req, res) {

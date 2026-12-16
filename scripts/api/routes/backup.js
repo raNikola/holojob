@@ -25,6 +25,7 @@ function commitIncompleteAnswer(commit) {
 export const backupRoutes = [
   {
     id: 'backup.export',
+    access: 'private',
     methods: ['POST'],
     path: '/api/backup/export',
     async handle(req, res) {
@@ -76,6 +77,7 @@ export const backupRoutes = [
   },
   {
     id: 'backup.import',
+    access: 'private',
     methods: ['POST'],
     path: '/api/backup/import',
     async handle(req, res) {

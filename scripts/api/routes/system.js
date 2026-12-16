@@ -69,6 +69,7 @@ export function getPipelineHealth() {
 export const appRoutes = [
   {
     id: 'system.config',
+    access: 'private',
     methods: ['GET'],
     path: '/api/config',
     handle(req, res) {
@@ -78,6 +79,7 @@ export const appRoutes = [
   },
   {
     id: 'system.demo-bootstrap',
+    access: 'private',
     methods: ['GET'],
     path: '/api/demo/bootstrap',
     handle(req, res) {
@@ -96,6 +98,7 @@ export const appRoutes = [
 export const claudeRoutes = [
   {
     id: 'system.claude-status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/claude/status',
     handle(req, res) {
@@ -105,6 +108,7 @@ export const claudeRoutes = [
   },
   {
     id: 'system.claude-login',
+    access: 'private',
     methods: ['POST'],
     path: '/api/claude/login',
     async handle(req, res) {
@@ -118,7 +122,18 @@ export const claudeRoutes = [
 /** Pipeline health. */
 export const healthRoutes = [
   {
+    id: 'system.health',
+    access: 'public',
+    methods: ['GET'],
+    path: '/api/health',
+    handle(req, res) {
+      sendJson(res, 200, { ok: true }) // nothing else: it is the one answer an unauthenticated caller gets (the health check, the app's availability probe)
+      return true
+    },
+  },
+  {
     id: 'system.pipeline-health',
+    access: 'private',
     methods: ['GET'],
     path: '/api/pipeline/health',
     handle(req, res) {

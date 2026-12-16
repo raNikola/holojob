@@ -28,20 +28,22 @@ import { aiRoutes } from './routes/ai.js'
 import { outreachRoutes } from './routes/outreach.js'
 import { qualityRoutes } from './routes/quality.js'
 import { interviewRoutes } from './routes/interviews.js'
+import { authRoutes } from './routes/auth.js'
 
 /** Settings and budget handlers: each is `(req, res) => true when it answered`. They run after the request guard and before the table. */
 export const SETTINGS_HANDLERS = [
-  { id: 'ai-settings', handle: handleAiSettingsRequest },
-  { id: 'schedules', handle: handleSchedulesRequest },
-  { id: 'secrets', handle: handleSecretsRequest },
-  { id: 'sources', handle: handleSourcesRequest },
-  { id: 'watchlist', handle: handleWatchlistRequest },
-  { id: 'mutes', handle: handleMutesRequest },
-  { id: 'source-analytics', handle: handleSourceAnalyticsRequest },
-  { id: 'update-check', handle: handleUpdateCheckRequest },
+  { id: 'ai-settings', access: 'private', handle: handleAiSettingsRequest },
+  { id: 'schedules', access: 'private', handle: handleSchedulesRequest },
+  { id: 'secrets', access: 'private', handle: handleSecretsRequest },
+  { id: 'sources', access: 'private', handle: handleSourcesRequest },
+  { id: 'watchlist', access: 'private', handle: handleWatchlistRequest },
+  { id: 'mutes', access: 'private', handle: handleMutesRequest },
+  { id: 'source-analytics', access: 'private', handle: handleSourceAnalyticsRequest },
+  { id: 'update-check', access: 'private', handle: handleUpdateCheckRequest },
 ]
 
 export const API_ROUTES = [
+  ...authRoutes,
   ...appRoutes,
   ...discoveryRoutes,
   ...scoringRoutes,

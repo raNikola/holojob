@@ -1,6 +1,9 @@
 import http from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { handleApiRoutes } from '../../scripts/api-handler.js'
+import { handleApiRoutes as rawApiRoutes } from '../../scripts/api-handler.js'
+import { signedIn } from './helpers/signedIn.js'
+
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 import { setAiSecret } from '../../scripts/secret-store.js'
 import {
   AI_SETTINGS_KEY, clearLegacyAiKey, readLegacyAiKey,

@@ -7,7 +7,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleJobsAllRequest } from '../../scripts/job-all-read.js'
-import { handleApiRoutes } from '../../scripts/api-handler.js'
+import { handleApiRoutes as rawApiRoutes } from '../../scripts/api-handler.js'
+import { signedIn } from './helpers/signedIn.js'
+
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 import { ViewUnrecoverable } from '../../scripts/view-guard.js'
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..')

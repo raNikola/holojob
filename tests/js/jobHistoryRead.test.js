@@ -4,7 +4,10 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { handleJobHistoryRequest, resetJobHistoryCache } from '../../scripts/job-history-read.js'
-import { handleApiRoutes } from '../../scripts/api-handler.js'
+import { handleApiRoutes as rawApiRoutes } from '../../scripts/api-handler.js'
+import { signedIn } from './helpers/signedIn.js'
+
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 
 const A = 'aaaaaaaaaaaaaaaa'
 const B = 'bbbbbbbbbbbbbbbb'

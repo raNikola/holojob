@@ -13,6 +13,7 @@ import { sendJson } from '../http.js'
 export const tailorRoutes = [
   {
     id: 'tailor.status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/tailor/status',
     handle(req, res) {
@@ -27,6 +28,7 @@ export const tailorRoutes = [
   // Shows exactly what a run would send (redacted) and what the AI gate says. Calls no model.
   {
     id: 'tailor.preview',
+    access: 'private',
     methods: ['POST'],
     path: '/api/tailor/preview',
     async handle(req, res) {
@@ -50,6 +52,7 @@ export const tailorRoutes = [
   },
   {
     id: 'tailor.stream',
+    access: 'private',
     methods: ['POST'],
     path: '/api/tailor/stream',
     async handle(req, res) {
@@ -78,6 +81,7 @@ export const tailorRoutes = [
   },
   {
     id: 'tailor.run',
+    access: 'private',
     methods: ['POST'],
     path: '/api/tailor/run',
     async handle(req, res) {

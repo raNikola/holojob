@@ -121,7 +121,9 @@ vi.mock('../../scripts/backup-handler.js', () => ({
   importBackupZip: fn('backup.importBackupZip', () => ({ ok: true, restored: 0 })),
 }))
 
-const { handleApiRoutes, handleApiRequest } = await import('../../scripts/api-handler.js')
+const { handleApiRoutes: rawApiRoutes, handleApiRequest } = await import('../../scripts/api-handler.js')
+const { signedIn } = await import('./helpers/signedIn.js')
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 const { ViewUnrecoverable } = await import('../../scripts/view-guard.js')
 
 const PRE = ['pre:ai-settings', 'pre:schedules', 'pre:secrets', 'pre:sources', 'pre:watchlist', 'pre:mutes', 'pre:source-analytics', 'pre:update-check']

@@ -8,6 +8,12 @@ import { describeRoute, matchRoute } from '../../scripts/api/router.js'
 import { API_ROUTES, SETTINGS_HANDLERS } from '../../scripts/api/table.js'
 
 const EXPECTED = [
+  'auth.status: GET /api/auth/status',
+  'auth.login: POST /api/auth/login',
+  'auth.logout: POST /api/auth/logout',
+  'auth.session: GET /api/auth/session',
+  'auth.password: POST /api/auth/password',
+  'auth.revoke: POST /api/auth/sessions/revoke',
   'system.config: GET /api/config',
   'system.demo-bootstrap: GET /api/demo/bootstrap',
   'discovery.status: GET /api/discovery/status',
@@ -64,6 +70,7 @@ const EXPECTED = [
   'profile.intelligence-save: POST /api/intelligence/save',
   'backup.export: POST /api/backup/export',
   'backup.import: POST /api/backup/import',
+  'system.health: GET /api/health',
   'system.pipeline-health: GET /api/pipeline/health',
   'ai.cover-letter-accept: POST /api/ai/cover-letter/accept',
   'ai.usage: GET /api/ai/usage',

@@ -22,6 +22,7 @@ export const jobRoutes = [
   // Fill from ad (Add job): the server reads one job page. No model, no candidate data; the body is the address only.
   {
     id: 'jobs.ad-fetch',
+    access: 'private',
     methods: ['POST'],
     path: '/api/jobs/ad/fetch',
     async handle(req, res) {
@@ -39,6 +40,7 @@ export const jobRoutes = [
   // sends the (redacted) page text to Claude Code and needs `"confirm": true`. Both take a token and field names, nothing else.
   {
     id: 'jobs.ad-ai',
+    access: 'private',
     methods: ['POST'],
     path: ['/api/jobs/ad/ai-preview', '/api/jobs/ad/ai-extract'],
     async handle(req, res, url) {
@@ -56,6 +58,7 @@ export const jobRoutes = [
   // next scoring run has them. Local scoring; no model, no network.
   {
     id: 'jobs.manual',
+    access: 'private',
     methods: ['POST'],
     path: ['/api/jobs/manual/score', '/api/jobs/manual/check', '/api/jobs/manual/sync'],
     async handle(req, res, url) {
@@ -74,6 +77,7 @@ export const jobRoutes = [
   // Delete a hand-entered job: refused when the application store names it (voided ones included), or when it is not hand-entered.
   {
     id: 'jobs.manual-delete',
+    access: 'private',
     methods: ['POST'],
     path: '/api/jobs/manual/delete',
     async handle(req, res) {
@@ -90,6 +94,7 @@ export const jobRoutes = [
   // Ad text pasted for a discovered ad whose description was empty or thin (package 12): stored on the server, the ad re-scored with it (local, no model).
   {
     id: 'jobs.description-paste',
+    access: 'private',
     methods: ['POST'],
     path: '/api/jobs/description/paste',
     async handle(req, res) {
@@ -106,6 +111,7 @@ export const jobRoutes = [
   // Refresh from the employer's page (package 13): `fetch` stores a proposal and answers the diff, `accept` makes it the ad's text and re-scores locally, `discard` drops it.
   {
     id: 'jobs.employer',
+    access: 'private',
     methods: ['POST'],
     prefix: '/api/jobs/employer/',
     async handle(req, res, url) {
@@ -128,6 +134,7 @@ export const jobRoutes = [
   // Kept ads: `rescore` scores one by hand (local, no model); `sync` sends the ids the browser keeps so the set of re-scored ids forgets the rest.
   {
     id: 'jobs.kept',
+    access: 'private',
     methods: ['POST'],
     path: ['/api/jobs/kept/rescore', '/api/jobs/kept/sync'],
     async handle(req, res, url) {
@@ -143,6 +150,7 @@ export const jobRoutes = [
   },
   {
     id: 'jobs.import-url',
+    access: 'private',
     methods: ['POST'],
     path: '/api/jobs/import-url',
     async handle(req, res) {

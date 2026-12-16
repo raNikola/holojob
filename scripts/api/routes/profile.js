@@ -20,6 +20,7 @@ export const profileRoutes = [
   // Stateless: parses pasted text into an import draft and writes nothing. Every answer is fixed text; the text is never echoed.
   {
     id: 'profile.import-parse',
+    access: 'private',
     methods: ['POST'],
     path: '/api/profile/import/parse',
     async handle(req, res) {
@@ -48,6 +49,7 @@ export const profileRoutes = [
   // every answer is a draft or fixed text.
   {
     id: 'profile.import-parse-docx',
+    access: 'private',
     methods: ['POST'],
     path: '/api/profile/import/parse-docx',
     async handle(req, res) {
@@ -71,6 +73,7 @@ export const profileRoutes = [
   // Read-only: what applying an import would do to the caches that depend on the profile (counts and versions, never text).
   {
     id: 'profile.import-impact',
+    access: 'private',
     methods: ['POST'],
     path: '/api/profile/import/impact',
     async handle(req, res) {
@@ -94,6 +97,7 @@ export const profileRoutes = [
   },
   {
     id: 'profile.save',
+    access: 'private',
     methods: ['POST'],
     path: '/api/profile/save',
     async handle(req, res) {
@@ -111,6 +115,7 @@ export const profileRoutes = [
   // Fixed answers only.
   {
     id: 'profile.backup',
+    access: 'private',
     methods: ['POST'],
     path: '/api/profile/backup',
     async handle(req, res) {
@@ -130,6 +135,7 @@ export const profileRoutes = [
   // Fixed answers only; nothing from the body or the disk is echoed.
   {
     id: 'profile.reset',
+    access: 'private',
     methods: ['POST'],
     path: '/api/profile/reset',
     async handle(req, res) {
@@ -155,6 +161,7 @@ export const profileRoutes = [
   },
   {
     id: 'profile.intelligence-save',
+    access: 'private',
     methods: ['POST'],
     path: '/api/intelligence/save',
     async handle(req, res) {

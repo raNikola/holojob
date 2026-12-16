@@ -16,7 +16,9 @@ vi.mock('../../scripts/run-tailor.js', async (importOriginal) => ({
   previewTailor: (...a) => previewTailor(...a),
 }))
 
-const { handleApiRoutes } = await import('../../scripts/api-handler.js')
+const { handleApiRoutes: rawApiRoutes } = await import('../../scripts/api-handler.js')
+const { signedIn } = await import('./helpers/signedIn.js')
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 const { buildTailorCommand, isConfirmed } = await import('../../scripts/run-tailor.js')
 
 let server

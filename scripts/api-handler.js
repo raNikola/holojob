@@ -6,6 +6,7 @@
  */
 
 import { guardApiRequest } from './request-guard.js'
+import { authGate } from './auth/gate.js'
 import { sendJson } from './api/http.js'
 import { matchRoute } from './api/router.js'
 import { API_ROUTES, SETTINGS_HANDLERS } from './api/table.js'
@@ -15,11 +16,12 @@ export { sendSaveFailure } from './api/http.js'
 export { getPipelineHealth } from './api/routes/system.js'
 
 /**
- * Every /api request enters here: the request checks, then the settings and budget handlers, then the route table.
+ * Every /api request enters here: the request checks, the auth gate, then the settings and budget handlers, then the route table.
  * The production server and the Vite dev middleware both call this and nothing else.
  */
 export async function handleApiRoutes(req, res) {
   if (guardApiRequest(req, res)) return true
+  if (authGate(req, res)) return true // default deny: nothing below runs without a live session, except the four public routes (scripts/auth/access.js)
   for (const { handle } of SETTINGS_HANDLERS) {
     const answered = await handle(req, res)
     if (answered) return answered

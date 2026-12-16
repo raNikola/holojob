@@ -4,7 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setGateRunner } from '../../scripts/ai-gate.js'
-import { handleApiRoutes } from '../../scripts/api-handler.js'
+import { handleApiRoutes as rawApiRoutes } from '../../scripts/api-handler.js'
+import { signedIn } from './helpers/signedIn.js'
+
+const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 import { handleApplicationsRequest } from '../../scripts/application-store.js'
 import { allowedOriginsFromEnv, checkApiRequest, guardApiRequest, parseAllowedOrigins } from '../../scripts/request-guard.js'
 

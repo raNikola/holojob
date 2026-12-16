@@ -19,6 +19,7 @@ import { jobsFileExists, readJobsFile } from '../../master-store.js'
 export const scoringRoutes = [
   {
     id: 'scoring.status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/scoring/status',
     handle(req, res) {
@@ -32,6 +33,7 @@ export const scoringRoutes = [
   },
   {
     id: 'scoring.jobs',
+    access: 'private',
     methods: ['GET'],
     path: '/api/scoring/jobs',
     handle(req, res) {
@@ -59,6 +61,7 @@ export const scoringRoutes = [
   // judged run has its own route below.
   {
     id: 'scoring.run',
+    access: 'private',
     methods: ['POST'],
     path: '/api/scoring/run',
     async handle(req, res) {

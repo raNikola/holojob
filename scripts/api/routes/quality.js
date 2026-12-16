@@ -13,6 +13,7 @@ import { sendJson } from '../http.js'
 export const qualityRoutes = [
   {
     id: 'quality.status',
+    access: 'private',
     methods: ['GET'],
     path: '/api/quality/status',
     handle(req, res) {
@@ -26,6 +27,7 @@ export const qualityRoutes = [
   },
   {
     id: 'quality.report',
+    access: 'private',
     methods: ['GET'],
     path: '/api/quality/report',
     handle(req, res) {
@@ -40,6 +42,7 @@ export const qualityRoutes = [
   },
   {
     id: 'quality.run',
+    access: 'private',
     methods: ['POST'],
     path: '/api/quality/run',
     async handle(req, res) {
