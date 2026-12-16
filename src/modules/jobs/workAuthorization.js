@@ -85,6 +85,13 @@ export function clearRemoteText(description) {
 }
 
 /** The same answer as `clearRemoteText` without the memo, which holds the text as its key: for a caller that keeps the answer itself (scripts/db/scored-slim.js). */
+/** A name for the rule `findClearRemote` applies (its patterns and its function): a phrase kept under another name is not used, so a changed rule never serves an old answer. */
+export const CLEAR_REMOTE_VERSION = (() => {
+  const text = [...CLEAR_REMOTE, REMOTE_NEGATION, PEOPLE_AFTER, ALLOWANCE_BEFORE, ALLOWANCE_AFTER].map((re) => re.source).join('\n') + findClearRemote.toString()
+  let h = 5381
+  for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0
+  return h.toString(36)
+})()
 export const clearRemoteUncached = (description) => findClearRemote(String(description || ''))
 
 /**

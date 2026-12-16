@@ -11,7 +11,7 @@ from storage import BusyError, RealDatabaseRefused, SchemaTooNew, connect, load_
 from storage.isolation import isolation_active
 
 TABLES = [
-    "ai_ledger", "application_events", "application_settings", "applications", "db_writers", "discovered_jobs", "filtered_ads", "history_meta", "history_text", "job_facts", "job_history", "job_state", "job_text", "jobs",
+    "ai_ledger", "application_events", "application_settings", "applications", "db_writers", "discovered_jobs", "filtered_ads", "history_meta", "history_text", "job_facts", "job_history", "job_state", "job_text", "job_text_derived", "jobs",
     "manual_jobs", "paid_answers", "runs", "schema_migrations", "store_docs",
 ]
 

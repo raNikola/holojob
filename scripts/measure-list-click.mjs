@@ -44,8 +44,14 @@ const clicks = [
   { mode: 'all', page: '3' }, { mode: 'active', filters: JSON.stringify({ company: ['Acme'] }) }, { mode: 'active', filters: JSON.stringify({ searchText: ['roadmap'] }) },
 ].map(q)
 const warm = []
-for (let round = 0; round < 3; round++) for (const click of clicks) warm.push((await timed(() => ask(click)))[1])
+const rounds = []
+for (let round = 0; round < 3; round++) { const ms = []; for (const click of clicks) ms.push((await timed(() => ask(click)))[1]); warm.push(...ms); rounds.push(ms) }
 
+// A restart of the server on the same database (MEASURE_RESTART=1): the phrases of the ad texts are already kept in it, no write phase.
+if (process.env.MEASURE_RESTART === '1') {
+  console.log(JSON.stringify({ way, restart: true, coldFirstListMs: cold, warmClickMedianMs: median(warm), warmClickMaxMs: Math.max(...warm), warmRounds: rounds, ...mem }))
+  process.exit(0)
+}
 // one scored row rewritten by a writer on the host (what a scoring write is to the list cache): the list must come back without a whole rebuild
 fs.writeFileSync(path.join(root, '.write-ready'), '')
 while (!fs.existsSync(path.join(root, '.write-done'))) await new Promise((r) => setTimeout(r, 200))
@@ -54,4 +60,4 @@ const [, afterWriteWarm] = await timed(() => ask(q({ mode: 'active', page: '3' }
 const jobId = first.rows?.[0]?.jobId ?? 'j0'
 const keep = []
 for (let i = 0; i < 5; i++) keep.push((await timed(async () => patchState(root, { key: `url:https://x.example/${i}`, jobId, patch: { status: 'saved' } }, { now: () => new Date(NOW) })))[1])
-console.log(JSON.stringify({ way, coldFirstListMs: cold, warmClickMedianMs: median(warm), warmClickMaxMs: Math.max(...warm), ...mem, firstAfterScoringWriteMs: afterWrite, nextClickMs: afterWriteWarm, singleRowStateWriteMs: median(keep) }))
+console.log(JSON.stringify({ way, coldFirstListMs: cold, warmClickMedianMs: median(warm), warmClickMaxMs: Math.max(...warm), warmRounds: rounds, ...mem, firstAfterScoringWriteMs: afterWrite, nextClickMs: afterWriteWarm, singleRowStateWriteMs: median(keep) }))

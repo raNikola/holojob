@@ -582,3 +582,31 @@ Owner sequence (2026-12-16): the server is the only master, one-way, no return. 
 ## 30. Deploy after `stage3-wal-ready-2` (2026-12-16)
 
 One flat `; and` chain: any failing step stops everything after it. Applications and application_settings are NOT in it (they wait for TD-02). No `--allow-missing`: if a cutover refuses with "no file", that store is absent; decide then (for `manual_jobs` and the three caches it means genuinely empty) and re-run only that step with `--allow-missing`. Verification of every cut-over store runs BEFORE the server starts; each store gets its rollback-check after.
+
+## 31. Stage 4b as built: where the list's time went, and what was done about it (2026-12-16)
+
+**Measured cause (CPU profile of the warm clicks at 5x, before any change).** The per-click cost was not the shape of a query: it was the same per-row derivation worked out again on every click over 97,500 rows (`pairRows`, `composeJobList` and the status / tracking overlay, `companyParts` / `foldName` for the company facet, `getUniqueSites` / `getUniqueProviders`, the window), and on a cold start the clear-remote regular expressions over every ad text (5.9 s of the 6.9 s cold list). Search read every ad text into memory.
+
+**What was built (own design; source named per part).**
+- *Kept filter-independent part* (`src/modules/jobs/jobListQuery.js`, `baseFor`): composing the lists, the status and tracking overlay, the Recommended window and its split, the stats, the facets and the class options are worked out once per set of inputs and kept (last 3). The same functions are called with the same inputs, so an answer is the unkept answer by construction; `listBaseCache.off` is the oracle switch the test uses. Source: the revision-tuple idea of job-ops `getJobsRevision` (`jobs.ts` 243-272: `max(updatedAt):count` as the cache key), here as input identity plus the small values. Deviation: job-ops filters on the client and keeps nothing server side.
+- *The list's reference time is the request time cut to the minute* (`listReference`, `scripts/job-list.js`): own proposal, the owner may veto. Needed so the kept part can be reused; ages and the Active period count days.
+- *Search over the ad text in the database* (`scripts/db/scored-slim.js` `readScoredTextMatches`): SQL `instr(lower(description), term)` narrows, the two characters whose JavaScript lower case is ASCII (U+0130, U+212A) and a text with no kept flag are judged by the JavaScript test, and a term with a non-ASCII letter or a white space is judged by JavaScript on every text (a term with white space can span two fields). The row carries the matched terms in place of its text for the filter. No text is held; the matches of a term are kept for the index.
+- *Migration 0006, `job_text_derived`* (analysis class): the clear-remote phrase and the `odd` flag of each ad text under the text's hash and the rule's name (`CLEAR_REMOTE_VERSION`, a hash of the patterns and the function), written by the Node server on first use, never by Python. No foreign key (a store replace would cascade them away).
+- *Kept row parses*: a store replace re-parses only the rows whose stored JSON (or facts) changed.
+- *From job-ops, taken as is*: the slim explicit projection of `getJobListItems` (no description in the list rows; here the slim index already existed) and the GROUP BY counts of `getJobStats` (here `statusCounts` stays the one definition, so not ported).
+
+**Not built, and why (decision for the owner, who may veto).** The filters, sort, counts, window and paging are NOT SQL queries. The profile above shows the time was derivation, not query shape; the kept part removes it with zero difference by construction and the parity battery (`tests/js/jobListParity.test.js`, `jobListKeptBase.test.js`, `db/slimIndex.test.js`, `db/textMatches.test.js`) holds it. A SQL port would add per-row derived tables for the two thousand lines of list rules and a second implementation to keep identical, for a speed-up the criteria no longer ask for. If the owner still wants it (for example to drop the 600 MB working set at 5x), it is a separate package on top of this one. EXPLAIN QUERY PLAN of the queries that exist: the Search match is `SCAN job_text` (a substring has no index) with `SEARCH job_text_derived USING INDEX sqlite_autoindex` (primary key); the row, fact and hash reads are full scans by nature; the purge uses the primary key of `job_text`. No index added; `PRAGMA optimize` runs after the derived rows are written.
+
+**Measured, same script and conditions as section 27 (`scripts/measure-list-click.sh`, scored master, job_state in the database, temp roots, no profiler; one run each, the worst click varies by run).**
+
+| Criterion | Threshold | 1x before | 1x now | 5x before | 5x now |
+|---|---|---|---|---|---|
+| Warm click, median | 0.3 s (1x) | 95 ms | **21 ms** | 463 ms | **94 ms** |
+| Worst warm click | < 1 s (5x) | 363 ms | **191 ms** | 1447 ms (FAIL) | **966 ms** (first Search of a term; 901 after a restart) |
+| First list, cold (backfill of the phrases) | none set | 1.49 s | 1.59 s | 6.9 s | 7.0 s |
+| First list after a restart (phrases kept) | none set | - | 0.55 s | - | 2.7 s |
+| First click after a scoring write | no whole rebuild | 565 ms | **328 ms** | 2.1 s | **1.7 s** (next click 86 ms) |
+| Single-row state write | 50 ms | 2 ms | 2 ms | 2 ms | 2 ms |
+| Node RSS after first list | 1 GB | 218 MB | 241 MB | 535 MB | 636 MB |
+
+Open: the first click after a scoring write still re-reads and re-imports the rows (0.7 s read, 0.4 s import, 0.4 s compose at 5x); only the parse is saved. The 5x worst click passes by 34 ms on this run; the margin is thin. The first list after the deploy pays the 7 s backfill once (the first request), then restarts take 2.7 s.

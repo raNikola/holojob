@@ -16,6 +16,7 @@ TABLES = {
     "history_text": "catalog",
     "job_history": "catalog",  # first/last seen, closed: the board's lifecycle of the ad, not the owner's
     "job_facts": "analysis",  # llmFacts: read from the ad text alone, never the candidate (enrichment never sees the candidate)
+    "job_text_derived": "analysis",  # the clear-remote phrase of an ad text: read from the text alone
     "filtered_ads": "private",  # why an ad was filtered out depends on the candidate's settings
     "jobs": "mixed",
     "paid_answers": "mixed",  # by feature: fit3 is analysis (ad and closed lists only); jobops_fit and qualification saw the profile: private

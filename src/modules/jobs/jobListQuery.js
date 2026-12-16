@@ -33,6 +33,37 @@ import { appliedJobIds, statusFilterOptions } from '../applications/appliedFilte
 
 export const LIST_MODES = ['active', 'all']
 
+// What does not depend on the owner's filters, sort or page is worked out once per set of inputs and kept (the last few): composing the lists, laying the statuses and the
+// tracking over them, the Recommended window, the facets. The same functions are called with the same inputs, so an answer is the one the unkept path gives
+// (`listBaseCache.off` turns the keeping off: the parity test runs both). Inputs are held by identity (the server's index builds new objects when its data changes) and by
+// value for the small ones. A caller that changes an input in place must pass a new object.
+const objectIds = new WeakMap()
+let nextObjectId = 1
+const idOf = (value) => {
+  if (value === null || typeof value !== 'object') return String(value)
+  if (!objectIds.has(value)) objectIds.set(value, nextObjectId++)
+  return `#${objectIds.get(value)}`
+}
+const KEPT_BASES = 3
+const bases = []
+export const listBaseCache = { off: false }
+export const clearListBases = () => { bases.length = 0 }
+function baseFor(inputs, scalars, build) {
+  if (listBaseCache.off) return build()
+  const key = [...inputs.map(idOf), ...scalars.map((value) => JSON.stringify(value) ?? 'undefined')].join('|')
+  const at = bases.findIndex((entry) => entry.key === key)
+  if (at >= 0) return bases[at].value
+  const value = build()
+  bases.push({ key, value })
+  if (bases.length > KEPT_BASES) bases.shift()
+  return value
+}
+const statsOf = (kept, line, build) => {
+  const key = String(line)
+  if (!kept.stats.has(key)) kept.stats.set(key, build())
+  return kept.stats.get(key)
+}
+
 /** A row the way the table shows it: the application store's work on it counts, also on a row with no stored copy. */
 function shownRow(row) {
   return row.serverOnly && row.applicationTracking ? { ...row, status: 'applied_manually' } : row
@@ -128,7 +159,7 @@ export function viewTotalOf({ filterRows, fitView, mode, ranking = null, referen
  */
 export function queryJobList({
   stored = [], server = null, applications = null, jobStateDoc = null, reference, mode, filters = {}, classes = [], recent = false, sort = null, offset, limit, today, withIds = false, withCounts = true, activeWindowDays,
-  minFitScore = null, ranking = null, withApplied = false, mutedKeys = null,
+  minFitScore = null, ranking = null, withApplied = false, mutedKeys = null, descriptions = null,
 }) {
   if (!LIST_MODES.includes(mode)) throw new TypeError(`queryJobList: mode must be one of ${LIST_MODES.join(', ')}`)
   if (!Number.isInteger(offset) || offset < 0) throw new TypeError('queryJobList: offset must be a whole number, 0 or more')
@@ -138,21 +169,33 @@ export function queryJobList({
   const store = applications?.status === 'ready' ? applications.store : null
   const settings = applications?.settings
 
-  const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc, withApplied, mutedKeys })
-  const base = overlayTracking(withServerState(mode === 'all' ? composed.all : composed.active, jobStateDoc), store, settings).map(shownRow)
+  const min = validMinFitScore(minFitScore)
+  const kept = baseFor([stored, server, applications, jobStateDoc, mutedKeys], [reference, activeWindowDays, withApplied, mode, min, ranking], () => {
+    const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc, withApplied, mutedKeys })
+    const base = overlayTracking(withServerState(mode === 'all' ? composed.all : composed.active, jobStateDoc), store, settings).map(shownRow)
+    const matching = hasMatches(base)
+    // The Recommended window: one set over the whole Active list (`base` in Active; the Active rows themselves while History is shown, for the counts), never over filtered rows.
+    const activeRows = mode === 'active' ? base : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow)
+    const appliedIds = appliedJobIds(store)
+    const windowIds = activeRows ? windowFor(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : null
+    const recommendedSplit = recommendedParts(activeRows, { ranking, reference, minFitScore: min, appliedIds, windowIds })
+    return {
+      composed, base, matching, activeRows, appliedIds, windowIds, recommendedSplit, stats: new Map(),
+      hasServerOnly: base.some((row) => row.serverOnly),
+      classOptions: mode === 'all' ? classOptions(base) : [],
+      facets: null, // worked out on first use (a rows-only page needs none)
+    }
+  })
+  const { composed, base, matching, activeRows, appliedIds, windowIds, recommendedSplit } = kept
   const shown = mode === 'all' ? applyAllControls(base, { classes: new Set(classes), recent, reference, windowDays: activeWindowDays }) : base
   // The fit view applies to Active only; All shows every ad. The counts by fit come from the rows before the cut, so the toggle shows both numbers.
-  const min = validMinFitScore(minFitScore)
   const effective = mode === 'all' ? { ...filters, showNotOnBoard: true, fitView: 'all' } : filters
   // The ranking layer (owner brief 2026-12-01) lays adjusted scores over the rows and may replace the cut by a percentile; off, it returns the same rows and `min`.
-  const layer = applyRanking(filterComposed(shown, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) }), ranking, { reference, minFitScore: min })
+  // The ad texts that matter to Search (a Map jobId -> text, only the ads whose text holds a term): laid over the rows for the filter alone, so the kept base never holds a text.
+  const searched = descriptions?.size ? shown.map((row) => (descriptions.has(row.jobId) ? { ...row, description: descriptions.get(row.jobId) } : row)) : shown
+  const layer = applyRanking(filterComposed(searched, { ...effective, fitView: 'all' }, { appliedJobIds: appliedJobIds(store) }), ranking, { reference, minFitScore: min })
   const beforeFitView = layer.rows
   const line = layer.line
-  const matching = hasMatches(base)
-  // The Recommended window: one set over the whole Active list (`base` in Active; the Active rows themselves while History is shown, for the counts), never over filtered rows.
-  const activeRows = mode === 'active' ? base : (!withCounts ? null : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow))
-  const appliedIds = appliedJobIds(store)
-  const windowIds = activeRows ? windowFor(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : null
   const cut = { matching, windowIds, appliedIds }
   const recommendedApplies = fitViewApplies('recommended', min, matching)
   const filtered = fitViewCut(beforeFitView, effective.fitView, min, cut)
@@ -163,7 +206,6 @@ export function queryJobList({
   // The "M" of "Showing N of M jobs" is the rows of the view before the owner's filters. With none set (and, in History, no class or "seen recently" control) that is the very
   // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).
   const noOwnerFilters = narrowsNothing(mode === 'all' ? { ...effective, showNotOnBoard: false } : effective) && (mode === 'active' || (new Set(classes).size === 0 && !recent))
-  const recommendedSplit = !withCounts ? null : recommendedParts(activeRows, { ranking, reference, minFitScore: min, appliedIds, windowIds })
   const activeRecommended = recommendedSplit?.total ?? null
   // Display only: which page rows are in Recommended now (the window or an always-shown Saved / Keep ad), so a Dismiss can take the row out and the counts down at once.
   const page = ordered.slice(offset, offset + limit)
@@ -182,10 +224,12 @@ export function queryJobList({
       // The stats and the figures count the WHOLE Active list, never the stored file (which also holds History) and never the filtered rows: one definition,
       // `listFigures.js`. The filtered rows get their own, labelled number (`figures.filtered`). The same adjusted scores and the same cut as the Recommended list.
       stats: {
-        ...computeJobStats(stampRanking(activeRows, ranking, reference), { minFitScore: line }),
-        total: activeRows.length, // every row of the Active list, the saved ads that left the scored list included: the same number as figures.active.total
-        ...statusCounts(activeRows), // and the statuses are counted over those same rows
-        ...trackerStats(store, settings),
+        ...statsOf(kept, line, () => ({
+          ...computeJobStats(stampRanking(activeRows, ranking, reference), { minFitScore: line }),
+          total: activeRows.length, // every row of the Active list, the saved ads that left the scored list included: the same number as figures.active.total
+          ...statusCounts(activeRows), // and the statuses are counted over those same rows
+          ...trackerStats(store, settings),
+        })),
         recommended: activeRecommended,
         recommendedWindow: recommendedSplit.inWindow, // the window alone and the Saved / Keep ads shown beside it, for the Activity screen (never the walk's own count)
         recommendedExtras: recommendedSplit.extras,
@@ -204,17 +248,17 @@ export function queryJobList({
         ...(recommendedApplies ? { recommended: fitViewCut(beforeFitView, 'recommended', min, cut).length } : {}),
         ...(ranking?.hideForeign === true ? { foreignHidden: recommendedApplies ? foreignHiddenCount(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : 0 } : {}), // the language switch's "N hidden" (only while it is on)
       },
-      classOptions: mode === 'all' ? classOptions(base) : [],
+      classOptions: kept.classOptions,
       notOnBoardHidden: mode === 'active' ? shown.filter((job) => hiddenAsNotOnBoard(job, effective)).length : 0,
       copies: composed.copies,
-      hasServerOnly: base.some((row) => row.serverOnly),
-      facets: {
+      hasServerOnly: kept.hasServerOnly,
+      facets: (kept.facets ??= {
         hasScores: hasMatchScores(base),
         sites: getUniqueSites(base),
         providers: getUniqueProviders(base),
         companyOptions: getCompanyOptions(base),
         statusOptions: statusFilterOptions(JOB_STATUSES, base, store, { active: mode === 'active' }),
-      },
+      }),
     },
   }
 }

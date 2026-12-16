@@ -54,9 +54,9 @@ import { LIST_MODES, queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { FILTER_TYPES, filterValueOk } from '../src/modules/jobs/listFilters.js'
 import { importJobsFromFile, slimJob } from '../src/modules/jobs/jobStorage.js'
 import { isActionable } from '../src/modules/jobs/jobHistory.js'
-import { onListJobs } from '../src/modules/jobs/jobFilters.js'
+import { normalizeTerms, onListJobs } from '../src/modules/jobs/jobFilters.js'
 import { forgetClearRemoteText } from '../src/modules/jobs/workAuthorization.js'
-import { readScoredTexts, readSlimScored } from './db/scored-slim.js'
+import { readScoredTextMatches, readScoredTexts, readSlimScored } from './db/scored-slim.js'
 import { SORT_COLUMNS } from '../src/modules/jobs/jobTableModel.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -349,16 +349,37 @@ function outRow(index, row, texts = null) {
 }
 const textsOf = (index, ids) => (index.slim ? readScoredTexts(dataDirOf(index.root), ids) : null)
 const dataDirOf = (root) => path.join(root, 'data')
+function matchedTerms(index, terms) {
+  const kept = (index.termMatches ??= new Map())
+  const missing = terms.filter((term) => !kept.has(term))
+  if (missing.length) for (const [term, ids] of readScoredTextMatches(dataDirOf(index.root), missing)) kept.set(term, ids)
+  const byId = new Map()
+  for (const term of terms) for (const id of kept.get(term)) byId.set(id, byId.has(id) ? `${byId.get(id)} ${term}` : term)
+  return byId
+}
+const searchTermsOf = (request) => normalizeTerms(request.filters?.searchText).map((term) => term.toLowerCase())
 const wantsText = (request) => { const term = request.filters?.searchText; return Array.isArray(term) ? term.length > 0 : Boolean(term) } // the Search filter, a list of terms or an older client's one string
+
+/**
+ * The time the list is worked out at: the request time cut to the minute (stage 4b, own proposal, owner may veto). Nothing on the list changes inside a minute that matters (ages and
+ * the Active period count days, a deadline passes at a date), and a fixed reference lets the filter-independent part of the list be kept between clicks (`jobListQuery.js`).
+ */
+export const listReference = (now) => Math.floor(Number(now) / 60000) * 60000
 
 export async function listAnswer(index, request, limit, now, activeWindowDays, minFitScore = null, ranking = null) {
   const held = new Set(index.stored.map((row) => row.jobId))
-  // The slim index holds no ad text: the Search filter reads it, so for a request with a search term the texts are read for this request alone.
-  const texts = index.slim && wantsText(request) ? textsOf(index, null) : null
+  // The slim index holds no ad text: the Search filter reads it. A search whose terms hold no white space needs only the texts that hold a term (read from the database, laid over the
+  // rows for the filter alone: the kept base never holds a text); any other search reads every text for this request, as before.
+  const terms = wantsText(request) ? searchTermsOf(request) : []
+  const narrow = index.slim && terms.length > 0 && terms.every((term) => !/\s/.test(term))
+  // For a term with no white space the ad text matters to Search only as "holds the term": the row carries the matched terms in place of its text (the filter reads the same answer),
+  // and the matches of a term are kept for the index (the texts do not change inside one index).
+  const descriptions = narrow ? matchedTerms(index, terms) : null
+  const texts = index.slim && wantsText(request) && !narrow ? textsOf(index, null) : null
   const stored = texts ? index.stored.map((row) => (texts.has(row.jobId) ? { ...row, description: texts.get(row.jobId) } : row)) : index.stored
   const result = queryJobList({
-    stored: applyExtraRows(stored, request.extraRows), server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
-    reference: now, mode: request.mode, filters: request.filters, recent: request.recent, sort: request.sort,
+    stored: applyExtraRows(stored, request.extraRows), descriptions, server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
+    reference: listReference(now), mode: request.mode, filters: request.filters, recent: request.recent, sort: request.sort,
     offset: request.ids || request.countsOnly ? 0 : request.offset, limit: request.ids || request.countsOnly ? 1 : limit, today: request.today ?? undefined, withIds: request.ids,
     withCounts: request.ids || request.countsOnly || request.offset === 0, // a "Show more" page (offset above 0) is rows only: the first page's counts stand
     activeWindowDays,
