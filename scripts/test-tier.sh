@@ -104,7 +104,7 @@ vitest_files=$(sel vitest | tr '\n' ' ')
 pytest_files=$(sel pytest | tr '\n' ' ')
 
 # shellcheck disable=SC2086
-step vitest-related in_node npx vitest related $vitest_files --run --reporter=json --outputFile=/work/.vitest-related.json
+step vitest-related in_node npx vitest related $vitest_files --run --reporter=default --reporter=json --outputFile.json=/work/.vitest-related.json
 # shellcheck disable=SC2086
 step pytest-related sh -c 'cd "$1" && "$2" -m pytest -m "not network and not slow" -q $3' sh "$tree" "$python" "$pytest_files"
 
