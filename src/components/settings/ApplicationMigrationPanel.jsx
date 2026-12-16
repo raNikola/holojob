@@ -57,7 +57,7 @@ export default function ApplicationMigrationPanel() {
     <Part title="Application tracking">
       <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
         Copies the tracking saved on each job in this browser into the application store on the server. The dry run
-        writes nothing; the migration backs up first and can be run again without adding anything.
+        writes nothing; the migration makes no backup (ask for one if you want it) and can be run again without adding anything.
       </p>
       <div className="flex flex-col gap-3">
         <Button variant="secondary" onClick={handlePreview} disabled={busy}>
@@ -92,7 +92,7 @@ export default function ApplicationMigrationPanel() {
           </>
         )}
         <Notify when={done} kind="activated" title="Migrated applications">
-          {done && `${done.counts.created} application${done.counts.created === 1 ? '' : 's'}. Backup: ${done.backupPath}`}
+          {done && `${done.counts.created} application${done.counts.created === 1 ? '' : 's'}.`}
         </Notify>
       </div>
     </Part>

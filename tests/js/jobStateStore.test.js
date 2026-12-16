@@ -115,7 +115,7 @@ describe('browser state export and the union import', () => {
     expect(Object.keys(loadState(root).doc.jobs)).toEqual([row(9).key])
   })
 
-  it('writes the union after a backup, never changes or deletes a server entry, lists conflicts, and is idempotent', async () => {
+  it('writes the union with no backup of its own, never changes or deletes a server entry, lists conflicts, and is idempotent', async () => {
     await patchState(root, { key: SAVED.key, jobId: SAVED.jobId, patch: { status: 'rejected' } }, { now }) // the server disagrees with the browser
     await patchState(root, { key: row(9).key, jobId: 'job9', patch: { keep: true } }, { now }) // a server-only entry
     const before = loadState(root).doc
@@ -129,23 +129,14 @@ describe('browser state export and the union import', () => {
     expect(after.jobs[row(9).key]).toEqual(before.jobs[row(9).key])
     expect(after.jobs[KEPT.key]).toMatchObject({ jobId: 'job1', keep: true })
     expect(after.jobs[row(3).key]).toBeUndefined() // new and not kept: nothing to carry
-    const backup = path.join(root, done.backupPath)
-    expect(JSON.parse(fs.readFileSync(path.join(backup, 'job-state.json'), 'utf-8'))).toEqual(before)
-    expect(fs.existsSync(path.join(backup, 'browser-state.json'))).toBe(true)
+    expect(done.backupPath).toBeUndefined()
+    expect(fs.existsSync(path.join(root, 'data/backups'))).toBe(false)
 
     const second = previewImport(root, { rows })
     expect(second.counts.toAdd).toBe(0)
     const bytes = fs.readFileSync(stateFile())
     expect((await applyImport(root, { rows, confirm: true, previewSha: second.previewSha }, { now })).changed).toBe(false)
     expect(fs.readFileSync(stateFile())).toEqual(bytes)
-  })
-
-  it('a backup that cannot be written aborts and writes no state', async () => {
-    fs.mkdirSync(path.join(root, 'data'), { recursive: true })
-    fs.writeFileSync(path.join(root, 'data/backups'), 'a file where the folder should be')
-    const { previewSha } = previewImport(root, { rows })
-    await expect(applyImport(root, { rows, confirm: true, previewSha }, { now })).rejects.toThrow(/Backup failed/)
-    expect(fs.existsSync(stateFile())).toBe(false)
   })
 
   it('assertUnionOnly rejects a changed or missing entry', () => {

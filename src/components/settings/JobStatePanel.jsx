@@ -56,12 +56,12 @@ export default function JobStatePanel() {
   return (
     <Part title="Statuses and Keep">
       <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
-        Saved, Rejected and Keep are kept in this browser until you copy them to the server. Step 1 saves a private export file on the
-        server (ids and flags only). Step 2 is a dry run that writes nothing. Step 3 adds what the server lacks, after a backup; an entry
+        Saved, Rejected and Keep are kept in this browser until you copy them to the server. Step 1 is optional: it saves a private export file on the
+        server (ids and flags only), only when you press it. Step 2 is a dry run that writes nothing. Step 3 adds what the server lacks, with no backup of its own; an entry
         the server already has is never changed and nothing is deleted. Applications are not part of this: they are already on the server.
       </p>
       <div className="flex flex-col gap-3">
-        <Button variant="secondary" onClick={handleExport} disabled={busy}>1. Export this browser&apos;s statuses</Button>
+        <Button variant="secondary" onClick={handleExport} disabled={busy}>1. (Optional) Export this browser&apos;s statuses</Button>
         <Notify when={exported} token={exported} kind="activated" title="Exported statuses">{exported && `${exported.rows} rows to ${exported.path}${exported.invalid ? ` (${exported.invalid} skipped as invalid)` : ''}`}</Notify>
         <Button variant="secondary" onClick={handlePreview} disabled={busy || !exported}>
           {busy && !plan && exported ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
@@ -83,7 +83,7 @@ export default function JobStatePanel() {
             </Button>
           </>
         )}
-        <Notify when={done} token={done} kind={done?.changed ? 'added' : 'edited'} title={done?.changed ? 'Added statuses' : 'Statuses'}>{done && (done.changed ? `${done.counts.toAdd} added. Backup: ${done.backupPath}` : 'Nothing to add.')}</Notify>
+        <Notify when={done} token={done} kind={done?.changed ? 'added' : 'edited'} title={done?.changed ? 'Added statuses' : 'Statuses'}>{done && (done.changed ? `${done.counts.toAdd} added.` : 'Nothing to add.')}</Notify>
       </div>
     </Part>
   )

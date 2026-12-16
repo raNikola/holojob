@@ -10,7 +10,7 @@
  * collide and a change to the same ad from another tab is still caught. The whole-file hash stays on the whole-file routes (import: `previewSha`).
  *
  * Moving the browser's statuses and Keep flags here is a union and never automatic: export the browser state, preview (writes
- * nothing), confirm with the preview's hash, backup first, then write. An entry already on the server always wins and nothing is deleted.
+ * nothing), confirm with the preview's hash, then write (no automatic backup: owner decision 2026-12-16, a backup only when the owner asks). An entry already on the server always wins and nothing is deleted.
  * Rows carry ids, a match key and flags only: no title, company, text, note or contact.
  *
  * Where it lives is `data/config/storage.json` "job_state" (scripts/db/storage.js): "json" (the default) is the file above under the process-local lock;
@@ -21,7 +21,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { BusyError } from './db/driver.js'
 import { tx } from './db/tx.js'
 import { openStoreDb, storageBackend } from './db/storage.js'
@@ -343,7 +343,7 @@ export function previewImport(root, body) {
   return { status: 200, dryRun: true, previewSha: previewShaOf(rows, stateSha), invalid, counts: plan.counts, conflicts: plan.conflicts }
 }
 
-/** Apply a reviewed preview: refused (409) without `confirm: true` and the preview's hash. Backup first; a failed backup writes nothing. */
+/** Apply a reviewed preview: refused (409) without `confirm: true` and the preview's hash. No automatic backup (owner decision 2026-12-16). */
 export function applyImport(root, body, { now = () => new Date() } = {}) {
   return withLock(root, () => {
     const { rows } = sanitizeRows(body?.rows)
@@ -354,23 +354,11 @@ export function applyImport(root, body, { now = () => new Date() } = {}) {
     const plan = planImport(rows, doc)
     if (plan.counts.toAdd === 0) return { status: 200, dryRun: false, changed: false, counts: plan.counts, conflicts: plan.conflicts, sha256: stateSha }
 
-    const { backups, file } = statePaths(root)
-    const dir = path.join(backups, `job-state-${stamp(now())}`)
-    try {
-      fs.mkdirSync(backups, { recursive: true, mode: PRIVATE_DIR_MODE })
-      fs.mkdirSync(dir, { mode: PRIVATE_DIR_MODE })
-      if (useDb(root)) {
-        if (Object.keys(doc.jobs).length) replaceFileAtomic(path.join(dir, 'job-state.json'), `${JSON.stringify(doc, null, 2)}\n`, { mode: PRIVATE_FILE_MODE })
-      } else if (fs.existsSync(file)) copyToNewFile(file, path.join(dir, 'job-state.json'), PRIVATE_FILE_MODE)
-      replaceFileAtomic(path.join(dir, 'browser-state.json'), `${JSON.stringify({ version: 1, rows }, null, 2)}\n`, { mode: PRIVATE_FILE_MODE })
-    } catch (e) {
-      throw new StateError(500, `Backup failed, nothing was imported: ${e.message}`)
-    }
     const at = now().toISOString()
     const next = { ...doc, updatedAt: at, jobs: { ...doc.jobs, ...plan.additions } }
     assertUnionOnly(doc, next)
     const sha = writeState(root, next, doc)
-    return { status: 200, dryRun: false, changed: true, backupPath: path.relative(root, dir), counts: plan.counts, conflicts: plan.conflicts, sha256: sha }
+    return { status: 200, dryRun: false, changed: true, counts: plan.counts, conflicts: plan.conflicts, sha256: sha }
   })
 }
 

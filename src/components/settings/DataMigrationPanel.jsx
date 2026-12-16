@@ -10,7 +10,7 @@ import OwnerDataPanel from './OwnerDataPanel'
  */
 export default function DataMigrationPanel() {
   return (
-    <Card title="Data migration" description="Copies what this browser still holds to the server. Each dry run writes nothing and shows what would move; when both show 0 to migrate, there is nothing left. Every run backs up first.">
+    <Card title="Data migration" description="Copies what this browser still holds to the server. Each dry run writes nothing and shows what would move; when both show 0 to migrate, there is nothing left.">
       <div className="space-y-4">
         <ApplicationMigrationPanel />
         <JobStatePanel />

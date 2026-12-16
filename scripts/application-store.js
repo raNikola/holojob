@@ -1450,7 +1450,7 @@ export function previewMigration(root, body, { now = () => new Date() } = {}) {
 
 /**
  * Apply: refused (409) without `confirm: true` and the `previewSha` of the same job list. Order:
- * backup, plan, verify, write the store, write migration.json. A failure at any step before the
+ * plan, verify, write the store, write migration.json (no automatic backup: owner decision 2026-12-16). A failure at any step before the
  * store write leaves the store as it was.
  */
 export function migrateApplications(root, body, { now = () => new Date() } = {}) {
@@ -1466,28 +1466,16 @@ export function migrateApplications(root, body, { now = () => new Date() } = {})
     const plan = planMigration(input.jobs, { ...input, now: at })
 
     const paths = storePaths(root)
-    const dir = uniqueDir(path.join(paths.backups, `applications-${backupStamp(at)}`))
-    try {
-      writeFileAtomic(path.join(dir, 'legacy-jobs.json'), `${JSON.stringify(input.jobs, null, 2)}\n`)
-      if (isMaster(root, 'applications')) {
-        const doc = readApplicationsDocument(root)
-        if (doc) writeFileAtomic(path.join(dir, 'applications.json'), `${JSON.stringify(doc, null, 2)}\n`)
-      } else if (fs.existsSync(paths.store)) copyToNewFile(paths.store, path.join(dir, 'applications.json'), PRIVATE_FILE_MODE)
-    } catch (e) {
-      throw new StoreError(500, `Backup failed, nothing was migrated: ${e.message}`)
-    }
-    const backupPath = path.relative(root, dir)
-
     const next = { ...input.store, applications: { ...input.store.applications, ...plan.applications } }
     if (plan.counts.created) next.updatedAt = at.toISOString()
     const problems = verifyMigration(input.jobs, plan, next, input.store)
     if (problems.length) throw new StoreError(500, `Migration check failed, nothing was migrated: ${problems.join('; ')}`)
 
     if (plan.counts.created) saveStore(root, input.store, next)
-    const run = { ranAt: at.toISOString(), previewSha, counts: plan.counts, backupPath, unmappable: plan.entries.filter((e) => e.action === 'unmappable'),
+    const run = { ranAt: at.toISOString(), previewSha, counts: plan.counts, unmappable: plan.entries.filter((e) => e.action === 'unmappable'),
       legacyChanged: legacyChangedOf(plan).map((e) => ({ jobId: e.jobId, appId: e.appId, fields: e.legacyChanged })) }
     writeFileAtomic(path.join(paths.dir, MIGRATION_LOG), `${JSON.stringify({ version: 1, runs: [...log.runs, run].slice(-MAX_MIGRATION_RUNS) }, null, 2)}\n`)
-    return { status: 200, dryRun: false, verified: true, backupPath, ...planView(plan, previewSha) }
+    return { status: 200, dryRun: false, verified: true, ...planView(plan, previewSha) }
   })
 }
 

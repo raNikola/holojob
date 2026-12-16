@@ -231,26 +231,16 @@ describe('apply', () => {
     expect(isActive(app)).toBe(true)
   })
 
-  it('writes a backup of the old store and the raw job list before the store', async () => {
+  it('makes no backup of its own (owner decision 2026-12-16): the migration answer names none and nothing is written under data/backups', async () => {
     const first = [{ ...slim(id16('b1')), applicationTracking: { applied: true, appliedDate: '2026-10-01' } }]
     await migrate(first)
     const storeBefore = storeBytes()
     const second = [...first, { ...slim(id16('b2')), applicationTracking: { applied: true, appliedDate: '2026-10-02' } }]
     clock = new Date('2026-11-04T10:00:00.000Z')
     const res = await migrate(second)
-    const dir = path.join(root, res.backupPath)
-    expect(res.backupPath).toMatch(/^data\/backups\/applications-20261104-\d{6}$/)
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'legacy-jobs.json'), 'utf-8'))).toEqual(second)
-    expect(sha(fs.readFileSync(path.join(dir, 'applications.json')))).toBe(sha(storeBefore))
-    expect(fs.statSync(path.join(dir, 'legacy-jobs.json')).mtimeMs).toBeLessThanOrEqual(fs.statSync(storeFile()).mtimeMs)
-  })
-
-  it('a failed backup stops everything: no store, no log', async () => {
-    fs.mkdirSync(path.join(root, 'data'), { recursive: true })
-    fs.writeFileSync(path.join(root, 'data/backups'), 'a file where the directory should be')
-    await expect(migrate(fixture())).rejects.toMatchObject({ status: 500, message: expect.stringContaining('Backup failed') })
-    expect(storeBytes()).toBeNull()
-    expect(fs.existsSync(path.join(root, 'data/applications/migration.json'))).toBe(false)
+    expect(res.backupPath).toBeUndefined()
+    expect(backups()).toHaveLength(0)
+    expect(sha(storeBytes())).not.toBe(sha(storeBefore)) // the store itself did change
   })
 
   it('the field-level check finds a lost note and a changed legacy object', async () => {
@@ -278,8 +268,8 @@ describe('apply', () => {
     expect(storeBytes()).toBeNull()
     const log = JSON.parse(fs.readFileSync(path.join(root, 'data/applications/migration.json'), 'utf-8'))
     expect(log.runs).toHaveLength(1)
-    expect(log.runs[0]).toMatchObject({ counts: { candidates: 0 }, backupPath: res.backupPath })
-    expect(backups()).toHaveLength(1)
+    expect(log.runs[0]).toMatchObject({ counts: { candidates: 0 } })
+    expect(backups()).toHaveLength(0)
   })
 })
 

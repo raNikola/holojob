@@ -53,14 +53,14 @@ describe('job state with the table as master', () => {
     expect(fs.existsSync(jsonFile(dbRoot))).toBe(false)
   })
 
-  it('previews and applies the browser import (union only, backup first) and merges a restored file the same way', async () => {
+  it('previews and applies the browser import (union only, no backup) and merges a restored file the same way', async () => {
     const rows = [{ jobId: 'job7', key: key(7), status: 'saved', keep: false }, { jobId: 'job8', key: key(8), status: 'new', keep: true }]
     const run = async (root) => {
       await patchState(root, { key: key(7), jobId: 'job7', patch: { status: 'rejected' } }, { now })
       const preview = previewImport(root, { rows })
       const applied = await applyImport(root, { rows, confirm: true, previewSha: preview.previewSha }, { now })
       const merged = mergeStateFromBackup(root, Buffer.from(JSON.stringify({ version: 1, jobs: { [key(9)]: { jobId: 'job9', status: 'saved', statusAt: null, keep: false }, [key(7)]: { jobId: 'job7', status: 'new', statusAt: null, keep: false } } })), { now })
-      return [preview.counts, applied.counts, applied.changed, merged, loadState(root).doc, fs.existsSync(path.join(root, applied.backupPath, 'job-state.json'))]
+      return [preview.counts, applied.counts, applied.changed, merged, loadState(root).doc, applied.backupPath ?? null]
     }
     tick = 0
     const a = await run(jsonRoot())
