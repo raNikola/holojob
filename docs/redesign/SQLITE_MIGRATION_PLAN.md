@@ -538,3 +538,24 @@ Order: stage 5 follows the plan (5, 6, then 4b, then 7); the scored-store master
 | `verify_sqlite.py` (scored, manual, 1x) | clean | clean, 0 foreign-key violations | - |
 
 The 5x worst click fails its pre-registered criterion and is reported as failed, not tuned. The remedy the plan names is stage 4b (filters, sort, counts as SQL queries); it is NOT built: the current list code (about 2000 lines shared with the browser) needs a zero-difference port and its own package. Stage 7 (remove JSON paths, reduce the flock) is NOT done on purpose: it is only safe after the owner has run and observed the cutovers; removing the file paths now would break every store still on `json`.
+
+## 28. Data classes (owner brief 2026-12-16; no schema change)
+
+The map is `python/storage/data_classes.py`; `tests/python/test_storage_data_classes.py` fails on an unclassified table or column, on a private column in a catalog or analysis table, and on database access outside the repositories. Classes: **catalog** (what a posting says), **analysis** (candidate-independent reading of the ad), **private** (depends on the candidate or records an owner action), **operational** (keys, versions, costs, run records, migration bookkeeping).
+
+| Table | Class | Note |
+|---|---|---|
+| `discovered_jobs`, `job_text`, `history_text`, `job_history` | catalog | `job_history` is the board's lifecycle of the ad (first / last seen, closed), not the owner's |
+| `job_facts` | analysis | `llmFacts`: read from the ad text alone (enrichment never sees the candidate) |
+| `jobs` | mixed, by column | catalog: id, url, match key, title, company, location, provider, work mode, remote, posted, seen, closed, salary, deadline, foreign-language flag; analysis: `read_status`; private: match score / label / priority, job-ops score and currency, qualification, match percent, apply recommendation, blocked, rank excluded, `protected_ad`, `is_manual`; operational: scoring version, row version, rev, updated at |
+| `filtered_ads` | private | why an ad was filtered depends on the candidate's settings |
+| `paid_answers` | mixed, by feature | `fit3` analysis (ad and closed lists only); `jobops_fit`, `qualification` private (they saw the profile) |
+| `job_state`, `manual_jobs`, `applications`, `application_events`, `application_settings` | private | |
+| `ai_ledger`, `runs`, `history_meta`, `db_writers`, `schema_migrations` | operational | |
+| `store_docs` | mixed, by store | the document parts of the stores above; `master/*` and `shadow/*` are operational |
+
+**Mixed documents (not split).** In a scored row (`jobs.row_json`): catalog = `jobId`, `title`, `company`, `location`, `jobUrl`, `provider`, `site`, `datePosted`, `salary`, `employmentType`, `isRemote`, the ad text (moved to `job_text`); analysis = `llmFacts` (moved to `job_facts`); private = everything the candidate or owner made: `matchScore`, `matchLabel`, `priority`, `eligibility`, `blockedBy`, `fit*`, `jobops*`, `qualification*`, `engine*`, `reasons`, `status`, `keep`, `notes`, `extraLinks`, `sourceUrl`, `tailoredAssets`, `applicationTracking`, `manualEntry`. In a ledger entry (`job_history.entry_json`): `job` is catalog (text in `history_text`), the lifecycle fields are catalog, `facts` analysis, anything the owner set (Keep, notes) private.
+
+**One door.** Python: only `python/storage/` imports `sqlite3` or runs SQL (the Stapply provider uses DuckDB, a different database). Node: only `scripts/db/` and the three repositories `master-store.js`, `job-state-store.js`, `db/scored-slim.js` touch the driver or prepare statements; `application-store.js` reaches the database through `master-store.js` (which re-exports `BusyError`).
+
+**SHARED_JOB_DB_PLAN C1 (one stable job id plus an alias-key table): the gap.** Neither exists. `job_id` is still the per-provider hash (hash function and input differ per provider); `jobs.match_key` (`url:` or `tcl:` key) and `job_history.posting_key` (`dedupe_jobs.posting_key`) are two derived join keys stored as columns, not an alias table, and nothing maps an old `job_id` to a global one. Recorded here, no schema change: a catalog id and an `ad_aliases (alias_key, job_id)` table are a later migration, to be designed together with the shared-analysis benchmark.

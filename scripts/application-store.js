@@ -62,8 +62,7 @@ import {
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, copyToNewFile, replaceFileAtomic } from './atomic-file.js'
 import { isCvId } from './cv-store.js'
 import { emitSignals } from './signal-log.js'
-import { BusyError } from './db/driver.js'
-import { isMaster, jobsFileExists, readApplicationSettingsDocument, readApplicationsDocument, readJobsFile, readLedgerDocument, readLedgerJob, writeApplicationSettingsDocument, writeApplicationsDocument } from './master-store.js'
+import { BusyError, isMaster, jobsFileExists, readApplicationSettingsDocument, readApplicationsDocument, readJobsFile, readLedgerDocument, readLedgerJob, writeApplicationSettingsDocument, writeApplicationsDocument } from './master-store.js'
 
 const STORE_REL = 'data/applications'
 const BACKUP_ENTRY_PREFIX = `${STORE_REL}/`

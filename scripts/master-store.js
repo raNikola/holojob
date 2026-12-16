@@ -6,6 +6,8 @@ import path from 'node:path'
 import { openStoreDb, storageBackend } from './db/storage.js'
 import { tx } from './db/tx.js'
 
+export { BusyError } from './db/driver.js' // re-exported: a store module outside scripts/db never imports the driver itself
+
 const dataDirOf = (root) => path.join(root, 'data')
 
 /** True when the store's flag is `sqlite`. A bad storage.json throws (never "false": that would read the frozen file). */
