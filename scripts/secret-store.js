@@ -37,6 +37,8 @@ const MIN_MASK_LENGTH = 8
 const AI_FILE = 'ai.json'
 const LINKEDIN_FILE = 'linkedin.json'
 const LINKEDIN_ENV = 'LINKEDIN_LI_AT'
+const AUTH_FILE = 'auth.json'
+const PEPPER_BYTES = 32
 
 /** Thrown for a request the store refuses. The message is fixed text and never contains the input. */
 export class SecretStoreError extends Error {
@@ -267,6 +269,30 @@ export function clearLinkedInSecret() {
   return describeLinkedIn(readLinkedIn())
 }
 
+// ---- the password pepper (docs/plans/auth.md section 7): data/secrets/auth.json { pepper, setAt } --------------------------------------------------------------------
+// The pepper is HMAC-ed into every password before scrypt. It lives here, not in the database, so a copy of the database (a snapshot, a restore point) cannot be attacked offline.
+// Created only by the owner's script (create-account, reset-password); the server only reads it. A missing file with an account is an error for the caller, never a new pepper.
+
+function authFile() {
+  return path.join(root(), AUTH_FILE)
+}
+
+/** The pepper (a Buffer), or null when there is none or the file cannot be read as written by this module. */
+export function getAuthPepper() {
+  const data = readJsonFile(authFile())
+  const hex = data && typeof data.pepper === 'string' ? data.pepper : ''
+  return /^[0-9a-f]{64}$/.test(hex) ? Buffer.from(hex, 'hex') : null
+}
+
+/** Makes the pepper when the file does not exist (mode 600 in a 700 folder). With `replace` it overwrites (reset after a lost file). Returns true when it wrote. */
+export function createAuthPepper({ replace = false } = {}) {
+  ensureDir()
+  if (!replace && fs.existsSync(authFile())) return false
+  writeAtomic(authFile(), `${JSON.stringify({ pepper: crypto.randomBytes(PEPPER_BYTES).toString('hex'), setAt: new Date().toISOString() }, null, 2)}\n`)
+  caches.clear()
+  return true
+}
+
 /** Every secret value this process holds (the store and .env), plus the URL-encoded form of each. */
 export function exactSecretValues() {
   const found = new Set()
@@ -284,6 +310,8 @@ export function exactSecretValues() {
   }
   add(liAtEntry(readLinkedIn())?.li_at)
   add(envLiAt())
+  const pepper = readJsonFile(authFile())?.pepper
+  add(pepper)
   return [...found]
 }
 

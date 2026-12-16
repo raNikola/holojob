@@ -5,7 +5,7 @@ import { connect } from '../../../scripts/db/connect.js'
 import { SchemaOutOfDate, SchemaTooNew, loadMigrations, migrate } from '../../../scripts/db/migrate.js'
 import { tempDir } from './helpers.js'
 
-const TABLES = ['ad_owner_data', 'ai_ledger', 'application_events', 'application_settings', 'applications', 'candidate_docs', 'db_writers', 'discovered_jobs', 'filtered_ads', 'history_meta', 'history_text', 'job_facts', 'job_history', 'job_state', 'job_text', 'job_text_derived', 'jobs', 'manual_jobs', 'paid_answers', 'runs', 'schema_migrations', 'store_docs']
+const TABLES = ['accounts', 'ad_owner_data', 'ai_ledger', 'application_events', 'application_settings', 'applications', 'auth_events', 'candidate_docs', 'db_writers', 'discovered_jobs', 'filtered_ads', 'history_meta', 'history_text', 'job_facts', 'job_history', 'job_state', 'job_text', 'job_text_derived', 'jobs', 'manual_jobs', 'paid_answers', 'runs', 'schema_migrations', 'sessions', 'store_docs']
 
 describe('connect and the schema', () => {
   it('creates the private folder and file, applies the pragmas and the schema', () => {

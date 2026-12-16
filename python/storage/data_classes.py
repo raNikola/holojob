@@ -23,6 +23,9 @@ TABLES = {
     "job_state": "private",
     "ad_owner_data": "private",  # notes, outreach, extra links, source URL, AI insights, tailored-file index: the owner's own, never in an AI payload
     "candidate_docs": "private",  # the profile and the intelligence: the candidate himself, never in an AI payload except through redact.py / ai-redact.js
+    "accounts": "private",  # the one account (username, password hash): never in an AI payload, never exported
+    "sessions": "private",  # the logins of the account (token hashes, device labels)
+    "auth_events": "private",  # logins, logouts, password changes: kind and time only
     "manual_jobs": "private",
     "applications": "private",
     "application_events": "private",
