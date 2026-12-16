@@ -15,7 +15,7 @@ export function useCandidateNotices() {
     const button = (label, onClick) => createElement('button', { type: 'button', onClick, className: 'mr-3 font-semibold underline underline-offset-2' }, label)
     const what = WHAT[n.domain] ?? 'profile'
     if (n.kind === 'read_only') {
-      toast({ key: 'candidate-read-only', kind: 'warn', title: 'The server cannot be reached', detail: 'You see a saved copy of your profile. Changing it is off until the server answers.' })
+      toast({ key: 'candidate-read-only', kind: 'warn', title: 'The server cannot be reached', detail: 'You see the profile as it was when the server last answered. Changing it is off until the server answers.' })
     } else if (n.kind === 'back') {
       dismiss('candidate-read-only')
     } else if (n.kind === 'conflict') {

@@ -5,10 +5,11 @@ import nodePath from 'node:path'
 import roleFamilies from '../../src/data/roleFamilies.json'
 import { ROLE_FAMILY_IDS, ROLE_FAMILY_LABELS, normalizeRoleFamily } from '../../src/utils/roleFamily.js'
 import { generateCandidateIntelligence } from '../../src/modules/intelligence/candidateIntelligenceEngine.js'
-import { getDefaultProfile, loadProfile, saveProfile, STORAGE_KEY } from '../../src/utils/storage.js'
+import { getDefaultProfile, loadProfile, saveProfile } from '../../src/utils/storage.js'
 import { buildExportProfile } from '../../src/utils/exportJson.js'
 import { saveProfileToDisk } from '../../scripts/save-profile.js'
 import sampleProfile from '../../fixtures/candidate-profile.sample.json'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 const withFamily = (roleFamily) => ({ ...sampleProfile, basicProfile: { ...sampleProfile.basicProfile, roleFamily } })
 
@@ -29,6 +30,7 @@ describe('profile write-through', () => {
   const realLocalStorage = globalThis.localStorage
 
   beforeEach(() => {
+    holdCandidateDocs()
     const store = new Map()
     globalThis.localStorage = {
       getItem: (key) => (store.has(key) ? store.get(key) : null),
@@ -49,7 +51,7 @@ describe('profile write-through', () => {
 
   it('reads a profile saved before the field existed as unset', () => {
     const { roleFamily, ...oldBasic } = getDefaultProfile().basicProfile
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...getDefaultProfile(), basicProfile: oldBasic }))
+    holdCandidateDocs({ ...getDefaultProfile(), basicProfile: oldBasic })
     expect(roleFamily).toBe('')
     expect(loadProfile().basicProfile.roleFamily).toBe('')
   })

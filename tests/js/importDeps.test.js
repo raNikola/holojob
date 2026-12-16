@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // importDeps imports the real API clients; none of them runs at import time.
-const { INTELLIGENCE_STALE_KEY, SYNC_PENDING_KEY, clearIntelligenceStale, isIntelligenceStale, isSyncPending, realImportDeps, snapshotStore } = await import('../../src/modules/profile/importDeps.js')
+const { clearIntelligenceStale, isIntelligenceStale, isSyncPending, realImportDeps, snapshotStore } = await import('../../src/modules/profile/importDeps.js')
 
 const items = new Map()
 let setItem
@@ -24,23 +24,20 @@ describe('browser storage holds flags only', () => {
     expect(snapshotStore.load()).toBeNull()
   })
 
-  it('only the two allow-listed flags are ever written, as "1", and cleared by removal', () => {
+  it('the two flags are the server\'s: nothing about them is written to browser storage', () => {
     const deps = realImportDeps()
     deps.setSyncPending(true)
     deps.markIntelligenceStale()
-    expect([...items.keys()].sort()).toEqual([INTELLIGENCE_STALE_KEY, SYNC_PENDING_KEY].sort())
-    expect([...items.values()]).toEqual(['1', '1'])
-    expect(isSyncPending()).toBe(true)
-    expect(isIntelligenceStale()).toBe(true)
-    deps.setSyncPending(false)
     clearIntelligenceStale()
+    expect(isSyncPending()).toBe(false)
+    expect(isIntelligenceStale()).toBe(false) // with no server document there is nothing to be stale
+    expect(setItem).not.toHaveBeenCalled()
     expect(items.size).toBe(0)
   })
 
-  it('a storage that throws never breaks the import: the flags just are not shown', () => {
+  it('a storage that throws never breaks the import', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') }, removeItem: () => { throw new Error('blocked') } })
     const deps = realImportDeps()
     expect(() => { deps.setSyncPending(true); deps.markIntelligenceStale(); clearIntelligenceStale() }).not.toThrow()
-    expect(isSyncPending()).toBe(false)
   })
 })

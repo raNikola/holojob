@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeProfileFile } from './save-profile.js'
-import { candidateEnabledOrFalse, syncProjections } from './candidate-store.js'
+import { candidateEnabledOrFalse, demoModeOn, syncProjections } from './candidate-store.js'
 import { writeIntelligenceFile } from './save-intelligence.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -63,8 +63,8 @@ export function runDiscovery(opts = {}) {
   }
 
   // While the server holds the profile and the intelligence the browser's copies sent with the request are ignored (the files are a projection of the database).
-  const serverMaster = candidateEnabledOrFalse(ROOT)
-  if (serverMaster) syncProjections(ROOT)
+  const serverMaster = !demoModeOn() // the browser's copies are taken in demo mode only
+  if (candidateEnabledOrFalse(ROOT)) syncProjections(ROOT)
   if (opts.intelligence && !serverMaster) {
     writeIntelligenceFile(opts.intelligence)
   } else if (!fs.existsSync(INTELLIGENCE_PATH)) {

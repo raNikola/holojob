@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { assertSafeToReplace, readExistingJson } from './save-guard.js'
-import { candidateEnabledOrFalse } from './candidate-store.js'
+import { demoModeOn } from './candidate-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -37,7 +37,7 @@ export function saveIntelligenceToDisk(intelligence, file = INTELLIGENCE_PATH, o
   if (!intelligence || typeof intelligence !== 'object') {
     throw new Error('Invalid intelligence payload')
   }
-  if (file === INTELLIGENCE_PATH && candidateEnabledOrFalse(ROOT)) { // the server holds the profile and the intelligence: the files are a projection, written only by scripts/candidate-store.js
+  if (file === INTELLIGENCE_PATH && !demoModeOn()) { // the server holds the profile and the intelligence: the files are a projection, written only by scripts/candidate-store.js
     throw Object.assign(new Error('The server holds the profile now; this save route is closed. Use the app.'), { status: 409, code: 'server_master' })
   }
   const clone = JSON.parse(JSON.stringify(intelligence))

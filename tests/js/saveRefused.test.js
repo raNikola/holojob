@@ -1,6 +1,7 @@
 // A save the server refuses (the save guard, 409 would_lose_data) is announced to the user, whichever screen made it, also when the
 // caller ignores the result (`void saveIntelligenceToDataDir(...)`). The event carries which file, never content.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 import { SAVE_REFUSED_EVENT, announceSaveRefused, refusedNoticeText } from '../../src/modules/jobs/saveRefused.js'
 import { saveIntelligenceToDataDir } from '../../src/modules/jobs/intelligenceSync.js'
 import { saveProfileToDataDir, syncMessages, syncProfileWithStatus } from '../../src/modules/jobs/profileSync.js'
@@ -11,6 +12,7 @@ const refusal = (what) => ({ error: `Save refused: it would empty or cut 5 ${wha
 let events
 let onEvent
 beforeEach(() => {
+  holdCandidateDocs() // the demo path: the whole-file mirror routes
   events = []
   const target = new EventTarget()
   globalThis.window = target

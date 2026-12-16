@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { applyCandidateImport, candidateStamps, CandidateError, healProjections, loadCandidate, previewCandidateImport, projectionPath, readDoc, resetCandidate, writeIntelligence, writeProfile } from '../../../scripts/candidate-store.js'
+import { candidateStamps, CandidateError, healProjections, loadCandidate, projectionPath, readDoc, resetCandidate, writeIntelligence, writeProfile } from '../../../scripts/candidate-store.js'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
 import { tempDir } from './helpers.js'
@@ -145,73 +145,6 @@ describe('the JSON files are a derived projection', () => {
     await writeProfile(root, { doc: profile(), baseRev: 0 }, { now })
     await writeProfile(root, { doc: profile({ targetRoles: ['e'] }), baseRev: 1 }, { now })
     expect(fs.readdirSync(path.join(root, 'data/backups/auto/candidate-profile.json')).length).toBe(1)
-  })
-})
-
-describe('the one-time import of a browser pair', () => {
-  const pair = { profile: profile({ targetRoles: ['browser'] }), intelligence: intelligence({ scoringWeights: { skills: 9 } }) }
-
-  it('the preview writes nothing; an empty server takes the pair whole, verified, with the intelligence built for the stored profile', async () => {
-    const root = makeRoot()
-    const preview = previewCandidateImport(root, pair)
-    expect(preview.counts).toEqual({ profile: 'add', intelligence: 'add', conflict: 0 })
-    expect(loadCandidate(root).profile.exists).toBe(false)
-    const done = await applyCandidateImport(root, { ...pair, confirm: true, previewSha: preview.previewSha }, { now })
-    expect(done).toMatchObject({ verified: true, written: 2 })
-    expect(loadCandidate(root)).toMatchObject({ profile: { rev: 1 }, intelligence: { rev: 1, profileRev: 1, stale: false } })
-    // repeated: nothing to do
-    const p2 = previewCandidateImport(root, pair)
-    expect(p2.counts).toEqual({ profile: 'same', intelligence: 'same', conflict: 0 })
-    expect(await applyCandidateImport(root, { ...pair, confirm: true, previewSha: p2.previewSha }, { now })).toMatchObject({ written: 0, verified: true })
-  })
-
-  it('a copy that differs only by the save stamp is the same; a real difference is a conflict that needs a choice and never replaces the server silently', async () => {
-    const root = makeRoot()
-    await writeProfile(root, { doc: pair.profile, baseRev: 0 }, { now })
-    await writeIntelligence(root, { doc: pair.intelligence, baseRev: 0, profileRev: 1 }, { now })
-    const stamped = { ...pair, profile: { ...pair.profile, meta: { ...pair.profile.meta, updatedAt: '2030-01-01T00:00:00Z' } } }
-    expect(previewCandidateImport(root, stamped).counts.conflict).toBe(0)
-    const other = { profile: profile({ targetRoles: ['older browser'] }), intelligence: intelligence({ scoringWeights: { skills: 1 } }) }
-    const preview = previewCandidateImport(root, other)
-    expect(preview.counts).toMatchObject({ profile: 'differs', intelligence: 'differs', conflict: 1 })
-    await rejects(() => applyCandidateImport(root, { ...other, confirm: true, previewSha: preview.previewSha }, { now }), 409, 'needs_resolution')
-    const kept = await applyCandidateImport(root, { ...other, confirm: true, previewSha: preview.previewSha, resolution: 'server' }, { now })
-    expect(kept).toMatchObject({ written: 0, resolved: 'server', verified: true })
-    expect(readDoc(root, 'profile').basicProfile.targetRoles).toEqual(['browser'])
-    expect(readDoc(root, 'intelligence').scoringWeights).toEqual({ skills: 9 }) // the older browser's intelligence was not paired with anything
-    const taken = await applyCandidateImport(root, { ...other, confirm: true, previewSha: preview.previewSha, resolution: 'browser' }, { now })
-    expect(taken).toMatchObject({ resolved: 'browser', verified: true })
-    expect(readDoc(root, 'profile').basicProfile.targetRoles).toEqual(['older browser'])
-    expect(readDoc(root, 'intelligence').scoringWeights).toEqual({ skills: 1 }) // the pair moved together
-    expect(loadCandidate(root).intelligence.profileRev).toBe(loadCandidate(root).profile.rev)
-  })
-
-  it('refuses an apply whose preview is out of date, and an intelligence without a profile is not a unit', async () => {
-    const root = makeRoot()
-    const preview = previewCandidateImport(root, pair)
-    await writeProfile(root, { doc: profile(), baseRev: 0 }, { now }) // the server moved after the preview
-    await rejects(() => applyCandidateImport(root, { ...pair, confirm: true, previewSha: preview.previewSha }, { now }), 409, 'stale_preview')
-    const lone = previewCandidateImport(root, { intelligence: intelligence() })
-    expect(lone.invalid).toBe(1)
-    expect(lone.counts.intelligence).toBe('none')
-  })
-
-  it('a browser flagged stale brings the intelligence in as stale', async () => {
-    const root = makeRoot()
-    const preview = previewCandidateImport(root, { ...pair, intelligenceStale: true })
-    await applyCandidateImport(root, { ...pair, intelligenceStale: true, confirm: true, previewSha: preview.previewSha }, { now })
-    expect(loadCandidate(root).intelligence.stale).toBe(true)
-  })
-
-  it('answers carry counts and revisions only, never a document', async () => {
-    const root = makeRoot()
-    const preview = previewCandidateImport(root, pair)
-    const done = await applyCandidateImport(root, { ...pair, confirm: true, previewSha: preview.previewSha }, { now })
-    for (const answer of [preview, done]) {
-      const text = JSON.stringify(answer)
-      expect(text).not.toContain('Test Person')
-      expect(text).not.toContain('browser')
-    }
   })
 })
 

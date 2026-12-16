@@ -2,16 +2,13 @@
  * The candidate's profile and the intelligence built from it, on the server (TD-02, owner brief 2026-12-16: the server is the single master, the browser keeps nothing of its own).
  *
  * One table, `candidate_docs`, two rows: `profile` and `intelligence`, each with its own revision. The two are ONE VERSIONED UNIT: the intelligence row records `profile_rev`, the
- * profile revision it was built for. A write never goes backward there, and the one-time browser import takes a pair or neither (the owner's choice is for the unit, never per
- * document, so a newer profile from one browser is never paired with an older intelligence from another).
+ * profile revision it was built for. A write never goes backward there. (The one-time import of a browser's own copy existed from the `profile-server-ready` tag and is gone in the cleanup tag.)
  *
  *   GET  /api/candidate                  { enabled, profile: { rev, doc }, intelligence: { rev, profileRev, stale, doc } }   (`?profile=<rev>&intelligence=<rev>`: a document the caller holds is not sent again)
  *   PUT  /api/candidate/profile          { doc, baseRev, markIntelligenceStale? }   compare-and-set: 409 `stale` (with the current rev) when `baseRev` is not the stored one
  *   PUT  /api/candidate/intelligence     { doc, baseRev, profileRev }              the same, and `profileRev` is the profile revision the document was built for
- *   POST /api/candidate/import/preview   { profile, intelligence, intelligenceStale? }   counts only; writes nothing
- *   POST /api/candidate/import           { profile, intelligence, confirm: true, previewSha, resolution: 'server' | 'browser' }   the one-time move of a browser's pair
  *
- * Off (`storage.json` "candidate_data": "json", the default) the routes answer `enabled: false` / 409 `not_enabled` and the browser stays the master, as before.
+ * Off (`storage.json` "candidate_data": "json", the default) the routes answer `enabled: false` / 409 `not_enabled`; the page then holds the documents in memory only.
  * On: the JSON files `data/profile/candidate-profile.json` and `data/intelligence/candidate-intelligence.json` are a DERIVED PROJECTION: written here after each commit (and healed at
  * start and on every read) for the Python readers, the redaction and the backups that still read files. Nothing but this module writes them (tests/js/candidateStore.test.js).
  * Answers carry counts, revisions and ids; only GET returns the documents, to the owner's own browser. This module is NOT imported by any AI payload builder (tests/js/candidatePrivacy.test.js).
@@ -41,9 +38,12 @@ const MAX_DOC_BYTES = 20 * 1024 * 1024
 const dataDirOf = (root) => `${root}/data`
 export const candidateEnabled = (root) => storageBackend(dataDirOf(root), 'candidate_data') === 'sqlite'
 /**
- * For the LEGACY paths that still take the browser's copy (the two whole-file saves, the copies on a discovery / tailor / Re-scrape request): false when the flag cannot be read.
- * Those paths end with the cleanup tag; a store that cannot say which is master is refused loudly everywhere else.
+ * The browser's own copy of the profile or the intelligence is taken by the server in DEMO MODE only (the demo mirrors its example profile through the whole-file routes and the run
+ * requests). Everywhere else those paths are closed, whatever the flag says: with the flag off the page holds nothing it may send, and a flag that cannot be read must not open them.
  */
+export const demoModeOn = () => ['1', 'true'].includes((process.env.DEMO_MODE ?? '').toLowerCase())
+
+/** False when the flag cannot be read (for start-up healing only; never used to open a write path). */
 export function candidateEnabledOrFalse(root) {
   try { return candidateEnabled(root) } catch { return false }
 }
@@ -275,102 +275,6 @@ export function resetCandidate(root, { now = () => new Date() } = {}) {
   })
 }
 
-// --- the one-time import of a browser's pair ----------------------------------------------------------
-
-/** What a browser sends: a profile and, optionally, the intelligence built from it. Without a profile there is nothing to move (an intelligence alone has no unit). */
-function sanitizePair(body) {
-  const profile = body?.profile
-  const intelligence = body?.intelligence
-  let invalid = 0
-  let p = null
-  let i = null
-  if (profile !== undefined && profile !== null) { if (isObject(profile)) p = profileForStore(profile, { stamp: false }); else invalid += 1 }
-  if (intelligence !== undefined && intelligence !== null) { if (isObject(intelligence)) i = intelligenceForStore(intelligence); else invalid += 1 }
-  if (i && !p) { i = null; invalid += 1 }
-  return { profile: p, intelligence: i, invalid }
-}
-
-function planPair(pair, rows) {
-  const state = (domain, doc) => {
-    if (!doc) return 'none'
-    const row = rows[domain]
-    if (!row || row.body === 'null') return 'add'
-    const stored = JSON.parse(row.body)
-    return (domain === 'profile' ? sameProfile(stored, doc) : canonicalJson(stored) === canonicalJson(doc)) ? 'same' : 'differs'
-  }
-  const profile = state('profile', pair.profile)
-  const intelligence = state('intelligence', pair.intelligence)
-  const conflict = profile === 'differs' || intelligence === 'differs'
-  // The unit: a browser pair is taken whole or not at all. A profile that is the server's own and an intelligence the server lacks is added; any difference is the owner's choice.
-  return { profile, intelligence, conflict, counts: { profile, intelligence, conflict: conflict ? 1 : 0 } }
-}
-
-const previewShaOf = (pair, rows, stale) => sha256(canonicalJson({ pair: { profile: pair.profile, intelligence: pair.intelligence }, stale: stale === true, server: Object.fromEntries(DOMAINS.map((d) => [d, rows[d] ? [rows[d].rev, rows[d].sha256] : null])) }))
-
-export function previewCandidateImport(root, body) {
-  requireEnabled(root)
-  const pair = sanitizePair(body)
-  const rows = rowsOf(openStoreDb(dataDirOf(root)))
-  const plan = planPair(pair, rows)
-  const newer = (domain) => {
-    const mine = domain === 'profile' ? pair.profile?.meta?.updatedAt : pair.intelligence?.meta?.generatedAt
-    const theirs = rows[domain] && rows[domain].body !== 'null' ? (domain === 'profile' ? JSON.parse(rows[domain].body).meta?.updatedAt : JSON.parse(rows[domain].body).meta?.generatedAt) : null
-    return typeof mine === 'string' && typeof theirs === 'string' ? (mine > theirs ? 'browser' : mine < theirs ? 'server' : 'same') : 'unknown'
-  }
-  return { status: 200, dryRun: true, previewSha: previewShaOf(pair, rows, body?.intelligenceStale), invalid: pair.invalid, counts: plan.counts, newer: plan.conflict ? { profile: newer('profile'), ...(pair.intelligence ? { intelligence: newer('intelligence') } : {}) } : null }
-}
-
-export function applyCandidateImport(root, body, { now = () => new Date() } = {}) {
-  requireEnabled(root)
-  if (body?.confirm !== true) throw new CandidateError(409, 'The import needs { "confirm": true }')
-  const pair = sanitizePair(body)
-  const stale = body.intelligenceStale === true
-  const result = write(root, (db) => {
-    const rows = rowsOf(db)
-    if (body.previewSha !== previewShaOf(pair, rows, body.intelligenceStale)) throw new CandidateError(409, 'previewSha does not match the browser data and the current server data; run the preview again', { code: 'stale_preview' })
-    const plan = planPair(pair, rows)
-    if (plan.conflict && body.resolution !== 'server' && body.resolution !== 'browser') throw new CandidateError(409, 'the browser and the server differ: choose "server" (keep the server\'s, the default) or "browser"', { code: 'needs_resolution' })
-    const takeBrowser = plan.conflict ? body.resolution === 'browser' : true
-    const at = now().toISOString()
-    const text = {}
-    let written = 0
-    let profileWritten = false
-    if (takeBrowser && pair.profile && plan.profile !== 'same') {
-      const body1 = textOf(pair.profile)
-      putRow(db, 'profile', { body: body1, rev: (rows.profile ? rows.profile.rev : 0) + 1, at })
-      text.profile = body1
-      profileWritten = true
-      written += 1
-    }
-    if (takeBrowser && pair.intelligence && (plan.intelligence !== 'same' || profileWritten)) {
-      // The pair is one unit: the intelligence is now built for the profile just stored.
-      const row = rows.intelligence
-      const profileRev = getRow(db, 'profile')?.rev ?? 0
-      const body2 = textOf(pair.intelligence)
-      if (!(row && row.sha256 === sha256(body2) && row.profile_rev === profileRev && row.stale === (stale ? 1 : 0))) {
-        putRow(db, 'intelligence', { body: body2, rev: (row ? row.rev : 0) + 1, profileRev, stale: stale ? 1 : 0, at })
-        text.intelligence = body2
-        written += 1
-      }
-    } else if (profileWritten && rows.intelligence && rows.intelligence.body !== 'null') {
-      // The browser's profile replaced the server's and the browser has no intelligence of its own: the server's was built for another profile.
-      db.prepare('UPDATE candidate_docs SET stale = 1 WHERE domain = ?').run('intelligence')
-    }
-    // Verify by reading back: every document the browser had is on the server as the browser had it, or the owner kept the server's.
-    const after = rowsOf(db)
-    const same = (domain, doc) => !doc || (after[domain] && after[domain].body !== 'null' && (domain === 'profile' ? sameProfile(JSON.parse(after[domain].body), doc) : canonicalJson(JSON.parse(after[domain].body)) === canonicalJson(doc)))
-    const keptServer = plan.conflict && !takeBrowser
-    const verified = pair.invalid === 0 && (keptServer || (same('profile', pair.profile) && same('intelligence', pair.intelligence)))
-    return { status: 200, dryRun: false, changed: written > 0, written, invalid: pair.invalid, counts: plan.counts, resolved: plan.conflict ? body.resolution : null, verified, text }
-  })
-  return result.then((r) => {
-    for (const domain of DOMAINS) if (r.text[domain]) afterCommit(root, domain, r.text[domain])
-    delete r.text
-    return r
-  })
-}
-// (The loss guard of a normal save does not apply to the import: the owner chose in the dialog which side to keep.)
-
 // --- routes ------------------------------------------------------------------------------------------
 
 function sendJson(res, status, data) {
@@ -389,8 +293,6 @@ async function readBody(req, res) {
 const WRITES = {
   'PUT /api/candidate/profile': writeProfile,
   'PUT /api/candidate/intelligence': writeIntelligence,
-  'POST /api/candidate/import/preview': previewCandidateImport,
-  'POST /api/candidate/import': applyCandidateImport,
 }
 
 /** Handle a request under /api/candidate. Returns false for any other URL. */
@@ -398,7 +300,7 @@ export async function handleCandidateRequest(req, res, url, { root, now, demoMod
   if (url !== '/api/candidate' && !url.startsWith('/api/candidate/')) return false
   try {
     if (demoMode()) { // the demo has its own profile in the page: the server holds none for it
-      if (req.method === 'GET' && url === '/api/candidate') sendJson(res, 200, { ok: true, enabled: false })
+      if (req.method === 'GET' && url === '/api/candidate') sendJson(res, 200, { ok: true, enabled: false, demo: true })
       else sendJson(res, 409, { error: 'The demo does not use the server profile.', code: 'not_enabled' })
       return true
     }

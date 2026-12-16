@@ -4,7 +4,7 @@ import './index.css'
 import App from './App.jsx'
 import { probeApiAvailability } from './utils/apiAvailability.js'
 import { flushOnPageHide, hydrateCandidate } from './modules/candidate/candidateClient.js'
-import './modules/candidate/legacyBrowserCopy.js'
+import { scrubLegacyCandidateKeys } from './modules/candidate/legacyScrub.js'
 
 probeApiAvailability()
 
@@ -15,6 +15,7 @@ const firstRead = Promise.race([hydrateCandidate(), new Promise((resolve) => set
 window.addEventListener('pagehide', flushOnPageHide)
 
 firstRead.finally(() => {
+  scrubLegacyCandidateKeys()
   createRoot(document.getElementById('root')).render(
     <StrictMode>
       <App />

@@ -6,9 +6,7 @@ import { normalizeSalaryTargets } from './salary'
 import { joinAnswerList, repairCommaAnswer } from './answerList'
 import { ensureCvLibrary } from './cvLibrary'
 import { normalizeRoleFamily } from './roleFamily'
-import { candidateActive, getProfileDoc, writeProfileDoc } from '../modules/candidate/candidateClient.js'
-
-export const STORAGE_KEY = 'job-dashboard-candidate-profile'
+import { clearCandidateMemory, getProfileDoc, writeProfileDoc } from '../modules/candidate/candidateClient.js'
 
 export const QUESTIONNAIRE_VERSION = '17'
 
@@ -158,22 +156,10 @@ export function normalizeProfile(stored) {
 const normalized = new WeakMap() // server document -> its normalized profile (the same object until the document changes)
 
 export function loadProfile() {
-  if (candidateActive()) {
-    const doc = getProfileDoc()
-    if (!doc) return getDefaultProfile()
-    if (!normalized.has(doc)) normalized.set(doc, normalizeProfile(doc))
-    return normalized.get(doc)
-  }
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return getDefaultProfile()
-    const stored = JSON.parse(raw)
-    const withCompletion = normalizeProfile(stored)
-    if ((withCompletion.meta?.onboardingComplete && !stored.meta?.onboardingComplete) || !Array.isArray(stored.cvLibrary)) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(withCompletion)) // the legacy browser master repairs itself in place; the server path never writes while reading
-    }
-    return withCompletion
-  } catch { return getDefaultProfile() }
+  const doc = getProfileDoc()
+  if (!doc) return getDefaultProfile()
+  if (!normalized.has(doc)) normalized.set(doc, normalizeProfile(doc))
+  return normalized.get(doc)
 }
 
 export function saveProfile(profile) {
@@ -185,25 +171,17 @@ export function saveProfile(profile) {
       questionnaireVersion: QUESTIONNAIRE_VERSION,
     },
   }
-  if (candidateActive()) { // the server is the master: memory now, the server after a short pause (a failed write is a notice with Retry)
-    void writeProfileDoc(updated)
-    return updated
-  }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+  void writeProfileDoc(updated) // memory now, the server after a short pause (a failed write is a notice with Retry)
   return updated
 }
 
 /** Write a profile back exactly as it was (saveProfile would stamp a new updatedAt). */
 export function restoreProfile(snapshot) {
-  if (candidateActive()) {
-    void writeProfileDoc(snapshot)
-    return snapshot
-  }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
+  void writeProfileDoc(snapshot)
   return snapshot
 }
 
-/** Legacy browser master only: with the server master there is nothing here to clear (the server's reset route clears it, and the page then reads the server again). */
+/** Empties this page's copy when the server is not the master (the demo); with the server master its reset route clears the server and the page reads it again. */
 export function clearProfile() {
-  if (!candidateActive()) localStorage.removeItem(STORAGE_KEY)
+  clearCandidateMemory()
 }

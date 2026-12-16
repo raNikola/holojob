@@ -2,13 +2,14 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ResetProfilePanel from '../../src/components/settings/ResetProfilePanel'
-import { INTELLIGENCE_STORAGE_KEY } from '../../src/modules/intelligence/intelligenceExport'
+import { loadIntelligence } from '../../src/modules/intelligence/intelligenceExport'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient'
 import { VIEWS, loadInitialView } from '../../src/modules/appNavigation'
 import {
   RESET_KEEPS, RESET_REMOVES, buildProfileBackup, canRunReset, isResetConfirmed, requestProfileReset, setResetNotice, takeResetNotice,
 } from '../../src/modules/profile/profileReset'
 import { findSection } from '../../src/modules/settings/settingsRegistry'
-import { STORAGE_KEY, getDefaultProfile, loadProfile } from '../../src/utils/storage'
+import { getDefaultProfile, loadProfile } from '../../src/utils/storage'
 
 vi.mock('../../src/context/ProfileContext', () => ({
   useProfile: () => ({ profile: getDefaultProfile(), resetProfile: () => {} }),
@@ -39,8 +40,7 @@ const okResponse = (body = { ok: true, backup: 'data/profile.bak-20261101-090507
 
 beforeEach(() => {
   store = new Map(Object.entries(KEPT))
-  store.set(STORAGE_KEY, JSON.stringify(oldProfile()))
-  store.set(INTELLIGENCE_STORAGE_KEY, JSON.stringify({ meta: {}, scoringWeights: { roleMatch: 40 } }))
+  holdCandidateDocs(oldProfile(), { meta: {}, scoringWeights: { roleMatch: 40 } })
   vi.stubGlobal('localStorage', {
     getItem: (k) => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, String(v)),
@@ -66,7 +66,7 @@ describe('confirmation', () => {
     const result = await requestProfileReset('reset', { fetchImpl })
     expect(result.ok).toBe(false)
     expect(fetchImpl).not.toHaveBeenCalled()
-    expect(store.has(STORAGE_KEY)).toBe(true)
+    expect(loadProfile().basicProfile.fullName).toBe('Jane Sample')
   })
 
   it('registers the section in the Danger zone and renders it with the dialog closed', () => {
@@ -91,11 +91,11 @@ describe('what is removed and kept', () => {
     expect(keeps).toMatch(/Findings store/)
   })
 
-  it('removes only the two profile keys and leaves jobs, AI and layout keys untouched', async () => {
+  it('empties the page copy of the two documents and leaves jobs, AI and layout keys untouched', async () => {
     const result = await requestProfileReset('RESET', { fetchImpl: async () => okResponse() })
     expect(result).toEqual({ ok: true, backup: 'data/profile.bak-20261101-090507' })
-    expect(store.has(STORAGE_KEY)).toBe(false)
-    expect(store.has(INTELLIGENCE_STORAGE_KEY)).toBe(false)
+    expect(loadProfile().basicProfile.fullName).toBe('')
+    expect(loadIntelligence()).toBeNull()
     for (const [key, value] of Object.entries(KEPT)) expect(store.get(key), key).toBe(value)
   })
 
@@ -115,8 +115,8 @@ describe('failure keeps the profile', () => {
   ])('%s', async (_name, fetchImpl, text) => {
     const result = await requestProfileReset('RESET', { fetchImpl })
     expect(result).toEqual({ ok: false, error: text })
-    expect(JSON.parse(store.get(STORAGE_KEY)).basicProfile.fullName).toBe('Jane Sample')
-    expect(store.has(INTELLIGENCE_STORAGE_KEY)).toBe(true)
+    expect(loadProfile().basicProfile.fullName).toBe('Jane Sample')
+    expect(loadIntelligence()).not.toBeNull()
   })
 
   it('never shows text from the response', async () => {

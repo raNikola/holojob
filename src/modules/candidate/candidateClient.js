@@ -1,8 +1,9 @@
 /**
  * The browser's side of the profile and the intelligence (TD-02, owner brief 2026-12-16; the master is scripts/candidate-store.js).
  *
- * Off (the server answers `enabled: false`: the default until the owner's cutover): nothing here does anything and the browser holds both documents as before (utils/storage.js,
- * intelligenceExport.js legacy paths).
+ * The browser keeps NO copy of either document (cleanup step, owner brief 2026-12-16): clearing all browser storage loses nothing and a page that cannot reach the server shows none.
+ * Off (the server answers `enabled: false`): in the demo the page holds its own example profile in memory (re-loaded at every open); otherwise the owner has not run the cutover yet
+ * and the app shows a blocking screen (CandidateGate) instead of an empty profile: nothing is shown, changed or sent.
  * On: the server is the only master. The documents live in MEMORY (read synchronously by `loadProfile` / `loadIntelligence`, so the ~30 screens that read them are unchanged) and a write
  * goes to the server only, with the revision this tab saw (compare-and-set), one in flight per document, the last edit winning, never queued past the page. The browser keeps no write
  * of its own and no queue. A write that does not reach the server is a notice with a manual Retry; what was typed stays in memory. A 409 is NEVER resent by itself: it becomes a
@@ -16,7 +17,7 @@ const SAVE_DELAY_MS = 300
 const DOMAINS = ['profile', 'intelligence']
 
 const empty = (domain) => ({ rev: 0, doc: null, ...(domain === 'intelligence' ? { profileRev: null, stale: false } : {}) })
-const IDLE = { enabled: false, known: false, reachable: true, profile: empty('profile'), intelligence: empty('intelligence'), failed: {}, saving: {} }
+const IDLE = { enabled: false, demo: false, known: false, reachable: true, profile: empty('profile'), intelligence: empty('intelligence'), failed: {}, saving: {} }
 let state = IDLE
 const listeners = new Set()
 const externalListeners = new Set()
@@ -26,9 +27,6 @@ const pending = {} // domain -> { doc, builtFor }: the latest typed document not
 const flights = {} // domain -> the promise of the write in flight
 const waiters = { profile: [], intelligence: [] } // callers waiting for the next flush of a domain to settle
 
-// A disposable read cache of the documents the server took (src/modules/candidate/legacyBrowserCopy.js): written AFTER the server did, read only when the server cannot be reached at page load.
-let cacheHooks = { write: () => {}, load: () => null }
-export const setCandidateCacheHooks = (hooks) => { cacheHooks = { ...cacheHooks, ...hooks } }
 let staleMarkNext = false // an import changed the profile under the intelligence: the next profile write says so (the server keeps the flag)
 export const markIntelligenceStaleOnNextWrite = () => { if (pending.profile) pending.profile.markStale = true; else staleMarkNext = true }
 
@@ -40,6 +38,10 @@ export const candidateActive = () => state.enabled === true
 /** The server's answer is still wanted: it holds the documents, or this page could not ask at load (then the next look may find the flag on). */
 export const candidateNeedsRead = () => state.enabled === true || state.known === false
 export const candidateWritable = () => state.enabled === true && state.reachable === true
+/** The demo holds its own profile in the page; everywhere else the server holds it. */
+export const candidateIsDemo = () => state.demo === true
+/** Why the page cannot show or change the profile, or null when it can: the server was never reached, or the owner has not switched the server store on. */
+export const candidateBlock = () => (state.known === false ? 'unreachable' : (!state.enabled && !state.demo ? 'not_enabled' : null))
 export function subscribeCandidate(listener) { listeners.add(listener); return () => listeners.delete(listener) }
 /** Called when a document was replaced by the server's copy (another browser's write, a conflict resolved with "keep the server's"), not by this tab's own write. */
 export function onCandidateExternal(listener) { externalListeners.add(listener); return () => externalListeners.delete(listener) }
@@ -69,7 +71,7 @@ async function request(method, url, body) {
 const hasUnsent = (domain) => domain in pending || domain in flights || domain in state.failed
 
 function adopt(answer, { only = DOMAINS } = {}) {
-  const next = { ...state, enabled: answer.enabled === true, known: true, reachable: true }
+  const next = { ...state, enabled: answer.enabled === true, demo: answer.demo === true, known: true, reachable: true }
   const replaced = []
   for (const domain of only) {
     const a = answer[domain]
@@ -77,7 +79,6 @@ function adopt(answer, { only = DOMAINS } = {}) {
     if (hasUnsent(domain)) continue // what was typed here is not replaced under the owner's hands
     next[domain] = { rev: a.rev, doc: a.doc ?? null, ...(domain === 'intelligence' ? { profileRev: a.profileRev ?? null, stale: a.stale === true } : {}) }
     replaced.push(domain)
-    cacheHooks.write(domain, a.doc ?? null)
   }
   publish(next)
   return replaced
@@ -85,24 +86,19 @@ function adopt(answer, { only = DOMAINS } = {}) {
 
 /** The first read (before the page renders) and the refresh of a domain whose revision moved. Resolves to the state; never throws. */
 export async function hydrateCandidate({ domains = DOMAINS } = {}) {
-  const wasKnown = state.known
   const wasReachable = state.reachable
   try {
     const known = Object.fromEntries(domains.filter((d) => state.enabled && state[d].doc !== null).map((d) => [d, state[d].rev]))
     const query = Object.entries(known).map(([d, rev]) => `${d}=${rev}`).join('&')
     const answer = await request('GET', `/api/candidate${query ? `?${query}` : ''}`)
     const replaced = adopt(answer, { only: domains })
-    if (wasKnown && replaced.length) externalListeners.forEach((l) => l(replaced))
+    if (replaced.length) externalListeners.forEach((l) => l(replaced)) // before the first render nobody listens; after a late first answer the profile state replaces its default
   } catch {
-    if (!state.known) {
-      const cached = cacheHooks.load() // a browser whose copy the server verified shows it, read-only, while the server is away
-      if (cached) { publish({ ...state, enabled: true, known: true, reachable: false, profile: { rev: 0, doc: cached.profile }, intelligence: { ...empty('intelligence'), doc: cached.intelligence } }); notify({ kind: 'read_only' }); return state }
-    }
     publish({ ...state, reachable: false })
-    if (state.enabled && wasReachable) notify({ kind: 'read_only' })
+    if (wasReachable && state.known) notify({ kind: 'read_only' })
     return state
   }
-  if (state.enabled && !wasReachable) notify({ kind: 'back' })
+  if (!wasReachable) notify({ kind: 'back' })
   return state
 }
 
@@ -120,7 +116,6 @@ async function sendOnce(domain, { doc, builtFor, markStale }, { baseRevOverride 
     const next = { ...state, failed, reachable: true, saving: { ...state.saving, [domain]: false } }
     next[domain] = { ...state[domain], rev: answer.rev, ...(domain === 'intelligence' ? { profileRev: answer.profileRev, stale: answer.stale === true } : {}) }
     publish(next)
-    cacheHooks.write(domain, doc)
     return { ok: true }
   } catch (e) {
     const saving = { ...state.saving, [domain]: false }
@@ -177,8 +172,11 @@ function schedule(domain) {
 }
 
 function write(domain, doc, builtFor) {
-  if (!candidateActive()) return Promise.resolve({ ok: true, skipped: true })
   const holds = domain === 'intelligence' ? { ...state.intelligence, doc } : { ...state.profile, doc }
+  if (state.demo && state.known) { // the demo has its own profile in this page; nothing is stored and nothing is sent
+    publish({ ...state, [domain]: holds })
+    return Promise.resolve({ ok: true, skipped: true })
+  }
   if (!candidateWritable()) { // refused at once with the server away: the cached view stays
     notify({ kind: 'read_only' })
     return Promise.resolve({ ok: false, reason: 'read_only' })
@@ -201,7 +199,7 @@ export const writeIntelligenceDoc = (doc, { builtFor = 'current' } = {}) => writ
 /** Sends what is waiting now and resolves to { ok } (a screen that says "saved" waits for it). */
 export async function flushCandidate() {
   for (const d of DOMAINS) { clearTimeout(timers[d]); await flush(d) }
-  return { ok: Object.keys(state.failed).length === 0 }
+  return { ok: Object.keys(state.failed).length === 0 && (state.demo || candidateWritable()) }
 }
 
 /** Page hide: whatever waits is sent once, without waiting for the pause (keepalive; no retry, no queue: a failure here is the notice at the next open). */
@@ -271,11 +269,13 @@ export async function resolveCandidateConflict(domain, choice) {
 /** What was typed and not saved, for a notice (memory only). */
 export const unsavedDomains = () => Object.keys(state.failed)
 
-// --- the browser's one-time move (legacy copy -> server), see modules/candidate/legacyBrowserCopy.js -------------
+/** Nothing is held in this browser: with the server not switched on (demo) this empties the page's copy; with the server master the server's reset route does it. */
+export function clearCandidateMemory() {
+  if (candidateActive()) return
+  publish({ ...state, profile: empty('profile'), intelligence: empty('intelligence') })
+}
 
-export const previewCandidateImport = (copy) => request('POST', '/api/candidate/import/preview', copy)
-export async function runCandidateImport(copy, previewSha, resolution) {
-  const result = await request('POST', '/api/candidate/import', { ...copy, confirm: true, previewSha, ...(resolution ? { resolution } : {}) })
-  await hydrateCandidate()
-  return result
+/** This page's own documents with no server master (the demo bootstrap, and the unit tests of the screens that read the profile). Never persisted. */
+export function holdCandidateDocs(profile = null, intelligence = null) {
+  publish({ ...IDLE, known: true, demo: true, profile: { rev: 0, doc: profile }, intelligence: { ...empty('intelligence'), doc: intelligence } })
 }

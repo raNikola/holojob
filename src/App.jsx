@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ProfileProvider, useProfile } from './context/ProfileContext'
 import { JobsProvider } from './context/JobsHolder'
 import { ToastProvider } from './context/ToastContext'
+import CandidateGate from './components/candidate/CandidateGate'
 import DemoBootstrapGate, { useDemoBootstrapContext } from './components/demo/DemoBootstrapGate'
 import AppShell from './components/layout/AppShell'
 import OnboardingWizard from './components/onboarding/OnboardingWizard'
@@ -216,6 +217,7 @@ function AppRoutes() {
   }
   return (
     <ProfileProvider>
+      <CandidateGate>
         <div className="min-h-screen bg-[var(--color-surface)]">
           <DemoBootstrapGate>
             <JobTextGate>
@@ -225,6 +227,7 @@ function AppRoutes() {
             </JobTextGate>
           </DemoBootstrapGate>
         </div>
+      </CandidateGate>
     </ProfileProvider>
   )
 }
