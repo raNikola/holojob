@@ -1,6 +1,7 @@
 import Card from '../ui/Card'
 import ApplicationMigrationPanel from './ApplicationMigrationPanel'
 import JobStatePanel from './JobStatePanel'
+import OwnerDataPanel from './OwnerDataPanel'
 
 /**
  * Settings > Data & backups > Data migration: the two copies from this browser to the server that still exist while the job list lives in
@@ -13,6 +14,7 @@ export default function DataMigrationPanel() {
       <div className="space-y-4">
         <ApplicationMigrationPanel />
         <JobStatePanel />
+        <OwnerDataPanel />
       </div>
     </Card>
   )

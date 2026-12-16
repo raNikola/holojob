@@ -9,6 +9,7 @@
 import { JOBS_STORAGE_KEY, loadJobs, onJobsSaved, saveJobs } from './jobStorage.js'
 import { findDuplicateByUrl } from './manualJob.js'
 import { stripDisplayFields } from './allAds.js'
+import { OWNER_FIELDS, ownerDataActive, pickOwnerFields, setCacheWriter, writeOwnerFields } from './ownerDataClient.js'
 
 /** Never part of a patch: the id names the record, `updatedAt` is stamped here, and tracking lives in the application store. */
 const RESERVED = ['jobId', 'updatedAt', 'applicationTracking']
@@ -82,6 +83,8 @@ export function rereadJobs() {
   return true
 }
 
+setCacheWriter((write) => withPatching(write))
+
 function withPatching(write) {
   patching = true
   try {
@@ -119,7 +122,15 @@ export function patchJob(jobId, patch, { baseUpdatedAt } = {}) {
 
   const job = { ...current, ...fields, updatedAt: new Date().toISOString() }
   withPatching(() => saveJobs({ ...state, jobs: state.jobs.map((j) => (j.jobId === jobId ? job : j)) }))
+  sendOwnerFields(job, fields)
   return { ok: true, job, changed: true }
+}
+
+/** When the server holds the owner's per-ad data (TD-02), the owner fields of a change go to it, this one ad at a time; the stored list is then only their read cache. */
+function sendOwnerFields(job, fields) {
+  if (!ownerDataActive()) return
+  const owner = pickOwnerFields(fields)
+  if (Object.keys(owner).length) void writeOwnerFields(job, owner)
 }
 
 /** `patchJob` with the patch worked out from the copy the caller rendered (`base`) and the object it built (`next`). */
@@ -150,6 +161,7 @@ export function addJobIfAbsent(job) {
   const state = loadJobs()
   if (state.jobs.some((j) => j.jobId === job.jobId)) return false
   withPatching(() => saveJobs({ ...state, jobs: [...state.jobs, job] }))
+  sendOwnerFields(job, job)
   return true
 }
 
@@ -177,7 +189,32 @@ export function createJob(job) {
   const existing = findDuplicateByUrl(state.jobs, job.jobUrl) ?? state.jobs.find((j) => j.jobId === job.jobId)
   if (existing) return { ok: false, reason: 'duplicate', existing }
   withPatching(() => saveJobs({ ...state, jobs: [...state.jobs, job] }))
+  sendOwnerFields(job, job)
   return { ok: true, job }
+}
+
+/**
+ * What a screen that keeps its own list in state persists (the screens' save effect, the file import). Server owner data off: the whole list is saved as before.
+ * On (TD-02): never the whole list. Each ad the screen changed is written as a patch of its own (`patchJob`: the stored record is read at write time, the owner
+ * fields go to the server with the revision this tab saw), an ad the stored list lacks is added, and only the list-level fields (meta, filters, importedAt) are saved
+ * with the stored jobs. An ad the screen no longer holds is not removed here: removal is `removeJob`.
+ */
+export function saveScreenState(state) {
+  if (!ownerDataActive()) return saveJobs(state)
+  const stored = new Map(loadJobs().jobs.map((job) => [job.jobId, job]))
+  for (const job of state.jobs) {
+    const have = stored.get(job.jobId)
+    if (!have) addJobIfAbsent(job)
+    else {
+      const patch = diffPatch(have, job)
+      if (Object.keys(patch).length) patchJob(job.jobId, patch)
+    }
+  }
+  const latest = loadJobs()
+  if (!sameJson({ meta: latest.meta, filters: latest.filters, importedAt: latest.importedAt }, { meta: state.meta, filters: state.filters, importedAt: state.importedAt })) {
+    withPatching(() => saveJobs({ ...latest, meta: state.meta, filters: state.filters, importedAt: state.importedAt }))
+  }
+  return latest
 }
 
 /**
@@ -186,7 +223,13 @@ export function createJob(job) {
  */
 export function adoptStored(memoryJobs, storedJobs) {
   const stored = new Map(storedJobs.map((job) => [job.jobId, job]))
-  const merged = memoryJobs.map((job) => (stored.has(job.jobId) ? { ...job, ...stored.get(job.jobId) } : job))
+  const serverOwned = ownerDataActive() // the server holds the owner fields: one the stored record lacks was removed, the screen must not write it back
+  const merged = memoryJobs.map((job) => {
+    if (!stored.has(job.jobId)) return job
+    const next = { ...job, ...stored.get(job.jobId) }
+    if (serverOwned) for (const field of OWNER_FIELDS) if (!(field in stored.get(job.jobId))) delete next[field]
+    return next
+  })
   const known = new Set(memoryJobs.map((job) => job.jobId))
   return [...merged, ...storedJobs.filter((job) => !known.has(job.jobId))]
 }

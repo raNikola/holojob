@@ -124,9 +124,10 @@ describe('the one-time import of the browser copy', () => {
     await patchOwnerData(root, { key: K1, jobId: 'j1', patch: { notes: 'newer on the server' }, baseRev: null }, { now })
     const preview = previewOwnerImport(root, { rows: browser.slice(0, 2) })
     expect(preview.counts).toMatchObject({ toAdd: 1, conflicts: 1 })
-    expect(preview.conflicts).toEqual([{ jobId: 'j1', fields: ['notes', 'outreach'] }])
+    expect(preview.conflicts).toEqual([{ jobId: 'j1', fields: ['notes'] }]) // the outreach the server lacks is added, not contested
     const first = await applyOwnerImport(root, { rows: browser.slice(0, 2), confirm: true, previewSha: preview.previewSha }, { now })
-    expect(first).toMatchObject({ verified: false, unresolvedConflicts: 1, written: 1 })
+    expect(first).toMatchObject({ verified: false, unresolvedConflicts: 1, written: 2 })
+    expect(loadOwnerData(root).rows[K1].outreach).toEqual({ sent: 1 }) // the field the server lacked
     expect(loadOwnerData(root).rows[K1].notes).toBe('newer on the server') // kept
     const kept = await applyOwnerImport(root, { rows: browser.slice(0, 2), confirm: true, previewSha: previewOwnerImport(root, { rows: browser.slice(0, 2) }).previewSha, resolutions: { [K1]: 'server' } }, { now })
     expect(kept).toMatchObject({ verified: true, resolved: { server: 1, browser: 0 } })

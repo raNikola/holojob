@@ -18,7 +18,8 @@ import ApplicationSettingsPanel from './ApplicationSettingsPanel'
 import Button from '../ui/Button'
 import { useProfile } from '../../context/ProfileContext'
 import { clearIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
-import { JOBS_STORAGE_KEY, importJobsFromFile, loadJobs, saveJobs } from '../../modules/jobs/jobStorage'
+import { JOBS_STORAGE_KEY, importJobsFromFile, loadJobs } from '../../modules/jobs/jobStorage'
+import { saveScreenState } from '../../modules/jobs/jobsStore'
 import { onListJobs } from '../../modules/jobs/jobFilters'
 import { loadDemoData } from '../../modules/demo/loadDemoData'
 import { downloadBackupZip, importBackupZip } from '../../modules/backup/backupClient'
@@ -107,7 +108,7 @@ export default function SettingsHome() {
     try {
       const json = JSON.parse(await file.text())
       const next = importJobsFromFile(json, loadJobs())
-      saveJobs(next)
+      saveScreenState(next)
       setStatus(`Imported ${onListJobs(next.jobs).length} jobs.`)
     } catch (e) {
       setImportError(e.message)

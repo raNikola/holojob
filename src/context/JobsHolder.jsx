@@ -10,7 +10,9 @@ import { probePipelineApi, runScoring } from '../modules/jobs/pipelineRunner'
 import { searchCountry } from '../utils/searchCountry'
 import { autoLoadJobs } from '../modules/jobs/autoLoadJobs'
 import { useJobsSync } from '../hooks/useJobs'
-import { importJobsFromFile, loadJobs, saveJobs, updateFilters } from '../modules/jobs/jobStorage'
+import { importJobsFromFile, loadJobs, updateFilters } from '../modules/jobs/jobStorage'
+import { saveScreenState } from '../modules/jobs/jobsStore'
+import { refreshOwnerData } from '../modules/jobs/ownerDataClient'
 import { useRescrapeRun } from '../modules/jobs/useRescrapeRun'
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn'
 import { cancelledText } from '../modules/jobs/rescrapeRun'
@@ -61,12 +63,13 @@ export function JobsProvider({ children }) {
   useEffect(() => { migrateLegacyDiscoveryOptions() }, [])
 
   useEffect(() => {
-    saveJobs(state)
+    saveScreenState(state)
   }, [state])
   useJobsSync(setState)
 
   useEffect(() => {
     let cancelled = false
+    void refreshOwnerData() // TD-02: when the server holds the owner's per-ad data, the stored list is refreshed from it (a no-op while the flag is off)
     const load = isServerListActive() && !demoMode ? refreshStoredRowsOnLoad(loadJobs()) : autoLoadJobs(loadJobs())
     load.then(({ state: next, source }) => {
       if (cancelled) return

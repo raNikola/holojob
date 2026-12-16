@@ -47,6 +47,8 @@ Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes a
 
 ### TD-02: the browser as a second master (L, High)
 
+**Status 2026-12-16:** the owner's per-ad data (notes, extra links, source, outreach, AI insights, tailored-files index) has a server master, built flag-gated and off (`SQLITE_MIGRATION_PLAN.md` section 32): per-ad compare-and-set routes, a verified import, the browser's whole-list save replaced by per-ad patches while the flag is on. Still open: status / Keep (job_state) and `applied_manually` / `applicationTracking` beside the application store, and the flag flip with the import (owner).
+
 **Status 2026-12-15:** unchanged. How it interacts with a server-owned database, and the open sequencing question, are described in `SQLITE_MIGRATION_PLAN.md` section 9 (not decided).
 
 - **What and where.** STEP5 server master is "not built" (`STEP5_SERVER_MASTER_PLAN.md` line 3). `saveJobs` is called from 8 files (22 references: `jobsStore.js`, `jobStorage.js`, `JobsHolder.jsx`, `SettingsHome.jsx`, `OutreachDashboard.jsx`, `ApplicationHome.jsx`, `jobTexts.js`); the whole list is saved from memory. `applied_manually` has 42 references in code beside the application store (`allAds.js:124`, `:216`). `applicationTracking` is read by about 25 `src/` modules and 17 tests (DECISIONS "Legacy cleanup": a stored format; removal "is its own migration, ROADMAP Phase 3"). 17 files use `localStorage`; the allowlist (`src/modules/browserStorage/allowlist.js`, 25 keys) is enforced by a test.

@@ -11,8 +11,8 @@ import ApplicationAIInsights from '../ai/ApplicationAIInsights'
 import { computeJobStats } from '../../modules/jobs/jobStats'
 import {
   loadJobs,
-  saveJobs,
 } from '../../modules/jobs/jobStorage'
+import { saveScreenState } from '../../modules/jobs/jobsStore'
 import { normalizeApplicationTracking } from '../../modules/jobs/applicationTracking'
 import ApplicationRecordsList from './ApplicationRecordsList'
 import { applicationOnlyJobs, overlayTracking, trackerStats } from '../../modules/applications/trackingView'
@@ -79,7 +79,7 @@ export default function ApplicationHome() {
   }, [])
 
   useEffect(() => {
-    saveJobs(state)
+    saveScreenState(state)
   }, [state])
   useJobsSync(setState)
 

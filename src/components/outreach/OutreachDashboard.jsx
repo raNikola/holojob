@@ -11,10 +11,10 @@ import JobDetailDrawer from '../jobs/JobDetailDrawer'
 import { useJobsSync } from '../../hooks/useJobs'
 import {
   loadJobs,
-  saveJobs,
   updateJobOutreach,
   updateJobRecord,
 } from '../../modules/jobs/jobStorage'
+import { saveScreenState } from '../../modules/jobs/jobsStore'
 import { applicationOnlyJobs, overlayTracking } from '../../modules/applications/trackingView'
 import { scheduleFollowUp } from '../../modules/applications/trackerController'
 import { useApplications } from '../../hooks/useApplications'
@@ -39,7 +39,7 @@ export default function OutreachDashboard() {
   }, [])
 
   useEffect(() => {
-    saveJobs(state)
+    saveScreenState(state)
   }, [state])
   useJobsSync(setState)
 

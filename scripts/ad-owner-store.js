@@ -176,15 +176,19 @@ function planImport(rows, server) {
   const add = []
   const same = []
   const conflicts = []
+  const addMissing = {} // key -> the fields the server row lacks
   for (const [key, { jobId, fields }] of rows) {
     const have = server[key]
     if (!have) { counts.toAdd += 1; add.push(key); continue }
-    const differing = Object.keys(fields).filter((name) => canonicalJson(have[name] ?? null) !== canonicalJson(fields[name]))
-    if (!differing.length) { counts.alreadyThere += 1; same.push(key); continue }
+    // A field the server row lacks is added; a field it holds with another value is a conflict (the server's stays unless the owner chooses the browser's).
+    const differing = Object.keys(fields).filter((name) => have[name] !== undefined && canonicalJson(have[name]) !== canonicalJson(fields[name]))
+    const missing = Object.keys(fields).filter((name) => have[name] === undefined)
+    if (missing.length) { addMissing[key] = missing; if (!differing.length) counts.toAdd += 1 }
+    if (!differing.length) { if (!missing.length) { counts.alreadyThere += 1; same.push(key) } continue }
     counts.conflicts += 1
     conflicts.push({ key, jobId, fields: differing })
   }
-  return { counts, add, same, conflicts }
+  return { counts, add, same, conflicts, addMissing }
 }
 
 const previewShaOf = (rows, server) => sha256(canonicalJson({ rows: Object.fromEntries(rows), server }))
@@ -209,11 +213,15 @@ export function applyOwnerImport(root, body, { now = () => new Date() } = {}) {
     const at = now().toISOString()
     let written = 0
     for (const key of plan.add) if (put(db, key, rows.get(key).jobId, rows.get(key).fields, at).changed) written += 1
+    for (const [key, names] of Object.entries(plan.addMissing)) {
+      if (put(db, key, server[key].jobId, Object.fromEntries(names.map((n) => [n, rows.get(key).fields[n]])), at).changed) written += 1
+    }
     const kept = []
     const chosen = []
     for (const { key } of plan.conflicts) {
       const choice = resolutions[key]
       if (choice === 'browser') {
+        // (the fields the server lacked were added above; this writes the contested ones too)
         // an explicit choice: the browser's fields over the server's, the server row's rev is the one the preview saw (the preview hash covers it)
         if (put(db, key, server[key].jobId, rows.get(key).fields, at).changed) written += 1
         chosen.push(key)
@@ -226,6 +234,7 @@ export function applyOwnerImport(root, body, { now = () => new Date() } = {}) {
     for (const [key, { fields }] of rows) {
       const row = after[key]
       const asBrowser = row && Object.keys(fields).every((name) => canonicalJson(row[name] ?? null) === canonicalJson(fields[name]))
+      // an ad the owner resolved with "server" counts as verified only once its missing fields are on the server too (written above)
       if (asBrowser || kept.includes(key)) verifiedAds += 1
       else unresolved.push(key)
     }
