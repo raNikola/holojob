@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """OWNER-RUN, READ ONLY, COUNTS ONLY: why did the Active list shrink?
 
-    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/measure_active_drop.py --snapshot /srv/holojob/data/db/cutover-20261216T153645005963Z.db
+    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/measure_active_drop.py --then 2026-12-16T15:36:45Z
+    (--snapshot data/db/snapshots/<group>-<time>.db adds the data comparison when a snapshot of that time still exists; snapshots live in data/db/snapshots/)
 
 Works out which ads are in Active, by the rules of `composeJobList` (src/modules/jobs/allAds.js), at three points:
 
@@ -184,12 +185,18 @@ def membership(data: dict, now: float, window_days: int | None) -> dict[str, str
     return verdict
 
 
-def show(title: str, verdict: dict[str, str]) -> None:
+def is_matched(scored: dict, job_id: str, cut: int) -> bool:
+    q, pct, _ = scored.get(job_id, (None, None, False))
+    return q == "matched" and isinstance(pct, int) and pct >= cut
+
+
+def show(title: str, verdict: dict[str, str], scored: dict, cut: int) -> None:
     counts = Counter(verdict.values())
-    print(f"\n{title}: {len(verdict):,} ads known, {counts.get('active', 0):,} in Active")
+    matched = Counter(v for j, v in verdict.items() if is_matched(scored, j, cut))
+    print(f"\n{title}: {len(verdict):,} ads known, {counts.get('active', 0):,} in Active ({matched.get('active', 0):,} matched at {cut}% or more)")
     for reason, n in sorted(counts.items(), key=lambda kv: (kv[0] != "active", -kv[1])):
         if reason != "active":
-            print(f"    out: {n:>8,}  {reason}")
+            print(f"    out: {n:>8,}  (matched: {matched.get(reason, 0):>4,})  {reason}")
 
 
 def moved(title: str, before: dict[str, str], after: dict[str, str], scored: dict, cut: int) -> None:
@@ -214,39 +221,46 @@ def snapshot_time(name: str) -> float | None:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--snapshot", type=Path, required=True)
+    p.add_argument("--snapshot", type=Path, help="a database snapshot (data/db/snapshots/<group>-<time>.db); optional: without a usable one only the clock is compared")
     p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data"))
     p.add_argument("--now", help="ISO time for 'now' (default: the clock)")
     p.add_argument("--then", help="ISO time of the snapshot (default: from its file name)")
     a = p.parse_args(argv)
-    if not a.snapshot.is_file():
-        print("refused: the snapshot file does not exist", file=sys.stderr)
-        return 2
     now = _time(a.now) if a.now else datetime.now(timezone.utc).timestamp()
-    then = _time(a.then) if a.then else snapshot_time(a.snapshot.name)
+    have_snapshot = a.snapshot is not None and a.snapshot.is_file()
+    if a.snapshot is not None and not have_snapshot:
+        print("note: that snapshot file does not exist (a later cutover removes the earlier one: only the last cutover snapshot is kept); comparing the clock only, on the current data")
+    then = _time(a.then) if a.then else (snapshot_time(a.snapshot.name) if a.snapshot is not None else None)
     if then is None:
-        print("refused: the snapshot time is not in its name; pass --then", file=sys.stderr)
+        print("refused: give the time to compare with: --then 2026-12-16T15:36:45Z (or a snapshot with the time in its name)", file=sys.stderr)
         return 2
     settings_file = a.data_dir / "ai" / "settings.json"
     settings = json.loads(settings_file.read_text(encoding="utf-8")) if settings_file.exists() else {}
     window = settings.get("activeWindowDays") if isinstance(settings.get("activeWindowDays"), int) and 1 <= settings["activeWindowDays"] <= 365 else None
     cut = settings.get("matchMainPercent") if isinstance(settings.get("matchMainPercent"), int) else 65
     print(f"Active period (Settings): {window} days; matched cut: {cut}%; snapshot taken {datetime.fromtimestamp(then, timezone.utc):%Y-%m-%d %H:%M} UTC, now {datetime.fromtimestamp(now, timezone.utc):%Y-%m-%d %H:%M} UTC ({(now - then) / 3600:.1f} h later)")
-    snap = load(a.snapshot)
     cur = load(a.data_dir / "db" / "holojob.db")
-    for name, data in (("snapshot", snap), ("current", cur)):
+    snap = load(a.snapshot) if have_snapshot else cur  # no snapshot: the same data at the earlier time, so only the clock differs
+    for name, data in (("snapshot", snap), ("current", cur)) if have_snapshot else (("current", cur),):
         print(f"{name} database: {len(data['rows']):,} ads in the ledger and filtered store; {len(data['scored']):,} scored rows; {len(data['applied']):,} ads with a live application; {len(data['state']):,} statuses")
     va = membership(snap, then, window)
     vb = membership(snap, now, window)
     vc = membership(cur, now, window)
-    show("A  snapshot data, at the snapshot's time", va)
-    show("B  snapshot data, now", vb)
-    show("C  current data, now", vc)
-    moved("A -> B (only the clock moved)", va, vb, snap["scored"], cut)
-    moved("B -> C (only the data moved)", vb, vc, cur["scored"] or snap["scored"], cut)
-    moved("A -> C (what the screen saw)", va, vc, cur["scored"] or snap["scored"], cut)
+    scored_now = cur["scored"] or snap["scored"]
+    if have_snapshot:
+        show("A  snapshot data, at the snapshot's time", va, snap["scored"], cut)
+        show("B  snapshot data, now", vb, snap["scored"], cut)
+        show("C  current data, now", vc, scored_now, cut)
+        moved("A -> B (only the clock moved)", va, vb, snap["scored"], cut)
+        moved("B -> C (only the data moved)", vb, vc, scored_now, cut)
+        moved("A -> C (what the screen saw)", va, vc, scored_now, cut)
+    else:
+        show("Then: the current data, at the earlier time", va, scored_now, cut)
+        show("Now: the current data, now", vc, scored_now, cut)
+        moved("Then -> now (only the clock moved: the Active period, deadlines)", va, vc, scored_now, cut)
+        print("\nreading it: if the ads that left Active between then and now are about the 695 the screen lost (17,359 - 16,664) and their reasons are the Active period or a deadline, the drop is the clock. If the model's Active total at the earlier time is far from 17,359, data or a rule outside this model changed too.")
     print("\nself-check: the screen showed 17,359 before and 16,664 after; this model gives "
-          f"{sum(1 for v in va.values() if v == 'active'):,} (A) and {sum(1 for v in vc.values() if v == 'active'):,} (C). Muted companies are not modelled.")
+          f"{sum(1 for v in va.values() if v == 'active'):,} (then) and {sum(1 for v in vc.values() if v == 'active'):,} (now). Muted companies are not modelled.")
     return 0
 
 

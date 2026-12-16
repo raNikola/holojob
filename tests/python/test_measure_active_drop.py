@@ -49,3 +49,16 @@ def test_the_clock_alone_moves_an_absent_ad_out_and_nothing_prints_an_ad(tmp_pat
     assert "A -> B (only the clock moved): 1 ads left Active" in out
     assert "B -> C (only the data moved): 0 ads left Active" in out
     assert "SECRET" not in out and "x.example" not in out
+
+
+def test_without_a_snapshot_only_the_clock_is_compared_and_a_missing_file_is_said(tmp_path, capsys):
+    entries = {"found": _entry("found"), "absent": _entry("absent", lastRunId="r0", absentSince="2026-12-10T00:00:00Z", lastSeen="2026-12-10T00:00:00Z")}
+    cur = tmp_path / "db" / "holojob.db"
+    _db(cur, entries)
+    (tmp_path / "ai").mkdir()
+    (tmp_path / "ai" / "settings.json").write_text(json.dumps({"activeWindowDays": 7}), encoding="utf-8")
+    argv = ["--snapshot", str(tmp_path / "gone.db"), "--data-dir", str(tmp_path), "--then", "2026-12-16T12:00:00Z", "--now", "2026-12-20T12:00:00Z"]
+    assert _script().main(argv) == 0
+    out = capsys.readouterr().out
+    assert "does not exist" in out and "Then -> now (only the clock moved" in out and "1 ads left Active" in out
+    assert "SECRET" not in out
