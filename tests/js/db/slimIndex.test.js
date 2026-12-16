@@ -26,6 +26,8 @@ function rng(seed) {
 }
 const TEXTS = [
   'We are a fully remote company. Own the payments roadmap.', 'This is not a remote role: on-site in Belgrade. Kubernetes.', 'Work from anywhere, 100% remote, stakeholders and discovery.',
+  // Serbian letters, both cases, and the same words with the Latin lookalikes (Search must tell them apart exactly as the JavaScript filter does); U+0130 and U+212A lower-case to ASCII letters in JavaScript only
+  'Tražimo menadžera: čaša, ćevapi, šuma, žaba, đak. ČAŠA ĆEVAPI ŠUMA ŽABA ĐAK. Remote.', 'Trazimo menadzera: casa, cevapi, suma, zaba, dak. CASA CEVAPI SUMA ZABA DAK.', '\u0130stanbul office. Kelvin \u212a sign. Discovery.',
   'Hybrid, two days in the office. Sponsorship is not offered.', '<p>Remote-first team.</p> Discovery and roadmap.', 'Plain text without any work mode. ', 'Remote work available with a 25 days per year allowance.',
 ]
 const MODES = ['remote', 'hybrid', 'onsite', 'unclear', undefined]
@@ -109,6 +111,7 @@ describe('the list from the slim index equals the list from the file', () => {
     const filterSets = [
       {}, { fitView: 'all' }, { fitView: 'recommended' }, { searchText: ['roadmap'] }, { searchText: ['remote'] }, { searchText: 'kubernetes' }, { searchText: ['payments', 'discovery'], fitView: 'all' },
       { remoteOnly: true }, { hideNeedsVisa: true }, { location: ['remote'] }, { provider: ['greenhouse'] }, { company: ['Acme'] }, { contractType: 'contractor' }, { contractType: 'none' },
+      ...[['čaša'], ['ČAŠA'], ['ćevapi'], ['ŠUMA'], ['žaba'], ['đak'], ['ĐAK'], ['cevapi'], ['suma'], ['dak'], ['i'], ['k'], ['kelvin'], ['\u0130'], ['đak', 'roadmap'], ['čaša cevapi']].map((searchText) => ({ searchText, fitView: 'all' })),
       { status: 'saved' }, { hideNoLongerListed: true, fitView: 'all' }, { searchText: ['sponsorship'], remoteOnly: true, fitView: 'all' },
     ]
     const sorts = [null, { key: 'title', dir: 'asc' }, { key: 'tier', dir: 'desc' }, { key: 'company', dir: 'asc' }]

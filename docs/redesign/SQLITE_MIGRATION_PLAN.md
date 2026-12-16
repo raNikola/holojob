@@ -610,3 +610,24 @@ One flat `; and` chain: any failing step stops everything after it. Applications
 | Node RSS after first list | 1 GB | 218 MB | 241 MB | 535 MB | 636 MB |
 
 Open: the first click after a scoring write still re-reads and re-imports the rows (0.7 s read, 0.4 s import, 0.4 s compose at 5x); only the parse is saved. The 5x worst click passes by 34 ms on this run; the margin is thin. The first list after the deploy pays the 7 s backfill once (the first request), then restarts take 2.7 s.
+
+### 31.1 Closing stage 4b (owner decision 2026-12-16: no SQL port, no second copy of the list rules)
+
+Built on top of section 31: the slim read hands out the same row object while a stored row and its phrase are unchanged, and the server imports only rows it has not seen (`importScored`, `scripts/job-list.js`); Search uses `LIKE` (ASCII case folding like `lower()`, no lower-cased copy of each text: about twice as fast at 5x), with `%`, `_` and `\` in a term escaped. Search parity: the seeded battery of `tests/js/db/slimIndex.test.js` now asks Serbian letters in both cases (č ć š ž đ, Č Ć Š Ž Đ), their Latin lookalikes, a two-word term, and the characters U+0130 and U+212A, against the file-built list. `tests/js/db/textMatches.test.js` asks the SQL path with ASCII terms only, where an ad holding only U+0130 or only U+212A can match only through the `odd` flag; with the flag's default turned to 0 the test fails (the first version of the test sent a non-ASCII term in the same call, which sends every text to JavaScript, so that mutant survived; it does not now). SQL cannot judge those two characters: in SQLite 3.54.1 `lower('İ')` and `lower('K')` are unchanged (no ICU), while JavaScript gives "i" + a combining dot and "k".
+
+**Click after a scoring write, at 5x: 1.26 to 1.48 s (median 1.40 s), was 1.7 to 2.1 s; the next click 78 ms. The "recompose only the rows that changed" part is NOT done, deviation recorded.** What is left per write: reading the rows, facts and hashes from the database (about 0.5 s of full scans; the text hash sits after the ad text in the `job_text` record, so it is read through the text's overflow pages) and the whole-list compose (about 0.4 s), which pairs copies of an ad, groups reposts and fills the Recommended window across all rows, so one changed row can change other rows' entries. Recomposing only changed rows would need a per-entry cache inside `composeJobList` keyed by every input of an entry (route row, state, applications, the time, mutes), i.e. new architecture. At 1x the same click is 250 to 280 ms.
+
+**Five runs each, `scripts/measure-list-click.sh` (full, with the one-time backfill) and a restart of the same database (`MEASURE_RESTART=1`), temp roots, no profiler; min / median / max:**
+
+| Criterion (threshold) | 1x | 5x |
+|---|---|---|
+| Warm click, median (1x 0.3 s) | 20 / 20 / 23 ms | 95 / 99 / 101 ms |
+| Worst warm click (5x under 1 s) | 149 / 154 / 219 ms | **667 / 723 / 738 ms** (after a restart 685 / 729 / 735) |
+| First list, cold with the one-time phrase backfill | 1461 / 1630 / 1666 ms | 7019 / 7154 / 7285 ms |
+| First list after a restart (phrases kept) | 539 / 556 / 595 ms | 2448 / 2515 / 2578 ms |
+| First click after a scoring write | 250 / 253 / 281 ms | 1259 / 1400 / 1480 ms |
+| Next click | 16 / 17 / 19 ms | 75 / 78 / 80 ms |
+| Single-row state write (50 ms) | 2 / 2 / 2 ms | 2 / 2 / 9 ms |
+| Node RSS (1 GB) | 233 / 234 / 239 MB | 601 / 605 / 606 MB |
+
+The one-time phrase backfill after the deploy costs about 1.1 s at 1x (cold 1.63 s against 0.56 s after a restart) and about 4.6 s at 5x. The earlier single run that passed by 34 ms was an earlier build (`instr(lower())`: 900 to 1009 ms over five runs, one run over 1 s); the `LIKE` change is what moved the worst click to 667 to 738 ms.

@@ -13,6 +13,7 @@ import { tx } from './tx.js'
 
 export const SHADOW_FORMAT = 2 // python/storage/shadow.py FORMAT: part of the recorded fingerprint
 
+const NOT_SET = Symbol('not set')
 const rows = new Map() // job_id -> { json, fact, row }: the parse of a stored row, kept while its stored text (and its facts) stay the same: a store replace re-parses only the rows that changed
 
 /** The kept phrases of the ad texts (table job_text_derived), or none when the database has no such table yet. */
@@ -93,16 +94,22 @@ export function readSlimScored(dataDir) {
     for (const r of db.prepare('SELECT job_id, row_json FROM jobs ORDER BY rowid').iterate()) {
       live.add(r.job_id)
       const fact = facts.get(r.job_id)
+      const phrase = hashes.has(r.job_id) ? phrases.get(r.job_id).phrase : undefined
       let held = rows.get(r.job_id)
       if (held === undefined || held.json !== r.row_json || held.fact !== fact) {
-        const row = JSON.parse(r.row_json)
-        if (fact !== undefined) row.llmFacts = JSON.parse(fact)
-        held = { json: r.row_json, fact, row }
+        const parsed = JSON.parse(r.row_json)
+        if (fact !== undefined) parsed.llmFacts = JSON.parse(fact)
+        held = { json: r.row_json, fact, phrase: NOT_SET, row: parsed }
         rows.set(r.job_id, held)
       }
-      const row = { ...held.row } // a copy: the kept parse is never handed out to be changed
-      row._clearRemote = hashes.has(r.job_id) ? phrases.get(r.job_id).phrase : clearRemoteUncached(row.description) // a text that is not a string stays in the row
-      jobs.push(row)
+      if (held.phrase !== phrase || held.phrase === NOT_SET) {
+        // The same object is handed out again while the stored row and its phrase stay the same (the list keeps per-row work by object); a new phrase makes a new object.
+        const row = held.phrase === NOT_SET ? held.row : { ...held.row }
+        row._clearRemote = phrase !== undefined ? phrase : clearRemoteUncached(row.description) // a text that is not a string stays in the row
+        held.row = row
+        held.phrase = phrase
+      }
+      jobs.push(held.row)
     }
     if (rows.size > live.size + 1000) for (const id of rows.keys()) if (!live.has(id)) rows.delete(id)
     const docs = {}
@@ -152,10 +159,12 @@ export function readScoredTextMatches(dataDir, terms) {
     }
     // ASCII terms: SQL decides, except for a text that holds one of the two characters whose JavaScript lower case is ASCII (U+0130, U+212A; the kept `odd` flag, job_text_derived):
     // those, and a text with no kept flag yet, are judged by the JavaScript test.
-    const flags = terms.map((_, i) => `instr(lower(t.description), ?) > 0 AS m${i}`).join(', ')
+    // LIKE folds ASCII case as lower() does, without making a lower-cased copy of every text (about twice as fast on the 5x list); % _ and \ in a term are escaped.
+    const flags = terms.map((_, i) => `t.description LIKE ? ESCAPE '\\' AS m${i}`).join(', ')
+    const patterns = terms.map((term) => `%${term.replace(/[\\%_]/g, '\\$&')}%`)
     const statement = db.prepare(`SELECT t.job_id AS job_id, ${flags}, COALESCE(d.odd, 1) AS odd FROM job_text t LEFT JOIN job_text_derived d ON d.job_id = t.job_id AND d.text_hash = t.text_hash AND d.version = ?`)
     const text = db.prepare('SELECT description FROM job_text WHERE job_id = ?')
-    for (const r of statement.iterate(...terms, CLEAR_REMOTE_VERSION)) {
+    for (const r of statement.iterate(...patterns, CLEAR_REMOTE_VERSION)) {
       if (r.odd) {
         const lower = String(text.get(r.job_id).description).toLowerCase()
         terms.forEach((term) => { if (lower.includes(term)) out.get(term).add(r.job_id) })

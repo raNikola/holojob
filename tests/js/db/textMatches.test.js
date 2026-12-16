@@ -9,7 +9,7 @@ import { CLEAR_REMOTE_VERSION } from '../../../src/modules/jobs/workAuthorizatio
 import { tempDir } from './helpers.js'
 
 const TEXTS = {
-  a: 'Own the Payments ROADMAP.', b: 'no match here', c: 'İstanbul office, kubernetes', d: 'Kelvin K is a sign', e: 'Beograd, Niš and Zürich', f: 'roadmap', g: '', h: 'ĐORĐE ŠUMA', i: '\u0130',
+  a: 'Own the Payments ROADMAP.', b: 'no match here', c: 'İstanbul office, kubernetes', d: 'Kelvin K is a sign', e: 'Beograd, Niš and Zürich', f: 'roadmap', g: '', h: 'ĐORĐE ŠUMA', k: '100%_done a\\b', l: '100x done', i: '\u0130', j: '\u212a',
 }
 
 function seed(withFlags) {
@@ -30,11 +30,14 @@ afterEach(() => closeStoreDbs())
 describe.each([[true], [false]])('Search over the ad text in the database (kept flags: %s)', (withFlags) => {
   it('gives the filter\'s own answer for ASCII terms, the two odd characters, and non-ASCII terms', () => {
     const dataDir = seed(withFlags)
-    const terms = ['roadmap', 'istanbul', 'i', 'k', 'kubernetes', 'zürich', 'niš', 'đorđe', 'šuma', 'nothing-here']
-    const found = readScoredTextMatches(dataDir, terms)
+    const terms = ['100%_', '%', '_', 'a\\b', 'roadmap', 'istanbul', 'i', 'k', 'kubernetes', 'zürich', 'niš', 'đorđe', 'šuma', 'nothing-here']
+    const found = readScoredTextMatches(dataDir, terms) // holds a non-ASCII term: every text is judged by JavaScript
     for (const term of terms) expect([...found.get(term)].sort(), term).toEqual(expected(term))
     expect(expected('i')).toContain('i') // the JavaScript lower case of U+0130 is "i" + a combining dot: SQL's lower() alone would miss it
-    expect(found.get('i').has('i')).toBe(true)
-    expect(readScoredTextMatches(dataDir, ['k']).get('k').has('d')).toBe(true) // U+212A lower-cases to "k"
+    for (const term of ['100%_', '%', '_', 'a\\b', '\\']) expect([...readScoredTextMatches(dataDir, [term]).get(term)].sort(), term).toEqual(expected(term)) // LIKE wildcards in a term are text
+    // ASCII terms only: the path where SQL decides. The ads 'i' and 'j' hold no other letter, so only the two odd characters can make them match.
+    for (const term of ['i', 'k']) expect([...readScoredTextMatches(dataDir, [term]).get(term)].sort(), term).toEqual(expected(term))
+    expect(readScoredTextMatches(dataDir, ['i']).get('i').has('i')).toBe(true) // U+0130 lower-cases to "i" + a combining dot in JavaScript, not in SQL's lower()
+    expect(readScoredTextMatches(dataDir, ['k']).get('k').has('j')).toBe(true) // U+212A lower-cases to "k"
   })
 })

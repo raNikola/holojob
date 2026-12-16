@@ -218,6 +218,20 @@ function readScored(root) {
   return scored
 }
 
+/**
+ * The rows the browser would store after an import of the scored file. With no browser state every row is imported on its own, so a row object seen before keeps its imported
+ * copy and only the new or changed rows go through the import (the slim read hands out the same object for a row that did not change).
+ */
+const importedRows = new WeakMap()
+function importScored(scored) {
+  const fresh = scored.jobs.filter((row) => !importedRows.has(row))
+  if (fresh.length) {
+    const made = importJobsFromFile({ meta: scored.meta, jobs: fresh }, null).jobs
+    fresh.forEach((row, i) => importedRows.set(row, made[i]))
+  }
+  return scored.jobs.map((row) => importedRows.get(row))
+}
+
 async function buildIndex({ root, python, spawnFn, revision, previous = null }) {
   const heavy = heavyRevisionOf(root)
   // A Save, Keep or Dismiss changes only the owner's own state: the slow reads of the last index are still the ad data of now, so they are kept. The Python read alone took
@@ -231,7 +245,7 @@ async function buildIndex({ root, python, spawnFn, revision, previous = null }) 
     held = {
       slim: slim !== null,
       // The rows the browser would store after an import of the scored file; the server holds no `offList` row (plan P5, orphans).
-      stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,
+      stored: importScored(scored),
       server: answer.rows,
       meta: answer.meta ?? null,
       scoredMeta: scored.meta ?? null,
