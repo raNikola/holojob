@@ -395,6 +395,8 @@ describe('the allow-list', () => {
       '11 searches hit the results cap and were kept whole on purpose (no narrower search for their place)',
     ]) expect(message(fixed)).toBe(fixed)
     expect(message('narrower search CANARY-TITLE @ CANARY-PLACE: LinkedIn could not be read')).toMatch(/^Message details withheld/)
+    expect(message('no watched company is on recruitee')).toBe('no watched company is on recruitee') // a fixed skip text with one platform name
+    expect(message('no watched company is on CANARY-NAME')).toMatch(/^Message details withheld/)
     expect(message('3 searches hit the results cap and were not fully covered: the extra-search budget (40) ran out; CANARY-TITLE')).toMatch(/^Message details withheld/)
   })
 

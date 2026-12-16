@@ -25,7 +25,7 @@ export default function PipelineStrip({ strip }) {
       <Figure label="Active jobs" value={count(strip.total)} note="the whole Active list" />
       <Figure label="Not matched yet" value={count(strip.notMatched)} note="no match worked out" />
       <Figure label="Waiting" value={count(strip.waiting)} note="ads behind a limit" />
-      <Figure label="Reading target" value={target} note="ads in the list, last run" />
+      <Figure label="Matched vs target" value={target} note="matched ads in the main list, of the target set in Settings (not the list size)" />
     </div>
   )
 }

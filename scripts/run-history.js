@@ -121,6 +121,8 @@ const WHOLE = [
   /^Infostud covers Serbia only, not '[^']{0,60}'$/,
   /^Joberty lists no ads for '[^']{0,60}'$/,
   /^Wellfound is not built yet$/,
+  // python board_provider._skip: a board platform with no watched company on it is skipped, never failed (fixed text, one platform name from the registry)
+  /^no watched company is on (?:greenhouse|lever|ashby|recruitee|breezy|bamboohr|pinpoint|personio|teamtailor|workable)$/,
   // python source_settings.SKIP_SWITCH / SKIP_THIS_RUN: fixed texts of the owner's own choice
   /^skipped by owner for this run$/,
   /^skipped by owner \(switched off in (?:Settings > )?Sources\)$/,

@@ -333,6 +333,64 @@ class History(_MapStore):
             jobs[job_id] = entry
         return {**meta, "jobs": jobs}
 
+    def export_from_db(self, conn, data_dir: Path):
+        """The export written entry by entry from the cursor, never as one document or one string (the rollback check of the ledger peaked at 2.1 GB). The same
+        content and order `compose` gives; returns (path, rows), or None when the store holds nothing."""
+        import os  # noqa: PLC0415
+        from job_scoring.atomic_write import make_private_dirs  # noqa: PLC0415
+        meta = {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM history_meta ORDER BY rowid")}
+        rows = conn.execute("SELECT COUNT(*) FROM job_history").fetchone()[0]
+        if not rows and not any(meta.get(k) for k in meta if k != "jobs"):
+            return None
+        target = self.exported_path(data_dir)
+        make_private_dirs(target.parent)
+        partial = target.with_name(f".{target.name}.partial")
+        partial.unlink(missing_ok=True)
+        with open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
+            out.write("{")
+            for key, value in meta.items():
+                out.write(f"{json.dumps(key)}: {json.dumps(value, ensure_ascii=False)},\n")
+            out.write('"jobs": {')
+            first = True
+            for job_id, entry_json in conn.execute("SELECT job_id, entry_json FROM job_history ORDER BY rowid"):
+                entry = json.loads(entry_json)
+                row = conn.execute("SELECT description FROM history_text WHERE job_id = ?", (job_id,)).fetchone()
+                if row:
+                    entry["job"]["description"] = row[0]
+                out.write(("\n" if first else ",\n") + f"{json.dumps(job_id)}: {json.dumps(entry, ensure_ascii=False)}")
+                first = False
+            out.write("\n}}\n")
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(partial, target)
+        return target, rows
+
+    def side_from_export(self, data_dir: Path) -> dict | None:
+        """The `_side` summary of the `.from-db` export read line by line (the layout `export_from_db` writes: one entry per line), one entry in memory at a time.
+        None when there is no export."""
+        path = self.exported_path(data_dir)
+        if not path.exists():
+            return None
+        ids, hashes, meta, in_jobs = [], {}, {}, False
+        with open(path, encoding="utf-8") as handle:
+            for raw in handle:
+                line = raw.rstrip("\n")
+                if not in_jobs:
+                    line = line[1:] if line.startswith("{") else line
+                    if line.startswith('"jobs": {'):
+                        in_jobs = True
+                        continue
+                    if line:
+                        meta.update(json.loads("{" + line.rstrip(",") + "}"))
+                    continue
+                if line in ("}}", ""):
+                    continue
+                (job_id, entry), = json.loads("{" + line.rstrip(",") + "}").items()
+                ids.append(job_id)
+                hashes[job_id] = digest(entry)
+        table = hashlib.sha256("\n".join(f"{i}\t{h}" for i, h in sorted(hashes.items())).encode()).hexdigest()
+        return {"ids": ids, "hashes": hashes, "extras": digest(meta), "checksum": table, "sums": {}}
+
     def compose_slim(self, conn):
         """The same document without the ad texts, each entry's `job` carrying `_postingKey` (the stored `dedupe_jobs.posting_key`). For readers that never look at the text."""
         meta = {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM history_meta ORDER BY rowid")}
@@ -669,7 +727,12 @@ def _side(store: Store, doc: dict) -> dict:
 def compare(store: Store, source_doc: dict, db_doc: dict) -> dict:
     """Counts, per-row hashes, order, non-row parts, table checksum (sha256 over the sorted id and row hashes) and exact sums of both sides.
     `differing`, `missing` and `extra` are ids, never values."""
-    a, b = _side(store, source_doc), _side(store, db_doc)
+    return compare_sides(store, _side(store, source_doc), _side(store, db_doc))
+
+
+def compare_sides(store: Store, a: dict, b: dict) -> dict:
+    """`compare` over two `_side` summaries, so a caller can summarise one side, let its document go, and only then read the other (the rollback check of the ledger
+    peaked at 2.1 GB holding the export, the database document and the written text together)."""
     differing = sorted(i for i in a["hashes"] if i in b["hashes"] and a["hashes"][i] != b["hashes"][i])
     missing = sorted(i for i in a["hashes"] if i not in b["hashes"])
     extra = sorted(i for i in b["hashes"] if i not in a["hashes"])
@@ -688,6 +751,12 @@ def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source", all
     results = []
     with_file = 0
     for store in select(stores):
+        db_side = _side(store, store.compose(conn))  # one document in memory at a time: the database's first, summarised and let go
+        if files_from == "export" and hasattr(store, "side_from_export"):  # too large to read back as one document: summarised line by line
+            file_side = store.side_from_export(data_dir)
+            results.append(compare_sides(store, file_side, db_side) if file_side else {"store": store.name, "ok": False, "problems": ["no export to verify"]})
+            with_file += 1 if file_side else 0
+            continue
         if files_from == "export":
             doc, problems = _read_export(store, data_dir)
         else:
@@ -695,15 +764,16 @@ def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source", all
         if problems:
             results.append({"store": store.name, "ok": False, "problems": problems})
             continue
-        db_doc = store.compose(conn)
         if doc is None:
-            n = len(store.units(db_doc)[0])
+            n = len(db_side["ids"])
             allowed = store.name in allow_missing
             results.append({"store": store.name, "ok": allowed and n == 0, "source_rows": 0, "db_rows": n,
                             "note": "file missing (allowed, database empty)" if allowed else "FILE MISSING: nothing to verify against"})
             continue
         with_file += 1
-        results.append(compare(store, doc, db_doc))
+        file_side = _side(store, doc)
+        del doc
+        results.append(compare_sides(store, file_side, db_side))
     integrity = [r[0] for r in conn.execute("PRAGMA integrity_check")]
     fk = [tuple(r) for r in conn.execute("PRAGMA foreign_key_check")]
     ok = all(r["ok"] for r in results) and integrity == ["ok"] and not fk and (with_file > 0 or allow_nothing)
@@ -724,10 +794,16 @@ def export_all(conn, data_dir: Path, stores=None, *, verify_after: bool = True) 
     """Write `<file>.from-db` next to each store's file (never over it), then read them back and compare with the database."""
     written = []
     for store in select(stores):
+        if hasattr(store, "export_from_db"):  # a store too large to hold as one document is written from the cursor
+            done = store.export_from_db(conn, data_dir)
+            if done is not None:
+                written.append({"store": store.name, "path": str(done[0]), "rows": done[1]})
+            continue
         doc = store.compose(conn)
         if not store.units(doc)[0] and not any(doc.get(k) for k in doc if k not in ("jobs", "ads", "lines", "files")):
             continue
         written.append({"store": store.name, "path": str(store.export(doc, data_dir)), "rows": len(store.units(doc)[0])})
+        del doc  # the verification below reads the export back; it must not find this copy still alive
     if not written:
         return {"written": [], "verified": {"ok": False, "problem": "the database holds no rows: nothing was exported"}}
     check = verify(conn, data_dir, [w["store"] for w in written], files_from="export") if verify_after else None
