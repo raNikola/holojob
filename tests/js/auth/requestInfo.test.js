@@ -1,6 +1,6 @@
 // What the app believes about a request (docs/plans/auth.md 12.1): forwarded headers count only from a trusted proxy.
 import { describe, expect, it } from 'vitest'
-import { describeRequest, parseTrusted } from '../../../scripts/auth/request-info.js'
+import { defaultGateway, describeRequest, ownAddresses, parseTrusted } from '../../../scripts/auth/request-info.js'
 
 const req = (peer, headers = {}) => ({ socket: { remoteAddress: peer }, headers: { host: 'holojob.example', ...headers } })
 const env = (extra = {}) => ({ HOLOJOB_TRUSTED_PROXIES: '127.0.0.0/8,::1,10.89.0.1', ...extra })
@@ -55,5 +55,20 @@ describe('the real client address', () => {
     expect(describeRequest(req('10.89.0.1', { 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '203.0.113.9' }), { env: e }).clientIp).toBe('198.51.100.7')
     expect(describeRequest(req('192.168.1.50', { 'cf-connecting-ip': '198.51.100.7' }), { env: e }).clientIp).toBe('192.168.1.50')
     expect(describeRequest(req('10.89.0.1', { 'cf-connecting-ip': 'nonsense', 'x-forwarded-for': '203.0.113.9' }), { env: e }).clientIp).toBe('203.0.113.9')
+  })
+})
+
+describe('the container gateway', () => {
+  const table = (gw) => `Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\neth0\t00000000\t${gw}\t0003\t0\t0\t100\t00000000\t0\t0\t0\neth0\t0059090A\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0`
+  it('is read from the route table (little-endian hex), and is absent without one', () => {
+    expect(defaultGateway(() => table('0159090A'))).toBe('10.9.89.1')
+    expect(defaultGateway(() => table('00000000'))).toBeNull()
+    expect(defaultGateway(() => { throw new Error('no such file') })).toBeNull()
+    expect(defaultGateway(() => 'garbage')).toBeNull()
+  })
+  it('the container\'s own non-loopback addresses are listed (the pasta forwarder), link-local and internal ones are not', () => {
+    const interfaces = () => ({ lo: [{ address: '127.0.0.1', internal: true }], eth0: [{ address: '192.168.50.20', internal: false }, { address: 'fe80::1', internal: false }], none: undefined })
+    expect(ownAddresses(interfaces)).toEqual(['192.168.50.20'])
+    expect(ownAddresses(() => { throw new Error('x') })).toEqual([])
   })
 })

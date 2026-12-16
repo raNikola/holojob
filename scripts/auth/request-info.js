@@ -1,7 +1,7 @@
 /**
  * What the app knows about where a request really came from (docs/plans/auth.md section 12.1).
  *
- * Forwarded headers are read ONLY when the socket peer is a trusted proxy (HOLOJOB_TRUSTED_PROXIES, comma list of IPs / CIDRs; default loopback). From anyone else they are ignored:
+ * Forwarded headers are read ONLY when the socket peer is a trusted proxy (HOLOJOB_TRUSTED_PROXIES, comma list of IPs / CIDRs; default: loopback, the container's default gateway and the container's own addresses, see defaultGateway and ownAddresses). From anyone else they are ignored:
  * a device on the LAN cannot make a request look like HTTPS, nor invent a client address.
  *
  *   secure  the peer is trusted and X-Forwarded-Proto is non-empty with EVERY value "https" (a hop that saw plain HTTP makes the whole chain insecure)
@@ -11,9 +11,40 @@
  *
  * `allowed` = secure or direct: the only requests that may log in or present a session cookie.
  */
+import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
 
 const DEFAULT_PROXIES = '127.0.0.0/8,::1'
+const ROUTE_TABLE = '/proc/net/route'
+
+/**
+ * The container's default gateway (IPv4), or null. Inside the container every connection that came through the published port (127.0.0.1:3073 on the host: Caddy, the tunnel, the
+ * owner's own browser) arrives from the forwarder, which podman shows as the network's gateway, not as 127.0.0.1. That forwarder is the proxy in front of the app, so it is trusted by default;
+ * With pasta the same connection arrives from the host's own address, which is the container's (ownAddresses). HOLOJOB_TRUSTED_PROXIES replaces the whole default. The gateway is read from the Linux route table; a host that has none (a developer's machine) simply has no extra address.
+ */
+export function defaultGateway(readRoutes = () => fs.readFileSync(ROUTE_TABLE, 'utf8')) {
+  try {
+    for (const line of readRoutes().split('\n').slice(1)) {
+      const [, destination, gateway] = line.trim().split(/\s+/)
+      if (destination === '00000000' && /^[0-9A-F]{8}$/i.test(gateway ?? '') && gateway !== '00000000') {
+        return gateway.match(/../g).reverse().map((byte) => parseInt(byte, 16)).join('.') // little-endian hex
+      }
+    }
+  } catch { /* no route table */ }
+  return null
+}
+
+/** The container's own addresses. With pasta (podman's rootless default) a connection that came through the published port arrives from the HOST's address, which is the container's own. */
+export function ownAddresses(interfaces = () => os.networkInterfaces()) {
+  try {
+    return Object.values(interfaces()).flat().filter((a) => a && !a.internal && a.address && !a.address.startsWith('fe80')).map((a) => a.address)
+  } catch {
+    return []
+  }
+}
+
+const defaultList = () => [DEFAULT_PROXIES, defaultGateway(), ...ownAddresses()].filter(Boolean).join(',')
 const FORWARDED = ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-host', 'forwarded', 'x-real-ip']
 
 function normalizeAddress(value) {
@@ -24,7 +55,7 @@ function normalizeAddress(value) {
 }
 
 /** A matcher for the configured list. A malformed entry is skipped (it would only ever trust less). */
-export function parseTrusted(list = process.env.HOLOJOB_TRUSTED_PROXIES ?? DEFAULT_PROXIES) {
+export function parseTrusted(list = process.env.HOLOJOB_TRUSTED_PROXIES ?? defaultList()) {
   const block = new net.BlockList()
   for (const raw of String(list).split(',').map((v) => v.trim()).filter(Boolean)) {
     try {
@@ -61,7 +92,7 @@ const header = (req, name) => {
 
 export function describeRequest(req, { env = process.env } = {}) {
   const peer = normalizeAddress(req.socket?.remoteAddress)
-  const trusted = parseTrusted(env.HOLOJOB_TRUSTED_PROXIES ?? DEFAULT_PROXIES)
+  const trusted = parseTrusted(env.HOLOJOB_TRUSTED_PROXIES ?? defaultList())
   const trustedPeer = trusted(peer)
 
   const protoValues = header(req, 'x-forwarded-proto').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean)

@@ -1,11 +1,11 @@
 // Shared by the auth tests: a fake request/response pair, a data folder with a migrated database and a pepper, and an account whose password is known.
 // The password is hashed once per test file with the production parameters (about 0.3 s); nothing here weakens the hashing.
+import fs from 'node:fs'
 import path from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
-import { createAuthPepper, getAuthPepper } from '../../../scripts/secret-store.js'
 import { createAccount } from '../../../scripts/auth/store.js'
 import { hashPassword } from '../../../scripts/auth/password.js'
 
@@ -22,18 +22,28 @@ class FakeRes extends Writable {
   get text() { return Buffer.concat(this.chunks).toString('utf-8') }
 }
 
+// The test files run side by side and the secrets folder of the vitest config is one for all of them, so each test gets a secrets folder of its own (inside its own data folder), holding a pepper
+// that is the same for every test: the password is then hashed once per file.
+const PEPPER_HEX = '0a'.repeat(32)
+export function ownSecretsDir({ pepper = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(process.env.HOLOJOB_DATA_DIR, 'secrets-'))
+  fs.chmodSync(dir, 0o700)
+  process.env.HOLOJOB_SECRETS_DIR = dir
+  if (pepper) fs.writeFileSync(path.join(dir, 'auth.json'), JSON.stringify({ pepper: PEPPER_HEX, setAt: 'test' }), { mode: 0o600 })
+  return dir
+}
+
 let hashed = null
 export async function accountHash() {
-  createAuthPepper() // the secrets folder of this test process (HOLOJOB_SECRETS_DIR, set in vitest.config.js)
-  hashed ??= await hashPassword(PASSWORD, getAuthPepper())
+  hashed ??= await hashPassword(PASSWORD, Buffer.from(PEPPER_HEX, 'hex'))
   return hashed
 }
 
 /** A migrated database in this test's data folder (and, when `account`, the account). */
 export async function setupData({ account = true } = {}) {
   closeStoreDbs()
+  ownSecretsDir()
   connect(path.join(process.env.HOLOJOB_DATA_DIR, 'db', 'holojob.db')).close()
-  createAuthPepper()
   if (account) createAccount({ username: USERNAME, passwordHash: await accountHash() })
 }
 

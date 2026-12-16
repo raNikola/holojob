@@ -11,7 +11,7 @@ import { authDb, getAccount, hashToken, insertSession, listSessions, newToken } 
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
 import { getAuthPepper } from '../../../scripts/secret-store.js'
-import { call, cookieOf } from './harness.js'
+import { call, cookieOf, ownSecretsDir } from './harness.js'
 
 const PASSWORD = 'first long passphrase'
 const NEXT = 'second long passphrase'
@@ -22,7 +22,7 @@ const io = (passwords, line = 'owner') => {
   return { readPassword: async () => queue.shift(), readLine: async () => line, out: (t) => out.push(t), err: (t) => err.push(t) }
 }
 const dbFile = () => path.join(process.env.HOLOJOB_DATA_DIR, 'db', 'holojob.db')
-beforeEach(() => { out = []; err = []; closeStoreDbs(); loginThrottle.reset() })
+beforeEach(() => { out = []; err = []; closeStoreDbs(); loginThrottle.reset(); ownSecretsDir({ pepper: false }) }) // no pepper yet: the script makes it
 afterEach(() => closeStoreDbs())
 
 function everyFileUnder(dir) {
