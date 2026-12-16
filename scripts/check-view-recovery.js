@@ -135,7 +135,9 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
     // The real handler, loaded from the copy: its ROOT is the copy.
     process.chdir(tempRoot)
     const handler = await import(pathToFileURL(path.join(tempRoot, 'scripts/api-handler.js')).href)
-    server = http.createServer((req, res) => { handler.handleApiRoutes(req, res).then((done) => { if (!done) { res.statusCode = 404; res.end('{}') } }) })
+    // The request guard (Host, Origin, type) and the route table, as in production, but not the sign-in gate: this check is about the view recovery, and the copy has no account. The gate is covered by tests/js/auth.
+    const { guardApiRequest } = await import(pathToFileURL(path.join(tempRoot, 'scripts/request-guard.js')).href)
+    server = http.createServer((req, res) => { if (guardApiRequest(req, res)) return; handler.handleApiRequest(req, res).then((done) => { if (!done) { res.statusCode = 404; res.end('{}') } }) })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     const { port } = server.address()
 
