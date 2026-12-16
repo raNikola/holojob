@@ -51,13 +51,13 @@ const result = queryJobList({
 })
 // Applied, Saved or Keep (owner decision 2026-12-05): these go first in the paid steps. Rejected is not one of them.
 const appliedIds = appliedJobIds(store) // non-voided applications only: a voided one protects nothing (owner decision 2026-12-11)
-const PROTECTED = new Set(['saved', 'applied_manually'])
+// One truth (owner decision 2026-12-16): `protectedAd` is the list's own mark, worked out by composeJobList from the server's statuses and Keep, the application store and, only for an
+// ad the store knows nothing about, the legacy mark. This script keeps no second rule of its own, except the Rejected exception below.
 const ownerProtected = (row) => {
-  const state = stateDoc?.jobs?.[jobMatchKey(row)]
   if (appliedIds.has(row.jobId)) return true
   // Rejected wins over Keep and Saved for the window and the walk (owner decision 2026-12-14): a Dismissed ad takes no paid step; Undo brings it back.
-  if ((state?.status ?? row.status) === 'rejected') return false
-  return state?.keep === true || row.keptByUser === true || PROTECTED.has(state?.status ?? row.status)
+  if ((stateDoc?.jobs?.[jobMatchKey(row)]?.status ?? row.status) === 'rejected') return false
+  return row.protectedAd === true
 }
 const detail = (row) => ({
   id: row.jobId,
