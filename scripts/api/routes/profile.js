@@ -10,21 +10,10 @@ import { saveProfileToDisk } from '../../save-profile.js'
 import { backupProfileForImport, BACKUP_ERRORS, BackupError } from '../../profile-backup.js'
 import { runProfileReset, RESET_CONFIRM_WORD, RESET_ERRORS } from '../../profile-reset.js'
 import { saveIntelligenceToDisk } from '../../save-intelligence.js'
-import { candidateEnabled } from '../../candidate-store.js'
 import { FILE_LIMITS, IMPORT_ERRORS, MAX_IMPORT_BODY_BYTES, importImpact, parseImportFile, parseImportSource } from '../../run-profile-import.js'
 import { MAX_LARGE_BODY_BYTES, readJsonBody, readRawBody } from '../../read-body.js'
 import { sendJson, sendSaveFailure } from '../http.js'
 import { ROOT } from '../paths.js'
-
-/**
- * While the server holds the profile and the intelligence (storage flag candidate_data) the files are a derived projection: the two old whole-file saves are closed, every write goes
- * through PUT /api/candidate/... (scripts/candidate-store.js) with its revision. Answers true when it refused.
- */
-function serverIsMaster(res) {
-  if (!candidateEnabled(ROOT)) return false
-  sendJson(res, 409, { ok: false, code: 'server_master', error: 'The server holds the profile now; this save route is closed. Use the app.' })
-  return true
-}
 
 /** Profile import (parse, Word parse, impact), profile save, backup and reset, and the intelligence save. */
 export const profileRoutes = [
@@ -108,7 +97,6 @@ export const profileRoutes = [
     methods: ['POST'],
     path: '/api/profile/save',
     async handle(req, res) {
-      if (serverIsMaster(res)) return true
       try {
         const body = await readJsonBody(req, res)
         const result = saveProfileToDisk(body.profile)
@@ -170,7 +158,6 @@ export const profileRoutes = [
     methods: ['POST'],
     path: '/api/intelligence/save',
     async handle(req, res) {
-      if (serverIsMaster(res)) return true
       try {
         const body = await readJsonBody(req, res)
         const result = saveIntelligenceToDisk(body.intelligence)

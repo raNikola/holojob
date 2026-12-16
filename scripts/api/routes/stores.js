@@ -25,7 +25,7 @@ export const storeRoutes = [
   { id: 'store.job-state', handle: (req, res, url) => handleJobStateRequest(req, res, url, { root: ROOT }) },
   { id: 'store.ui-prefs', handle: (req, res, url) => handleUiPrefsRequest(req, res, url, { root: ROOT }) },
   { id: 'store.ad-owner-data', handle: (req, res, url) => handleOwnerDataRequest(req, res, url, { root: ROOT }) },
-  { id: 'store.candidate', handle: (req, res, url) => handleCandidateRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.candidate', handle: (req, res, url) => handleCandidateRequest(req, res, url, { root: ROOT, demoMode: () => getAppConfig().demoMode }) },
   // Before the review handler: that one answers 404 for any other /api/calibration/ URL.
   { id: 'store.calibration-musts', handle: (req, res, url) => handleMustRequest(req, res, url, { root: ROOT }) },
   { id: 'store.calibration-review', handle: (req, res, url) => handleCalibrationRequest(req, res, url, { root: ROOT }) },

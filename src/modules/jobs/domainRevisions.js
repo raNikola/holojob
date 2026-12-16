@@ -4,10 +4,11 @@
  *   state         statuses and Keep                     -> `refreshJobState`
  *   applications  the tracker and its settings          -> `refreshApplications`
  *   owner         the owner's notes, links, outreach..  -> `refreshOwnerData`
+ *   profile, intelligence  the candidate documents       -> `hydrateCandidate` of that domain (only when the server holds them)
  * A note changes `owner` and nothing else, so another browser refetches only the owner rows. The first look has nothing to compare with and refreshes every domain once.
  * If the server cannot say (an old server, the demo), every domain is refreshed as before. No delta-sync: a changed domain is read whole.
  */
-export const DOMAINS = ['list', 'state', 'applications', 'owner']
+export const DOMAINS = ['list', 'state', 'applications', 'owner', 'profile', 'intelligence']
 
 let seen = null
 

@@ -47,6 +47,8 @@ Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes a
 
 ### TD-02: the browser as a second master (L, High)
 
+**Status 2026-12-16 (later):** the profile and the intelligence have a server master too (SQLite `candidate_docs`, flag off, plan section 35); with that, nothing the owner types lives only in the browser except `job-dashboard-ai-memory` (AI-derived, open). Cleanup tag `profile-server-cleanup-ready` removes the browser-as-source paths of the profile.
+
 **Status 2026-12-16:** the owner's per-ad data (notes, extra links, source, outreach, AI insights, tailored-files index) has a server master, built flag-gated and off (`SQLITE_MIGRATION_PLAN.md` section 32): per-ad compare-and-set routes, a verified import, the browser's whole-list save replaced by per-ad patches while the flag is on. Still open: status / Keep (job_state) and `applied_manually` / `applicationTracking` beside the application store, and the flag flip with the import (owner).
 
 **Status 2026-12-15:** unchanged. How it interacts with a server-owned database, and the open sequencing question, are described in `SQLITE_MIGRATION_PLAN.md` section 9 (not decided).

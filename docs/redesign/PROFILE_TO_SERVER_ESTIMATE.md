@@ -1,4 +1,4 @@
-# Profile and intelligence to the server: estimate only (owner brief 2026-12-16, nothing built)
+# Profile and intelligence to the server: estimate (owner brief 2026-12-16); BUILT the same day, see `SQLITE_MIGRATION_PLAN.md` section 35
 
 Goal: clearing all browser storage loses nothing of the profile or the intelligence. Source of the facts below: the code of this branch and `STEP5_SERVER_MASTER_PLAN.md` (sections 1, 2.1, 2.2, 3, 7); no real data was read.
 
@@ -42,3 +42,10 @@ Size L (CLAUDE.md workflow: Plan Mode, one approval, then autonomous). Steps, ea
 1. Conflict rule when two browsers differ (plan 3.4 proposes: never silent, per-field choice with the server's value as the default).
 2. Profile editing while the server is away: refused with a notice (consistent with server-only writes) or not at all.
 3. Whether the import may run before the owner data's phase-2 removal, or after.
+
+## Decisions (answered by the owner brief 2026-12-16; the source of each)
+
+1. Conflict rule when two browsers differ: per item, default "Keep the server's", never silent (owner brief). Built as: one pair choice at the import (profile and intelligence together, the unit rule), and a conflict notice with "Use my text" / "Keep the server's" at a live write; a 409 is never resent by itself.
+2. Editing while the server is away: refused with a notice, no queue (owner brief: "no local queue"). The view stays.
+3. Import before or after the owner-data phase-2 removal: independent (owner brief).
+4. Size L, steps (a) and (b) were built as one move because the pair is one unit (intelligence is derived from the profile version); (c) is the second tag; (d) docs, inventory and tests done. Weights: server 1 module, 1 Python repo, 1 command; client 1 module (`candidateClient`), 1 legacy module, 1 panel, about 14 files touched, 4 new test files.

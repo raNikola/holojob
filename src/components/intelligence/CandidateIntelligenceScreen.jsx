@@ -20,6 +20,7 @@ import {
 import { saveIntelligenceToDataDir } from '../../modules/jobs/intelligenceSync'
 import { VIEWS } from '../../modules/appNavigation'
 import { isApiAvailable } from '../../utils/apiAvailability'
+import { onCandidateExternal } from '../../modules/candidate/candidateClient'
 
 export default function CandidateIntelligenceScreen({ onNavigate }) {
   const { profile } = useProfile()
@@ -79,6 +80,9 @@ export default function CandidateIntelligenceScreen({ onNavigate }) {
     }
     runGeneration()
   }, [profile, runGeneration, syncToDisk])
+
+  // Another browser's newer intelligence (or "Keep the server's" on a conflict) replaces what this screen shows.
+  useEffect(() => onCandidateExternal((domains) => { if (domains.includes('intelligence')) setIntelligence(loadIntelligence()) }), [])
 
   const handleRegenerate = async () => {
     await runGeneration()

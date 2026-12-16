@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { assertSafeToReplace, readExistingJson } from './save-guard.js'
+import { candidateEnabledOrFalse } from './candidate-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -30,6 +31,9 @@ export function writeProfileFile(profile, file = PROFILE_PATH, options = {}) {
 export function saveProfileToDisk(profile, file = PROFILE_PATH, options = {}) {
   if (!profile || typeof profile !== 'object') {
     throw new Error('Invalid profile payload')
+  }
+  if (file === PROFILE_PATH && candidateEnabledOrFalse(ROOT)) { // the server holds the profile and the intelligence: the files are a projection, written only by scripts/candidate-store.js
+    throw Object.assign(new Error('The server holds the profile now; this save route is closed. Use the app.'), { status: 409, code: 'server_master' })
   }
   const clone = JSON.parse(JSON.stringify(profile))
   delete clone._confidence

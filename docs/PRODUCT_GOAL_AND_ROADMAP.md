@@ -91,7 +91,8 @@ SQLite on DS9 is the authoritative store for migrated structured data. Intention
 | Data | Target storage on the personal instance |
 |---|---|
 | Discovered jobs, job content, reusable job analysis | Server; per the SQLite migration plan. |
-| Profile, preferences, discovery settings, job state | Server, tied to the instance's account. |
+| Profile (with the CV text and the CV library) and the candidate intelligence | Server, SQLite (`candidate_docs`), one revision each and the intelligence tied to the profile revision it was built for; the JSON files under `data/profile` and `data/intelligence` are a derived projection for the readers that still read files. Built 2026-12-16 (TD-02), flag `candidate_data`. |
+| Preferences, discovery settings, job state | Server, tied to the instance's account. |
 | Fit, eligibility, recommendations, personalized AI results | Private, server-side. |
 | Applications, notes, contacts, application history | Private, server-side. |
 | CVs, cover letters, other documents | Server-managed files; ownership and references in the database (binary documents are not stored in the database). |
@@ -101,7 +102,7 @@ SQLite on DS9 is the authoritative store for migrated structured data. Intention
 
 Rules:
 
-- **Read cache allowed, writes server-only (owner decision 2026-12-16).** A browser may keep a disposable read cache of server data for speed, refreshed by revision (one per domain: job list, job state, applications, per-ad owner data); clearing it loses nothing. Every write goes to the server first; the browser keeps no local business write and no queue of unsent writes. A write the server did not take is shown as an error, the typed text stays in memory only, and the owner retries by hand (the retry first reads the server value). With the server unreachable the cached view is read-only. A browser may cache server data for speed; it must not become a second master. Existing browser data is not removed until migration is verified. Conflicting imports are handled explicitly, never silently.
+- **Read cache allowed, writes server-only (owner decision 2026-12-16).** A browser may keep a disposable read cache of server data for speed, refreshed by revision (one per domain: job list, job state, applications, per-ad owner data); clearing it loses nothing. Every write goes to the server first; the browser keeps no local business write and no queue of unsent writes. A write the server did not take is shown as an error, the typed text stays in memory only, and the owner retries by hand (the retry first reads the server value). With the server unreachable the cached view is read-only. A browser may cache server data for speed; it must not become a second master. The profile and the intelligence follow this rule since 2026-12-16 (memory in the page, a cache written only after the server took a write, and none at all after the cleanup step). Existing browser data is not removed until migration is verified. Conflicting imports are handled explicitly, never silently.
 - **Moving from browser storage to server storage is one-way.** After a successful, verified migration the database is the only master for that data. Export stays available; there is no return to the browser as master.
 - Raw private data stays on the instance. Only the user's own AI provider receives the minimum needed, under the existing AI data rules.
 

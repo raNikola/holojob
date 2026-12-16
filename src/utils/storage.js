@@ -6,6 +6,7 @@ import { normalizeSalaryTargets } from './salary'
 import { joinAnswerList, repairCommaAnswer } from './answerList'
 import { ensureCvLibrary } from './cvLibrary'
 import { normalizeRoleFamily } from './roleFamily'
+import { candidateActive, getProfileDoc, writeProfileDoc } from '../modules/candidate/candidateClient.js'
 
 export const STORAGE_KEY = 'job-dashboard-candidate-profile'
 
@@ -127,33 +128,49 @@ export function repairProjectsAnswer(profile) {
   }
 }
 
+/**
+ * A stored profile as the app reads it: defaults filled in, older shapes repaired, the CV library ensured. PURE: it writes nothing (the server holds the profile; a repair becomes
+ * part of the next save).
+ */
+export function normalizeProfile(stored) {
+  const defaults = getDefaultProfile()
+  // The spread above replaces basicProfile wholesale, so a profile saved
+  // before a field existed would lack it. Fill those in, and read a missing
+  // or malformed languages value as an empty list.
+  const parsed = {
+    ...defaults,
+    ...stored,
+    basicProfile: {
+      ...defaults.basicProfile,
+      ...stored.basicProfile,
+      languages: normalizeLanguages(stored.basicProfile?.languages),
+      workAuthorization: normalizeWorkAuthorization(stored.basicProfile?.workAuthorization),
+      allowedLocations: normalizeAllowedLocations(stored.basicProfile?.allowedLocations),
+      relocation: normalizeRelocation(stored.basicProfile?.relocation),
+      roleFamily: normalizeRoleFamily(stored.basicProfile?.roleFamily),
+      ...normalizeSalaryTargets(stored.basicProfile),
+    },
+  }
+  const migrated = repairProjectsAnswer(migrateQuestionnaireAnswers(parsed))
+  return ensureCvLibrary(migrateOnboardingComplete(migrated))
+}
+
+const normalized = new WeakMap() // server document -> its normalized profile (the same object until the document changes)
+
 export function loadProfile() {
+  if (candidateActive()) {
+    const doc = getProfileDoc()
+    if (!doc) return getDefaultProfile()
+    if (!normalized.has(doc)) normalized.set(doc, normalizeProfile(doc))
+    return normalized.get(doc)
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return getDefaultProfile()
-    const defaults = getDefaultProfile()
     const stored = JSON.parse(raw)
-    // The spread above replaces basicProfile wholesale, so a profile saved
-    // before a field existed would lack it. Fill those in, and read a missing
-    // or malformed languages value as an empty list.
-    const parsed = {
-      ...defaults,
-      ...stored,
-      basicProfile: {
-        ...defaults.basicProfile,
-        ...stored.basicProfile,
-        languages: normalizeLanguages(stored.basicProfile?.languages),
-        workAuthorization: normalizeWorkAuthorization(stored.basicProfile?.workAuthorization),
-        allowedLocations: normalizeAllowedLocations(stored.basicProfile?.allowedLocations),
-        relocation: normalizeRelocation(stored.basicProfile?.relocation),
-        roleFamily: normalizeRoleFamily(stored.basicProfile?.roleFamily),
-        ...normalizeSalaryTargets(stored.basicProfile),
-      },
-    }
-    const migrated = repairProjectsAnswer(migrateQuestionnaireAnswers(parsed))
-    const withCompletion = ensureCvLibrary(migrateOnboardingComplete(migrated))
-    if ((withCompletion.meta?.onboardingComplete && !migrated.meta?.onboardingComplete) || !Array.isArray(stored.cvLibrary)) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(withCompletion))
+    const withCompletion = normalizeProfile(stored)
+    if ((withCompletion.meta?.onboardingComplete && !stored.meta?.onboardingComplete) || !Array.isArray(stored.cvLibrary)) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(withCompletion)) // the legacy browser master repairs itself in place; the server path never writes while reading
     }
     return withCompletion
   } catch { return getDefaultProfile() }
@@ -168,14 +185,25 @@ export function saveProfile(profile) {
       questionnaireVersion: QUESTIONNAIRE_VERSION,
     },
   }
+  if (candidateActive()) { // the server is the master: memory now, the server after a short pause (a failed write is a notice with Retry)
+    void writeProfileDoc(updated)
+    return updated
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
   return updated
 }
 
 /** Write a profile back exactly as it was (saveProfile would stamp a new updatedAt). */
 export function restoreProfile(snapshot) {
+  if (candidateActive()) {
+    void writeProfileDoc(snapshot)
+    return snapshot
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
   return snapshot
 }
 
-export function clearProfile() { localStorage.removeItem(STORAGE_KEY) }
+/** Legacy browser master only: with the server master there is nothing here to clear (the server's reset route clears it, and the page then reads the server again). */
+export function clearProfile() {
+  if (!candidateActive()) localStorage.removeItem(STORAGE_KEY)
+}

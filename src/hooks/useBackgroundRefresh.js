@@ -6,6 +6,7 @@ import { rereadJobs } from '../modules/jobs/jobsStore'
 import { refreshChangedDomains } from '../modules/jobs/domainRevisions'
 import { refreshJobState } from '../modules/jobs/jobStateClient'
 import { refreshOwnerData } from '../modules/jobs/ownerDataClient'
+import { candidateNeedsRead, hydrateCandidate } from '../modules/candidate/candidateClient'
 
 /**
  * Keeps one tab in step with another: when the tab becomes visible or focused, and every 60 s while visible, the
@@ -25,7 +26,13 @@ export function useBackgroundRefresh() {
       if (decision !== 'refresh') return
       last = Date.now()
       rereadJobs() // the stored cache, read from this browser's own storage: nothing is fetched
-      void refreshChangedDomains({ applications: refreshApplications, state: refreshJobState, owner: () => refreshOwnerData() })
+      void refreshChangedDomains({
+        applications: refreshApplications,
+        state: refreshJobState,
+        owner: () => refreshOwnerData(),
+        profile: () => (candidateNeedsRead() ? hydrateCandidate({ domains: ['profile'] }) : undefined),
+        intelligence: () => (candidateNeedsRead() ? hydrateCandidate({ domains: ['intelligence'] }) : undefined),
+      })
     }
     const onVisibility = () => run('visible')
     const onFocus = () => run('focus')

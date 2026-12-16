@@ -3,6 +3,8 @@ import { loadProfile, saveProfile, restoreProfile as restoreStorage, clearProfil
 import { applyToDefaultCv } from '../utils/cvAnalysis'
 import { addCv, patchCvAnalysis, removeCv, renameCv, setCvAnalysis, setDefaultCv } from '../utils/cvLibrary'
 import { unansweredQuestionIds } from '../modules/profile/questionnaireStatus'
+import { candidateActive, onCandidateExternal } from '../modules/candidate/candidateClient'
+import { useCandidateNotices } from '../hooks/useCandidateNotices'
 
 const ProfileContext = createContext(null)
 
@@ -15,6 +17,15 @@ export function ProfileProvider({ children }) {
     setProfile(saved)
     setCurrentStep(saved.meta?.lastStep ?? 0)
   }, [])
+
+  // The server holds the profile: another browser's newer version (or "Keep the server's" on a conflict) replaces what this tab shows.
+  useCandidateNotices()
+  useEffect(() => onCandidateExternal((domains) => {
+    if (!domains.includes('profile')) return
+    const saved = loadProfile()
+    setProfile(saved)
+    setCurrentStep(saved.meta?.lastStep ?? 0)
+  }), [])
 
   const updateProfile = useCallback((updater) => {
     setProfile((prev) => {
@@ -57,9 +68,13 @@ export function ProfileProvider({ children }) {
   }, [])
 
   const resetProfile = useCallback(() => {
-    clearStorage()
     const fresh = getDefaultProfile()
-    setProfile(fresh)
+    if (candidateActive()) { // the server's copy is replaced through a normal write (the save guard may refuse to empty a filled profile: the proper way is Settings > Reset profile)
+      setProfile(saveProfile(fresh))
+    } else {
+      clearStorage()
+      setProfile(fresh)
+    }
     setCurrentStep(0)
   }, [])
 

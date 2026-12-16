@@ -18,6 +18,7 @@ import ApplicationSettingsPanel from './ApplicationSettingsPanel'
 import Button from '../ui/Button'
 import { useProfile } from '../../context/ProfileContext'
 import { clearIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
+import { candidateActive, hydrateCandidate } from '../../modules/candidate/candidateClient'
 import { JOBS_STORAGE_KEY, importJobsFromFile, loadJobs } from '../../modules/jobs/jobStorage'
 import { saveScreenState } from '../../modules/jobs/jobsStore'
 import { onListJobs } from '../../modules/jobs/jobFilters'
@@ -90,10 +91,14 @@ export default function SettingsHome() {
     try {
       const result = await importBackupZip(file)
       setStatus(`Restored ${result.count} files from backup. Reload the page to sync browser state.`)
-      const intelRes = await fetch('/api/intelligence/candidate')
-      if (intelRes.ok) {
-        const intel = await intelRes.json()
-        if (intel) saveIntelligence(intel)
+      if (candidateActive()) {
+        await hydrateCandidate() // the server holds the profile and the intelligence: a restore does not write them (the answer lists them as refused), the screen reads the server's
+      } else {
+        const intelRes = await fetch('/api/intelligence/candidate')
+        if (intelRes.ok) {
+          const intel = await intelRes.json()
+          if (intel) saveIntelligence(intel)
+        }
       }
     } catch (e) {
       setImportError(e.message)
@@ -129,6 +134,12 @@ export default function SettingsHome() {
   }
 
   const handleClearAll = () => {
+    if (candidateActive()) { // the profile and the intelligence are on the server: this clears only this browser's job cache (Settings > Reset profile removes the server's copy)
+      if (!window.confirm("Clear this browser's job cache? Your profile, intelligence and jobs are on the server and stay there.")) return
+      localStorage.removeItem(JOBS_STORAGE_KEY)
+      setStatus("This browser's job cache cleared. Reload to read it again from the server.")
+      return
+    }
     if (!window.confirm('Clear all local data (profile, intelligence, jobs)? This cannot be undone.')) return
     resetProfile()
     clearIntelligence()

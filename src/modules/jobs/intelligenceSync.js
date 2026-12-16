@@ -1,8 +1,13 @@
 import { buildIntelligenceExport } from '../intelligence/intelligenceExport'
 import { ensureApiAvailable } from '../../utils/apiAvailability.js'
 import { announceSaveRefused } from './saveRefused.js'
+import { candidateActive, flushCandidate } from '../candidate/candidateClient.js'
 
 export async function saveIntelligenceToDataDir(intelligence) {
+  if (candidateActive()) { // the server is the master: `saveIntelligence` wrote through the client; this waits for it
+    const done = await flushCandidate()
+    return done.ok ? { ok: true } : { ok: false, reason: 'not saved' }
+  }
   const available = await ensureApiAvailable()
   if (!available) {
     return { ok: false, reason: 'API unavailable' }

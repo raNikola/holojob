@@ -62,7 +62,7 @@ export default function ScoringWeightsPanel() {
       if (!intel) throw new Error('Candidate intelligence is missing: complete your profile first.')
       const normalized = normalizeWeights(weights)
       const next = { ...intel, scoringWeights: normalized }
-      saveIntelligence(next)
+      saveIntelligence(next, { builtFor: 'keep' }) // a weights-only edit: still built for the profile it was
       const saved = await saveIntelligenceToDataDir(next)
       if (!saved.ok) throw new Error(saved.reason || 'Failed to save intelligence')
       setWeights(normalized)

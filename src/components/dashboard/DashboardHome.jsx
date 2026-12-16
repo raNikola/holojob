@@ -6,6 +6,7 @@ import { useProfile } from '../../context/ProfileContext'
 import { validateProfileForIntelligence } from '../../modules/intelligence/intelligenceValidators'
 import { loadIntelligence } from '../../modules/intelligence/intelligenceExport'
 import { loadJobs } from '../../modules/jobs/jobStorage'
+import { onCandidateExternal } from '../../modules/candidate/candidateClient'
 import { computeJobStats, countTailoredResumes } from '../../modules/jobs/jobStats'
 import { computeOutreachMetrics } from '../../modules/outreach/outreachMetrics'
 import { trackerStats } from '../../modules/applications/trackingView'
@@ -21,7 +22,8 @@ export default function DashboardHome({ onNavigate }) {
   const [apiStatus, setApiStatus] = useState(null)
 
   const validation = useMemo(() => validateProfileForIntelligence(profile), [profile])
-  const intelligence = useMemo(() => loadIntelligence(), [])
+  const [intelligence, setIntelligence] = useState(loadIntelligence) // the server's copy, or the browser's while the server is not the master
+  useEffect(() => onCandidateExternal((domains) => { if (domains.includes('intelligence')) setIntelligence(loadIntelligence()) }), [])
   const jobState = useMemo(() => loadJobs(), [])
   const applications = useApplications()
   const storeReady = applications.status === 'ready'

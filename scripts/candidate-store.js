@@ -40,6 +40,13 @@ const FILES = { profile: 'data/profile/candidate-profile.json', intelligence: 'd
 const MAX_DOC_BYTES = 20 * 1024 * 1024
 const dataDirOf = (root) => `${root}/data`
 export const candidateEnabled = (root) => storageBackend(dataDirOf(root), 'candidate_data') === 'sqlite'
+/**
+ * For the LEGACY paths that still take the browser's copy (the two whole-file saves, the copies on a discovery / tailor / Re-scrape request): false when the flag cannot be read.
+ * Those paths end with the cleanup tag; a store that cannot say which is master is refused loudly everywhere else.
+ */
+export function candidateEnabledOrFalse(root) {
+  try { return candidateEnabled(root) } catch { return false }
+}
 export const projectionPath = (root, domain) => path.join(root, FILES[domain])
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -53,9 +60,13 @@ const textOf = (doc) => JSON.stringify(doc, null, 2)
 /** What "the same profile" means: the stamps a save adds (updatedAt, profileVersion) and the transient marks are not content, so the server's mirror and a browser's copy of one version are equal. */
 function comparableProfile(doc) {
   if (!isObject(doc)) return doc
-  const { _confidence, _editedFields, meta, ...rest } = doc
-  const { updatedAt, profileVersion, ...metaRest } = isObject(meta) ? meta : {}
-  return { ...rest, meta: metaRest }
+  const rest = { ...doc }
+  delete rest._confidence
+  delete rest._editedFields
+  const meta = isObject(doc.meta) ? { ...doc.meta } : {}
+  delete meta.updatedAt
+  delete meta.profileVersion
+  return { ...rest, meta }
 }
 const sameProfile = (a, b) => canonicalJson(comparableProfile(a)) === canonicalJson(comparableProfile(b))
 
@@ -383,9 +394,14 @@ const WRITES = {
 }
 
 /** Handle a request under /api/candidate. Returns false for any other URL. */
-export async function handleCandidateRequest(req, res, url, { root, now } = {}) {
+export async function handleCandidateRequest(req, res, url, { root, now, demoMode = () => false } = {}) {
   if (url !== '/api/candidate' && !url.startsWith('/api/candidate/')) return false
   try {
+    if (demoMode()) { // the demo has its own profile in the page: the server holds none for it
+      if (req.method === 'GET' && url === '/api/candidate') sendJson(res, 200, { ok: true, enabled: false })
+      else sendJson(res, 409, { error: 'The demo does not use the server profile.', code: 'not_enabled' })
+      return true
+    }
     if (req.method === 'GET' && url === '/api/candidate') {
       const query = new URL(req.url ?? url, 'http://local').searchParams
       const since = Object.fromEntries(DOMAINS.map((d) => [d, query.has(d) ? Number(query.get(d)) : null]))
