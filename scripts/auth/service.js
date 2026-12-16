@@ -7,11 +7,10 @@
  */
 import { getAuthPepper } from '../secret-store.js'
 import {
-  ABSOLUTE_MS, AuthUnavailable, TOKEN_PATTERN, authDb, findSession, getAccount, hashToken, insertSession, newToken, recordEvent, replaceHashOnly, revokeSession, setPasswordHash,
+  ABSOLUTE_MS, AuthUnavailable, BusyError, TOKEN_PATTERN, authDb, findSession, getAccount, hashToken, insertSession, newToken, recordEvent, replaceHashOnly, revokeSession, setPasswordHash,
 } from './store.js'
 import { MAX_PASSWORD_LENGTH, ScryptBusy, hashPassword, needsRehash, normalizePassword, passwordProblem, verifyDummy, verifyPassword } from './password.js'
 import { loginThrottle } from './throttle.js'
-import { BusyError } from '../db/driver.js'
 
 export const COOKIE_NAME = '__Host-holojob_session'
 const MAX_USERNAME_LENGTH = 64

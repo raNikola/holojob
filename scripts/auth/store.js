@@ -7,6 +7,8 @@
 import crypto from 'node:crypto'
 import { dataDir } from '../data-dir.js'
 import { BusyError } from '../db/driver.js'
+
+export { BusyError } // the one place the auth code gets the driver's busy error from
 import { openStoreDb, StorageNotReady } from '../db/storage.js'
 import { tx } from '../db/tx.js'
 
