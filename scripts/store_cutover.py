@@ -3,7 +3,8 @@
     HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/store_cutover.py cutover job_state --confirm
     ... store_cutover.py rollback-check job_state          # writes <file>.rollback-check and verifies it against the database; flips nothing
     ... store_cutover.py rollback job_state --confirm      # verified export becomes the file, the frozen one is kept as <file>.pre-cutover, the flag goes to json
-    ... store_cutover.py flag job_state json|sqlite         # the bare flag (storage.json)
+    ... store_cutover.py flag job_state json               # the bare flag (storage.json); sqlite only through `cutover`, except ad_owner_data (no file to import):
+    ... store_cutover.py flag ad_owner_data sqlite --confirm
 
 Stop the server first (a request in flight is not protected), and let any run finish: the pipeline lock is taken. Without --confirm `cutover` only says what it would do.
 """
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 from storage import cutover, storage_config, wal_guard  # noqa: E402
 
 START = time.monotonic()
+FLAG_ONLY_STORES = ("ad_owner_data",)  # stores with no JSON master file: the bare flag is the whole switch (after the table exists)
 
 
 def main(argv=None) -> int:
@@ -64,7 +66,18 @@ def main(argv=None) -> int:
             if a.value is None or not a.confirm:
                 print("flag needs a value (json|sqlite) and --confirm", file=sys.stderr)
                 return 2
-            if a.value == "sqlite":  # a bare flag would make an empty or stale database the master: only `cutover` (import, verify, flip) may do that
+            if a.value == "sqlite" and a.store in FLAG_ONLY_STORES:  # no JSON file to import: the table starts empty and the browser's data comes in through the app's verified import
+                from storage.connect import connect
+                conn = connect(storage_config.database_path(a.data_dir), run_migrations=False) if storage_config.database_path(a.data_dir).exists() else None
+                try:
+                    has_table = conn is not None and conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ad_owner_data'").fetchone() is not None
+                finally:
+                    if conn is not None:
+                        conn.close()
+                if not has_table:
+                    print("refused: the database has no ad_owner_data table: run scripts/migrate_sqlite.py first", file=sys.stderr)
+                    return 2
+            elif a.value == "sqlite":  # a bare flag would make an empty or stale database the master: only `cutover` (import, verify, flip) may do that
                 print("refused: a store becomes master only through `cutover`", file=sys.stderr)
                 return 2
             try:
