@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jobMatchKey, loadJobs, saveJobs } from '../../src/modules/jobs/jobStorage.js'
 import { patchJob, saveScreenState } from '../../src/modules/jobs/jobsStore.js'
-import { getOwnerDataState, ownerRowsFromJobs, refreshOwnerData, resetOwnerData, writeOwnerFields } from '../../src/modules/jobs/ownerDataClient.js'
+import { getOwnerDataState, onOwnerNotice, ownerRowsFromJobs, refreshOwnerData, resetOwnerData, writeOwnerFields } from '../../src/modules/jobs/ownerDataClient.js'
 
 vi.mock('../../src/utils/apiAvailability.js', () => ({ ensureApiAvailable: async () => true }))
 
@@ -58,7 +58,9 @@ describe('with the server not holding the owner data (the default)', () => {
   })
 })
 
-describe('with the server holding the owner data', () => {
+describe('with the server holding the owner data (this browser\'s import already verified)', () => {
+  beforeEach(() => items.set('holojob-owner-import-verified', '2026-12-16T00:00:00.000Z'))
+
   it('refresh lays the server rows over the cache; a change sends only that ad and only its owner fields, with the revision seen', async () => {
     stubServer({ rows: { [KA]: { jobId: 'a', rev: 3, notes: 'from server' } } })
     await refreshOwnerData()
@@ -93,7 +95,11 @@ describe('with the server holding the owner data', () => {
     expect(await writeOwnerFields(A, { sourceUrl: 'https://s.example' })).toEqual({ ok: true })
     expect(server.rows[KA]).toMatchObject({ rev: 2, outreach: { status: 'sent' }, sourceUrl: 'https://s.example' })
     server.rows[KA] = { ...server.rows[KA], rev: 3, notes: 'two, from another tab' }
+    const notices = []
+    const off = onOwnerNotice((n) => notices.push(n))
     const lost = await writeOwnerFields(A, { notes: 'three, from this tab' })
+    off()
+    expect(notices).toEqual([{ kind: 'conflict', jobId: 'a', title: 'PM', verified: true }]) // the owner is told, not only counted
     expect(lost).toMatchObject({ ok: false, reason: 'conflict' })
     expect(server.rows[KA].notes).toBe('two, from another tab')
     expect(loadJobs().jobs[0].notes).toBe('two, from another tab')
@@ -104,8 +110,12 @@ describe('with the server holding the owner data', () => {
     stubServer()
     await refreshOwnerData()
     server.down = true
+    const notices = []
+    const off = onOwnerNotice((n) => notices.push(n))
     patchJob('a', { notes: 'offline edit' })
     await flush()
+    off()
+    expect(notices).toEqual([{ kind: 'not_saved', jobId: 'a', title: 'PM' }])
     expect(Object.keys(getOwnerDataState().pending)).toEqual([KA])
     expect(loadJobs().jobs[0].notes).toBe('offline edit')
     server.down = false

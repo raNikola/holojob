@@ -9,7 +9,7 @@
 import { JOBS_STORAGE_KEY, loadJobs, onJobsSaved, saveJobs } from './jobStorage.js'
 import { findDuplicateByUrl } from './manualJob.js'
 import { stripDisplayFields } from './allAds.js'
-import { OWNER_FIELDS, ownerDataActive, pickOwnerFields, setCacheWriter, writeOwnerFields } from './ownerDataClient.js'
+import { OWNER_FIELDS, ownerCacheFollowsServer, ownerDataActive, pickOwnerFields, setCacheWriter, writeOwnerFields } from './ownerDataClient.js'
 
 /** Never part of a patch: the id names the record, `updatedAt` is stamped here, and tracking lives in the application store. */
 const RESERVED = ['jobId', 'updatedAt', 'applicationTracking']
@@ -223,7 +223,7 @@ export function saveScreenState(state) {
  */
 export function adoptStored(memoryJobs, storedJobs) {
   const stored = new Map(storedJobs.map((job) => [job.jobId, job]))
-  const serverOwned = ownerDataActive() // the server holds the owner fields: one the stored record lacks was removed, the screen must not write it back
+  const serverOwned = ownerCacheFollowsServer() // the stored list follows the server (verified import): an owner field it lacks was removed, the screen must not write it back
   const merged = memoryJobs.map((job) => {
     if (!stored.has(job.jobId)) return job
     const next = { ...job, ...stored.get(job.jobId) }

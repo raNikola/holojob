@@ -33,6 +33,16 @@ const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? nul
 const publish = (next) => { state = next; listeners.forEach((l) => l()) }
 
 export const getOwnerDataState = () => state
+// A write that did not reach the server is never silent (owner brief 2026-12-16): the screen shows each of these as a notice that stays until closed.
+//   { kind: 'conflict', jobId, title, verified }  another tab / browser saved a different value of the same field first
+//   { kind: 'not_saved', jobId, title }           the server could not be reached or refused it; the change is kept here and sent again at the next load
+const noticeListeners = new Set()
+export function onOwnerNotice(listener) {
+  noticeListeners.add(listener)
+  return () => noticeListeners.delete(listener)
+}
+const notify = (notice) => noticeListeners.forEach((l) => l(notice))
+
 export const ownerDataActive = () => state.enabled === true
 export function subscribeOwnerData(listener) {
   listeners.add(listener)
@@ -65,8 +75,22 @@ async function request(method, url, body) {
 let cacheWriter = (write) => write()
 export const setCacheWriter = (fn) => { cacheWriter = fn }
 
-/** Lays the server's owner fields over the stored list (the read cache); a key with a write waiting keeps the browser's value. Saves only when something changed. */
+// THE CACHE REFRESH RULE (owner brief 2026-12-16). A server value replaces the browser's value of an ad only when (1) the server holds a row for that ad and
+// (2) THIS browser's import has been verified (the server read every ad of it back). Before that, a load never changes, deletes or hides the browser's owner data;
+// a browser-only ad (no server row) is never touched, before or after. A key with a write waiting keeps the browser's value as well.
+const VERIFIED_KEY = 'holojob-owner-import-verified'
+export function ownerImportVerified() {
+  try { return globalThis.localStorage?.getItem(VERIFIED_KEY) != null } catch { return false }
+}
+function markOwnerImportVerified() {
+  try { globalThis.localStorage?.setItem(VERIFIED_KEY, new Date().toISOString()) } catch { /* the next import marks it */ }
+}
+/** Whether the stored list follows the server for the ads it has rows for. */
+export const ownerCacheFollowsServer = () => state.enabled === true && ownerImportVerified()
+
+/** Lays the server's owner fields over the stored list (the read cache), by the rule above. Saves only when something changed. */
 function applyServerRows(rows) {
+  if (!ownerCacheFollowsServer()) return
   const stored = loadJobs()
   let changed = false
   const jobs = stored.jobs.map((job) => {
@@ -120,7 +144,8 @@ async function send(job, fields) {
       const untouched = Object.keys(patch).every((f) => sameJson(known?.[f], current?.[f]))
       if (untouched && attempt === 0) continue
       publish({ ...state, conflicts: state.conflicts + 1 })
-      applyServerRows({ [key]: current ?? {} })
+      notify({ kind: 'conflict', jobId: job.jobId, title: job.title || job.jobId, verified: ownerImportVerified() })
+      applyServerRows({ [key]: current ?? {} }) // takes the server's value only after a verified import; before it the browser keeps its own and the import lists the difference
       return { ok: false, reason: 'conflict', current }
     }
   }
@@ -142,6 +167,7 @@ export function writeOwnerFields(job, fields) {
     } catch {
       const waiting = state.pending[key]
       publish({ ...state, pending: { ...state.pending, [key]: { job: { jobId: job.jobId, jobUrl: job.jobUrl, title: job.title, company: job.company, location: job.location }, fields: { ...(waiting?.fields ?? {}), ...fields } } } })
+      notify({ kind: 'not_saved', jobId: job.jobId, title: job.title || job.jobId })
       return { ok: false, reason: 'pending' }
     }
   })
@@ -168,6 +194,7 @@ export function ownerRowsFromJobs(jobs) {
 export const previewOwnerImport = (jobs) => request('POST', '/api/jobs/owner/import/preview', { rows: ownerRowsFromJobs(jobs) })
 export async function runOwnerImport(jobs, previewSha, resolutions = {}) {
   const result = await request('POST', '/api/jobs/owner/import', { rows: ownerRowsFromJobs(jobs), confirm: true, previewSha, resolutions })
+  if (result.verified === true) markOwnerImportVerified()
   await refreshOwnerData()
   return result
 }

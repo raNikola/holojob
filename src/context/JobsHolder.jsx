@@ -12,7 +12,7 @@ import { autoLoadJobs } from '../modules/jobs/autoLoadJobs'
 import { useJobsSync } from '../hooks/useJobs'
 import { importJobsFromFile, loadJobs, updateFilters } from '../modules/jobs/jobStorage'
 import { saveScreenState } from '../modules/jobs/jobsStore'
-import { refreshOwnerData } from '../modules/jobs/ownerDataClient'
+import { onOwnerNotice, refreshOwnerData } from '../modules/jobs/ownerDataClient'
 import { useRescrapeRun } from '../modules/jobs/useRescrapeRun'
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn'
 import { cancelledText } from '../modules/jobs/rescrapeRun'
@@ -58,6 +58,21 @@ export function JobsProvider({ children }) {
     if (!note) { dismiss(RUN_RESULT_TOAST); return }
     toast({ key: RUN_RESULT_TOAST, kind: note.kind, title: note.title, detail: note.text })
   }, [toast, dismiss])
+
+  // TD-02: a change of the owner's per-ad data that did not reach the server is told to the owner, and stays until closed.
+  useEffect(() => onOwnerNotice((n) => {
+    const kind = 'failed'
+    if (n.kind === 'conflict') {
+      toast({
+        key: `owner-data-${n.kind}-${n.jobId}`, kind, title: `Your change to "${n.title}" was not saved`,
+        detail: n.verified
+          ? 'Another tab or browser saved a different value for the same field first. The newer value is shown now.'
+          : 'The server already holds a different value for the same field (saved from another tab or browser). Your value stays in this browser; Settings > Data migration lists the difference and lets you choose.',
+      })
+    } else {
+      toast({ key: `owner-data-${n.kind}-${n.jobId}`, kind, title: `Your change to "${n.title}" is not on the server yet`, detail: 'The server could not be reached. The change is kept in this browser and is sent at the next page load.' })
+    }
+  }), [toast])
 
   // The old opt-in source checkbox lived on the Jobs screen; its value moves to Settings > Sources on the server once.
   useEffect(() => { migrateLegacyDiscoveryOptions() }, [])
