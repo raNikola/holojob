@@ -28,6 +28,7 @@ an `Origin` header must be an allowed origin; wrong type 415, wrong origin or ho
 - Credentials are masked in error bodies, SSE errors, ledger reasons and console output by `scripts/secret-mask.js`
   (`sk-`/`AIza` keys, `key=` / `token=` query values, Authorization, `li_at`, long tokens). Backup export and restore use
   one exclusion list, `scripts/secret-paths.js`; a restore with `..` or an absolute path in the archive is refused whole.
+- **Superseded (owner decision 2026-12-16): authentication is to be built for the personal instance (one account, required on all private routes); not built yet, so the rule below still describes the code.**
 - **No login (owner-accepted, DECISIONS.md 2026-10-29):** no application login and no Caddy `basic_auth`; access is the home LAN, and
   remote access only through Tailscale. Add the Tailscale hostname to `HOLOJOB_ALLOWED_ORIGINS` if it is used. Revisit if the app is
   ever exposed outside the LAN or Tailscale.

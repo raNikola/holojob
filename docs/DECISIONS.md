@@ -3809,3 +3809,6 @@ Built before stage 4b (Code's technical decision, owner may veto: SQL list queri
 ### SQLite stage 6: the application tracker (2026-12-16)
 `applications` and `application_settings` can be master in the database (schema 5, generic cutover and rollback, two flags). Node writes one transaction per click after the same append-only guard; a busy database is a 503, never a wait. Delete-manual-job keeps its lock-based check (a single cross-store transaction would need Python to do the check; not done, listed as open in plan section 26).
 
+### Product direction and storage consequences (owner decision 2026-12-16)
+One account per instance; no `user_id` column now (an instance is one person's database). Authentication is required on every private route and is to be built (not built yet; it supersedes the 2026-10-29 "no login" decision for the personal instance). TD-02 (the browser as a second master) is done before the Applications cutover. The browser-to-server migration is one-way: the server becomes the only master and nothing is copied back. Savings from shared analysis (A.4/A.5 of `docs/PRODUCT_GOAL_AND_ROADMAP.md`) need a benchmark first; the current paid-call rule stays unchanged (every call through the gate, estimate and confirm). Source: `docs/PRODUCT_GOAL_AND_ROADMAP.md`.
+

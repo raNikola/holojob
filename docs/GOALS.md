@@ -20,7 +20,6 @@ evidence of fit, applying with an honest, well-targeted CV, and arriving prepare
 
 ## Non-goals (for now)
 
-- Multi-user accounts. Single user first; multi-device access is a later step.
+- Multi-user accounts and a public SaaS product. (Owner decision 2026-12-16: ONE account per instance and multi-device access are now in scope; see `docs/PRODUCT_GOAL_AND_ROADMAP.md` and DECISIONS 2026-12-16.)
 - Auto-applying or mass applications.
 - Predicting the probability of being hired.
-- A public SaaS product.

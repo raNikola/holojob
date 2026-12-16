@@ -280,6 +280,8 @@ Owner-triggered, one time, per secret. No automatic move.
 
 ### 5.1 The server API is reachable from the LAN without auth
 
+**Superseded for the personal instance (owner decision 2026-12-16):** authentication is to be built (one account per instance, required on every private route); it is NOT built yet. The Q3 "no application login" decision below holds until then.
+
 **Status 2026-10-29:** the guard (bullets 1-2) and the loopback bind (bullet 3) are shipped. **Q3 is resolved as NO application login and NO
 Caddy `basic_auth`.** This is a conscious, owner-accepted risk:
 
