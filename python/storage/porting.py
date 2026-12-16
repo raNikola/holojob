@@ -232,6 +232,81 @@ class Scored(_ListStore):
             rows.append(row)
         return {**_get_docs(conn, self.name), "jobs": rows}
 
+    _ROWS_SQL = ("SELECT j.job_id, j.row_json, t.description, f.facts_json FROM jobs j LEFT JOIN job_text t ON t.job_id = j.job_id "
+                 "LEFT JOIN job_facts f ON f.job_id = j.job_id ORDER BY j.rowid")
+
+    def _each_row(self, conn):
+        """The rows `compose` gives, one at a time from one cursor: never the whole list in memory."""
+        for job_id, row_json, description, facts_json in conn.execute(self._ROWS_SQL):
+            row = json.loads(row_json)
+            if description is not None:
+                row["description"] = description
+            if facts_json is not None:
+                row["llmFacts"] = json.loads(facts_json)
+            yield job_id, row
+
+    def side_from_db(self, conn) -> dict:
+        """`_side(compose(conn))` computed row by row (the same ids, hashes, extras and checksum), so the verifier holds one row of the database, not the list."""
+        ids, hashes = [], {}
+        for job_id, row in self._each_row(conn):
+            ids.append(job_id)
+            hashes[job_id] = digest(row)
+        table = hashlib.sha256("\n".join(f"{i}\t{h}" for i, h in sorted(hashes.items())).encode()).hexdigest()
+        return {"ids": ids, "hashes": hashes, "extras": digest(_get_docs(conn, self.name)), "checksum": table, "sums": {}}
+
+    def export_from_db(self, conn, data_dir: Path):
+        """The export written row by row from the cursor, never as one document or one string (the rollback check of the scored list peaked at 3,672 MB, owner run
+        2026-12-16). One row per line, as the ledger's; the same content and order `compose` gives. Returns (path, rows), or None when the store holds nothing."""
+        import os  # noqa: PLC0415
+        from job_scoring.atomic_write import make_private_dirs  # noqa: PLC0415
+        meta = _get_docs(conn, self.name)
+        rows = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+        if not rows and not any(meta.get(k) for k in meta):
+            return None
+        target = self.exported_path(data_dir)
+        make_private_dirs(target.parent)
+        partial = target.with_name(f".{target.name}.partial")
+        partial.unlink(missing_ok=True)
+        with open(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as out:
+            out.write("{")
+            for key, value in meta.items():
+                out.write(f"{json.dumps(key)}: {json.dumps(value, ensure_ascii=False)},\n")
+            out.write('"jobs": [')
+            first = True
+            for _job_id, row in self._each_row(conn):
+                out.write(("\n" if first else ",\n") + json.dumps(row, ensure_ascii=False))
+                first = False
+            out.write("\n]}\n")
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(partial, target)
+        return target, rows
+
+    def side_from_export(self, data_dir: Path) -> dict | None:
+        """The `_side` summary of the `.from-db` export read line by line (the layout `export_from_db` writes), one row in memory at a time. None when there is no export."""
+        path = self.exported_path(data_dir)
+        if not path.exists():
+            return None
+        ids, hashes, meta, in_jobs = [], {}, {}, False
+        with open(path, encoding="utf-8") as handle:
+            for raw in handle:
+                line = raw.rstrip("\n")
+                if not in_jobs:
+                    line = line[1:] if line.startswith("{") else line
+                    if line.startswith('"jobs": ['):
+                        in_jobs = True
+                        continue
+                    if line:
+                        meta.update(json.loads("{" + line.rstrip(",") + "}"))
+                    continue
+                if line in ("]}", ""):
+                    continue
+                row = json.loads(line.rstrip(","))
+                ids.append(row["jobId"])
+                hashes[row["jobId"]] = digest(row)
+        table = hashlib.sha256("\n".join(f"{i}\t{h}" for i, h in sorted(hashes.items())).encode()).hexdigest()
+        return {"ids": ids, "hashes": hashes, "extras": digest(meta), "checksum": table, "sums": {}}
+
 
 class Discovered(_ListStore):
     name = "discovered"
@@ -751,7 +826,7 @@ def verify(conn, data_dir: Path, stores=None, *, files_from: str = "source", all
     results = []
     with_file = 0
     for store in select(stores):
-        db_side = _side(store, store.compose(conn))  # one document in memory at a time: the database's first, summarised and let go
+        db_side = store.side_from_db(conn) if hasattr(store, "side_from_db") else _side(store, store.compose(conn))  # one document in memory at a time: the database's first, summarised and let go
         if files_from == "export" and hasattr(store, "side_from_export"):  # too large to read back as one document: summarised line by line
             file_side = store.side_from_export(data_dir)
             results.append(compare_sides(store, file_side, db_side) if file_side else {"store": store.name, "ok": False, "problems": ["no export to verify"]})
