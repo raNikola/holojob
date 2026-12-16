@@ -29,6 +29,8 @@ paths:
   pushed to `origin`, and build only from a clean, pushed tree, so the link points at what runs (a rebuild bakes it in; a hot patch would not). The repo must be
   readable by the users of the deployed service before it serves anyone but the owner.
 
+- **Authentication deploy order:** migration 0009 through `scripts/migrate_sqlite.py` with the container stopped, then up, then `podman exec -it holojob node scripts/auth-admin.js create-account`. Until an account exists every private route answers 401 `setup_required`. Behind a proxy set `HOLOJOB_TRUSTED_PROXIES` / `HOLOJOB_CLIENT_IP_HEADER` in `.env` if the defaults do not fit (`request-guard.md`).
+
 Detail: `docs/ARCHITECTURE.md` (Container gotchas).
 
 ## From Conventions

@@ -657,6 +657,10 @@ UUIDv7 moment of the whole dataset (`stapply_provider.newest_entry`; unreadable 
 never changed or added, and a list that keeps none of them keeps all); the US search stays whole. `scripts/run-history.js` now projects the source's `engine` block through an allow-list
 (`projectEngine`): before, it was never passed on, so the engine and Stapply lines of `runView.engineLines` never reached the screen.
 
+## Authentication (2026-12-16, not deployed)
+
+`handleApiRoutes` runs `guardApiRequest`, then `authGate` (`scripts/auth/gate.js`), then the settings handlers and the ordered route table. Every route and settings handler has an `access` mark; the four public routes are listed in `scripts/auth/access.js`. Code: `scripts/auth/` (`request-info.js` trusted proxy, HTTPS and client address; `password.js` scrypt; `throttle.js`; `store.js` the only module touching `accounts`, `sessions`, `auth_events`; `service.js`; `gate.js`; `sweep.js`), `scripts/api/routes/auth.js`, owner script `scripts/auth-admin.js`, static server `scripts/static-files.js`, SPA `src/components/auth/` and `src/modules/auth/`. Migration 0009 is applied by `scripts/migrate_sqlite.py`. Details and decisions: `docs/plans/auth.md`.
+
 ## `/api` route layout (TD-03, 2026-12-15)
 
 `scripts/api-handler.js` (about 50 lines) is only the dispatcher, plus the names other files import from it (`handleApiRoutes`, `handleApiRequest`, `getAppConfig`, `getDemoBootstrap`, `getPipelineHealth`, `sendSaveFailure`). The routes are in `scripts/api/`:

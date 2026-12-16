@@ -26,6 +26,7 @@ The always-on privacy rules are in CLAUDE.md; this is the per-feature inventory 
 Personal data stays on the server. Four steps send candidate data to the configured
 provider, each behind an explicit confirm (CV analysis, fit judge, evidence matcher, LLM tailoring); since 2026-12-09 the fit judge has no browser entry point (its card was removed): only the owner-run `run_scoring.py --judge` reaches it (its server route was removed 2026-12-14); the browser AI features send redacted text with no confirm yet (Step 6).
 
+- **Authentication (accounts, sessions, auth events, `data/secrets/auth.json`)**: sent to no provider and to no AI payload (`tests/js/auth/authPrivacy.test.js`: no AI or redaction module reaches `scripts/auth/*` or the tables; only `scripts/auth/store.js` and `python/storage/restore.py` name them). The zip backup carries no auth table, session or pepper; the database restore keeps the live account and ends every session. The session cookie is masked in text that leaves the server (`secret-mask.js`); request bodies of `/api/auth/*` are never logged.
 - **CV analysis** sends the text of one CV with name, e-mails, phones and links replaced
   by placeholders (`redact.py`), only after the confirm dialog has shown that exact text
   and the provider; `/api/ai/cv-analyze` refuses a body without `"confirm": true`.
