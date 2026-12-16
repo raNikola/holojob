@@ -7,6 +7,7 @@
 import { handleApplicationsRequest } from '../../application-store.js'
 import { handleJobStateRequest } from '../../job-state-store.js'
 import { handleOwnerDataRequest } from '../../ad-owner-store.js'
+import { handleUiPrefsRequest } from '../../ui-prefs-store.js'
 import { handleCalibrationRequest } from '../../calibration-review.js'
 import { handleMustRequest } from '../../calibration-musts.js'
 import { handleJobHistoryRequest, handleJobTextsRequest } from '../../job-history-read.js'
@@ -21,6 +22,7 @@ export const storeRoutes = [
   // Application tracker: the store module owns every route under /api/applications.
   { id: 'store.applications', handle: (req, res, url) => handleApplicationsRequest(req, res, url, { root: ROOT }) },
   { id: 'store.job-state', handle: (req, res, url) => handleJobStateRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.ui-prefs', handle: (req, res, url) => handleUiPrefsRequest(req, res, url, { root: ROOT }) },
   { id: 'store.ad-owner-data', handle: (req, res, url) => handleOwnerDataRequest(req, res, url, { root: ROOT }) },
   // Before the review handler: that one answers 404 for any other /api/calibration/ URL.
   { id: 'store.calibration-musts', handle: (req, res, url) => handleMustRequest(req, res, url, { root: ROOT }) },

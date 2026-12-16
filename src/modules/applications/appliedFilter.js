@@ -21,6 +21,13 @@ export function appliedJobIds(store) {
   return ids
 }
 
+/** Ids of the jobs the store holds ANY application for, voided ones too: for these the store decides, and the browser's legacy `applied_manually` mark says nothing (owner decision 2026-12-16). */
+export function jobIdsWithApplication(store) {
+  const ids = new Set()
+  for (const app of Object.values(store?.applications ?? {})) if (app.posting?.jobId) ids.add(app.posting.jobId)
+  return ids
+}
+
 /** A key for the set of applied ads: it changes when an application is made, voided or restored, and not when one is edited. */
 export const appliedKey = (store) => [...appliedJobIds(store)].sort().join('|')
 

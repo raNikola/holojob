@@ -1,9 +1,9 @@
-// Characterization of "Applied" (TD-02 step 3, owner brief 2026-12-16): the three rules as they behave TODAY, through composeJobList and through the Jobs list answer the
-// server builds from the same module (queryJobList; the server route calls it, `scripts/job-list.js`). It pins what is, not what should be: a case marked OPEN is a
-// combination of the rules no owner decision covers; it is recorded here so the answer to it is a decision, not an accident.
-//   Rule 1 (store): the application store holds a non-voided application for the ad (`appliedJobIds`). A voided one protects and hides nothing (owner decision 2026-12-11).
-//   Rule 2 (legacy status): the stored row's status is `applied_manually` (a browser mark from before the tracker).
-//   Rule 3 (History): Applied ads are not in Active and are in History (owner decision 2026-12-09), unless `withApplied`.
+// "Applied" has ONE truth, the application store (owner decision 2026-12-16, option 1), checked through composeJobList and through the Jobs list answer the server builds from the
+// same module (queryJobList; the server route calls it, `scripts/job-list.js`), so the two cannot disagree.
+//   A non-voided application = Applied (out of Active, in History, protected). A voided one = not Applied, whatever legacy `applied_manually` mark the browser row still carries;
+//   its history stays in the store. Applying again = Applied again. The legacy mark alone counts only for an ad the store knows nothing about (not migrated yet).
+//   Keep is independent of Applied: a decision to keep an ad, not a fact of applying. A voided application with Keep keeps Keep.
+//   Applied ads are not in Active and are in History (owner decision 2026-12-09), unless `withApplied`.
 import { describe, expect, it } from 'vitest'
 import { composeJobList } from '../../src/modules/jobs/allAds.js'
 import { queryJobList } from '../../src/modules/jobs/jobListQuery.js'
@@ -24,7 +24,11 @@ const CASES = {
   'store, not voided': { stored: [row('x')], apps: [application('x')] },
   'legacy status only': { stored: [row('x', { status: 'applied_manually' })], apps: [] },
   'store, voided': { stored: [row('x')], apps: [application('x', { voided: true })] },
-  'legacy status and a voided application (OPEN)': { stored: [row('x', { status: 'applied_manually' })], apps: [application('x', { voided: true })] },
+  'legacy status and a voided application': { stored: [row('x', { status: 'applied_manually' })], apps: [application('x', { voided: true })] },
+  'legacy status, a voided application and a new one (applied again)': { stored: [row('x', { status: 'applied_manually' })], apps: [application('x', { voided: true }), { ...application('x'), id: 'app-x2' }] },
+  'voided application with Keep': { stored: [row('x', { keptByUser: true })], apps: [application('x', { voided: true })] },
+  'live application with Keep': { stored: [row('x', { keptByUser: true })], apps: [application('x')] },
+  'legacy status, voided application and Keep': { stored: [row('x', { status: 'applied_manually', keptByUser: true })], apps: [application('x', { voided: true })] },
   'legacy status and a live application': { stored: [row('x', { status: 'applied_manually' })], apps: [application('x')] },
   'application only, no stored row': { stored: [], apps: [application('x')] },
 }
@@ -38,7 +42,11 @@ const EXPECTED = {
   'store, not voided': [false, true, true],
   'legacy status only': [false, true, true],
   'store, voided': [true, true, false],
-  'legacy status and a voided application (OPEN)': [false, true, true],
+  'legacy status and a voided application': [true, true, false],
+  'legacy status, a voided application and a new one (applied again)': [false, true, true],
+  'voided application with Keep': [true, true, true],
+  'live application with Keep': [false, true, true],
+  'legacy status, voided application and Keep': [true, true, true],
   'legacy status and a live application': [false, true, true],
   'application only, no stored row': [false, true, true],
 }
@@ -60,10 +68,27 @@ describe('Applied: what the rules do today', () => {
     for (const name of Object.keys(CASES)) expect(ids(compose(CASES[name], { withApplied: true }).active), name).toContain('x')
   })
 
-  it('History shows an applied ad as Applied, whichever rule made it so', () => {
-    for (const name of ['store, not voided', 'legacy status only', 'application only, no stored row']) {
-      const found = ask(CASES[name], 'all').rows.find((r) => r.jobId === 'x')
-      expect(found.status, name).toBe('applied_manually')
+  it('History shows an ad as Applied only when the store says so (or the store knows nothing of it and the legacy mark is on)', () => {
+    for (const name of ['store, not voided', 'legacy status only', 'application only, no stored row', 'legacy status, a voided application and a new one (applied again)', 'live application with Keep']) {
+      expect(ask(CASES[name], 'all').rows.find((r) => r.jobId === 'x').status, name).toBe('applied_manually')
+    }
+    for (const name of ['store, voided', 'legacy status and a voided application', 'voided application with Keep', 'legacy status, voided application and Keep']) {
+      expect(ask(CASES[name], 'all').rows.find((r) => r.jobId === 'x').status, name).not.toBe('applied_manually')
+    }
+  })
+
+  it('the list counts agree with the rows: Applied ads are in no Active figure, a voided one is', () => {
+    for (const name of Object.keys(CASES)) {
+      const active = ask(CASES[name], 'active')
+      expect(active.counts.figures.active.total, name).toBe(active.rows.length)
+    }
+  })
+
+  it('the same answer whether the ad is a stored row, a route row or both', () => {
+    for (const name of ['legacy status and a voided application', 'store, not voided']) {
+      const c = CASES[name]
+      const viaStoredOnly = queryJobList({ ...base, stored: c.stored, server: null, applications: store(...c.apps), mode: 'active', filters: {}, offset: 0, limit: 50 })
+      expect(ids(viaStoredOnly.rows).includes('x'), name).toBe(ids(ask(c, 'active').rows).includes('x'))
     }
   })
 })

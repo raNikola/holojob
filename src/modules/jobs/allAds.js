@@ -7,7 +7,7 @@
 import { hasUserData, jobMatchKey } from './jobStorage.js'
 import { isClosedAd } from './jobHistory.js'
 import { identityJobUrl } from './manualJob.js'
-import { appliedJobIds } from '../applications/appliedFilter.js'
+import { appliedJobIds, jobIdsWithApplication } from '../applications/appliedFilter.js'
 import { employerKey } from '../mutes/employerKey.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -122,7 +122,6 @@ export function historyStateOf(row, { protectedAd, now, windowDays }) {
 
 /** The two statuses that keep an ad out of Archived: Saved, and applied by hand (an application in the store protects on its own). */
 const APPLIED_STATUS = 'applied_manually'
-const PROTECTED_STATUSES = new Set(['saved', APPLIED_STATUS])
 
 function storeState(applications) {
   if (applications?.status === 'ready') return 'ready'
@@ -201,6 +200,10 @@ export function composeJobList({ stored = [], server = null, applications = null
   const state = storeState(applications)
   // A non-voided application: what the owner sees as Applied. A voided one protects nothing (owner decision 2026-12-11); its record stays in the store and in the Tracker's history.
   const appliedNow = state === 'ready' ? appliedJobIds(applications.store) : new Set()
+  // Applied has ONE truth, the store (owner decision 2026-12-16, option 1): a non-voided application is Applied, a voided one is not, whatever the browser's legacy `applied_manually` mark
+  // says; a re-application is Applied again. The legacy mark counts only for an ad the store knows nothing about (not migrated yet) and while the store is not loaded.
+  const knownToStore = state === 'ready' ? jobIdsWithApplication(applications.store) : new Set()
+  const legacyApplies = (row, route, ...marks) => marks.includes(APPLIED_STATUS) && !knownToStore.has(row.jobId) && !knownToStore.has(route?.jobId)
 
   const entries = pairRows(stored, server).map(({ local, route }) => {
     const entry = { local, row: mergeRow(local, route) }
@@ -209,11 +212,11 @@ export function composeJobList({ stored = [], server = null, applications = null
     entry.applied = appliedNow.has(entry.row.jobId) || appliedNow.has(route?.jobId)
     entry.worked = hasUserData(local) || entry.applied || serverState?.keep === true || (status !== null && status !== 'new')
     // Applied leaves the Active list (owner decision 2026-12-09): a non-voided application, or the stored status. Everything else about the ad is unchanged.
-    entry.leavesAsApplied = appliedNow.has(entry.row.jobId) || appliedNow.has(route?.jobId) || status === APPLIED_STATUS || local?.status === APPLIED_STATUS
+    entry.leavesAsApplied = appliedNow.has(entry.row.jobId) || appliedNow.has(route?.jobId) || legacyApplies(entry.row, route, status, local?.status)
     entry.eligible = isEligible(entry, now, activeWindowDays)
     // Saved, an application (not a voided one) or Keep (owner decisions 2026-11-26, 2026-12-11). The server stores a hand-applied ad as `new` (applied is derived), so the
     // stored row's own mark counts as well.
-    entry.protectedAd = entry.applied || PROTECTED_STATUSES.has(status) || local?.status === 'applied_manually' || local?.keptByUser === true || serverState?.keep === true
+    entry.protectedAd = entry.applied || (status === 'saved') || legacyApplies(entry.row, route, status, local?.status) || local?.keptByUser === true || serverState?.keep === true
     // A muted company (owner brief 2026-12-10): hidden from Active, nothing else changes. Saved, Applied and Keep ads (`protectedAd`) and hand-entered ones are never hidden.
     entry.muted = mutedKeys?.size > 0 && !entry.row.manualEntry && mutedKeys.has(employerKey(entry.row.company))
     entry.history = historyStateOf(entry.row, { protectedAd: entry.protectedAd, now, windowDays: activeWindowDays })

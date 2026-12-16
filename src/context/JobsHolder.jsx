@@ -12,6 +12,7 @@ import { autoLoadJobs } from '../modules/jobs/autoLoadJobs'
 import { useJobsSync } from '../hooks/useJobs'
 import { importJobsFromFile, loadJobs, updateFilters } from '../modules/jobs/jobStorage'
 import { saveScreenState } from '../modules/jobs/jobsStore'
+import { loadJobsFilters, saveJobsFilters } from '../modules/jobs/uiPrefsClient'
 import { onOwnerNotice, refreshOwnerData, resolveOwnerConflict, retryOwnerWrite } from '../modules/jobs/ownerDataClient'
 import { useRescrapeRun } from '../modules/jobs/useRescrapeRun'
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn'
@@ -94,6 +95,7 @@ export function JobsProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false
+    loadJobsFilters().then((saved) => { if (!cancelled && saved) setState((prev) => ({ ...prev, filters: { ...prev.filters, ...saved } })) })
     void refreshOwnerData() // TD-02: when the server holds the owner's per-ad data, the stored list is refreshed from it (a no-op while the flag is off)
     const load = isServerListActive() && !demoMode ? refreshStoredRowsOnLoad(loadJobs()) : autoLoadJobs(loadJobs())
     load.then(({ state: next, source }) => {
@@ -261,7 +263,11 @@ export function JobsProvider({ children }) {
 
   // The filters are saved with the list (`updateFilters`); this holder never resets them, and a refresh does not touch them.
   const handleFilterChange = useCallback((patch) => {
-    setState((prev) => updateFilters(prev, patch))
+    setState((prev) => {
+      const next = updateFilters(prev, patch)
+      saveJobsFilters(next.filters) // on the server, not in this browser
+      return next
+    })
   }, [])
 
   const value = {

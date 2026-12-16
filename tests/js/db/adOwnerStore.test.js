@@ -73,7 +73,7 @@ describe('per-ad writes', () => {
 
   it('is off by default: nothing is read or written, and the answer says so', async () => {
     const root = makeRoot({ enabled: false })
-    expect(loadOwnerData(root)).toEqual({ enabled: false, count: 0, rows: {} })
+    expect(loadOwnerData(root)).toEqual({ enabled: false, count: 0, rows: {}, revision: 'off' })
     await rejects(() => patchOwnerData(root, { key: K1, jobId: 'j1', patch: { notes: 'a' }, baseRev: null }, { now }), 409, 'not_enabled')
     await rejects(() => previewOwnerImport(root, { rows: [] }), 409, 'not_enabled')
   })

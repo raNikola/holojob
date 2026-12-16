@@ -65,7 +65,8 @@ export function overlayTracking(jobs, store, settings) {
     const apps = applicationsForJob(store, job.jobId)
     if (!apps.length) return job
     const current = latestActiveApplication(apps)
-    if (!current) return { ...job, applicationTracking: null }
+    // Every application of this ad is voided: not Applied, even with the legacy mark on the browser row (owner decision 2026-12-16, option 1). The history stays in the store.
+    if (!current) return { ...job, applicationTracking: null, ...(job.status === 'applied_manually' ? { status: 'new' } : {}) }
     // Applied is derived: the store has an active application, so the row shows it whatever the browser's stored status says.
     return { ...job, status: 'applied_manually', applicationTracking: trackingFromApplication(current, settings) }
   })
