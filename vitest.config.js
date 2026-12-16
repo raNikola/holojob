@@ -10,6 +10,10 @@ export default defineConfig({
     environment: 'node',
     // Four workers at most, so a run does not starve the home server.
     maxWorkers: 4,
+    // A test that takes 2 to 4 s alone (the DOM screens, the list batteries, the real-process Re-scrape) took over the 5 s default when the machine was busy (the owner's push gate ran next
+    // to a server and a build) and failed with a timeout that had nothing to do with the code. A real hang still fails, 20 s later.
+    testTimeout: 20000,
+    hookTimeout: 30000,
     // Node 25+ ships a built-in Web Storage global; without --localstorage-file it shadows the jsdom localStorage / sessionStorage and the
     // DOM tests fail with "Cannot read properties of undefined". The workers start without it (TD-12, docs/DECISIONS.md "Node runtime").
     // `pool` is explicit because the option lives under the pool that runs the files (forks is Vitest 3's default).
