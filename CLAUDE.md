@@ -4,7 +4,7 @@ Personal job-hunt pipeline in Podman on a home server (DS9). Single user (DECISI
 
 ## Always
 
-- **Branch for the owner's packages (owner, 2026-12-10):** commit them to the branch `list-cleanup`, in its worktree `/srv/holojob/.claude/worktrees/list-cleanup` (the owner merges it into main with `--ff-only`). Do not make a new worktree or a new branch for them.
+- **Workflow (owner, 2026-12-16):** two prompts per feature (plan, then implementation), a new branch per feature from `main`, one commit per sub-task, explicit paths only, no push, stop only at the listed stop points, a PushNotification at the end of every run. Full text: `.claude/rules/standing-rules.md`.
 - Work only inside /srv/holojob. Do not read other projects under /srv (applypack, jobapply).
 - Never print secret values (passwords, keys, tokens) from any file; refer to them by name only. Do not read `data/secrets/`.
 - Never `cat`, dump, grep out or print values from the owner's private files under `data/` (profile, intelligence incl. `atsKeywordBank`, CVs, resumes, applications, `data/cache`), not even filtered or truncated: tool output goes to the model provider. Use `.venv/bin/python scripts/inspect-private-data.py FILE` (shape, counts, hashes). Analysis scripts print counts, ids and public ad titles only.
@@ -87,6 +87,6 @@ Knowledge graph in `graphify-out/` (git-ignored, never committed).
 
 Docs (read on demand): `docs/PRODUCT_GOAL_AND_ROADMAP.md` (product goal, scope, long-term data boundary; never loaded automatically), `docs/ARCHITECTURE.md` (pipeline, scoring, container gotchas, tests/hook detail, open problems), `docs/ROADMAP.md` (status, open items, phases, Phase 1 criteria), `docs/redesign/DECISIONS.md` (principles), `docs/DECISIONS.md` (later decisions), `docs/redesign/ENGINE_CONTRACT.md`, `docs/redesign/data-shapes.md`, `docs/GLOSSARY.md`.
 
-The owner's working rules (design sourcing, reports, standing constraints) are in `.claude/rules/working-rules.md`, and the standing rules of 2026-11-19 (limits are stop points, targeted tests, build/up/push are the owner's, new tests only for a rule or bug that would hurt) in `.claude/rules/standing-rules.md`: neither has a `paths:` filter, so both load in every session; read them before any task. What is built and what is open: `docs/ROADMAP.md` (the only place that states it).
+The owner's working rules (design sourcing, reports, standing constraints) are in `.claude/rules/working-rules.md`, and the standing rules (limits, tests, the two-prompt workflow, branches, stop points, owner commands, push notification; workflow text of 2026-12-16) in `.claude/rules/standing-rules.md`: neither has a `paths:` filter, so both load in every session; read them before any task. What is built and what is open: `docs/ROADMAP.md` (the only place that states it).
 
 Area rules in `.claude/rules/` load when matching files are touched: `scoring`, `resume` (CV, tailoring, CV analysis), `frontend`, `settings-screen`, `job-details`, `manual-jobs` (incl. Fill from ad), `request-guard` (`/api`, no-login decision, bind), `secret-store`, `ai-gate-and-selection`, `privacy-inventory`, `markets-and-data-source`, `container` (builds, fast deploy, `.env`), `private-file-modes`.
