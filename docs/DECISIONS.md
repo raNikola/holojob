@@ -3822,3 +3822,7 @@ Built flag-gated (`storage.json` `ad_owner_data`, default `json` = off): migrati
 ## TD-02 corrected model: server-only writes, read cache, one Applied truth (owner brief 2026-12-16; list-cleanup, not deployed)
 
 Owner decisions recorded: all writes go to the server first, no local business write and no write queue; a failed write is an error with a manual Retry that reads the server value first; the browser keeps only a disposable read cache refreshed per domain revision. Applied: the application store is the single truth (voided = not Applied, re-apply = Applied, Keep independent). Code decided: the filters' server store is a small whitelisted JSON with CAS (`data/config/ui-prefs.json`); the legacy-Applied migration stays the existing owner-confirmed panel; `list-active-groups.js` keeps reading the legacy status for now. Details: `docs/redesign/SQLITE_MIGRATION_PLAN.md` section 33.
+
+## TD-02 cleanup: the ad_owner_data switch, no automatic backups, one Applied truth for the paid steps (owner brief 2026-12-16; list-cleanup)
+
+Owner decisions: backups only when explicitly asked (the statuses import and the legacy applications migration make none; the panels say so). Code decided: the bare flag is allowed for `ad_owner_data` alone (no file to import); `list-active-groups.js` takes `protectedAd` from the list itself; the pipeline health poll depends on `enabled` only; the scored rollback export streams. Left for the owner: the database snapshots before a schema change or a cutover (kept). Details: `docs/redesign/SQLITE_MIGRATION_PLAN.md` section 34.
