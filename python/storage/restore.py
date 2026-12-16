@@ -22,6 +22,7 @@ from job_scoring import pipeline_lock
 
 from . import storage_config
 from .connect import connect
+from .migrate import migrate
 from .snapshot import SnapshotFailed, _counts, _open_copy, create_snapshot, verify_snapshot
 
 
@@ -70,6 +71,47 @@ def _check_snapshot(path: Path) -> dict:
         conn.close()
 
 
+AUTH_TABLES = ("accounts", "sessions", "auth_events")
+
+
+def _carry_auth(live: Path, incoming: Path) -> None:
+    """The restored database keeps the LIVE account and ends every session (docs/plans/auth.md A1b): a restore must neither bring back an old password nor revive a revoked session.
+
+    The snapshot's own account, sessions and events are discarded; the live account row and the live events are put in their place, and every session is gone (all devices sign in
+    again). A snapshot taken before the auth tables existed gets them first. With no live account the restored database has none either (the app stays locked until the owner's
+    script makes one). Only counts and kinds are touched here: nothing of the password hash is printed or returned.
+    """
+    account, events = None, []
+    if live.exists():
+        try:
+            src = _open_copy(live)
+        except Exception as err:  # noqa: BLE001
+            raise RestoreRefused(f"the live database cannot be read to carry its account over ({type(err).__name__}); nothing was moved") from err
+        try:
+            if src.execute("SELECT 1 FROM sqlite_master WHERE name = 'accounts'").fetchone():
+                account = src.execute("SELECT username, password_hash, password_changed_at, created_at FROM accounts WHERE id = 1").fetchone()
+                events = src.execute("SELECT at, kind, session_id FROM auth_events ORDER BY id").fetchall() if account else []
+        finally:
+            src.close()
+    dst = sqlite3.connect(incoming, isolation_level=None)
+    try:
+        migrate(dst)  # an older snapshot gets the tables (an empty table is all it needs)
+        dst.execute("BEGIN IMMEDIATE")
+        for table in AUTH_TABLES:
+            dst.execute(f"DELETE FROM {table}")
+        if account:
+            dst.execute("INSERT INTO accounts (id, username, password_hash, password_changed_at, created_at) VALUES (1, ?, ?, ?, ?)", account)
+            dst.executemany("INSERT INTO auth_events (at, kind, session_id) VALUES (?, ?, NULL)", [(at, kind) for at, kind, _ in events])
+            dst.execute("INSERT INTO auth_events (at, kind, session_id) VALUES (?, 'sessions_revoked', NULL)", (datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),))
+        dst.execute("COMMIT")
+    except sqlite3.Error as err:
+        if dst.in_transaction:
+            dst.execute("ROLLBACK")
+        raise RestoreRefused(f"the account could not be carried over ({type(err).__name__}); nothing was moved") from err
+    finally:
+        dst.close()
+
+
 def restore(data_dir: Path, snapshot: Path) -> dict:
     data_dir, snapshot = Path(data_dir), Path(snapshot)
     if not snapshot.is_file():
@@ -88,6 +130,16 @@ def restore(data_dir: Path, snapshot: Path) -> dict:
         if problem:
             incoming.unlink(missing_ok=True)
             raise RestoreRefused(f"the copy beside the live database does not verify ({problem}); nothing was moved")
+        try:
+            _carry_auth(live, incoming)
+            check = _open_copy(incoming)
+            try:
+                counts = _counts(check)  # the snapshot's counts, with the auth tables as carried
+            finally:
+                check.close()
+        except RestoreRefused:
+            incoming.unlink(missing_ok=True)
+            raise
         kept = None
         if live.exists():
             kept = live.with_name(f"{live.name}.pre-restore-{stamp}")

@@ -81,3 +81,62 @@ def test_a_snapshot_that_does_not_verify_moves_nothing(data, tmp_path):
     with pytest.raises(restore.RestoreRefused):
         restore.restore(data, tmp_path / "missing.db")
     assert live.read_bytes() == before and not list((data / "db").glob("*.pre-restore-*"))
+
+
+def _auth_db(data, *, username="owner", password_hash="scrypt$1024$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", sessions=("live-1",)):
+    conn = connect(sc.database_path(data))
+    try:
+        conn.execute("DELETE FROM sessions")
+        conn.execute("DELETE FROM accounts")
+        conn.execute("INSERT INTO accounts (id, username, password_hash, password_changed_at, created_at) VALUES (1, ?, ?, '2026-12-16T10:00:00Z', '2026-12-01T10:00:00Z')", (username, password_hash))
+        for token in sessions:
+            conn.execute("INSERT INTO sessions (token_hash, created_at, last_seen_at, idle_expires_at, expires_at, device) VALUES (?, 'a', 'a', '2099', '2099', 'Test')", (token,))
+    finally:
+        conn.close()
+
+
+def _rows(data, sql):
+    conn = sqlite3.connect(f"file:{sc.database_path(data)}?mode=ro", uri=True)
+    try:
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def test_a_restore_keeps_the_live_account_and_ends_every_session(data):
+    cutover.cutover(data, "filtered_ads")
+    _auth_db(data, password_hash="OLD-HASH-AT-SNAPSHOT-TIME", sessions=("old-session",))
+    snap = restore.snapshot_before_recalculate(data)["path"]
+    _auth_db(data, password_hash="NEW-HASH-AFTER-A-PASSWORD-CHANGE", sessions=("live-1", "live-2"))  # the password changed and two devices signed in after the snapshot
+    before_tables = {t: n for t, n in restore._counts(sqlite3.connect(f"file:{snap}?mode=ro", uri=True)).items() if t not in restore.AUTH_TABLES}
+    restore.restore(data, snap)
+    assert _rows(data, "SELECT password_hash FROM accounts") == [("NEW-HASH-AFTER-A-PASSWORD-CHANGE",)]  # not rolled back
+    assert _rows(data, "SELECT count(*) FROM sessions") == [(0,)]  # every device signs in again; the snapshot's session is not revived either
+    assert ("sessions_revoked",) in _rows(data, "SELECT kind FROM auth_events")
+    after = {t: n for t, n in restore._counts(sqlite3.connect(f"file:{sc.database_path(data)}?mode=ro", uri=True)).items() if t not in restore.AUTH_TABLES}
+    assert after == before_tables  # every other table is the snapshot's
+
+
+def test_a_snapshot_from_before_the_auth_tables_is_migrated_and_still_gets_the_live_account(data):
+    cutover.cutover(data, "filtered_ads")
+    snap = restore.snapshot_before_recalculate(data)["path"]
+    old = sqlite3.connect(snap)
+    old.executescript("DROP TABLE sessions; DROP TABLE accounts; DROP TABLE auth_events; DELETE FROM schema_migrations WHERE version = 9;")
+    old.close()
+    _auth_db(data)
+    restore.restore(data, snap)
+    assert _rows(data, "SELECT username FROM accounts") == [("owner",)]
+    assert _rows(data, "SELECT count(*) FROM sessions") == [(0,)]
+    assert _rows(data, "SELECT version FROM schema_migrations WHERE version = 9") == [(9,)]
+
+
+def test_with_no_live_account_the_restored_database_has_none_either(data):
+    cutover.cutover(data, "filtered_ads")
+    _auth_db(data)
+    snap = restore.snapshot_before_recalculate(data)["path"]
+    conn = connect(sc.database_path(data))
+    conn.execute("DELETE FROM sessions")
+    conn.execute("DELETE FROM accounts")
+    conn.close()
+    restore.restore(data, snap)
+    assert _rows(data, "SELECT count(*) FROM accounts") == [(0,)]
