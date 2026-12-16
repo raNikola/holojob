@@ -15,7 +15,10 @@ export function tempDir(prefix = 'db-test-') {
 /** Run a Python program against python/storage; resolves { code, stdout, stderr }. The child gets the same isolation environment. */
 export function runPython(code, args = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(PYTHON, ['-c', code, ...args], { env: { ...process.env, PYTHONPATH: path.join(ROOT, 'python'), HOLOJOB_DB_ISOLATION: '1' } })
+    // The pipeline lock is one file for the whole checkout unless HOLOJOB_PIPELINE_LOCK moves it: test files that run side by side and each take it (a cutover does) refused one
+    // another with "a job run is in progress". Each call gets its own lock file, unless the test set one on purpose (a test that holds the lock sets it).
+    const lock = process.env.HOLOJOB_PIPELINE_LOCK || path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'holojob-lock-')), 'pipeline.lock')
+    const child = spawn(PYTHON, ['-c', code, ...args], { env: { ...process.env, PYTHONPATH: path.join(ROOT, 'python'), HOLOJOB_DB_ISOLATION: '1', HOLOJOB_PIPELINE_LOCK: lock } })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (d) => { stdout += d })
