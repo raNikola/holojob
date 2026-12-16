@@ -1,14 +1,12 @@
 /**
  * The browser's side of the owner's per-ad data (TD-02; the master is scripts/ad-owner-store.js, table `ad_owner_data`).
  *
- * Off (the server answers `enabled: false`, the default): nothing here does anything and the browser holds the data as before.
- * On: the server holds notes, extra links, source URL / choice, outreach, AI insights, the tailored-files index and the Keep re-score time of every
- * ad. The browser keeps a READ CACHE of them in the stored list (so the screens that read `loadJobs()` keep working) and writes ONE AD at a time:
- * `writeOwnerFields` sends a patch with the revision this tab last saw (compare-and-set). A stale answer is never overwritten: a change to other
- * fields is retried on the new revision, a change to the same field takes the server's value into the cache and is counted as a conflict. A failed
- * write (server away) stays in `pending` and is sent again at the next refresh; it is shown, never dropped. Nothing here sends the whole list.
- * The one-time move of what only this browser holds is `previewOwnerImport` / `runOwnerImport` (Settings); the browser copy is removed only by the owner,
- * after the server has said `verified`.
+ * Off (the server answers `enabled: false`, the default until the import is done): nothing here does anything and the browser holds the data as before.
+ * On (owner decision 2026-12-16): the server is the only place a write goes. The browser holds a disposable READ CACHE of the rows (the stored list, so the screens that
+ * read `loadJobs()` keep working), refreshed by the owner-data revision; it holds no write of its own and no queue. `writeOwnerFields` sends ONE ad's patch with the revision
+ * this tab saw (compare-and-set), once; the cache takes the value only after the server did. A write that fails is shown with a manual Retry and what was typed is kept in
+ * memory only; the Retry reads the server first (equal: done; unchanged: sent; changed by someone else: a conflict the owner decides). With the server unreachable the cached
+ * view stays and writes are off. The one-time move of what only this browser holds is `previewOwnerImport` / `runOwnerImport` (Settings).
  */
 import { ensureApiAvailable } from '../../utils/apiAvailability.js'
 import { jobMatchKey, loadJobs, saveJobs } from './jobStorage.js'
@@ -24,26 +22,19 @@ export class OwnerDataError extends Error {
   }
 }
 
-const IDLE = { enabled: false, rows: {}, pending: {}, conflicts: 0, error: null }
+const IDLE = { enabled: false, reachable: true, rows: {}, revision: null, failed: {}, error: null }
 let state = IDLE
 const listeners = new Set()
 const chains = new Map()
+const inflight = new Map() // jobId -> the fields being sent now (memory only: shown at once, gone when the server answers)
 
 const sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const publish = (next) => { state = next; listeners.forEach((l) => l()) }
 
 export const getOwnerDataState = () => state
-// A write that did not reach the server is never silent (owner brief 2026-12-16): the screen shows each of these as a notice that stays until closed.
-//   { kind: 'conflict', jobId, title, verified }  another tab / browser saved a different value of the same field first
-//   { kind: 'not_saved', jobId, title }           the server could not be reached or refused it; the change is kept here and sent again at the next load
-const noticeListeners = new Set()
-export function onOwnerNotice(listener) {
-  noticeListeners.add(listener)
-  return () => noticeListeners.delete(listener)
-}
-const notify = (notice) => noticeListeners.forEach((l) => l(notice))
-
 export const ownerDataActive = () => state.enabled === true
+/** Writes are possible: the server holds the data and was reachable at the last answer. Unreachable: the cached view stays, read-only. */
+export const ownerDataWritable = () => state.enabled === true && state.reachable === true
 export function subscribeOwnerData(listener) {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -55,6 +46,19 @@ export function resetOwnerData() {
 }
 
 export const pickOwnerFields = (source) => Object.fromEntries(OWNER_FIELDS.filter((f) => f in (source ?? {})).map((f) => [f, source[f]]))
+
+// A write that did not reach the server is never silent and never queued (owner decision 2026-12-16): it is a notice with a manual Retry, and what was typed is kept in
+// memory only (`state.failed`, gone with the page). Nothing is written to the browser for it, and nothing is sent again by itself: a write is compare-and-set.
+//   { kind: 'not_saved', key, jobId, title }   the server could not be reached, or refused the write because the ad moved (a Retry reads it first)
+//   { kind: 'conflict', key, jobId, title }    someone else changed the same field meanwhile: the owner chooses (use mine / keep the server's)
+//   { kind: 'read_only' }                      the server cannot be reached: the cached view stays, writes are off until it answers
+//   { kind: 'back' }                           the server answers again
+const noticeListeners = new Set()
+export function onOwnerNotice(listener) {
+  noticeListeners.add(listener)
+  return () => noticeListeners.delete(listener)
+}
+const notify = (notice) => noticeListeners.forEach((l) => l(notice))
 
 async function request(method, url, body) {
   if (!(await ensureApiAvailable())) throw new OwnerDataError(0, 'The owner data needs the local API server')
@@ -71,13 +75,9 @@ async function request(method, url, body) {
   return payload
 }
 
-// The jobs store tells its views about its own writes as `patch`, not `save` (a screen ignores its own `save`): the cache write goes through it.
-let cacheWriter = (write) => write()
-export const setCacheWriter = (fn) => { cacheWriter = fn }
-
 // THE CACHE REFRESH RULE (owner brief 2026-12-16). A server value replaces the browser's value of an ad only when (1) the server holds a row for that ad and
 // (2) THIS browser's import has been verified (the server read every ad of it back). Before that, a load never changes, deletes or hides the browser's owner data;
-// a browser-only ad (no server row) is never touched, before or after. A key with a write waiting keeps the browser's value as well.
+// a browser-only ad (no server row) is never touched, and an ad with a failed write keeps what the owner typed.
 const VERIFIED_KEY = 'job-dashboard-owner-import-verified'
 export function ownerImportVerified() {
   try { return globalThis.localStorage?.getItem(VERIFIED_KEY) != null } catch { return false }
@@ -88,6 +88,10 @@ function markOwnerImportVerified() {
 /** Whether the stored list follows the server for the ads it has rows for. */
 export const ownerCacheFollowsServer = () => state.enabled === true && ownerImportVerified()
 
+// The jobs store tells its views about its own writes as `patch`, not `save` (a screen ignores its own `save`): the cache write goes through it.
+let cacheWriter = (write) => write()
+export const setCacheWriter = (fn) => { cacheWriter = fn }
+
 /** Lays the server's owner fields over the stored list (the read cache), by the rule above. Saves only when something changed. */
 function applyServerRows(rows) {
   if (!ownerCacheFollowsServer()) return
@@ -96,7 +100,7 @@ function applyServerRows(rows) {
   const jobs = stored.jobs.map((job) => {
     const key = jobMatchKey(job)
     const row = rows[key]
-    if (!row || state.pending[key]) return job
+    if (!row || state.failed[key]) return job
     const next = { ...job }
     for (const field of OWNER_FIELDS) {
       if (row[field] === undefined) delete next[field]
@@ -109,77 +113,158 @@ function applyServerRows(rows) {
   if (changed) cacheWriter(() => saveJobs({ ...stored, jobs }))
 }
 
-/** Reads the server's rows and, when it holds the owner data, refreshes the cache and sends what waited. Resolves to the state. */
-export async function refreshOwnerData() {
+/** After a write the server took: this ad's written fields go into the cache (the server's answer, not an echo of the typed text). */
+function applyWritten(key, fields) {
+  const stored = loadJobs()
+  let changed = false
+  const jobs = stored.jobs.map((job) => {
+    if (jobMatchKey(job) !== key) return job
+    const next = { ...job }
+    for (const [field, value] of Object.entries(fields)) { if (value === undefined || value === null) delete next[field]; else next[field] = value }
+    if (OWNER_FIELDS.every((f) => sameJson(job[f], next[f]))) return job
+    changed = true
+    return next
+  })
+  if (changed) cacheWriter(() => saveJobs({ ...stored, jobs }))
+}
+
+const setReachable = (reachable) => {
+  if (state.reachable === reachable) return
+  publish({ ...state, reachable })
+  notify({ kind: reachable ? 'back' : 'read_only' })
+}
+
+/** Reads the server's rows (all of them, only when its revision moved) and refreshes the cache by the rule. Resolves to the state. */
+export async function refreshOwnerData({ force = false } = {}) {
   try {
-    const answer = await request('GET', '/api/jobs/owner')
-    publish({ ...state, enabled: answer.enabled === true, rows: answer.rows ?? {}, error: null })
-    if (state.enabled) {
-      await flushPending()
-      applyServerRows(state.rows)
-    }
+    const answer = await request('GET', `/api/jobs/owner${!force && state.revision ? `?since=${encodeURIComponent(state.revision)}` : ''}`)
+    setReachable(true)
+    if (answer.unchanged === true) return state
+    publish({ ...state, enabled: answer.enabled === true, rows: answer.rows ?? {}, revision: answer.revision ?? null, error: null })
+    if (state.enabled) applyServerRows(state.rows)
   } catch (e) {
     publish({ ...state, error: e.message })
+    if (state.enabled || e.status === 0 || !e.status) setReachable(false)
   }
   return state
 }
 
-async function send(job, fields) {
+const titleOf = (job) => job.title || job.jobId
+
+function fail(key, job, fields, base, kind, extra = {}) {
+  publish({ ...state, failed: { ...state.failed, [key]: { job: { jobId: job.jobId, jobUrl: job.jobUrl, title: job.title, company: job.company, location: job.location }, fields: { ...(state.failed[key]?.fields ?? {}), ...fields }, base: { ...base, ...(state.failed[key]?.base ?? {}) }, kind, ...extra } } })
+  notify({ kind, key, jobId: job.jobId, title: titleOf(job) })
+}
+
+function clearFailed(key, names = null) {
+  const entry = state.failed[key]
+  if (!entry) return
+  const left = names ? Object.fromEntries(Object.entries(entry.fields).filter(([f]) => !names.includes(f))) : {}
+  const { [key]: _gone, ...rest } = state.failed
+  publish({ ...state, failed: Object.keys(left).length ? { ...rest, [key]: { ...entry, fields: left } } : rest })
+}
+
+/** One attempt, no repeat. Resolves to `{ ok: true }` or `{ ok: false, reason, ... }`; a failure is kept in memory and announced. */
+async function sendOnce(job, fields, { baseRevOverride } = {}) {
   const key = jobMatchKey(job)
   if (key.length > SERVER_KEY_MAX) throw new OwnerDataError(400, 'This ad has no usable key')
+  const known = state.rows[key] ?? null
+  const base = Object.fromEntries(Object.keys(fields).map((f) => [f, known?.[f] ?? null]))
   const patch = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === undefined ? null : v]))
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const known = state.rows[key] ?? null
-    try {
-      const result = await request('POST', '/api/jobs/owner/patch', { key, jobId: job.jobId, patch, baseRev: known ? known.rev : null })
-      const row = { ...(known ?? {}), jobId: job.jobId, rev: result.rev }
-      for (const [field, value] of Object.entries(patch)) { if (value === null) delete row[field]; else row[field] = value }
-      publish({ ...state, rows: { ...state.rows, [key]: row } })
-      return { ok: true }
-    } catch (e) {
-      if (e.status !== 409 || e.extra?.code !== 'stale') throw e
-      const current = e.extra.current ?? null
-      publish({ ...state, rows: { ...state.rows, ...(current ? { [key]: current } : {}) } })
-      // Another write moved this ad. If it left every field I am writing as I last knew it, mine is still a plain change: send it on the new revision.
-      const untouched = Object.keys(patch).every((f) => sameJson(known?.[f], current?.[f]))
-      if (untouched && attempt === 0) continue
-      publish({ ...state, conflicts: state.conflicts + 1 })
-      notify({ kind: 'conflict', jobId: job.jobId, title: job.title || job.jobId, verified: ownerImportVerified() })
-      applyServerRows({ [key]: current ?? {} }) // takes the server's value only after a verified import; before it the browser keeps its own and the import lists the difference
-      return { ok: false, reason: 'conflict', current }
+  try {
+    const result = await request('POST', '/api/jobs/owner/patch', { key, jobId: job.jobId, patch, baseRev: baseRevOverride !== undefined ? baseRevOverride : known ? known.rev : null })
+    const row = { ...(known ?? {}), jobId: job.jobId, rev: result.rev }
+    for (const [field, value] of Object.entries(patch)) { if (value === null) delete row[field]; else row[field] = value }
+    publish({ ...state, rows: { ...state.rows, [key]: row } })
+    clearFailed(key, Object.keys(fields))
+    applyWritten(key, patch)
+    return { ok: true }
+  } catch (e) {
+    if (e.status === 409 && e.extra?.code === 'stale') {
+      fail(key, job, fields, base, 'not_saved', { stale: true })
+      return { ok: false, reason: 'stale' }
     }
+    if (e.status === 0 || !e.status || e.status >= 500) setReachable(false)
+    fail(key, job, fields, base, 'not_saved')
+    return { ok: false, reason: 'not_saved' }
   }
-  return { ok: false, reason: 'conflict' }
 }
 
 /**
- * Writes owner fields of ONE ad to the server (a field set to undefined is removed). Writes of one ad go one after the other. Resolves to
- * `{ ok: true }`, `{ ok: false, reason: 'conflict', current }` (the server's value is now in the cache) or `{ ok: false, reason: 'pending' }` (kept, sent again later).
+ * Writes owner fields of ONE ad to the server (a field set to undefined is removed). Server only: nothing is written to the browser unless the server took it.
+ * Writes of one ad go one after the other. Refused at once when the server cannot be reached (read-only).
  */
 export function writeOwnerFields(job, fields) {
   if (!ownerDataActive() || !job?.jobId || !Object.keys(fields ?? {}).length) return Promise.resolve({ ok: true, skipped: true })
+  if (!ownerDataWritable()) {
+    notify({ kind: 'read_only' })
+    return Promise.resolve({ ok: false, reason: 'read_only' })
+  }
   const key = jobMatchKey(job)
-  const run = (chains.get(key) ?? Promise.resolve()).then(async () => {
-    try {
-      const result = await send(job, fields)
-      if (result.ok) { const { [key]: _done, ...rest } = state.pending; publish({ ...state, pending: rest }) }
-      return result
-    } catch {
-      const waiting = state.pending[key]
-      publish({ ...state, pending: { ...state.pending, [key]: { job: { jobId: job.jobId, jobUrl: job.jobUrl, title: job.title, company: job.company, location: job.location }, fields: { ...(waiting?.fields ?? {}), ...fields } } } })
-      notify({ kind: 'not_saved', jobId: job.jobId, title: job.title || job.jobId })
-      return { ok: false, reason: 'pending' }
-    }
-  })
+  inflight.set(job.jobId, { ...(inflight.get(job.jobId) ?? {}), ...fields })
+  publish({ ...state })
+  const run = (chains.get(key) ?? Promise.resolve()).then(() => sendOnce(job, fields)).finally(() => { inflight.delete(job.jobId); publish({ ...state }) })
   chains.set(key, run.catch(() => {}))
   return run
 }
 
-async function flushPending() {
-  for (const { job, fields } of Object.values(state.pending)) await writeOwnerFields(job, fields)
+/**
+ * The owner's Retry of a failed write. The server's value is read first, field by field: equal to what was sent -> done, nothing is resent; still what it was before
+ * -> sent again on the current revision; changed by someone else -> a conflict, nothing is sent (`resolveOwnerConflict` is the owner's choice).
+ */
+export async function retryOwnerWrite(key) {
+  const entry = state.failed[key]
+  if (!entry) return { ok: true, skipped: true }
+  let current
+  try {
+    current = (await request('POST', '/api/jobs/owner/one', { key })).row
+    setReachable(true)
+  } catch {
+    setReachable(false)
+    return { ok: false, reason: 'unreachable' }
+  }
+  const done = []
+  const resend = {}
+  const conflicting = {}
+  for (const [field, sent] of Object.entries(entry.fields)) {
+    const now = current?.[field] ?? null
+    if (sameJson(now, sent)) done.push(field)
+    else if (sameJson(now, entry.base[field] ?? null)) resend[field] = sent
+    else conflicting[field] = now
+  }
+  if (current) publish({ ...state, rows: { ...state.rows, [key]: current } })
+  if (done.length) { clearFailed(key, done); applyWritten(key, Object.fromEntries(done.map((f) => [f, entry.fields[f]]))) }
+  if (Object.keys(conflicting).length) {
+    publish({ ...state, failed: { ...state.failed, [key]: { ...state.failed[key], kind: 'conflict', conflict: conflicting, fields: Object.fromEntries(Object.entries(entry.fields).filter(([f]) => f in conflicting)), base: entry.base } } })
+    notify({ kind: 'conflict', key, jobId: entry.job.jobId, title: titleOf(entry.job) })
+    if (Object.keys(resend).length) await sendOnce(entry.job, resend, { baseRevOverride: current ? current.rev : null })
+    return { ok: false, reason: 'conflict', fields: Object.keys(conflicting) }
+  }
+  if (Object.keys(resend).length) return sendOnce(entry.job, resend, { baseRevOverride: current ? current.rev : null })
+  return { ok: true }
 }
 
-export const pendingOwnerCount = () => Object.keys(state.pending).length
+/** The owner's choice on a conflict: 'mine' sends what was typed on top of the server's current value, 'server' drops it and shows the server's. */
+export async function resolveOwnerConflict(key, choice) {
+  const entry = state.failed[key]
+  if (!entry) return { ok: true, skipped: true }
+  if (choice === 'server') {
+    const current = state.rows[key] ?? null
+    clearFailed(key)
+    applyWritten(key, Object.fromEntries(Object.keys(entry.fields).map((f) => [f, current?.[f]])))
+    return { ok: true }
+  }
+  const current = state.rows[key] ?? null
+  return sendOnce(entry.job, entry.fields, { baseRevOverride: current ? current.rev : null })
+}
+
+/** What was typed for an ad and not saved (memory only): shown over the stored row so the text is not lost, and marked unsaved. */
+export function unsavedFieldsFor(jobId) {
+  const failed = Object.values(state.failed).find((entry) => entry.job.jobId === jobId)?.fields
+  const sending = inflight.get(jobId)
+  return failed || sending ? { ...(failed ?? {}), ...(sending ?? {}) } : null
+}
+export const failedWrites = () => Object.entries(state.failed).map(([key, entry]) => ({ key, ...entry }))
 
 // --- the one-time import ------------------------------------------------------------------------
 

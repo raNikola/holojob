@@ -106,11 +106,32 @@ const requireEnabled = (root) => {
   if (!ownerDataEnabled(root)) throw new OwnerDataError(409, 'The server does not hold the owner data yet (storage flag ad_owner_data is not sqlite).', { code: 'not_enabled' })
 }
 
+/** A name for the owner data as it stands: changes with any write, a delete or an import, and with nothing else (the revision of this domain). `off` while the flag is off. */
+export function ownerStamp(root) {
+  if (!ownerDataEnabled(root)) return 'off'
+  const db = openStoreDb(dataDirOf(root))
+  const row = db.inTransaction
+    ? db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS revs, COALESCE(MAX(updated_at), \'\') AS at FROM ad_owner_data').get()
+    : tx(db, 'read', () => db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS revs, COALESCE(MAX(updated_at), \'\') AS at FROM ad_owner_data').get())
+  return sha256(`${row.n}:${row.revs}:${row.at}`).slice(0, 20)
+}
+
 /** The rows, or `{ enabled: false }`. */
 export function loadOwnerData(root) {
-  if (!ownerDataEnabled(root)) return { enabled: false, count: 0, rows: {} }
+  if (!ownerDataEnabled(root)) return { enabled: false, count: 0, rows: {}, revision: 'off' }
   const rows = readAll(root)
-  return { enabled: true, count: Object.keys(rows).length, rows }
+  return { enabled: true, count: Object.keys(rows).length, rows, revision: ownerStamp(root) }
+}
+
+/** One ad's row (the retry of a failed write reads it first). */
+export function readOwnerRow(root, body) {
+  requireEnabled(root)
+  const key = body?.key
+  if (typeof key !== 'string' || !MATCH_KEY.test(key)) throw new OwnerDataError(400, 'key must be a job match key')
+  const db = openStoreDb(dataDirOf(root))
+  const read = () => db.prepare('SELECT * FROM ad_owner_data WHERE match_key = ?').get(key)
+  const row = db.inTransaction ? read() : tx(db, 'read', read)
+  return { status: 200, row: row ? rowOf(row) : null }
 }
 
 function put(db, key, jobId, fields, now) {
@@ -261,6 +282,7 @@ async function readBody(req, res) {
 }
 
 const POSTS = {
+  '/api/jobs/owner/one': readOwnerRow,
   '/api/jobs/owner/patch': patchOwnerData,
   '/api/jobs/owner/import/preview': previewOwnerImport,
   '/api/jobs/owner/import': applyOwnerImport,
@@ -271,6 +293,12 @@ export async function handleOwnerDataRequest(req, res, url, { root, now } = {}) 
   if (url !== '/api/jobs/owner' && !url.startsWith('/api/jobs/owner/')) return false
   try {
     if (req.method === 'GET' && url === '/api/jobs/owner') {
+      // `?since=<revision>`: the rows are sent only when this domain moved (a change to the list, a status or an application does not move it)
+      const since = new URL(req.url ?? url, 'http://local').searchParams.get('since')
+      if (since && ownerDataEnabled(root) && since === ownerStamp(root)) {
+        sendJson(res, 200, { ok: true, enabled: true, unchanged: true, revision: since })
+        return true
+      }
       sendJson(res, 200, { ok: true, ...loadOwnerData(root) })
       return true
     }

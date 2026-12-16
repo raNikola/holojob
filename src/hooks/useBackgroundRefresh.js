@@ -3,10 +3,13 @@ import { getApplicationsState, refreshApplications } from '../modules/applicatio
 import { POLL_MS, refreshDecision } from '../modules/applications/refreshPolicy'
 import { dirtyDraftLabels } from '../modules/jobs/draftGuard'
 import { rereadJobs } from '../modules/jobs/jobsStore'
+import { refreshChangedDomains } from '../modules/jobs/domainRevisions'
+import { refreshJobState } from '../modules/jobs/jobStateClient'
+import { refreshOwnerData } from '../modules/jobs/ownerDataClient'
 
 /**
  * Keeps one tab in step with another: when the tab becomes visible or focused, and every 60 s while visible, the
- * application cache is fetched again and the job list is re-read. A draft that would be replaced blocks it.
+ * server's per-domain revisions are looked at and only a domain that moved is fetched again (statuses, applications, the owner's data). A draft that would be replaced blocks it.
  */
 export function useBackgroundRefresh() {
   useEffect(() => {
@@ -21,8 +24,8 @@ export function useBackgroundRefresh() {
       })
       if (decision !== 'refresh') return
       last = Date.now()
-      refreshApplications()
-      rereadJobs()
+      rereadJobs() // the stored cache, read from this browser's own storage: nothing is fetched
+      void refreshChangedDomains({ applications: refreshApplications, state: refreshJobState, owner: () => refreshOwnerData() })
     }
     const onVisibility = () => run('visible')
     const onFocus = () => run('focus')

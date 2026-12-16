@@ -9,7 +9,7 @@
 import { JOBS_STORAGE_KEY, loadJobs, onJobsSaved, saveJobs } from './jobStorage.js'
 import { findDuplicateByUrl } from './manualJob.js'
 import { stripDisplayFields } from './allAds.js'
-import { OWNER_FIELDS, ownerCacheFollowsServer, ownerDataActive, pickOwnerFields, setCacheWriter, writeOwnerFields } from './ownerDataClient.js'
+import { OWNER_FIELDS, ownerCacheFollowsServer, ownerDataActive, pickOwnerFields, setCacheWriter, subscribeOwnerData, unsavedFieldsFor, writeOwnerFields } from './ownerDataClient.js'
 
 /** Never part of a patch: the id names the record, `updatedAt` is stamped here, and tracking lives in the application store. */
 const RESERVED = ['jobId', 'updatedAt', 'applicationTracking']
@@ -34,9 +34,19 @@ onJobsSaved(() => emit(patching ? 'patch' : 'save', removing ? { removedId: remo
 
 /** The stored list, parsed once until the next write. */
 export function getJobsSnapshot() {
-  if (!snapshot) snapshot = { jobs: loadJobs().jobs }
+  if (!snapshot) snapshot = { jobs: withUnsaved(loadJobs().jobs) }
   return snapshot
 }
+
+/** What the owner typed and the server has not taken yet (being sent, or failed: memory only) is shown over the stored row, so it does not disappear while it is in flight. */
+function withUnsaved(jobs) {
+  if (!ownerDataActive()) return jobs
+  return jobs.map((job) => {
+    const unsaved = unsavedFieldsFor(job.jobId)
+    return unsaved ? { ...job, ...Object.fromEntries(Object.entries(unsaved).filter(([, v]) => v !== undefined && v !== null)) } : job
+  })
+}
+subscribeOwnerData(() => emit('overlay'))
 
 /** One stored job. The same object comes back while its content is unchanged, so effects keyed on it do not rerun. */
 export function getStoredJob(jobId) {
@@ -117,20 +127,26 @@ export function patchJob(jobId, patch, { baseUpdatedAt } = {}) {
   if (!current) return { ok: false, reason: 'missing', jobId }
   if (baseUpdatedAt !== undefined && (current.updatedAt ?? null) !== baseUpdatedAt) return { ok: false, reason: 'conflict', current }
 
-  const fields = Object.fromEntries(Object.entries(patch ?? {}).filter(([key]) => !RESERVED.includes(key)))
-  if (Object.keys(fields).every((key) => sameJson(current[key], fields[key]))) return { ok: true, job: current, changed: false }
+  const all = Object.fromEntries(Object.entries(patch ?? {}).filter(([key]) => !RESERVED.includes(key)))
+  // With the server holding the owner data, an owner field is never written here: it goes to the server and reaches the cache when the server has taken it.
+  const owner = ownerDataActive() ? pickOwnerFields(all) : {}
+  const fields = Object.fromEntries(Object.entries(all).filter(([key]) => !(key in owner)))
+  const ownerChanged = Object.keys(owner).some((key) => !sameJson(current[key], owner[key]))
+  if (ownerChanged) void writeOwnerFields(current, owner)
+  if (Object.keys(fields).every((key) => sameJson(current[key], fields[key]))) return { ok: true, job: current, changed: false, ...(ownerChanged ? { serverWrite: true } : {}) }
 
   const job = { ...current, ...fields, updatedAt: new Date().toISOString() }
   withPatching(() => saveJobs({ ...state, jobs: state.jobs.map((j) => (j.jobId === jobId ? job : j)) }))
-  sendOwnerFields(job, fields)
-  return { ok: true, job, changed: true }
+  return { ok: true, job, changed: true, ...(ownerChanged ? { serverWrite: true } : {}) }
 }
 
-/** When the server holds the owner's per-ad data (TD-02), the owner fields of a change go to it, this one ad at a time; the stored list is then only their read cache. */
-function sendOwnerFields(job, fields) {
-  if (!ownerDataActive()) return
-  const owner = pickOwnerFields(fields)
-  if (Object.keys(owner).length) void writeOwnerFields(job, owner)
+/** A row added while the server holds the owner data: its owner fields (a hand-entered job's notes and links) go to the server; the cache row carries them once it has taken them. */
+function addWithOwner(job) {
+  if (!ownerDataActive()) return job
+  const owner = pickOwnerFields(job)
+  if (!Object.keys(owner).length) return job
+  void writeOwnerFields(job, owner)
+  return Object.fromEntries(Object.entries(job).filter(([key]) => !(key in owner)))
 }
 
 /** `patchJob` with the patch worked out from the copy the caller rendered (`base`) and the object it built (`next`). */
@@ -160,8 +176,7 @@ export function removeJob(jobId) {
 export function addJobIfAbsent(job) {
   const state = loadJobs()
   if (state.jobs.some((j) => j.jobId === job.jobId)) return false
-  withPatching(() => saveJobs({ ...state, jobs: [...state.jobs, job] }))
-  sendOwnerFields(job, job)
+  withPatching(() => saveJobs({ ...state, jobs: [...state.jobs, addWithOwner(job)] }))
   return true
 }
 
@@ -188,8 +203,7 @@ export function createJob(job) {
   const state = loadJobs()
   const existing = findDuplicateByUrl(state.jobs, job.jobUrl) ?? state.jobs.find((j) => j.jobId === job.jobId)
   if (existing) return { ok: false, reason: 'duplicate', existing }
-  withPatching(() => saveJobs({ ...state, jobs: [...state.jobs, job] }))
-  sendOwnerFields(job, job)
+  withPatching(() => saveJobs({ ...state, jobs: [...state.jobs, addWithOwner(job)] }))
   return { ok: true, job }
 }
 
@@ -201,12 +215,12 @@ export function createJob(job) {
  */
 export function saveScreenState(state) {
   if (!ownerDataActive()) return saveJobs(state)
-  const stored = new Map(loadJobs().jobs.map((job) => [job.jobId, job]))
+  const stored = new Map(getJobsSnapshot().jobs.map((job) => [job.jobId, job]))
   for (const job of state.jobs) {
     const have = stored.get(job.jobId)
     if (!have) addJobIfAbsent(job)
     else {
-      const patch = diffPatch(have, job)
+      const patch = diffPatch(have, job) // `have` is the snapshot: what is typed and not yet taken is in it, so the screen's echo of it is no new write
       if (Object.keys(patch).length) patchJob(job.jobId, patch)
     }
   }

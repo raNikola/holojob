@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jobMatchKey, loadJobs, saveJobs } from '../../src/modules/jobs/jobStorage.js'
 import { patchJob, saveScreenState } from '../../src/modules/jobs/jobsStore.js'
-import { getOwnerDataState, onOwnerNotice, ownerRowsFromJobs, refreshOwnerData, resetOwnerData, writeOwnerFields } from '../../src/modules/jobs/ownerDataClient.js'
+import { failedWrites, getOwnerDataState, onOwnerNotice, ownerRowsFromJobs, refreshOwnerData, resetOwnerData, resolveOwnerConflict, retryOwnerWrite, unsavedFieldsFor, writeOwnerFields } from '../../src/modules/jobs/ownerDataClient.js'
 
 vi.mock('../../src/utils/apiAvailability.js', () => ({ ensureApiAvailable: async () => true }))
 
@@ -19,9 +19,10 @@ function stubServer({ enabled = true, rows = {}, down = false } = {}) {
   calls = []
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
     calls.push({ url, method: init?.method, body: init?.body ? JSON.parse(init.body) : null })
-    const reply = (status, body) => ({ ok: status < 300, status, json: async () => body })
+    const reply = (status, body) => ({ ok: status < 300, status, json: async () => structuredClone(body) })
     if (server.down) throw new Error('offline')
-    if (url === '/api/jobs/owner') return reply(200, { ok: true, enabled: server.enabled, rows: server.rows })
+    if (url.startsWith('/api/jobs/owner')  && !url.includes('/patch') && !url.includes('/one')) return reply(200, { ok: true, enabled: server.enabled, rows: server.rows, revision: 'r1' })
+    if (url === '/api/jobs/owner/one') return reply(200, { ok: true, row: server.rows[JSON.parse(init.body).key] ?? null })
     if (url === '/api/jobs/owner/patch') {
       const { key, jobId, patch, baseRev } = JSON.parse(init.body)
       const row = server.rows[key]
@@ -61,20 +62,23 @@ describe('with the server not holding the owner data (the default)', () => {
 describe('with the server holding the owner data (this browser\'s import already verified)', () => {
   beforeEach(() => items.set('job-dashboard-owner-import-verified', '2026-12-16T00:00:00.000Z'))
 
-  it('refresh lays the server rows over the cache; a change sends only that ad and only its owner fields, with the revision seen', async () => {
+  it('refresh lays the server rows over the cache; a change sends only that ad and only its owner fields, with the revision seen, and the cache takes it after the server did', async () => {
     stubServer({ rows: { [KA]: { jobId: 'a', rev: 3, notes: 'from server' } } })
     await refreshOwnerData()
     expect(loadJobs().jobs[0].notes).toBe('from server')
     patchJob('a', { notes: 'edited', title: 'Product Manager', outreach: { status: 'sent' } })
+    expect(loadJobs().jobs[0].notes).toBe('from server') // nothing is written to the browser before the server answers
+    expect(unsavedFieldsFor('a')).toMatchObject({ notes: 'edited' }) // shown at once, memory only
     await flush()
     const posts = calls.filter((c) => c.method === 'POST')
     expect(posts).toHaveLength(1)
     expect(posts[0].body).toEqual({ key: KA, jobId: 'a', patch: { notes: 'edited', outreach: { status: 'sent' } }, baseRev: 3 })
     expect(server.rows[KA]).toMatchObject({ rev: 4, notes: 'edited' })
-    expect(getOwnerDataState().rows[KA].rev).toBe(4)
+    expect(loadJobs().jobs[0]).toMatchObject({ notes: 'edited', title: 'Product Manager' })
+    expect(unsavedFieldsFor('a')).toBeNull()
   })
 
-  it('a screen save sends one patch for the one ad that changed, never the list', async () => {
+  it('a screen save sends one patch for the one ad that changed, never the list, and its echo of a typed value is no second write', async () => {
     stubServer()
     await refreshOwnerData()
     const state = loadJobs()
@@ -83,45 +87,82 @@ describe('with the server holding the owner data (this browser\'s import already
     const posts = calls.filter((c) => c.method === 'POST')
     expect(posts.map((c) => c.body.jobId)).toEqual(['b'])
     expect(Object.keys(posts[0].body.patch)).toEqual(['outreach'])
-    saveScreenState(loadJobs()) // nothing changed: nothing sent
+    saveScreenState(loadJobs())
     await flush()
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   })
 
-  it('a write from an old copy: another field is retried on the new revision, the same field is not forced and the server value wins', async () => {
+  it('a write the server refuses is not repeated by itself: it is kept in memory, announced, and the browser storage does not hold it', async () => {
     stubServer({ rows: { [KA]: { jobId: 'a', rev: 0, notes: 'one' } } })
     await refreshOwnerData()
-    server.rows[KA] = { jobId: 'a', rev: 1, notes: 'one', outreach: { status: 'sent' } } // another tab wrote the outreach
-    expect(await writeOwnerFields(A, { sourceUrl: 'https://s.example' })).toEqual({ ok: true })
-    expect(server.rows[KA]).toMatchObject({ rev: 2, outreach: { status: 'sent' }, sourceUrl: 'https://s.example' })
-    server.rows[KA] = { ...server.rows[KA], rev: 3, notes: 'two, from another tab' }
+    server.rows[KA] = { jobId: 'a', rev: 1, notes: 'one', outreach: { status: 'sent' } } // another browser wrote
     const notices = []
     const off = onOwnerNotice((n) => notices.push(n))
-    const lost = await writeOwnerFields(A, { notes: 'three, from this tab' })
+    expect(await writeOwnerFields(A, { sourceUrl: 'https://s.example' })).toMatchObject({ ok: false, reason: 'stale' })
     off()
-    expect(notices).toEqual([{ kind: 'conflict', jobId: 'a', title: 'PM', verified: true }]) // the owner is told, not only counted
-    expect(lost).toMatchObject({ ok: false, reason: 'conflict' })
-    expect(server.rows[KA].notes).toBe('two, from another tab')
-    expect(loadJobs().jobs[0].notes).toBe('two, from another tab')
-    expect(getOwnerDataState().conflicts).toBe(1)
+    expect(calls.filter((c) => c.url.endsWith('/patch'))).toHaveLength(1) // one attempt
+    expect(notices).toEqual([{ kind: 'not_saved', key: KA, jobId: 'a', title: 'PM' }])
+    expect(failedWrites().map((w) => w.fields)).toEqual([{ sourceUrl: 'https://s.example' }])
+    expect(JSON.stringify([...items.values()])).not.toContain('s.example') // memory only
+    expect(unsavedFieldsFor('a')).toEqual({ sourceUrl: 'https://s.example' })
+    await refreshOwnerData()
+    await refreshOwnerData()
+    expect(calls.filter((c) => c.url.endsWith('/patch'))).toHaveLength(1) // a refresh never sends it
   })
 
-  it('a failed write stays pending, shows in the cache, and is sent at the next refresh', async () => {
-    stubServer()
+  it('Retry reads the server first: unchanged -> sent, equal to what was sent -> success without a resend, changed by someone else -> a conflict the owner decides', async () => {
+    stubServer({ rows: { [KA]: { jobId: 'a', rev: 0, notes: 'one' } } })
+    await refreshOwnerData()
+    // unchanged field, the ad moved on another field: resent on the new revision
+    server.rows[KA] = { jobId: 'a', rev: 1, notes: 'one', outreach: { status: 'sent' } }
+    await writeOwnerFields(A, { sourceUrl: 'https://s.example' })
+    expect(await retryOwnerWrite(KA)).toEqual({ ok: true })
+    expect(server.rows[KA]).toMatchObject({ rev: 2, sourceUrl: 'https://s.example', outreach: { status: 'sent' } })
+    expect(failedWrites()).toEqual([])
+    // the server already holds what was sent (the first answer was lost): success, no resend
+    server.down = true
+    await writeOwnerFields(A, { notes: 'two' })
+    server.down = false
+    server.rows[KA] = { ...server.rows[KA], rev: 3, notes: 'two' }
+    const before = calls.filter((c) => c.url.endsWith('/patch')).length
+    expect(await retryOwnerWrite(KA)).toEqual({ ok: true })
+    expect(calls.filter((c) => c.url.endsWith('/patch')).length).toBe(before)
+    // someone else changed the same field: a conflict, nothing sent, the owner chooses
+    await refreshOwnerData()
+    server.rows[KA] = { ...server.rows[KA], rev: 4, notes: 'changed by browser B' }
+    server.down = true
+    await writeOwnerFields(A, { notes: 'three' })
+    server.down = false
+    const sent = calls.filter((c) => c.url.endsWith('/patch')).length
+    const notices = []
+    const off = onOwnerNotice((n) => notices.push(n))
+    expect(await retryOwnerWrite(KA)).toMatchObject({ ok: false, reason: 'conflict' })
+    off()
+    expect(notices.at(-1)).toMatchObject({ kind: 'conflict', jobId: 'a' })
+    expect(calls.filter((c) => c.url.endsWith('/patch')).length).toBe(sent)
+    expect(server.rows[KA].notes).toBe('changed by browser B')
+    expect(await resolveOwnerConflict(KA, 'mine')).toEqual({ ok: true })
+    expect(server.rows[KA].notes).toBe('three') // the owner's explicit choice
+    expect(failedWrites()).toEqual([])
+  })
+
+  it('with the server unreachable the cached view stays and writes are off, with a notice', async () => {
+    stubServer({ rows: { [KA]: { jobId: 'a', rev: 0, notes: 'cached' } } })
     await refreshOwnerData()
     server.down = true
     const notices = []
-    const off = onOwnerNotice((n) => notices.push(n))
-    patchJob('a', { notes: 'offline edit' })
+    const off = onOwnerNotice((n) => notices.push(n.kind))
+    await refreshOwnerData()
+    expect(loadJobs().jobs[0].notes).toBe('cached')
+    patchJob('a', { notes: 'cannot save' })
     await flush()
+    expect(await writeOwnerFields(A, { notes: 'cannot save' })).toEqual({ ok: false, reason: 'read_only' })
     off()
-    expect(notices).toEqual([{ kind: 'not_saved', jobId: 'a', title: 'PM' }])
-    expect(Object.keys(getOwnerDataState().pending)).toEqual([KA])
-    expect(loadJobs().jobs[0].notes).toBe('offline edit')
+    expect(notices).toContain('read_only')
+    expect(loadJobs().jobs[0].notes).toBe('cached')
     server.down = false
     await refreshOwnerData()
-    expect(server.rows[KA].notes).toBe('offline edit')
-    expect(getOwnerDataState().pending).toEqual({})
+    expect(getOwnerDataState().reachable).toBe(true)
   })
 
   it('the import rows carry the owner fields only', () => {

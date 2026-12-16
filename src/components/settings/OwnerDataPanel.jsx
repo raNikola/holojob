@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import Part from './MigrationPart'
 import Button from '../ui/Button'
 import { loadJobs, jobMatchKey } from '../../modules/jobs/jobStorage'
-import { getOwnerDataState, pendingOwnerCount, previewOwnerImport, refreshOwnerData, runOwnerImport, subscribeOwnerData } from '../../modules/jobs/ownerDataClient'
+import { failedWrites, getOwnerDataState, previewOwnerImport, refreshOwnerData, runOwnerImport, subscribeOwnerData } from '../../modules/jobs/ownerDataClient'
 import { Notify } from '../../context/ToastContext'
 
 const COUNT_LABELS = [
@@ -105,8 +105,8 @@ export default function OwnerDataPanel() {
             >
               {done && `${done.written} written, ${done.verifiedAds} ads verified, ${done.unresolvedConflicts} unresolved, ${done.invalid} invalid.`}
             </Notify>
-            {pendingOwnerCount() > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">{pendingOwnerCount()} change(s) are waiting to reach the server; they are sent at the next page load.</p>}
-            {owner.conflicts > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">{owner.conflicts} edit(s) from this session were replaced by a newer value another tab had saved.</p>}
+            {failedWrites().length > 0 && <p className="text-sm text-amber-700 dark:text-amber-400">{failedWrites().length} change(s) did not reach the server. They are kept on screen only; use Retry in the notice.</p>}
+            {!owner.reachable && <p className="text-sm text-amber-700 dark:text-amber-400">The server cannot be reached: what you see is a saved copy, read-only.</p>}
           </div>
         </>
       )}

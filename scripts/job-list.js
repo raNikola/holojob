@@ -40,6 +40,7 @@ import { readAiUsage } from './ai-gate.js'
 import { loadSettings as loadApplicationSettings, loadStore, storePaths } from './application-store.js'
 import { readAll } from './job-all-read.js'
 import { loadState, stateStamp } from './job-state-store.js'
+import { ownerStamp } from './ad-owner-store.js'
 import { jobsFileExists, masterStamp, readJobsFile } from './master-store.js'
 import { mutesFile, readMutedKeys } from './company-mutes.js'
 import { BodyTooLargeError, MAX_JSON_BODY_BYTES, readJsonBody } from './read-body.js'
@@ -64,6 +65,7 @@ export const LIST_ROUTE = '/api/jobs/list'
 export const AD_ROUTE = '/api/jobs/list/ad'
 export const ROWS_ROUTE = '/api/jobs/list/rows'
 export const CONTEXT_ROUTE = '/api/jobs/list/context'
+const REVISIONS_ROUTE = '/api/jobs/revisions' // GET { ok, revisions: { list, state, applications, owner } }: one name per domain, read from stamps (no data file is read)
 const CONTEXT_TOP_JOBS = 10 // the AI context's own sizes (aiContextBuilder.js), not a list's page size
 const CONTEXT_SKILL_GAP_JOBS = 100
 const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -205,6 +207,21 @@ const masterStamps = (root) => [`filtered_ads=${masterStamp(root, 'filtered_ads'
 
 /** A name for the data as it stands now (all the files). */
 export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(root)], [`state=${stateStamp(root)}`, ...masterStamps(root)])
+
+/**
+ * One revision per domain (owner brief 2026-12-16), so a change in one domain refreshes that domain and nothing else: `list` (the ads, Settings, the mutes), `state` (statuses
+ * and Keep), `applications` (the tracker and its settings), `owner` (the owner's per-ad data: notes, links, outreach, AI answers). A note changes `owner` and no other name.
+ */
+export function domainRevisions(root) {
+  const apps = storePaths(root)
+  const stamps = (names) => names.map((n) => `${n}=${masterStamp(root, n)}`)
+  return {
+    list: nameOf([...heavyFiles(root), mutesFile(root)], stamps(['filtered_ads', 'job_history', 'scored_jobs', 'manual_jobs'])),
+    state: nameOf([], [`state=${stateStamp(root)}`]),
+    applications: nameOf([apps.store, apps.settings], stamps(['applications', 'application_settings'])),
+    owner: ownerStamp(root),
+  }
+}
 
 /** The same for the slow reads alone: unchanged when only the owner's own state moved (a Save, Keep or Dismiss), so those reads are not made again. */
 const heavyRevisionOf = (root) => nameOf(heavyFiles(root), masterStamps(root))
@@ -458,7 +475,7 @@ export async function handleJobsListRequest(req, res, url, {
   root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readPageSize = null, readWindowDays = null, readMinFitScore = null, readSettings = null,
   now = Date.now, demoMode = () => false,
 } = {}) {
-  if (![LIST_ROUTE, AD_ROUTE, ROWS_ROUTE, CONTEXT_ROUTE].includes(url)) return false
+  if (![LIST_ROUTE, AD_ROUTE, ROWS_ROUTE, CONTEXT_ROUTE, REVISIONS_ROUTE].includes(url)) return false
   const allowed = url === LIST_ROUTE ? ['GET', 'POST'] : url === ROWS_ROUTE || url === CONTEXT_ROUTE ? ['POST'] : ['GET']
   if (!allowed.includes(req.method)) {
     res.setHeader('Allow', allowed.join(', '))
@@ -467,6 +484,10 @@ export async function handleJobsListRequest(req, res, url, {
   }
   try {
     if (demoMode()) throw new HttpError(404, 'The server list is not available in demo mode.')
+    if (url === REVISIONS_ROUTE) {
+      send(res, 200, { ok: true, revisions: domainRevisions(root) })
+      return true
+    }
     if (url === ROWS_ROUTE || url === CONTEXT_ROUTE) {
       const body = await readBody(req, res)
       if (body === null) return true // over the limit: already answered with a 413 in words

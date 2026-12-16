@@ -12,7 +12,7 @@ import { autoLoadJobs } from '../modules/jobs/autoLoadJobs'
 import { useJobsSync } from '../hooks/useJobs'
 import { importJobsFromFile, loadJobs, updateFilters } from '../modules/jobs/jobStorage'
 import { saveScreenState } from '../modules/jobs/jobsStore'
-import { onOwnerNotice, refreshOwnerData } from '../modules/jobs/ownerDataClient'
+import { onOwnerNotice, refreshOwnerData, resolveOwnerConflict, retryOwnerWrite } from '../modules/jobs/ownerDataClient'
 import { useRescrapeRun } from '../modules/jobs/useRescrapeRun'
 import { useRefreshOnReturn } from '../hooks/useRefreshOnReturn'
 import { cancelledText } from '../modules/jobs/rescrapeRun'
@@ -59,20 +59,30 @@ export function JobsProvider({ children }) {
     toast({ key: RUN_RESULT_TOAST, kind: note.kind, title: note.title, detail: note.text })
   }, [toast, dismiss])
 
-  // TD-02: a change of the owner's per-ad data that did not reach the server is told to the owner, and stays until closed.
+  // TD-02 (owner decision 2026-12-16): a change of the owner's per-ad data that the server did not take is shown, stays until closed, and offers a manual Retry (never an
+  // automatic one: a write is compare-and-set). What was typed stays on screen, in memory only. With the server away the cached view is read-only.
   useEffect(() => onOwnerNotice((n) => {
-    const kind = 'failed'
-    if (n.kind === 'conflict') {
+    const button = (label, onClick) => createElement('button', { type: 'button', onClick, className: 'mr-3 font-semibold underline underline-offset-2' }, label)
+    if (n.kind === 'read_only') {
+      toast({ key: 'owner-data-read-only', kind: 'warn', title: 'The server cannot be reached', detail: 'You see a saved copy. Changing notes, links and other per-ad data is off until the server answers.' })
+    } else if (n.kind === 'back') {
+      dismiss('owner-data-read-only')
+    } else if (n.kind === 'conflict') {
       toast({
-        key: `owner-data-${n.kind}-${n.jobId}`, kind, title: `Your change to "${n.title}" was not saved`,
-        detail: n.verified
-          ? 'Another tab or browser saved a different value for the same field first. The newer value is shown now.'
-          : 'The server already holds a different value for the same field (saved from another tab or browser). Your value stays in this browser; Settings > Data migration lists the difference and lets you choose.',
+        key: `owner-data-conflict-${n.key}`, kind: 'failed', title: `"${n.title}" was changed elsewhere`,
+        detail: 'Someone saved a different value for the same field first. Your text is kept here, not saved.',
+        extra: createElement('span', null,
+          button('Use my text', () => { dismiss(`owner-data-conflict-${n.key}`); void resolveOwnerConflict(n.key, 'mine') }),
+          button("Keep the server's", () => { dismiss(`owner-data-conflict-${n.key}`); void resolveOwnerConflict(n.key, 'server') })),
       })
     } else {
-      toast({ key: `owner-data-${n.kind}-${n.jobId}`, kind, title: `Your change to "${n.title}" is not on the server yet`, detail: 'The server could not be reached. The change is kept in this browser and is sent at the next page load.' })
+      toast({
+        key: `owner-data-not-saved-${n.key}`, kind: 'failed', title: `Your change to "${n.title}" was not saved`,
+        detail: 'The server did not take it. What you typed is kept on screen only; nothing is sent again by itself.',
+        extra: button('Retry', () => { dismiss(`owner-data-not-saved-${n.key}`); void retryOwnerWrite(n.key) }),
+      })
     }
-  }), [toast])
+  }), [toast, dismiss])
 
   // The old opt-in source checkbox lived on the Jobs screen; its value moves to Settings > Sources on the server once.
   useEffect(() => { migrateLegacyDiscoveryOptions() }, [])
