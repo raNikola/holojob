@@ -181,3 +181,5 @@ Product decisions this order does not need: none. Decisions it leaves to the own
 - Test timings and flake rates were not measured (nothing is run on the host); the figures given are counts of functions and files.
 - Route and caller counts are from grep over `src/`; a route called only by an owner script would look callerless.
 - Graphify adapter views are stale; fan-in findings (UI primitives, `useProfile`, `ensureApiAvailable`, `application-store.js`, `job-state-store.js`) are healthy hubs, not debt.
+
+- TD-02 follow-up (2026-12-16): `scripts/list-active-groups.js` still reads the legacy `applied_manually` status for its protected set; move it to the application store when phase-2 removal runs.

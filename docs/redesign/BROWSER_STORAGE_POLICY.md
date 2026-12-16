@@ -111,6 +111,14 @@ data), **J** job-search data (not identifying alone, but the owner's private pip
 
 ## 2. Policy
 
+### 2.0 Corrected model (owner decision 2026-12-16; TD-02)
+
+- The browser holds a **disposable read cache** derived from the server and refreshed by revision (`/api/jobs/revisions`: list, state, applications, owner), and session UI state. Nothing else.
+- **Writes are server-only.** No local business write, no queue, no "failed write kept and sent at the next load". A failed write is an error with a manual Retry; the typed text lives in memory only. Retry reads the server first: equal to what was sent = done; unchanged = resend; changed by someone else = conflict. Server unreachable: read-only with a notice.
+- The Jobs filters live on the server (`/api/ui-prefs`, `scripts/ui-prefs-store.js`); the stored list's `filters` is their cache. Profile and intelligence stay tolerated in the browser until migration step 5 (`STEP5_SERVER_MASTER_PLAN.md`); that is a separate migration, not part of TD-02.
+- Cache measurement (`scripts/measure-browser-cache.js`, synthetic rows, the real `saveJobs`, a 5 MB quota stand-in): 300 worked ads with text 1.0 MB stored in full; 1,500 worked ads stored lean (0.8 MB) with a visible "lean" notice; 17,000 ads do not fit even without text and `saveJobs` says so ("not saved in this browser", level error), with no silent failure. The server list never puts its 17k rows into the browser list, so the browser holds only worked ads. Storage technology is not changed (no measurement requires it); no delta-sync.
+- Phase-2 removal (prepared, NOT executed until the owner says): the browser-as-source readers and writers, the owner-data and job-state import paths and panels (`OwnerDataPanel`, `JobStatePanel`, `ApplicationMigrationPanel`, `previewOwnerImport` / `runOwnerImport`), the verified marker `job-dashboard-owner-import-verified`, and the local business keys in the tolerated list. The import stays until the owner confirms every browser has imported.
+
 ### 2.1 Rule
 
 A browser key may be written **only** if it is in `src/modules/browserStorage/allowlist.js`

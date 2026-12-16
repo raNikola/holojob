@@ -96,11 +96,12 @@ SQLite on DS9 is the authoritative store for migrated structured data. Intention
 | Applications, notes, contacts, application history | Private, server-side. |
 | CVs, cover letters, other documents | Server-managed files; ownership and references in the database (binary documents are not stored in the database). |
 | AI credentials, provider settings, budgets, usage | Private, protected server-side records. |
-| Session and device UI preferences (columns, filters, layout) | Browser. No authoritative copy of private business records. |
+| Jobs list filters and other interface preferences that carry the owner's choices | Server (`data/config/ui-prefs.json`, revision, compare-and-set). The browser's copy is a cache. |
+| Session-only UI state (open tab, scroll, layout, the filter memory of one tab) | Browser, session storage; never a record of the owner's business. |
 
 Rules:
 
-- A browser may cache server data for speed; it must not become a second master. Existing browser data is not removed until migration is verified. Conflicting imports are handled explicitly, never silently.
+- **Read cache allowed, writes server-only (owner decision 2026-12-16).** A browser may keep a disposable read cache of server data for speed, refreshed by revision (one per domain: job list, job state, applications, per-ad owner data); clearing it loses nothing. Every write goes to the server first; the browser keeps no local business write and no queue of unsent writes. A write the server did not take is shown as an error, the typed text stays in memory only, and the owner retries by hand (the retry first reads the server value). With the server unreachable the cached view is read-only. A browser may cache server data for speed; it must not become a second master. Existing browser data is not removed until migration is verified. Conflicting imports are handled explicitly, never silently.
 - **Moving from browser storage to server storage is one-way.** After a successful, verified migration the database is the only master for that data. Export stays available; there is no return to the browser as master.
 - Raw private data stays on the instance. Only the user's own AI provider receives the minimum needed, under the existing AI data rules.
 
