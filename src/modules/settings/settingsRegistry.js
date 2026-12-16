@@ -29,6 +29,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'source-numbers', category: 'sources', title: 'Retries and reposts', keywords: ['retry', 'retries', 'description', 'empty', 'repost', 'reposts', 'window', 'days', 'sources', 're-scrape'] },
   { id: 'application-tracking', category: 'applications', title: 'Tracking and board columns', keywords: ['tracking', 'tracker', 'board', 'columns', 'stages', 'applications'] },
   { id: 'ai-budget', category: 'ai-costs', title: 'AI budget, provider and usage', risky: 'spend', keywords: ['ai', 'budget', 'limit', 'cost', 'automation', 'provider', 'model', 'prices', 'pricing', 'feature', 'toggles', 'usage', 'ledger', 'cache', 'temperature', 'tokens', 'gate'] },
+  { id: 'security', category: 'privacy-security', title: 'Sign-in and devices', keywords: ['sign in', 'login', 'log in', 'password', 'sign out', 'logout', 'devices', 'sessions', 'security', 'lost phone', 'account'] },
   { id: 'secrets', category: 'privacy-security', title: 'Secrets and keys', risky: 'egress', keywords: ['secrets', 'keys', 'api key', 'linkedin', 'li_at', 'cookie', 'privacy', 'security'] },
   { id: 'backup-restore', category: 'data-backups', title: 'Backup / restore', risky: 'delete', keywords: ['backup', 'restore', 'zip', 'import', 'export', 'jobs json'] },
   { id: 'demo-data', category: 'data-backups', title: 'Try with demo data', keywords: ['demo', 'sample', 'fictional'] },

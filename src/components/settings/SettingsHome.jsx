@@ -3,6 +3,7 @@ import { Download, Loader2, Search, Trash2, Upload } from 'lucide-react'
 import Card from '../ui/Card'
 import AISettingsPanel from '../ai/AISettingsPanel'
 import SecretsPanel from './SecretsPanel'
+import SecurityPanel from './SecurityPanel'
 import SourceNumbersPanel from './SourceNumbersPanel'
 import DiscoveryOptionsPanel from './DiscoveryOptionsPanel'
 import CompleteProfilePanel from './CompleteProfilePanel'
@@ -247,6 +248,7 @@ const RENDERERS = {
   'updates': () => <UpdatesPanel />,
   'about-source': () => <AboutPanel />,
   'ai-budget': () => <AISettingsPanel />,
+  'security': () => <SecurityPanel />,
   'secrets': () => <SecretsPanel />,
   'complete-profile': () => <CompleteProfilePanel />,
   'backup-restore': (c) => (

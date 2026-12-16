@@ -54,6 +54,7 @@ export const STORAGE_API_USERS = [
   'src/modules/ai/aiSettings.js',
   'src/modules/ai/aiUsageTracker.js',
   'src/modules/appNavigation.js',
+  'src/modules/auth/clearCaches.js',
   'src/modules/demo/loadDemoData.js',
   'src/modules/intelligence/intelligenceExport.js',
   'src/modules/jobs/filterMemory.js',
