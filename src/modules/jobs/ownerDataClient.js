@@ -78,7 +78,7 @@ export const setCacheWriter = (fn) => { cacheWriter = fn }
 // THE CACHE REFRESH RULE (owner brief 2026-12-16). A server value replaces the browser's value of an ad only when (1) the server holds a row for that ad and
 // (2) THIS browser's import has been verified (the server read every ad of it back). Before that, a load never changes, deletes or hides the browser's owner data;
 // a browser-only ad (no server row) is never touched, before or after. A key with a write waiting keeps the browser's value as well.
-const VERIFIED_KEY = 'holojob-owner-import-verified'
+const VERIFIED_KEY = 'job-dashboard-owner-import-verified'
 export function ownerImportVerified() {
   try { return globalThis.localStorage?.getItem(VERIFIED_KEY) != null } catch { return false }
 }

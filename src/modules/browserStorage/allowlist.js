@@ -21,6 +21,7 @@ export const BROWSER_STORAGE_ALLOWLIST = [
   { key: 'job-dashboard-profile-sync-pending', store: 'local', maxBytes: 8, reason: 'True while the server copy of the profile is behind after an import ("not synced yet"); a flag, no content.' },
   { key: 'job-dashboard-intelligence-stale', store: 'local', maxBytes: 8, reason: 'True after an import until the owner regenerates the intelligence ("profile changed"); a flag, no content.' },
   { key: 'holojob.storageNotice.dismissed', store: 'local', maxBytes: 256, reason: 'Which notices the owner closed: a short JSON list of notice ids; UI-only flag, no user data.' },
+  { key: 'job-dashboard-owner-import-verified', store: 'local', maxBytes: 40, reason: 'When this browser\'s one-time copy of the owner\'s per-ad data was verified by the server (a timestamp); until it is set a load never changes the browser data. No content.' },
   { key: 'holojob-demo-bootstrap-done', store: 'session', maxBytes: 8, reason: 'Demo-mode flag; exists only in demo mode.' },
 ]
 
@@ -55,6 +56,7 @@ export const STORAGE_API_USERS = [
   'src/modules/intelligence/intelligenceExport.js',
   'src/modules/jobs/filterMemory.js',
   'src/modules/jobs/jobStorage.js',
+  'src/modules/jobs/ownerDataClient.js',
   'src/modules/jobs/pipelineState.js',
   'src/modules/profile/importDeps.js',
   'src/modules/outreach/linkedinCookie.js',

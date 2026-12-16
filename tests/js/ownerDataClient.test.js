@@ -59,7 +59,7 @@ describe('with the server not holding the owner data (the default)', () => {
 })
 
 describe('with the server holding the owner data (this browser\'s import already verified)', () => {
-  beforeEach(() => items.set('holojob-owner-import-verified', '2026-12-16T00:00:00.000Z'))
+  beforeEach(() => items.set('job-dashboard-owner-import-verified', '2026-12-16T00:00:00.000Z'))
 
   it('refresh lays the server rows over the cache; a change sends only that ad and only its owner fields, with the revision seen', async () => {
     stubServer({ rows: { [KA]: { jobId: 'a', rev: 3, notes: 'from server' } } })
