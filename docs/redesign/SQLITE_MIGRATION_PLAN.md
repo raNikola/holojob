@@ -559,3 +559,26 @@ The map is `python/storage/data_classes.py`; `tests/python/test_storage_data_cla
 **One door.** Python: only `python/storage/` imports `sqlite3` or runs SQL (the Stapply provider uses DuckDB, a different database). Node: only `scripts/db/` and the three repositories `master-store.js`, `job-state-store.js`, `db/scored-slim.js` touch the driver or prepare statements; `application-store.js` reaches the database through `master-store.js` (which re-exports `BusyError`).
 
 **SHARED_JOB_DB_PLAN C1 (one stable job id plus an alias-key table): the gap.** Neither exists. `job_id` is still the per-provider hash (hash function and input differ per provider); `jobs.match_key` (`url:` or `tcl:` key) and `job_history.posting_key` (`dedupe_jobs.posting_key`) are two derived join keys stored as columns, not an alias table, and nothing maps an old `job_id` to a global one. Recorded here, no schema change: a catalog id and an `ad_aliases (alias_key, job_id)` table are a later migration, to be designed together with the shared-analysis benchmark.
+
+## 29. TD-02, the browser as a second master: inventory and design (2026-12-16; design only, NOT built)
+
+Owner sequence (2026-12-16): the server is the only master, one-way, no return. The Applications and application_settings cutover (stage 6) waits for this.
+
+**Inventory (from the code, no data read).**
+- *Browser storage keys* (`src/modules/browserStorage/allowlist.js`): allowed UI state only (screen, tabs, filter memory, theme, sidebar, notices, demo flag, two profile-sync flags). Tolerated until migrated: `job-dashboard-candidate-profile`, `-candidate-intelligence`, `-discovered-jobs`, `-pipeline-state`, `-ai-chat`, `-ai-memory`, `-ai-cache`, `-ai-usage`, `-ai-settings`, `-discovery-options`, `linkedin_li_at`. The one key that holds worked-ad data is **`job-dashboard-discovered-jobs`** (the whole list, `loadJobs` / `saveJobs`).
+- *`saveJobs` callers* (whole-list writes): `jobsStore.js`, `jobStorage.js`, `JobsHolder.jsx`, `SettingsHome.jsx`, `OutreachDashboard.jsx`, `ApplicationHome.jsx`.
+- *What only the browser's copy of a row holds* (`OWNER_ROW_FIELDS` in `jobListClient.js`): `tailoredAssets`, `aiInsights`, `outreach`, `notes`, `extraLinks`, `sourceUrl`, `sourceChoice`, `keptRescoredAt`; plus `applicationTracking` and the status value `applied_manually` (legacy of the tracker).
+- *Already on the server (no new structure):* status and Keep (`job_state`, per-ad route with `baseEntry`), applications, events and settings (stage 6 tables; `applied_manually` / `applicationTracking` are migrated into them by `legacyTracking.js` / `migrateApplications`), hand-entered jobs (`manual_jobs`; their notes and extra links are in the row), tailored files (`data/resumes/<jobId>/`, with `tailoredAssets` the browser's index of them).
+- *Gap against the stage 6 tables:* `notes`, `extraLinks`, `sourceUrl`, `sourceChoice`, `outreach`, `aiInsights`, `tailoredAssets` (the index), `keptRescoredAt` have no table. `applications*` already holds everything about an application, so none of these duplicates it.
+
+**Design.**
+- One new table `ad_owner_data (job_id PK, notes, extra_links_json, source_url, source_choice, outreach_json, ai_insights_json, tailored_assets_json, kept_rescored_at, rev, updated_at)`: private class (data map, section 28), one row per ad, per-ad routes `GET/PATCH /api/jobs/:id/owner` with `rev` compare-and-set (the `job_state` pattern); no whole-list route accepts these fields any more.
+- One-time import: the browser posts its list once to a preview route that answers counts (ads, fields per kind, conflicts with existing rows) and writes nothing; the confirm route imports **per ad as a union** (existing server rows win, nothing deleted), verifies every ad read back equal, and only then answers `verified`. The browser removes `job-dashboard-discovered-jobs` per key only after `verified` and an owner confirmation; until then it keeps everything (idempotent: a second run changes nothing). One-way: nothing is copied back.
+- After the import `saveJobs` writes nothing to the server and the key is gone; the screens call the per-ad routes.
+- **Privacy rule:** `ad_owner_data` and the application tables are never read by an AI payload builder (`ai-redact.js` and the context builders get a static test: no import of the owner-data repository; manual-job `notes`, `extraLinks`, `sourceUrl` stay owner-only as today).
+- Flag `ad_owner_data` (`json | sqlite` meaning: browser-only | server master), behind which the routes and import exist; off by default.
+- Sizes: S for the table and routes, M for the import and screen changes, L overall; **not started in this package** (usage and review order: the design needs your veto first because `saveJobs` has six callers and OutreachDashboard and ApplicationHome write the whole list today).
+
+## 30. Deploy after `stage3-wal-ready-2` (2026-12-16)
+
+One flat `; and` chain: any failing step stops everything after it. Applications and application_settings are NOT in it (they wait for TD-02). No `--allow-missing`: if a cutover refuses with "no file", that store is absent; decide then (for `manual_jobs` and the three caches it means genuinely empty) and re-run only that step with `--allow-missing`. Verification of every cut-over store runs BEFORE the server starts; each store gets its rollback-check after.
