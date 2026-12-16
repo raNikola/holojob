@@ -5,6 +5,7 @@
 // Pipeline-written files are not listed: the owner's own scrape may change them while the tests run.
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -12,8 +13,33 @@ export const GUARDED_DIRS = ['data/profile', 'data/intelligence', 'data/applicat
 export const GUARDED_FILES = ['data/jobs/manual_jobs.json', 'data/jobs/job-state.json']
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
-/** { relative path: "size:mtimeNs" } of every guarded file. */
-export function fingerprint(root = ROOT) {
+const OWNER_ROOT = '/srv/holojob'
+
+/**
+ * The folders whose data/ holds the owner's private files: this checkout (empty in a worktree), the owner's /srv/holojob, and the folder HOLOJOB_DATA_DIR named when the run started
+ * (its parent, when it is called data and is not a temp folder). Without the owner's folder the check was vacuous in a worktree, which has no data/ of its own.
+ */
+export function realRoots(env = process.env) {
+  const roots = [ROOT, OWNER_ROOT]
+  if (env.HOLOJOB_DATA_DIR) {
+    const data = path.resolve(env.HOLOJOB_DATA_DIR)
+    if (path.basename(data) === 'data' && !data.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) && !data.startsWith(os.tmpdir() + path.sep)) roots.push(path.dirname(data))
+  }
+  return [...new Set(roots.map((root) => path.resolve(root)))]
+}
+
+/** With no root: every real root, paths relative to the checkout for the checkout and absolute for the others. With a root: that root only, relative to it. */
+export function fingerprint(root = null) {
+  if (root === null) {
+    const merged = {}
+    for (const each of realRoots()) for (const [key, value] of Object.entries(fingerprintOf(each))) merged[each === ROOT ? key : path.join(each, key)] = value
+    return merged
+  }
+  return fingerprintOf(root)
+}
+
+/** { relative path: "size:mtimeNs" } of every guarded file under one root. */
+function fingerprintOf(root) {
   const found = {}
   const add = (file) => {
     try {

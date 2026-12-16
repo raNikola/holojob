@@ -155,6 +155,15 @@ describe('the guard also covers modules that use named imports from node:fs', ()
   })
 })
 
+describe('the fingerprint guard looks where the owners files are', () => {
+  it('watches /srv/holojob and the data folder named at start, not only this checkout (a worktree has no data/), and never a temp folder', async () => {
+    const { realRoots } = await import('./setup/realDataFingerprint.js')
+    expect(realRoots({})).toContain('/srv/holojob')
+    expect(realRoots({ HOLOJOB_DATA_DIR: '/home/someone/proj/data' })).toContain('/home/someone/proj')
+    expect(realRoots({ HOLOJOB_DATA_DIR: path.join(os.tmpdir(), 'x', 'data') }).some((root) => root.startsWith(os.tmpdir()))).toBe(false)
+  })
+})
+
 describe('the fingerprint guard (for spawned processes)', () => {
   it('reports added, removed and changed files by name, from stat only, and ignores pipeline files', async () => {
     const { changes, fingerprint } = await import('./setup/realDataFingerprint.js')

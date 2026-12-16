@@ -149,7 +149,7 @@ describe('the list from the slim index equals the list from the file', () => {
       compared += 1
     }
     expect(compared).toBeGreaterThan(150)
-  })
+  }, 60000) // a seeded battery of about 400 requests through two real roots: 3 to 5 s alone, over the 5 s default when the suite loads the machine (the pre-push gate failed on this)
 
   it('answers the same from a master scored list, and never reads the frozen file', async () => {
     const scored = scoredRows(42, 60, { tied: true })

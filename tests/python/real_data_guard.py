@@ -18,8 +18,37 @@ GUARDED_DIRS = ("data/profile", "data/intelligence", "data/applications")
 GUARDED_FILES = ("data/jobs/manual_jobs.json", "data/jobs/job-state.json")
 
 
-def fingerprint(root: Path = ROOT) -> dict[str, tuple[int, int]]:
-    """{relative path: (size, mtime_ns)} of every guarded file. Never opens a file."""
+_OWNER_ROOT = Path("/srv/holojob")
+_ENV_DATA = os.environ.get("HOLOJOB_DATA_DIR")  # read when this module is imported, before conftest points the variable at a temp folder
+
+
+def watched_roots() -> list[Path]:
+    """The folders whose `data/` the owner's private files live in: this checkout (empty in a worktree), the owner's /srv/holojob, and the folder
+    HOLOJOB_DATA_DIR named when the run started (its parent, when it is called `data`, and it is not a temp folder). Without the owner's folder
+    the check was vacuous in a worktree, which has no data/ of its own."""
+    import tempfile
+
+    roots = [ROOT, _OWNER_ROOT]
+    if _ENV_DATA:
+        data = Path(_ENV_DATA).resolve()
+        if data.name == "data" and not str(data).startswith(tempfile.gettempdir() + os.sep):
+            roots.append(data.parent)
+    out: list[Path] = []
+    for root in roots:
+        if root.resolve() not in [seen.resolve() for seen in out]:
+            out.append(root)
+    return out
+
+
+def fingerprint(root: Path | None = None) -> dict[str, tuple[int, int]]:
+    """{path: (size, mtime_ns)} of every guarded file. Never opens a file. With a root: that root only, paths relative to it. Without one: every
+    real root (`watched_roots`), paths relative to the checkout for the checkout and absolute for the others."""
+    if root is None:
+        merged: dict[str, tuple[int, int]] = {}
+        for each in watched_roots():
+            for key, value in fingerprint(each).items():
+                merged[key if each == ROOT else str(each / key)] = value
+        return merged
     found: dict[str, tuple[int, int]] = {}
 
     def add(path: Path) -> None:

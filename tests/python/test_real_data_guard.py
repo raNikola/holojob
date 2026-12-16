@@ -158,3 +158,13 @@ def test_monkeypatch_undo_is_refused_because_it_would_undo_the_isolation_too(mon
     with monkeypatch.context() as scoped:
         scoped.setenv("HOLOJOB_TEST_PROBE", "2")
     assert os.environ["HOLOJOB_TEST_PROBE"] == "1" and os.environ["HOLOJOB_PIPELINE_LOCK"]
+
+
+def test_the_default_fingerprint_watches_the_owners_folder_and_the_named_data_folder_not_only_this_checkout(monkeypatch, tmp_path):
+    """In a worktree there is no data/ of its own: the check must still look where the owner's files are (paths only here, nothing is read)."""
+    roots = [str(r) for r in guard.watched_roots()]
+    assert "/srv/holojob" in roots
+    monkeypatch.setattr(guard, "_ENV_DATA", "/home/someone/proj/data")
+    assert "/home/someone/proj" in [str(r) for r in guard.watched_roots()]
+    monkeypatch.setattr(guard, "_ENV_DATA", str(tmp_path / "data"))  # a temp folder (a test's own data dir) is never mistaken for the real one
+    assert str(tmp_path) not in [str(r) for r in guard.watched_roots()]
