@@ -7,6 +7,8 @@
 // hand-entered job the server was never given) is not stored on the server (the request only names it, for one request), so `/api/jobs/list/ad` cannot return
 // it: it opens from the browser's local data, and its actions (status, notes, outreach, Mark Applied, tailoring) are the same code on the same stored row as before.
 // An ad with no stored row opens from the server, read-only, until the owner presses Keep.
+import { jobMatchKey } from './jobStorage.js'
+import { getOwnerDataState, ownerCacheFollowsServer } from './ownerDataClient.js'
 import { mergeRow } from './allAds.js'
 import { isBrowserOnly, selectExtraRows } from './extraRows.js'
 import { pickFilters } from './listFilters.js'
@@ -69,6 +71,17 @@ export async function fetchListPage(body, fetchFn = globalThis.fetch, signal = u
   }
 }
 
+/**
+ * With the server holding the owner's per-ad data and this browser's import verified, a row shows the SERVER's owner fields whether or not the browser stores the ad:
+ * clearing the browser's storage loses none of them (the stored copy is only a cache). Before that, or with the server's data off, nothing is laid over.
+ */
+function withServerOwnerFields(row) {
+  if (!ownerCacheFollowsServer()) return row
+  const server = getOwnerDataState().rows[jobMatchKey(row)]
+  if (!server) return row
+  return { ...row, ...Object.fromEntries(OWNER_ROW_FIELDS.filter((field) => server[field] !== undefined).map((field) => [field, server[field]])) }
+}
+
 /** What only the owner's own copy of a row holds (the server's list has none of it): laid over the server's row when the browser has the ad. */
 const OWNER_ROW_FIELDS = ['tailoredAssets', 'aiInsights', 'outreach', 'notes', 'extraLinks', 'sourceUrl', 'sourceChoice', 'keptRescoredAt']
 
@@ -84,11 +97,11 @@ export function listRows(rows, stored) {
   const local = new Map((stored ?? []).map((job) => [job.jobId, job]))
   return rows.map((row) => {
     const mine = local.get(row.jobId)
-    if (!mine) return row.serverOnly ? row : { ...row, serverOnly: true }
+    if (!mine) return withServerOwnerFields(row.serverOnly ? row : { ...row, serverOnly: true })
     // mergeRow takes the route's fields only: the History reason the server worked out for this row comes along as well.
     if (isBrowserOnly(mine)) return { ...mergeRow(mine, row), ...(row.historyState ? { historyState: row.historyState, historyReason: row.historyReason } : {}) }
     const { serverOnly: _serverOnly, ...held } = row
-    return { ...held, ...Object.fromEntries(OWNER_ROW_FIELDS.filter((field) => mine[field] !== undefined).map((field) => [field, mine[field]])) }
+    return withServerOwnerFields({ ...held, ...Object.fromEntries(OWNER_ROW_FIELDS.filter((field) => mine[field] !== undefined).map((field) => [field, mine[field]])) })
   })
 }
 
@@ -103,7 +116,7 @@ export async function openAd({ jobId, stored, fetchFn = globalThis.fetch }) {
   const local = (stored ?? []).find((job) => job.jobId === jobId)
   if (local) return { source: 'local', row: local, readOnly: false }
   const ad = await fetchServerAd(jobId, fetchFn)
-  return ad.ok ? { source: 'server', row: ad.row, readOnly: true, revision: ad.revision } : { source: 'none', status: ad.status, message: ad.message }
+  return ad.ok ? { source: 'server', row: withServerOwnerFields(ad.row), readOnly: true, revision: ad.revision } : { source: 'none', status: ad.status, message: ad.message }
 }
 
 /** The server's full row of one scored ad (`GET /api/jobs/list/ad`), whether or not the browser holds it. Reads only. */
