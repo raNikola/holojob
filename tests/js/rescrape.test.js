@@ -237,7 +237,7 @@ describe.skipIf(!hasPython)('a real run over fake steps', () => {
   it('second start 409, status follows it, reattach reads it all, scoring runs after the requester left', async () => {
     const opts = { ...driver(), ...noMirrors }
     const first = await startRescrape(body, opts)
-    expect(first.status).toBe(202)
+    expect(first.status, JSON.stringify(first.body)).toBe(202)
 
     const second = await startRescrape(body, opts)
     expect(second.status).toBe(409)
