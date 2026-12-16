@@ -10,6 +10,7 @@ import { handleApiRoutes } from './api-handler.js'
 import { installLogMasking } from './secret-mask.js'
 import { ensureClaudeLogin } from './claude-auth.js'
 import { reconcileOnStart } from './run-rescrape.js'
+import { syncProjections } from './candidate-store.js'
 import { scheduleService } from './schedule-service.js'
 import { allowedOriginsFromEnv } from './request-guard.js'
 
@@ -92,6 +93,11 @@ ensureClaudeLogin().then((status) => {
   }
 })
 
+try {
+  syncProjections(ROOT) // the JSON files of the profile and the intelligence equal the database (a write that died between commit and file, an old file put back)
+} catch (e) {
+  console.warn(`⚠ The profile files could not be checked against the database: ${String(e.message).slice(0, 160)}`)
+}
 reconcileOnStart() // a run that died with the last server becomes interrupted; none is resumed
 try {
   scheduleService.start() // the scheduled runs: one timer in this process, nothing is made up for the time the server was down

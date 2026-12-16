@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { dataPath } from './data-dir.js'
 import { writeIntelligenceFile } from './save-intelligence.js'
 import { writeProfileFile } from './save-profile.js'
+import { candidateEnabled, syncProjections } from './candidate-store.js'
 import { maskSecrets } from './secret-mask.js'
 import { ensureViewCurrent } from './view-guard.js'
 import { readJobsFile } from './master-store.js'
@@ -114,9 +115,12 @@ export async function reconcileOnStart(options) {
 }
 
 function writeRequestMirrors(body) {
-  if (body.intelligence) writeIntelligenceFile(body.intelligence)
+  // While the server holds the profile and the intelligence, the copies the browser sends are ignored: the files are a projection of the database, healed here before the run reads them.
+  const serverMaster = candidateEnabled(ROOT)
+  if (serverMaster) syncProjections(ROOT)
+  if (body.intelligence && !serverMaster) writeIntelligenceFile(body.intelligence)
   else if (!fs.existsSync(INTELLIGENCE_PATH())) return `Missing ${INTELLIGENCE_PATH()}. Generate intelligence in Module 2 first.`
-  if (body.profile) writeProfileFile(body.profile)
+  if (body.profile && !serverMaster) writeProfileFile(body.profile)
   return null
 }
 

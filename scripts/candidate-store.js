@@ -248,12 +248,13 @@ export function writeIntelligence(root, body, { now = () => new Date() } = {}) {
 }
 
 /**
- * The reset (Settings): both documents become "none" at a higher revision, so another browser holding the old revision is refused, never merged back. The files the reset moved
+ * The reset (Settings; called by scripts/profile-reset.js, synchronous like it): both documents become "none" at a higher revision, so another browser holding the old revision is refused, never merged back. The files the reset moved
  * away stay away (the projection of a "none" row is no file).
  */
 export function resetCandidate(root, { now = () => new Date() } = {}) {
-  if (!candidateEnabled(root)) return Promise.resolve({ reset: false })
-  return write(root, (db) => {
+  if (!candidateEnabled(root)) return { reset: false }
+  const db = openStoreDb(dataDirOf(root))
+  return tx(db, 'write', () => {
     const at = now().toISOString()
     for (const domain of DOMAINS) {
       const row = getRow(db, domain)

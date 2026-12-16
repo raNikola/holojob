@@ -220,7 +220,7 @@ describe('reset', () => {
     const root = makeRoot()
     await writeProfile(root, { doc: profile(), baseRev: 0 }, { now })
     await writeIntelligence(root, { doc: intelligence(), baseRev: 0, profileRev: 1 }, { now })
-    await resetCandidate(root, { now })
+    resetCandidate(root, { now })
     expect(loadCandidate(root)).toMatchObject({ profile: { exists: false, rev: 2, doc: null }, intelligence: { exists: false, rev: 2, doc: null } })
     await rejects(() => writeProfile(root, { doc: profile(), baseRev: 1 }, { now }), 409, 'stale')
     expect(await writeProfile(root, { doc: profile(), baseRev: 2 }, { now })).toMatchObject({ changed: true, rev: 3 })

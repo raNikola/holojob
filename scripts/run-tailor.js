@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeProfileFile } from './save-profile.js'
+import { candidateEnabled, syncProjections } from './candidate-store.js'
 import { initSseResponse, sseWrite, streamChildProcess } from './stream-spawn.js'
 import { jobsFileExists, readJobsFile } from './master-store.js'
 
@@ -71,8 +72,12 @@ function prepareTailor(opts = {}) {
   if (!venvReady()) {
     return { error: 'Python venv not found. Run: npm run setup:jobs' }
   }
-  if (opts.profile) {
+  const serverMaster = candidateEnabled(ROOT) // the browser's copy is ignored: the files are a projection of the database
+  if (serverMaster) syncProjections(ROOT)
+  if (opts.profile && !serverMaster) {
     writeProfileFile(opts.profile)
+  } else if (opts.profile) {
+    // the server's profile is the one read
   } else if (!fs.existsSync(PROFILE_PATH)) {
     return { error: `Missing ${PROFILE_PATH}. Export profile from Module 1 first.` }
   }

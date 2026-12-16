@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python" / "llm"))
 sys.path.append(str(ROOT / "python" / "job_scoring"))
+sys.path.append(str(ROOT / "python"))
 
 import claude_code  # noqa: E402
 from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic  # noqa: E402
@@ -167,10 +168,24 @@ def aggregate(projects: list[dict]) -> dict:
     }
 
 
+def _data_dir() -> Path:
+    return INTELLIGENCE_PATH.parents[1]
+
+
 def merge_into_intelligence(agg: dict) -> bool:
+    # While the server holds the intelligence (storage flag candidate_data) the merge changes the database row (one transaction) and the file is rewritten as its projection.
+    from storage import candidate_repo  # noqa: E402
+    if candidate_repo.enabled(_data_dir()):
+        return candidate_repo.merge_intelligence(_data_dir(), lambda intel: _merge(intel, agg))
     if not INTELLIGENCE_PATH.exists():
         return False
     intel = json.loads(INTELLIGENCE_PATH.read_text(encoding="utf-8"))
+    _merge(intel, agg)
+    write_text_atomic(INTELLIGENCE_PATH, json.dumps(intel, indent=2), new_file_mode=PRIVATE_FILE_MODE)
+    return True
+
+
+def _merge(intel: dict, agg: dict) -> None:
 
     def extend_unique(target: list, items: list) -> list:
         seen = {str(x).lower() for x in target}
@@ -193,8 +208,6 @@ def merge_into_intelligence(agg: dict) -> bool:
     intel["resumeKeywords"] = extend_unique(intel.get("resumeKeywords") or [], skill_names)
 
     intel.setdefault("meta", {})["projectScanAt"] = datetime.now(timezone.utc).isoformat()
-    write_text_atomic(INTELLIGENCE_PATH, json.dumps(intel, indent=2), new_file_mode=PRIVATE_FILE_MODE)
-    return True
 
 
 def main() -> int:

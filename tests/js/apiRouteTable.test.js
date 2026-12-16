@@ -44,6 +44,7 @@ const EXPECTED = [
   'store.job-state: ANY (every URL)',
   'store.ui-prefs: ANY (every URL)',
   'store.ad-owner-data: ANY (every URL)',
+  'store.candidate: ANY (every URL)',
   'store.calibration-musts: ANY (every URL)',
   'store.calibration-review: ANY (every URL)',
   'store.job-history: ANY (every URL)',

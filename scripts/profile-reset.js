@@ -10,6 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file.js'
 import { isSecretPath } from './secret-paths.js'
+import { resetCandidate } from './candidate-store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -81,8 +82,13 @@ export function resetProfileOnDisk({ dataDir = path.join(ROOT, 'data'), now = ne
   } catch {
     return { ok: false, code: 'backup_failed' }
   }
+  // While the server holds the profile and the intelligence (storage flag candidate_data), the rows go to "none" at a higher revision after the files are gone: otherwise the next
+  // projection would bring the files back, and another browser holding the old revision would be refused instead of merged back.
+  const clearRows = () => {
+    try { resetCandidate(path.dirname(dataDir)); return true } catch { return false }
+  }
   // Nothing on disk: already reset. No backup folder is made for an empty profile.
-  if (targets.length === 0) return { ok: true, backup: null, moved: 0 }
+  if (targets.length === 0) return clearRows() ? { ok: true, backup: null, moved: 0 } : { ok: false, code: 'remove_failed' }
 
   const folder = uniqueDir(dataDir, backupFolderName(now))
   const backupDir = path.join(dataDir, folder)
@@ -109,6 +115,7 @@ export function resetProfileOnDisk({ dataDir = path.join(ROOT, 'data'), now = ne
   } catch {
     return { ok: false, code: 'remove_failed' }
   }
+  if (!clearRows()) return { ok: false, code: 'remove_failed' }
   return { ok: true, backup: folder, moved: targets.length }
 }
 

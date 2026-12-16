@@ -41,6 +41,7 @@ import { loadSettings as loadApplicationSettings, loadStore, storePaths } from '
 import { readAll } from './job-all-read.js'
 import { loadState, stateStamp } from './job-state-store.js'
 import { ownerStamp } from './ad-owner-store.js'
+import { candidateStamps } from './candidate-store.js'
 import { jobsFileExists, masterStamp, readJobsFile } from './master-store.js'
 import { mutesFile, readMutedKeys } from './company-mutes.js'
 import { BodyTooLargeError, MAX_JSON_BODY_BYTES, readJsonBody } from './read-body.js'
@@ -210,7 +211,7 @@ export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(r
 
 /**
  * One revision per domain (owner brief 2026-12-16), so a change in one domain refreshes that domain and nothing else: `list` (the ads, Settings, the mutes), `state` (statuses
- * and Keep), `applications` (the tracker and its settings), `owner` (the owner's per-ad data: notes, links, outreach, AI answers). A note changes `owner` and no other name.
+ * and Keep), `applications` (the tracker and its settings), `owner` (the owner's per-ad data: notes, links, outreach, AI answers), `profile` and `intelligence` (the candidate documents, scripts/candidate-store.js). A note changes `owner` and no other name.
  */
 export function domainRevisions(root) {
   const apps = storePaths(root)
@@ -220,6 +221,7 @@ export function domainRevisions(root) {
     state: nameOf([], [`state=${stateStamp(root)}`]),
     applications: nameOf([apps.store, apps.settings], stamps(['applications', 'application_settings'])),
     owner: ownerStamp(root),
+    ...candidateStamps(root), // profile, intelligence: each moves with its own writes only
   }
 }
 

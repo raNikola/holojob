@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getProjectScanStatus, runProjectScan } from '../../run-project-scan.js'
 import { readJsonBody } from '../../read-body.js'
+import { candidateEnabled, readDoc } from '../../candidate-store.js'
 import { getAppConfig, getDemoBootstrap } from '../app-config.js'
 import { sendJson } from '../http.js'
 import { ROOT } from '../paths.js'
@@ -67,6 +68,10 @@ export const projectRoutes = [
       if (getAppConfig().demoMode) {
         const bundle = getDemoBootstrap()
         sendJson(res, 200, bundle?.intelligence ?? null)
+        return true
+      }
+      if (candidateEnabled(ROOT)) {
+        sendJson(res, 200, readDoc(ROOT, 'intelligence'))
         return true
       }
       const intelPath = path.join(ROOT, 'data/intelligence/candidate-intelligence.json')

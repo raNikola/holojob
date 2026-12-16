@@ -13,6 +13,7 @@ import { isJobStateBackupEntry, mergeStateFromBackup } from './job-state-store.j
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
+import { candidateEnabled, readDoc } from './candidate-store.js'
 import { isMaster, readFilteredDocument, readLedgerDocument, readApplicationSettingsDocument, readApplicationsDocument, readManualDocument, readPaidDocument, readScoredDocument } from './master-store.js'
 
 const require = createRequire(import.meta.url)
@@ -94,15 +95,19 @@ export function createBackupStream(root, clientPayload = {}) {
     if (doc) contents.set(name, Buffer.from(JSON.stringify(doc, null, 2)))
     else contents.delete(name)
   }
+  // While the server holds the profile and the intelligence, the archive carries the server's documents (the browser's copy is not read); a restore does not write them back.
+  const serverHolds = candidateEnabled(root)
+  const fromServer = serverHolds ? { profile: readDoc(root, 'profile'), intelligence: readDoc(root, 'intelligence') } : {}
   const fromBrowser = {
-    profile: ['data/profile/candidate-profile.json', clientPayload.profile],
-    intelligence: ['data/intelligence/candidate-intelligence.json', clientPayload.intelligence],
+    profile: ['data/profile/candidate-profile.json', serverHolds ? fromServer.profile : clientPayload.profile],
+    intelligence: ['data/intelligence/candidate-intelligence.json', serverHolds ? fromServer.intelligence : clientPayload.intelligence],
     jobs: ['data/jobs/scored_jobs.json', clientPayload.jobs],
   }
   const browserState = {}
   for (const [key, [name, value]] of Object.entries(fromBrowser)) {
-    browserState[key] = Boolean(value)
+    browserState[key] = serverHolds && key !== 'jobs' ? false : Boolean(value) // the manifest says which parts came from the browser
     if (value) contents.set(name, Buffer.from(JSON.stringify(value, null, 2)))
+    else if (serverHolds && key !== 'jobs') contents.delete(name)
   }
 
   const files = {}
@@ -238,6 +243,10 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
       continue
     }
     if (RUN_STATE_FILES.has(name) || isStagingPath(name)) continue
+    if (candidateEnabled(root) && (name === 'data/profile/candidate-profile.json' || name === 'data/intelligence/candidate-intelligence.json')) { // a derived projection: the database is the store
+      refused.push(`${name} (the server holds this document: it is not restored from a file)`)
+      continue
+    }
     if (inDatabase.has(name)) { // never over the frozen file: the database is the store here
       refused.push(`${name} (this store is in the database: restore a database snapshot)`)
       continue
