@@ -49,7 +49,7 @@ def test_catalog_and_analysis_tables_hold_no_private_column(schema):
 PY_RAW = re.compile(r"^\s*(import sqlite3|from sqlite3)|\.execute\(\s*f?[\"'](SELECT|INSERT|UPDATE|DELETE|CREATE|PRAGMA|ALTER|DROP)")
 JS_RAW = re.compile(r"\.prepare\(|db\.exec\(|node:sqlite|/driver\.js")
 JS_REPOSITORIES = {
-    "scripts/master-store.js", "scripts/job-state-store.js", "scripts/db/scored-slim.js",
+    "scripts/master-store.js", "scripts/job-state-store.js", "scripts/ad-owner-store.js", "scripts/db/scored-slim.js",
     "scripts/smoke-node-sqlite.js",  # the one-off smoke check of the driver
 }
 

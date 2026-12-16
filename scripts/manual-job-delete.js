@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadStore, normalizeUrl, withApplicationLock } from './application-store.js'
+import { removeOwnerData } from './ad-owner-store.js'
 import { removeJobStateEntries } from './job-state-store.js'
 import { readJobsFile } from './master-store.js'
 
@@ -102,6 +103,7 @@ export async function deleteManualJob(root, body, options = {}) {
     if (code === 6) return { status: 422, body: { ok: false, error: 'not_manual', message: 'Only hand-entered jobs can be deleted.' } }
     if (code !== 0 || !result.ok) return { status: 500, body: { ok: false, error: 'delete_failed' } }
     const state = await removeJobStateEntries(root, jobId)
-    return { status: 200, body: { ok: true, removed: { ...result.removed, state: state.removed } } }
+    const owner = await removeOwnerData(root, jobId) // the deleted ad's notes, outreach and the rest go with it (TD-02; nothing when the server does not hold them yet)
+    return { status: 200, body: { ok: true, removed: { ...result.removed, state: state.removed, ownerData: owner.removed } } }
   })
 }

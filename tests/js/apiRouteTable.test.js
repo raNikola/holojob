@@ -42,6 +42,7 @@ const EXPECTED = [
   'cv.analyze: POST /api/ai/cv-analyze',
   'store.applications: ANY (every URL)',
   'store.job-state: ANY (every URL)',
+  'store.ad-owner-data: ANY (every URL)',
   'store.calibration-musts: ANY (every URL)',
   'store.calibration-review: ANY (every URL)',
   'store.job-history: ANY (every URL)',

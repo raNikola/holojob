@@ -21,6 +21,7 @@ TABLES = {
     "jobs": "mixed",
     "paid_answers": "mixed",  # by feature: fit3 is analysis (ad and closed lists only); jobops_fit and qualification saw the profile: private
     "job_state": "private",
+    "ad_owner_data": "private",  # notes, outreach, extra links, source URL, AI insights, tailored-file index: the owner's own, never in an AI payload
     "manual_jobs": "private",
     "applications": "private",
     "application_events": "private",
