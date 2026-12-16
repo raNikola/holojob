@@ -522,3 +522,19 @@ Order: stage 5 follows the plan (5, 6, then 4b, then 7); the scored-store master
 - **Delete manual job.** Unchanged and still correct: the tracker check and the delete run under the application lock and Python's pipeline lock. `applicationNamesJob` (one indexed query) exists for a later single-transaction check; not wired, so no product behaviour changed. Open for the owner: a true single transaction across the manual job and the tracker needs Python to do the check (the plan's wording); not done because Node is the only tracker writer and the two locks already serialise it.
 - **Tests (temp data):** `masterApplications.test.js` (same store after the real cutover, writes land in the database and the frozen file never moves, the guard refuses a rewrite, a second application survives), `test_storage_applications.py` (exact import, columns, rollback, gap refused, line-level meta test), table lists.
 - **Deploy** (owner, per store): `store_cutover.py cutover applications --confirm`; `cutover application_settings --confirm --allow-missing` only if `settings.json` does not exist; `verify_sqlite.py --store applications --store application_settings`; restart; `rollback-check` for both.
+
+## 27. Pass criteria measured on synthetic data, and what stays open (2026-12-16)
+
+`scripts/measure-list-click.sh` (temp roots only), scored list master, job_state in the database, 19,500 rows (1x) and 97,500 rows (5x):
+
+| Criterion | Threshold | 1x | 5x |
+|---|---|---|---|
+| Warm click, median | 0.3 s at 1x | 89 ms (max 296 ms) | 482 ms (max 1469 ms) |
+| 5x click | under 1 s | - | **FAILED at the worst click (1.47 s); median passes** |
+| First list, cold | none | 1.47 s | 10.2 s |
+| First click after a scoring write | no whole rebuild | 449 ms, next click 88 ms | 2.17 s, next 431 ms |
+| Single-row state write | 50 ms | 2 ms | 2 ms |
+| Node RSS after first list | 1 GB | 217 MB | 537 MB |
+| `verify_sqlite.py` (scored, manual, 1x) | clean | clean, 0 foreign-key violations | - |
+
+The 5x worst click fails its pre-registered criterion and is reported as failed, not tuned. The remedy the plan names is stage 4b (filters, sort, counts as SQL queries); it is NOT built: the current list code (about 2000 lines shared with the browser) needs a zero-difference port and its own package. Stage 7 (remove JSON paths, reduce the flock) is NOT done on purpose: it is only safe after the owner has run and observed the cutovers; removing the file paths now would break every store still on `json`.
