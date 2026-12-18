@@ -3863,3 +3863,12 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 **Fix.** The line goes to stderr; `tests/js/listActiveGroups.test.js` runs the script on a database-master root and parses its stdout. A failed list now records a fixed code (`script_error`, `bad_output`, `timeout`, `not_started`), and a step that could not send records its cause (`NOT_SENT_WORDS` in `run_rescrape.py`).
 
 **Not a fault.** No run was scheduled on 2026-12-17 (the schedule runs Sunday, Wednesday, Friday). A LinkedIn search shows the default window (78 h since 2026-12-18, then 72 h) when no complete read is recorded for it: a capped search records none.
+
+## Dependency update and clean-up (owner brief 2026-12-18; branch `chore/dependency-update`, not deployed)
+
+- Every direct and pinned dependency is at its latest version of 2026-12-18, majors included (pandas 3, numpy 2.5, pytest 9, pypdf 7, soupsieve 4, python-dateutil 4, Vitest 5, jsdom 31, adm-zip 0.6). Removed: `six` (dateutil 4 dropped it) and `pyee` (playwright 1.66 dropped it).
+- Held: `requirements-jobdrop.txt` unchanged (owner: jobdrop stays pinned; the file is one tested set).
+- The Claude Code CLI in the image is pinned (2.1.352) and so is pip (26.3.1); a new version is now a deliberate edit.
+- Vitest 4+: the pool option `execArgv` is top-level; `vi.spyOn` on a spy returns the same mock, so a test that reuses a spy clears it. Vitest 5 clears mock calls before each test by default, and the default is kept.
+- `npm audit`: 3 moderate findings remain, one chain (`archiver` -> `readdir-glob` -> `minimatch`), a glob-pattern denial of service. Not reachable here: `scripts/backup-handler.js` calls no `glob()` or `directory()`. npm's offered "fix" is a downgrade of archiver, not taken.
+- `esbuild`'s install script is left unapproved: build and `tsx` work with `--ignore-scripts`.

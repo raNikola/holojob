@@ -36,7 +36,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [CLAUDE.md](CLAUDE.md) (r
 
 ## Quick start
 
-Requirements: Node.js 20+, Python 3.11-3.12, Git. This is for a machine with Node on its PATH. DS9 has none: use the
+Requirements: Node.js 24+ (the JS tests need 24.15+), Python 3.12, Git. This is for a machine with Node on its PATH. DS9 has none: use the
 Container steps below.
 
 ```bash
@@ -159,7 +159,7 @@ sh scripts/test-tier.sh fast|full    # the two pre-push tiers
 
 | Problem | Fix |
 |---|---|
-| `npm run setup` fails on Python | Use Python 3.11 or 3.12 with `python3` on PATH. 3.15 cannot install the pinned pandas 2.3.3 |
+| `npm run setup` fails on Python | Use Python 3.12 with `python3` on PATH (the pinned numpy needs 3.12 or later; 3.13+ is not tested) |
 | Discovery stops with a message about the country | Set the country in the candidate intelligence (regenerate it from the profile form) or pass `--country`; there is no default country |
 | Discovery returns few jobs | Check the network and the slugs in `companies/*.json` (`podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run validate:companies`); LinkedIn rate-limits and Serbia is unsupported by Indeed and Glassdoor |
 | Playwright errors | Re-run `npm run setup`, or `.venv/bin/python -m playwright install chromium` |

@@ -552,8 +552,8 @@ repo root does not walk `node_modules` or other third-party trees. The suite inc
 that hit the live Infostud and Workable sites; they skip, rather than fail,
 when a site is unreachable. Use `-m "not network"` to run offline.
 
-Host Python 3.15 cannot install the pinned pandas 2.3.3 (no wheel; the source
-build fails), so do not build `.venv` with it.
+Build `.venv` with Python 3.12, the image's line: the pinned numpy needs 3.12 or
+later, and newer lines are not tested (3.15 had no wheels for the pins of 2026-12).
 
 ## Rule details moved from CLAUDE.md
 
@@ -628,7 +628,7 @@ in the container (it links to a Python outside the repo).
 
 `pytest.ini` limits collection to `tests/python`. Two `network` tests hit live
 Infostud and Workable and skip when unreachable; `-m "not network"` runs offline.
-Do not build `.venv` with Python 3.15 (pinned pandas 2.3.3 has no wheel).
+Build `.venv` with Python 3.12 (the pinned numpy needs 3.12 or later).
 
 **Tests never touch the real `data/` (2026-12-15).** Every test gets its own temporary data folder with synthetic fixtures only (never a copy of real data): `HOLOJOB_DATA_DIR` and `HOLOJOB_CONFIG_DIR` point at it, set by the autouse fixture `holojob_data_dir` (`tests/python/conftest.py`) and by `beforeEach` in `tests/js/setup/realDataGuard.js`. Production code resolves its data folder through `scripts/data-dir.js` (Node: `dataDir()`, `dataPath()`, `dataUnder(root)`) and the `DATA_DIR` constants / `data_dir()` of the Python modules, never a literal `ROOT / "data"`. The guard prevents instead of detecting: Python installs an audit hook (`tests/python/real_data_guard.py`, also in child processes through `tests/python/guard_site/sitecustomize.py` when `HOLOJOB_TEST_GUARD=1`), JS wraps the `fs` and `fs/promises` calls (`realDataGuard.js`); any read or write under the real data folders (the repo's `data/`, `/srv/holojob/data`, `HOLOJOB_REAL_DATA_DIRS`) fails hard, except a read of `data/examples/`. A refusal that production code swallows is still recorded and fails the test in its teardown. `tests/python/test_real_data_guard.py` and `tests/js/realDataGuard.test.js` prove the guard fires. **Do not call `monkeypatch.undo()` in a test:** it also undoes the isolation (the Python fixture raises); use `with monkeypatch.context() as m:`. A test that waits for a screen or a background step waits for the state it needs (`until` in `tests/js/setup/jobsScreenHarness.js`, `whenIdle()` of `scripts/run-rescrape.js`), never a fixed pause.
 
