@@ -310,7 +310,7 @@ export default function AIBudgetPanel() {
             <summary className="cursor-pointer text-sm text-teal-700 dark:text-teal-300">Jobs list size</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Input label="Ads loaded per page (1 to 1000)" type="number" min="1" max="1000" step="1" value={form.jobsPageSize} onChange={set('jobsPageSize')} />
-              <Input label="Active list keeps an ad the latest search did not return for (days, 1 to 365)" type="number" min="1" max="365" step="1" value={form.activeWindowDays} onChange={set('activeWindowDays')} />
+              <Input label="Active list keeps an ad the latest search did not return for (days, 1 to 365; longer while its deadline has not passed)" type="number" min="1" max="365" step="1" value={form.activeWindowDays} onChange={set('activeWindowDays')} />
             </div>
           </details>
           <details>

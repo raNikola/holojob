@@ -40,7 +40,8 @@ all_ads = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(all_ads)
 
 DAY = 86400.0
-COPY_RANK = {"found": 0, "held": 1, "absent": 2}
+COPY_RANK = {"found": 0, "held": 1, "absent": 2, "stale": 3}
+AGE_CLASSES = ("found", "held", "absent", "stale")  # allAds.js: a deadline that has not passed outweighs age for these
 FILTERED = ("filtered", "filtered_incomplete")
 
 
@@ -109,8 +110,9 @@ def load(db_file: Path) -> dict:
         conn.close()
 
 
-def membership(data: dict, now: float, window_days: int | None) -> dict[str, str]:
-    """job id -> 'active' or the reason it is not. The rules of composeJobList, in the same order."""
+def membership(data: dict, now: float, window_days: int | None, deadline_holds: bool = True) -> dict[str, str]:
+    """job id -> 'active' or the reason it is not. The rules of composeJobList, in the same order. `deadline_holds=False` is the rule before 2026-12-18
+    (`measure_deadline_hold.py` compares the two)."""
     rows, state, applied = data["rows"], data["state"], data["applied"]
     entries = []
     for row in rows:
@@ -124,6 +126,8 @@ def membership(data: dict, now: float, window_days: int | None) -> dict[str, str
         klass = row.get("class")
         seen = _time(row.get("lastSeen"))
         recent = window_days is not None and seen is not None and now - seen <= window_days * DAY
+        ends = _time(row.get("expiresAt"))
+        held = deadline_holds and ends is not None and ends >= now and (not klass or klass in AGE_CLASSES)
         # historyStateOf
         hist = None
         if klass == "closed":
@@ -132,14 +136,14 @@ def membership(data: dict, now: float, window_days: int | None) -> dict[str, str
             deadline = _time(row.get("expiresAt"))
             if deadline is not None and deadline < now:
                 hist = "expired_deadline"
-            elif window_days is not None and not protected and klass not in FILTERED:
+            elif window_days is not None and not protected and klass not in FILTERED and not held:
                 first = _time(row.get("firstSeen")) if row.get("provider") == "stapply" else None
                 if first is not None:
                     if not (now - first <= window_days * DAY):
                         hist = "archived"
                 elif klass and klass not in ("found", "held") and not recent:
                     hist = "archived"
-        eligible = klass in ("found", "held") or (klass == "absent" and recent)
+        eligible = klass in ("found", "held") or (klass == "absent" and (recent or held)) or (klass == "stale" and held)
         entries.append({"row": row, "protected": protected, "worked": worked, "hist": hist, "eligible": eligible, "applied": is_applied, "klass": klass})
     verdict: dict[str, str] = {}
     candidates = []

@@ -45,7 +45,7 @@ const CLASS_LABELS = {
 }
 const HISTORY_LABELS = { archived: 'Archived', expired: 'Expired' }
 const NOT_IN_ROUTE_LABEL = 'Saved in this browser'
-const COPY_RANK = { found: 0, held: 1, absent: 2 }
+const COPY_RANK = { found: 0, held: 1, absent: 2, stale: 3 }
 
 /** The badge text of a row, or null when it needs none: a found row, a hand-entered one. */
 export function classLabel(row) {
@@ -83,6 +83,15 @@ export function seenRecently(lastSeen, now, windowDays) {
   return days !== null && seen !== null && now - seen <= days * DAY_MS
 }
 
+/** The classes whose only exit from Active is age. Closed is confirmed gone; `older_key`, `unclassified` and filtered rows are out for another reason than age. */
+const AGE_CLASSES = new Set(['found', 'held', 'absent', 'stale'])
+
+/** A known deadline that has not passed keeps such an ad in Active although it was not seen for the Settings period (owner decision 2026-12-18). */
+function heldByDeadline(row, now) {
+  const deadline = toTime(row.expiresAt)
+  return deadline !== null && deadline >= now && (!row.class || AGE_CLASSES.has(row.class))
+}
+
 const dayLabel = (days) => `${days} ${days === 1 ? 'day' : 'days'}`
 const FILTERED_CLASSES = new Set(['filtered', 'filtered_incomplete'])
 
@@ -94,6 +103,7 @@ const FILTERED_CLASSES = new Set(['filtered', 'filtered_incomplete'])
  * expired. A Rejected ad and any other work are archived by the same N. A Stapply ad counts N from its first sighting instead, in every class. A row seen again is `found`, so it is neither and returns to Active
  * by the same rules as any new ad (a Rejected one stays out by its status). Filtered rows keep their own class. No valid period means no
  * archiving: code supplies no number. Display only, nothing is deleted.
+ * A deadline that has not passed is stronger than age: such an ad is not archived, the Stapply rule included (`heldByDeadline`, owner decision 2026-12-18).
  * The P3 fit category no longer moves an ad (owner decision 2026-12-01: job-ops replaces P3): the `irrelevant` state of 2026-11-30 is gone, and
  * the deployed app never applied it, so no ad is in History because of it.
  * @returns {{ state: 'archived'|'expired'|null, reason: string|null }}
@@ -105,7 +115,7 @@ export function historyStateOf(row, { protectedAd, now, windowDays }) {
   const deadline = toTime(row.expiresAt)
   if (deadline !== null && deadline < now) return { state: 'expired', reason: `Expired: the deadline passed on ${new Date(deadline).toISOString().slice(0, 10)}` }
   const days = validWindowDays(windowDays)
-  if (days === null || protectedAd || FILTERED_CLASSES.has(row.class)) return none
+  if (days === null || protectedAd || FILTERED_CLASSES.has(row.class) || heldByDeadline(row, now)) return none
   // Stapply returns an ad once and never again (owner decision 2026-12-03): its age is counted from the first sighting, whatever the class says,
   // so a held ad or an unclean last import does not keep it in Active. With no usable first sighting the rules below apply.
   const first = row.provider === 'stapply' ? toTime(row.firstSeen) : null
@@ -160,7 +170,8 @@ function isEligible({ row, local }, now, windowDays) {
   if (row.manualEntry) return true
   if (!row.class) return !local?.offList && !isClosedAd(row) // the route says nothing about this stored row
   if (row.class === 'found' || row.class === 'held') return true
-  return row.class === 'absent' && seenRecently(row.lastSeen, now, windowDays)
+  if (row.class === 'absent') return seenRecently(row.lastSeen, now, windowDays) || heldByDeadline(row, now)
+  return row.class === 'stale' && heldByDeadline(row, now)
 }
 
 function betterCopy(a, b) {
@@ -185,7 +196,7 @@ function copiesToShow(copies) {
  * `{ status, store }`, as `useApplications` gives it. `reference`: the current time, a parameter so the list can be worked out again as
  * the date moves, with no new import. `activeWindowDays`: the Settings period an absent row stays in Active (null until Settings has answered: then no absent row is in Active).
  *
- * `all` is every row. `active` is found, held, hand-entered and absent seen within the Settings period, plus any row with the owner's work
+ * `all` is every row. `active` is found, held, hand-entered, absent seen within the Settings period and absent or stale with a deadline that has not passed, plus any row with the owner's work
  * on it unless the ad is closed or archived (`historyStateOf`: only Saved, applied and kept ads are never archived; an unprotected closed ad stays in History and in
  * the Application Tracker, work or no work), and no unprotected ad past its deadline, with one row per ad. A protected ad (Saved, applied, Keep) that is closed or past its deadline
  * stays in Active and carries `historyState: 'expired'` there too, so its Expired badge shows. `jobStateDoc`: the server's statuses and Keep (data/jobs/job-state.json),

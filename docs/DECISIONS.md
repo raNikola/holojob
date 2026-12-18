@@ -3841,3 +3841,25 @@ Superseded: the single `list-cleanup` branch rule (CLAUDE.md, 2026-12-10), stand
 
 Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisions D1-D23: `docs/plans/auth.md`. Owner answers: session 14 days idle and 30 at most; HTTPS mandatory (cookie always Secure, plain HTTP only for a direct localhost connection; forwarded protocol and client address believed only from a trusted proxy; rate limiting by the real client address); no second factor. Built: migration 0009 (`accounts` pinned to one row, `sessions`, `auth_events`); default-deny gate with an access mark on every route and a table test; scrypt over an HMAC pepper in `data/secrets/auth.json`, one hash at a time (queue 4, then 503); login throttle per client address and global; CSRF check; owner script for create-account, reset-password, revoke-sessions (lost phone), list-sessions, status; locked app while no account exists; restore keeps the live account and clears sessions; static server limited to `dist` and a Vite dev deny list; SPA auth gate, Settings > Sign-in and devices. Code's decisions (owner may veto): an `unlock` command was dropped (an in-memory throttle cannot be cleared by another process; a restart clears it); `GET /api/pipeline/health` is private, so the app probes it after sign-in; the container's default gateway and own addresses are trusted proxies by default (the published port arrives from the forwarder; found by running the server in a container); migration 0009 runs through `scripts/migrate_sqlite.py`, never by Node.
 
+
+## Active: a deadline outweighs the Active period (owner decision 2026-12-18)
+
+**Rule.** An ad with a known deadline (`expiresAt`) that has not passed stays in Active although the latest searches did not see it for the Active period (`activeWindowDays`, default 14). Every other exit is unchanged: past deadline, confirmed closed (removes the ad even with a deadline ahead), repost copy, Applied moves to History, muted company, filtered.
+
+**Where.** `composeJobList` (`src/modules/jobs/allAds.js`, `heldByDeadline`) and nothing else; `scripts/measure_active_drop.py` mirrors it for owner-run counts. Both are held to the cases of `tests/fixtures/active-deadline.json`.
+
+**Edge cases decided by Code.**
+- "Deadline later than the Active period" is read as any deadline not passed: an ad the period would drop has, by definition, a deadline later than its period if the deadline is still ahead. The other reading (more than 14 days from today) would drop an ad three days before its deadline.
+- `stale` (30 days and 3 runs without a sighting) is an age exit, so the deadline outweighs it too. The Stapply rule (age from first sighting) likewise.
+- `older_key` (the search settings changed) and `unclassified` are not age exits and stay as they were.
+- Among repost copies a stale copy ranks below found, held and absent.
+
+**Consequence.** Ads the rule keeps in Active can be offered to the paid steps as backlog, inside the run limits; the order of the passes is unchanged. Owner count: `scripts/measure_deadline_hold.py` (read only, counts only).
+
+## Run 9815668f67c9 (2026-12-18): the Active list was not readable by Re-scrape
+
+**Cause.** `scripts/db/writers.js` logged the SQLite version with `console.info`, on stdout, at the first database write of a process. `list-active-groups.js` writes its answer on stdout and Python parses it, so with the database master every call failed (`backlog_rows.active_rows` / `protected_ads` returned None). Skipped in that run: the backlog pass, the protected-first pass, the expiry check, the Recommended window exclusions, the muted-company exclusion (when a company is muted) and the Applied / Saved / Keep audit. It started with the SQLite cutover of 2026-12-16; the run of 2026-12-16 03:30 still read files.
+
+**Fix.** The line goes to stderr; `tests/js/listActiveGroups.test.js` runs the script on a database-master root and parses its stdout. A failed list now records a fixed code (`script_error`, `bad_output`, `timeout`, `not_started`), and a step that could not send records its cause (`NOT_SENT_WORDS` in `run_rescrape.py`).
+
+**Not a fault.** No run was scheduled on 2026-12-17 (the schedule runs Sunday, Wednesday, Friday). A LinkedIn search shows the default 72 h window when it was never read in full: a capped search records no complete read.

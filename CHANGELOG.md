@@ -15,6 +15,12 @@ All notable changes to Holojob are documented here.
 
 - Authentication (not deployed): one account per instance, default-deny `/api`, sessions, owner script `scripts/auth-admin.js`, sign-in screen and Settings > Sign-in and devices. See `docs/plans/auth.md`.
 
+- 2026-12-18: an ad whose deadline has not passed stays in Active although the latest searches did not return it; the Stapply row cap is 10,000.
+
+### Fixed
+
+- 2026-12-18: Re-scrape could not read the Active list once the database was master (a log line on stdout), so the backlog, the expiry check, the Recommended window exclusions and the Applied/Saved/Keep check were skipped. Those messages are now shown on Activity with a cause code.
+
 ### Changed
 
 - README rewritten for Holojob; the old README was folded into it (troubleshooting) and removed.

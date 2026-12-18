@@ -1,0 +1,23 @@
+{
+  "comment": "Active membership and deadlines (owner decision 2026-12-18). Read by tests/js/activeDeadline.test.js (composeJobList, the screen's rule) and tests/python/test_active_deadline.py (its Python mirror in scripts/measure_active_drop.py): both must give `active` for each ad. Days are relative to `now`: seenDaysAgo / firstSeenDaysAgo in the past, deadlineInDays ahead (negative: passed, null: no deadline).",
+  "now": "2026-12-18T12:00:00Z",
+  "windowDays": 14,
+  "ads": [
+    { "id": "future-unseen", "class": "absent", "seenDaysAgo": 30, "deadlineInDays": 40, "active": true },
+    { "id": "soon-unseen", "class": "absent", "seenDaysAgo": 20, "deadlineInDays": 3, "active": true },
+    { "id": "passed-recent", "class": "absent", "seenDaysAgo": 2, "deadlineInDays": -1, "active": false },
+    { "id": "passed-unseen", "class": "absent", "seenDaysAgo": 30, "deadlineInDays": -1, "active": false },
+    { "id": "none-unseen", "class": "absent", "seenDaysAgo": 30, "deadlineInDays": null, "active": false },
+    { "id": "none-recent", "class": "absent", "seenDaysAgo": 5, "deadlineInDays": null, "active": true },
+    { "id": "closed-future", "class": "closed", "seenDaysAgo": 2, "deadlineInDays": 40, "active": false },
+    { "id": "applied-future", "class": "absent", "seenDaysAgo": 30, "deadlineInDays": 40, "applied": true, "active": false },
+    { "id": "stale-future", "class": "stale", "seenDaysAgo": 45, "deadlineInDays": 40, "active": true },
+    { "id": "stale-none", "class": "stale", "seenDaysAgo": 45, "deadlineInDays": null, "active": false },
+    { "id": "other-search-future", "class": "older_key", "seenDaysAgo": 30, "deadlineInDays": 40, "active": false },
+    { "id": "unknown-future", "class": "unclassified", "seenDaysAgo": 30, "deadlineInDays": 40, "active": false },
+    { "id": "stapply-future", "class": "held", "provider": "stapply", "seenDaysAgo": 30, "firstSeenDaysAgo": 30, "deadlineInDays": 40, "active": true },
+    { "id": "stapply-none", "class": "held", "provider": "stapply", "seenDaysAgo": 30, "firstSeenDaysAgo": 30, "deadlineInDays": null, "active": false },
+    { "id": "repost-live", "class": "found", "seenDaysAgo": 0, "deadlineInDays": null, "copyGroup": "g", "active": true },
+    { "id": "repost-old", "class": "stale", "seenDaysAgo": 45, "deadlineInDays": 40, "copyGroup": "g", "active": false }
+  ]
+}
