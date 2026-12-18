@@ -716,3 +716,7 @@ Table `ai_memory` (migration 0010, one row, compare-and-set), flag `ai_memory` (
 
 Built, not deployed. The two stores recorded as master on the real data lose their JSON read and write paths: the database is the only path, a file that was never cut over is refused, and a rollback is an export from the database (`store_cutover.py rollback`) followed by the previous image, not a flag. Deploy step: `store_cutover.py cutover-retired --confirm`. `verify_sqlite.py --database-only` checks the database without the JSON files. The job-state process-local lock is gone; `.ledger.lock` stays for the settings and pricing files; the pipeline run lock is unchanged. The other stores keep both paths until they are recorded as cut over (rows 7 of the stage table above remain open for them).
 
+## 38. Stage 7, second part (owner brief 2026-12-18; plan `docs/plans/sqlite-stage7.md`)
+
+Ten stores are database-only. `job_history`, `ad_owner_data` and `candidate_data` are stopped; `discovered_jobs` and `runs` stay in shadow and `paid_journal.py` stays (owner, 2026-12-15).
+

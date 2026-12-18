@@ -3898,3 +3898,9 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 - **Decided by Code:** a JSON file that was never cut over is refused, never read; a fresh instance uses the database without a flag; `storage.json` still accepts `json` (rollback and the previous image need it); the deploy step is one command that is safe in any flag state; `verify_sqlite.py --database-only` added.
 - **Rollback:** export with `store_cutover.py rollback <store> --confirm`, then the previous image. A flag alone is no longer a rollback for these two stores. Procedure: `docs/plans/sqlite-stage7.md`.
 
+## SQLite stage 7, second part (owner brief 2026-12-18; branch `feature/sqlite-stage7`, not deployed)
+
+- **Scope:** the owner confirmed thirteen stores as `sqlite`. Ten are retired; `job_history`, `ad_owner_data` and `candidate_data` are stopped (reasons: `docs/plans/sqlite-stage7.md`).
+- **Decided by Code:** a read on a fresh instance answers from an empty in-memory database; a "data folder" is one named `data`, or `HOLOJOB_DATA_DIR`, or one with `config/storage.json` or `db/holojob.db` (scratch copies stay plain files); a zip restore merges the tracker only while it is empty; a Recalculate takes its snapshot on a fresh instance too; an ad title with half a surrogate pair is stored escaped instead of failing the write; `shadow` can no longer be written for a retired store.
+- **Tests removed** were tests of the removed modes (file, shadow, both-modes comparisons); each commit message names them.
+
