@@ -9,17 +9,18 @@ const App = lazy(() => import('./App.jsx'))
 
 installAuthFetch()
 
-// The profile and the intelligence are read from the server before the first render (the screens read them synchronously). The wait is bounded: a server that does not answer
+// The profile, the intelligence and AI Memory are read from the server before the first render (the screens read them synchronously). The wait is bounded: a server that does not answer
 // leaves the page with what this browser can show.
 const FIRST_READ_MS = 4000
 async function prepareApp() {
-  const [{ probeApiAvailability }, { flushOnPageHide, hydrateCandidate }] = await Promise.all([
+  const [{ probeApiAvailability }, { flushOnPageHide, hydrateCandidate }, , { hydrateAiMemory }] = await Promise.all([
     import('./utils/apiAvailability.js'),
     import('./modules/candidate/candidateClient.js'),
     import('./modules/candidate/legacyBrowserCopy.js'),
+    import('./modules/ai/aiMemory.js'),
   ])
   probeApiAvailability()
-  await Promise.race([hydrateCandidate(), new Promise((resolve) => setTimeout(resolve, FIRST_READ_MS))])
+  await Promise.race([Promise.all([hydrateCandidate(), hydrateAiMemory()]), new Promise((resolve) => setTimeout(resolve, FIRST_READ_MS))])
   window.addEventListener('pagehide', flushOnPageHide)
 }
 

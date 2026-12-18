@@ -69,7 +69,7 @@ async function request(method, url, body) {
 const hasUnsent = (domain) => domain in pending || domain in flights || domain in state.failed
 
 function adopt(answer, { only = DOMAINS } = {}) {
-  const next = { ...state, enabled: answer.enabled === true, known: true, reachable: true }
+  const next = { ...state, enabled: answer.enabled === true, known: true, reachable: true, imported: answer.imported ?? null }
   const replaced = []
   for (const domain of only) {
     const a = answer[domain]

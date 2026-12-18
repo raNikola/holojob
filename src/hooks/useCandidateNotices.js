@@ -1,5 +1,6 @@
 import { createElement, useEffect } from 'react'
 import { useToast } from '../context/ToastContext'
+import { onAiMemoryNotice } from '../modules/ai/aiMemory'
 import { onCandidateNotice, resolveCandidateConflict, retryCandidateWrite } from '../modules/candidate/candidateClient'
 
 const WHAT = { profile: 'profile', intelligence: 'intelligence' }
@@ -11,6 +12,7 @@ const WHAT = { profile: 'profile', intelligence: 'intelligence' }
  */
 export function useCandidateNotices() {
   const { toast, dismiss } = useToast()
+  useEffect(() => onAiMemoryNotice(() => toast({ key: 'ai-memory-not-saved', kind: 'warn', title: 'AI Memory was not updated', detail: 'The server did not take what the last AI answer would have added. The answer itself is not affected.' })), [toast])
   useEffect(() => onCandidateNotice((n) => {
     const button = (label, onClick) => createElement('button', { type: 'button', onClick, className: 'mr-3 font-semibold underline underline-offset-2' }, label)
     const what = WHAT[n.domain] ?? 'profile'

@@ -6,7 +6,7 @@ import { buildMessages, parseAiResponse } from './aiPromptLibrary.js'
 import { buildAiContext, buildAiRedactionHints, prefetchJobContext } from './aiContextBuilder.js'
 import { buildCacheKey, getCachedResponse, setCachedResponse } from './aiResponseCache.js'
 import { trackAiUsage } from './aiUsageTracker.js'
-import { mergeFeatureIntoMemory } from './aiMemory.js'
+import { hydrateAiMemory, mergeFeatureIntoMemory } from './aiMemory.js'
 
 /** The selection on the server. The browser keeps no copy; with none selected, nothing is sent. */
 export async function loadAiSelection() {
@@ -25,6 +25,7 @@ export async function runAiFeature(featureId, { job, message, extra, skipCache =
   }
 
   await prefetchJobContext() // what the context reads of the whole list, from the server when its list is on
+  await hydrateAiMemory() // another tab or device may have added to it
   const context = buildAiContext({ featureId, job, message, extra })
   const messages = buildMessages(featureId, context)
   const cacheKey = buildCacheKey({
@@ -91,7 +92,7 @@ export async function runAiFeature(featureId, { job, message, extra, skipCache =
     response: data,
     cached: false,
   })
-  mergeFeatureIntoMemory(featureId, data)
+  void mergeFeatureIntoMemory(featureId, data) // the answer does not wait for the memory write; a failure is its own notice
 
   return {
     data,
