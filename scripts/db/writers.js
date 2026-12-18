@@ -25,8 +25,8 @@ export function recordWriterOnce(db, version) {
     }
     recorded = true
     const line = `node writer on ${origin()}: ${describeVersion(version)}`
-    if (isAffected(version)) console.warn(`warning: ${line}`)
-    else console.info(line)
+    // stderr, always: a script's stdout can be read as JSON by its caller (`list-active-groups.js` by the Re-scrape steps).
+    console.warn(isAffected(version) ? `warning: ${line}` : line)
   } catch { /* the writer still works; the cutover has the image's own check */ }
 }
 
