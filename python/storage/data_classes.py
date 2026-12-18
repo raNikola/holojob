@@ -23,6 +23,8 @@ TABLES = {
     "job_state": "private",
     "ad_owner_data": "private",  # notes, outreach, extra links, source URL, AI insights, tailored-file index: the owner's own, never in an AI payload
     "candidate_docs": "private",  # the profile and the intelligence: the candidate himself, never in an AI payload except through redact.py / ai-redact.js
+    "ai_memory": "private",  # what the AI features learned from their own answers: leaves only inside the AI context the browser already builds
+    "server_imports": "operational",  # which one-time browser imports the server verified
     "accounts": "private",  # the one account (username, password hash): never in an AI payload, never exported
     "sessions": "private",  # the logins of the account (token hashes, device labels)
     "auth_events": "private",  # logins, logouts, password changes: kind and time only
