@@ -51,6 +51,7 @@ JS_RAW = re.compile(r"\.prepare\(|db\.exec\(|node:sqlite|/driver\.js")
 JS_REPOSITORIES = {
     "scripts/master-store.js", "scripts/auth/store.js",  # the auth store: the only module that touches the account, session and event tables
      "scripts/job-state-store.js", "scripts/ad-owner-store.js", "scripts/candidate-store.js", "scripts/db/scored-slim.js",
+    "scripts/ai-memory-store.js", "scripts/server-imports.js",
     "scripts/smoke-node-sqlite.js",  # the one-off smoke check of the driver
 }
 

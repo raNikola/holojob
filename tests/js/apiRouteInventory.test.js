@@ -95,6 +95,7 @@ vi.mock('../../scripts/cv-store.js', () => ({
   isCvId: fn('cvstore.isCvId', (id) => id !== 'bad'), saveCvFile: fn('cvstore.saveCvFile', () => ({ id: 'cv1', size: 3 })),
 }))
 vi.mock('../../scripts/application-store.js', () => ({ handleApplicationsRequest: fn('store:applications', () => false) }))
+vi.mock('../../scripts/ai-memory-store.js', () => ({ handleAiMemoryRequest: () => false }))
 // (candidate-store is stubbed: its flag read would touch the real data folder)
 vi.mock('../../scripts/candidate-store.js', () => ({ handleCandidateRequest: () => false, candidateEnabled: () => false, resetCandidate: async () => ({ reset: false }), readDoc: () => null }))
 vi.mock('../../scripts/job-state-store.js', () => ({ handleJobStateRequest: fn('store:job-state', () => false) }))
