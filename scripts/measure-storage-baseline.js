@@ -8,6 +8,9 @@
  *   - the cold route: builds the index (Python all_ads.py child reads job_history.json + filtered_ads.json, Node imports the scored file)
  *   - warm requests: Active page, Search, Sort, History, Recommended window, ids-only, counts-only, second page
  *   - synthetic growth: the held index's rows duplicated in memory with new ids (SCALES), then the same queries on `queryJobList` directly
+ *   - with a database (plan section 10): its size and WAL, and on a fresh process per size (1x and 5x) the route, its peak RSS, a status write, a row write,
+ *     the first request after a scoring write, and write times while another process reads. Route measurements then run on a private temporary copy of the
+ *     data (in --scratch, default the container's /tmp), removed at the end; the data itself is only read.
  * Output: one JSON document on stdout.
  *
  *   podman run --rm --security-opt label=disable -v <worktree>:/work:ro -v /srv/holojob/data:/work/data:ro -w /work \
@@ -17,11 +20,15 @@
  * would fall under --min-avail-mb. A timer aborts the process cleanly if MemAvailable drops under the margin while running.
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { handleJobsListRequest, clearListIndex } from './job-list.js'
+import { connect } from './db/connect.js'
+import { tx } from './db/tx.js'
+import { patchState } from './job-state-store.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 
@@ -41,6 +48,25 @@ const stat = (xs) => ({ median: median(xs), min: Math.min(...xs), max: Math.max(
 const rss = () => mb(process.memoryUsage().rss)
 const peakRss = () => mb(process.resourceUsage().maxRSS * 1024)
 
+// With a database the route cannot run on the read-only data (it opens the database for writing), so every route measurement below runs on a private
+// temporary copy of the same data, removed at the end (scripts/measure_storage_copy.py). The file reads in part 1 stay on the original.
+const DATABASE = path.join(ROOT, 'data/db/holojob.db')
+const CHILD = arg('child-root', null)
+const scratch = !CHILD && fs.existsSync(DATABASE) ? fs.mkdtempSync(path.join(arg('scratch', os.tmpdir()), 'storage-measure-')) : null
+process.on('exit', () => { if (scratch) fs.rmSync(scratch, { recursive: true, force: true }) })
+function buildCopy(scale, name = `x${scale}`) {
+  const dest = path.join(scratch, name)
+  fs.mkdirSync(dest, { mode: 0o700 })
+  for (const name of ['python', 'src', 'db']) fs.symlinkSync(path.join(CODE, name), path.join(dest, name))
+  const made = spawnSync(PYTHON, [path.join(CODE, 'scripts/measure_storage_copy.py'), 'build', ROOT, dest, String(scale)], { encoding: 'utf-8' })
+  if (made.status !== 0) throw new Error(`the copy at ${scale}x could not be built: ${(made.stderr || '').trim().split('\n').pop()}`)
+  return { dest, info: JSON.parse(made.stdout) }
+}
+const walBytes = () => { try { return fs.statSync(`${DATABASE}-wal`).size } catch { return 0 } }
+const original = fs.existsSync(DATABASE) ? { database_bytes: fs.statSync(DATABASE).size, wal_bytes: walBytes() } : null // before anything here opens a copy
+const copy1 = scratch ? buildCopy(1) : null
+const RUN = CHILD ?? copy1?.dest ?? ROOT
+
 const guard = setInterval(() => {
   if (availMb() < MIN_AVAIL_MB) {
     console.error(`ABORT: MemAvailable ${Math.round(availMb())} MB under the margin ${MIN_AVAIL_MB} MB`)
@@ -49,7 +75,7 @@ const guard = setInterval(() => {
 }, 500)
 
 // the effective numbers the list route reads from Settings (read only; no defaults merged, so a missing key stays missing)
-const settingsFile = path.join(ROOT, 'data/ai/settings.json')
+const settingsFile = path.join(RUN, 'data/ai/settings.json')
 const settings = { jobsPageSize: 50, ...(fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) : {}) }
 
 // the reader child runs under a tiny wrapper that prints its own peak RSS (KB) on stderr: the node image has no /usr/bin/time
@@ -72,7 +98,7 @@ async function ask(body) {
   let text = ''
   const res = { statusCode: 200, setHeader() {}, end(t) { text = t } }
   const t0 = performance.now()
-  await handleJobsListRequest(req, res, '/api/jobs/list', { root: ROOT, python: PYTHON, spawnFn, ensureView: async () => {}, readSettings: async () => settings })
+  await handleJobsListRequest(req, res, '/api/jobs/list', { root: RUN, python: PYTHON, spawnFn, ensureView: async () => {}, readSettings: async () => settings })
   const json = JSON.parse(text)
   if (json.ok !== true) throw new Error(`list answered: ${json.error ?? 'not ok'}`)
   return { ms: ms(t0), total: json.total ?? null, bytes: text.length }
@@ -92,8 +118,56 @@ const QUERIES = {
   'active_counts_only': { ...base, countsOnly: true },
 }
 
+// ---- the database keys (plan section 10): one child process per data size, the real route on the copy
+if (CHILD) {
+  const out = { peak_rss_mb: 0, warm: {} }
+  // as in part 2: per repeat a fresh index, then each query once (a query asked twice in a row would measure the route's answer cache)
+  const colds = []; const runs = Object.fromEntries(Object.keys(QUERIES).map((k) => [k, []]))
+  for (let i = 0; i < REPEATS; i += 1) {
+    clearListIndex(); global.gc?.()
+    colds.push((await ask(QUERIES.active_first_page)).ms)
+    for (const [k, q] of Object.entries(QUERIES)) runs[k].push((await ask(q)).ms)
+  }
+  out.cold_ms = median(colds)
+  out.warm = Object.fromEntries(Object.entries(runs).map(([k, v]) => [k, stat(v)]))
+  out.peak_rss_mb = peakRss() // the list route alone: nothing else was read into this process
+  Object.assign(out, await writes(CHILD))
+  clearInterval(guard)
+  console.log(JSON.stringify(out))
+  process.exit(0)
+}
+
+async function writes(root) {
+  const file = path.join(root, 'data/db/holojob.db')
+  const statusWrite = async (i) => { const t = performance.now(); await patchState(root, { key: `url:https://measure.invalid/${i}`, jobId: `measure${i}`, patch: { status: 'saved' } }); return ms(t) }
+  const status = []; for (let i = 0; i < 5; i += 1) status.push(await statusWrite(i))
+  const db = connect(file)
+  const id = db.prepare('SELECT job_id FROM jobs ORDER BY job_id LIMIT 1').get()?.job_id
+  const row = []
+  for (let i = 0; i < 5 && id; i += 1) {
+    const t = performance.now()
+    tx(db, 'write', () => {
+      db.prepare("UPDATE jobs SET row_json = json_set(row_json, '$.measured', ?), rev = rev + 1 WHERE job_id = ?").run(i, id)
+      db.prepare("INSERT INTO store_docs (store, key, value_json) VALUES ('master', 'scored_jobs.revision', '1') ON CONFLICT (store, key) DO UPDATE SET value_json = CAST(value_json AS INTEGER) + 1").run()
+    })
+    row.push(ms(t))
+  }
+  db.close()
+  // the first request after a scoring write: the known, accepted deviation (reported, never a criterion)
+  const t0 = performance.now(); await ask(QUERIES.active_first_page); const afterWrite = ms(t0)
+  // writer wait under a concurrent read: another process holds read transactions over the whole list while status writes go on
+  const stop = path.join(root, 'stop-reading')
+  const reader = spawn(PYTHON, [path.join(CODE, 'scripts/measure_storage_copy.py'), 'read-loop', file, stop], { stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise((resolve, reject) => { reader.stdout.once('data', resolve); reader.on('close', () => reject(new Error('the reader did not start'))) })
+  const waited = []; for (let i = 100; i < 140; i += 1) waited.push(await statusWrite(i))
+  fs.writeFileSync(stop, '')
+  await new Promise((resolve) => reader.on('close', resolve))
+  return { status_update_ms: stat(status), row_update_ms: row.length ? stat(row) : null, after_scoring_write_first_request_ms: afterWrite, writer_under_read_ms: { median: median(waited), max: Math.max(...waited), writes: waited.length } }
+}
+
 const out = { env: { node: process.version, cpus: 'see python script', totalMemMb: mb(Number(/MemTotal:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf-8'))[1]) * 1024), availAtStartMb: Math.round(availMb()), minAvailMb: MIN_AVAIL_MB, repeats: REPEATS }, files: {}, readParse: {}, cold: {}, warm: {}, growth: {} }
 const scoredFile = path.join(ROOT, 'data/jobs/scored_jobs.json')
+out.env.sqlite = process.versions.sqlite ?? null
 out.files.scored_jobs_bytes = fs.statSync(scoredFile).size
 
 // 1. read and parse of the scored file alone
@@ -130,7 +204,7 @@ out.warm = Object.fromEntries(Object.entries(warmRuns).map(([k, v]) => [k, stat(
   const stored1 = (() => { const doc = JSON.parse(fs.readFileSync(scoredFile, 'utf-8')); return importJobsFromFile({ meta: doc.meta, jobs: doc.jobs }, null).jobs })()
   // the server rows (ledger side) come from the route's own index by one more cold read
   const answer = await new Promise((resolve, reject) => {
-    const c = spawn(PYTHON, [path.join(ROOT, 'python/job_discovery/all_ads.py'), '--root', ROOT], { stdio: ['ignore', 'pipe', 'ignore'] })
+    const c = spawn(PYTHON, [path.join(RUN, 'python/job_discovery/all_ads.py'), '--root', RUN], { stdio: ['ignore', 'pipe', 'ignore'] })
     const chunks = []; c.stdout.on('data', (d) => chunks.push(d)); c.on('close', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')))); c.on('error', reject)
   })
   const server1 = answer.rows
@@ -167,6 +241,19 @@ out.warm = Object.fromEntries(Object.entries(warmRuns).map(([k, v]) => [k, stat(
     void base0
   }
   out.growth.peak_rss_mb = peakRss()
+}
+// 4. the database keys: its size and WAL, then the route, the writes and the concurrent reader at 1x and 5x, each in a fresh process on its own copy
+if (copy1) {
+  out.database = { ...original, job_rows: copy1.info.job_rows, quick_check: copy1.info.quick_check, scales: {} }
+  for (const scale of [1, 5]) {
+    const need = scale * (out.database.peak_1x_mb ?? 1500)
+    if (availMb() - need < MIN_AVAIL_MB) { out.database.scales[`${scale}x`] = { skipped: `needs about ${Math.round(need)} MB over the ${MIN_AVAIL_MB} MB margin, ${Math.round(availMb())} MB available` }; continue }
+    const copy = buildCopy(scale, `database-x${scale}`)
+    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--child-root', copy.dest, '--repeats', String(REPEATS), '--min-avail-mb', String(MIN_AVAIL_MB)], { encoding: 'utf-8', maxBuffer: 1 << 24 })
+    out.database.scales[`${scale}x`] = child.status === 0 ? { ...copy.info, ...JSON.parse(child.stdout.trim().split('\n').pop()) } : { failed: (child.stderr || '').trim().split('\n').pop() || `exit ${child.status}` }
+    if (scale === 1) out.database.peak_1x_mb = out.database.scales['1x'].peak_rss_mb
+    fs.rmSync(copy.dest, { recursive: true, force: true })
+  }
 }
 clearInterval(guard)
 console.log(JSON.stringify(out, null, 1))

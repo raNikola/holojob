@@ -358,6 +358,22 @@ def environment(root: Path, margin: float) -> dict:
             "min_avail_mb_margin": margin, "stores_over_10mb_bytes": big, "page_cache": "not dropped: a fresh process is not a cold filesystem cache"}
 
 
+def database_sizes(root: Path) -> dict | None:
+    """Size of the database and its WAL, and row counts (plan section 10). Read only; None without a database."""
+    path = root / "data/db/holojob.db"
+    if not path.is_file():
+        return None
+    wal = path.with_name(path.name + "-wal")
+    out = {"database_bytes": path.stat().st_size, "wal_bytes": wal.stat().st_size if wal.is_file() else 0}
+    db = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True, timeout=10)
+    try:
+        present = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        out["rows"] = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("jobs", "job_history", "filtered_ads", "ai_ledger", "paid_answers", "applications") if t in present}
+    finally:
+        db.close()
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=Path("/srv/holojob"))
@@ -374,7 +390,7 @@ def main() -> int:
         res["peak_mb"] = peak_mb()
         print(json.dumps(res))
         return 0
-    result = {"environment": environment(args.root, args.min_avail_mb), "cases": {}}
+    result = {"environment": environment(args.root, args.min_avail_mb), "database": database_sizes(args.root), "cases": {}}
     for case in args.cases.split(","):
         result["cases"][case] = {}
         one_x_peak = None
