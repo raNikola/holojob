@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import source_analytics as sa
+from seed_store import seed
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
 
@@ -28,7 +29,7 @@ def test_counts_per_source(tmp_path):
         "j3": ledger_entry("linkedin", 40, 1),
     }})
     put(tmp_path, "data/jobs/scored_jobs.json", {"jobs": [{"jobId": "j1", "jobopsScore": 80}, {"jobId": "j2", "jobopsScore": 60}]})
-    put(tmp_path, "data/jobs/job-state.json", {"jobs": {"k1": {"jobId": "j1", "status": "saved"}, "k2": {"jobId": "j3", "status": "rejected"}}})
+    seed(tmp_path / "data", "job_state", {"version": 1, "updatedAt": None, "jobs": {"k1": {"jobId": "j1", "status": "saved", "statusAt": None, "keep": False}, "k2": {"jobId": "j3", "status": "rejected", "statusAt": None, "keep": False}}})
     out = sa.compute(tmp_path, min_fit=70, applied_ids=["j1"], now=NOW)
     rows = {r["source"]: r for r in out["sources"]}
     assert rows["greenhouse"]["ledgerAds"] == 2 and rows["greenhouse"]["fit"] == 1

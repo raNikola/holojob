@@ -40,6 +40,15 @@ CATS = ("Excellent", "Strong", "Possible", "Weak", "Irrelevant")
 CUTS = ("excellentCoverage", "strongCoverage", "weakCoverageCore", "weakCoveragePartial", "reliableResolvedShare")
 
 
+def _job_state(data) -> dict:
+    """The owner's statuses from the database (stage 7: job-state.json is no longer read)."""
+    python_dir = str(Path(__file__).resolve().parents[1] / "python")
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import job_state_repo  # noqa: PLC0415
+    return job_state_repo.load(data)
+
+
 def experiment_dir(path: Path) -> Path:
     resolved = path.resolve()
     if EXPERIMENTS.resolve() not in resolved.parents:
@@ -119,7 +128,7 @@ def controls() -> dict[str, set[str]]:
             continue
         kinds = [e.get("type") for e in a.get("events") or [] if e.get("type") in ("application_voided", "application_restored")]
         groups["appliedVoided" if kinds and kinds[-1] == "application_voided" else "applied"].add(job)
-    for v in load_json(REAL_DATA / "jobs" / "job-state.json")["jobs"].values():
+    for v in _job_state(REAL_DATA)["jobs"].values():
         if v.get("status") in ("saved", "rejected", "applied_manually"):
             groups[{"saved": "saved", "rejected": "rejected", "applied_manually": "applied"}[v["status"]]].add(v.get("jobId"))
         if v.get("keep") is True:

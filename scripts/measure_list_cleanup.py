@@ -5,7 +5,7 @@
       the paid share. "Paid reading" is the state the data holds now: enrichment (the ledger entry has `llmFacts`), the evidence engine
       (the scored row's `engineCoverage` is `answered`: the matcher and the engine fill write the same answer, so they cannot be told apart
       afterwards) and Fit 3 (the scored row has a role class). The population is the ads the latest runs found.
-  B2  The owner's statuses (Saved, Rejected from job-state.json; Applied = an application with the ad's job id) against each label.
+  B2  The owner's statuses (Saved, Rejected from the job state; Applied = an application with the ad's job id) against each label.
   B4  On the latest scan day: the ads package 3 lets in that the previous rules dropped (seniority no longer dropped; a title miss kept by the
       text check or by an empty text), and how many of them are in the scored list, open, and reached paid reading.
 
@@ -44,7 +44,7 @@ def applied_ids() -> set[str]:
 
 def statuses() -> dict[str, set]:
     out: dict[str, set] = defaultdict(set)
-    for key, value in (m3._read("jobs/job-state.json").get("jobs") or {}).items():
+    for key, value in (m3._job_state(m3.REAL_DATA)["jobs"] or {}).items():
         if value.get("status") in ("saved", "rejected"):
             out[str(value.get("jobId") or key)].add(value["status"])
     for job_id in applied_ids():

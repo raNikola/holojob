@@ -4,7 +4,7 @@
  *
  * Runs the server's own list code (`queryJobList`, the same inputs `scripts/job-list.js` builds its index from) over the real data, read only,
  * and prints rank and percentile of each must-keep id. Output: ids, statuses, ranks and counts. No title, company, note or text.
- * The must-keep ids are Saved / Rejected from job-state.json and Applied from the job ids of the applications store.
+ * The must-keep ids are Saved / Rejected from the job state and Applied from the job ids of the applications store.
  *
  *   scripts/node-sandbox node scripts/measure-list-cleanup-order.js
  *
@@ -24,7 +24,7 @@ const read = (rel) => JSON.parse(fs.readFileSync(`${DATA_ROOT}/${rel}`, 'utf-8')
 function mustKeep() {
   const out = new Map()
   const add = (id, status) => out.set(id, [...(out.get(id) ?? []), status])
-  for (const [key, value] of Object.entries(read('data/jobs/job-state.json').jobs ?? {})) {
+  for (const [key, value] of Object.entries(loadState(DATA_ROOT).doc.jobs)) {
     if (value.status === 'saved' || value.status === 'rejected') add(String(value.jobId ?? key), value.status)
   }
   // Applied = the applications' own job ids, read from the store (the exported ids file is older and shorter)

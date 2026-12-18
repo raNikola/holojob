@@ -11,6 +11,8 @@ let root
 let tick
 const now = () => new Date(Date.UTC(2026, 10, 9, 10, 0, tick++))
 const stateFile = () => path.join(root, 'data/jobs/job-state.json')
+const stored = () => JSON.stringify(loadState(root))
+const untouched = () => expect(loadState(root).doc.jobs).toEqual({})
 const row = (n, extra = {}) => ({ jobId: `job${n}`, key: `url:https://acme.example/${n}`, status: 'new', keep: false, ...extra })
 const KEPT = row(1, { keep: true })
 const SAVED = row(2, { status: 'saved' })
@@ -23,16 +25,16 @@ beforeEach(() => {
 describe('batch status write', () => {
   const items = [1, 2, 3].map((n) => ({ key: row(n).key, jobId: `job${n}` }))
 
-  it('writes many ads in one file write, keeps Keep and earlier entries, and a no-op batch leaves the bytes alone', async () => {
+  it('writes many ads in one write, keeps Keep and earlier entries, and a no-op batch writes nothing', async () => {
     await patchState(root, { key: KEPT.key, jobId: 'job1', patch: { keep: true } }, { now })
     const out = await patchStateBatch(root, { items, patch: { status: 'rejected' } }, { now })
     expect(out.changed).toBe(3)
     const { doc } = loadState(root)
     expect(Object.values(doc.jobs).map((e) => e.status)).toEqual(['rejected', 'rejected', 'rejected'])
     expect(doc.jobs[KEPT.key].keep).toBe(true)
-    const before = fs.readFileSync(stateFile())
+    const before = stored()
     expect((await patchStateBatch(root, { items, patch: { status: 'rejected' } }, { now })).changed).toBe(0)
-    expect(fs.readFileSync(stateFile())).toEqual(before)
+    expect(stored()).toEqual(before)
   })
 
   it('a bad item, a repeated ad, a keep patch or applied_manually writes nothing; a stale base answers 409', async () => {
@@ -43,26 +45,27 @@ describe('batch status write', () => {
       { items, patch: { status: 'applied_manually' } },
       { items: [], patch: { status: 'saved' } },
     ]) await expect(patchStateBatch(root, body, { now })).rejects.toMatchObject({ status: 400 })
-    expect(fs.existsSync(stateFile())).toBe(false)
+    untouched()
     await patchState(root, { key: KEPT.key, jobId: 'job1', patch: { keep: true } }, { now })
     await expect(patchStateBatch(root, { items: items.map((i) => ({ ...i, base: null })), patch: { status: 'saved' } }, { now })).rejects.toMatchObject({ status: 409 })
   })
 })
 
 describe('single-entry writes', () => {
-  it('merges status and keep, creates the file privately, and a changed entry answers 409 without writing', async () => {
+  it('merges status and keep, keeps the database private, and a changed entry answers 409 without writing', async () => {
     const first = await patchState(root, { key: KEPT.key, jobId: KEPT.jobId, patch: { keep: true } }, { now })
     expect(first.entry).toMatchObject({ status: 'new', keep: true })
-    expect(fs.statSync(stateFile()).mode & 0o777).toBe(0o600)
-    const bytes = fs.readFileSync(stateFile())
+    expect(fs.statSync(path.join(root, 'data/db/holojob.db')).mode & 0o777).toBe(0o600)
+    expect(fs.existsSync(stateFile())).toBe(false)
+    const bytes = stored()
     await expect(patchState(root, { key: SAVED.key, jobId: SAVED.jobId, patch: { status: 'saved' }, baseEntry: { jobId: SAVED.jobId, status: 'rejected', statusAt: null, keep: false } }, { now }))
       .rejects.toMatchObject({ status: 409, extra: { code: 'stale' } })
-    expect(fs.readFileSync(stateFile())).toEqual(bytes)
+    expect(stored()).toEqual(bytes)
     const ok = await patchState(root, { key: SAVED.key, jobId: SAVED.jobId, patch: { status: 'saved' }, baseEntry: null }, { now })
     expect(ok.entry.statusAt).not.toBeNull()
   })
 
-  it('refuses applied_manually, unknown fields and bad keys; a no-op write leaves the bytes alone', async () => {
+  it('refuses applied_manually, unknown fields and bad keys; a no-op write writes nothing', async () => {
     for (const body of [
       { key: KEPT.key, jobId: 'job1', patch: { status: 'applied_manually' } },
       { key: KEPT.key, jobId: 'job1', patch: { notes: 'x' } },
@@ -70,19 +73,20 @@ describe('single-entry writes', () => {
       { key: KEPT.key, jobId: 'bad id', patch: { keep: true } },
       { key: KEPT.key, jobId: 'job1', patch: {} },
     ]) await expect(patchState(root, body, { now })).rejects.toMatchObject({ status: 400 })
-    expect(fs.existsSync(stateFile())).toBe(false)
+    untouched()
     await patchState(root, { key: KEPT.key, jobId: 'job1', patch: { keep: true } }, { now })
-    const before = fs.readFileSync(stateFile())
+    const before = stored()
     const again = await patchState(root, { key: KEPT.key, jobId: 'job1', patch: { keep: true } }, { now })
     expect(again.changed).toBe(false)
-    expect(fs.readFileSync(stateFile())).toEqual(before)
+    expect(stored()).toEqual(before)
   })
 
-  it('refuses to write over an unreadable file', async () => {
+  it('stage 7: a job-state.json that was never cut over is refused, neither read nor written', async () => {
     fs.mkdirSync(path.dirname(stateFile()), { recursive: true })
-    fs.writeFileSync(stateFile(), '{broken')
-    await expect(patchState(root, { key: KEPT.key, jobId: 'job1', patch: { keep: true } }, { now })).rejects.toMatchObject({ status: 500 })
-    expect(fs.readFileSync(stateFile(), 'utf-8')).toBe('{broken')
+    fs.writeFileSync(stateFile(), '{"version":1,"jobs":{}}')
+    await expect(patchState(root, { key: KEPT.key, jobId: 'job1', patch: { keep: true } }, { now })).rejects.toThrow(/cutover job_state/)
+    expect(() => loadState(root)).toThrow(/cutover job_state/)
+    expect(fs.readFileSync(stateFile(), 'utf-8')).toBe('{"version":1,"jobs":{}}')
   })
 })
 
@@ -102,7 +106,7 @@ describe('browser state export and the union import', () => {
     const plan = previewImport(root, { rows })
     expect(plan.counts).toMatchObject({ scanned: 4, ignored: 2, appliedInBrowser: 1, toAdd: 2, alreadyThere: 0, conflicts: 0 })
     expect(plan.invalid).toBe(1)
-    expect(fs.existsSync(stateFile())).toBe(false)
+    untouched()
     expect(fs.existsSync(path.join(root, 'data/backups'))).toBe(false)
   })
 
@@ -134,9 +138,9 @@ describe('browser state export and the union import', () => {
 
     const second = previewImport(root, { rows })
     expect(second.counts.toAdd).toBe(0)
-    const bytes = fs.readFileSync(stateFile())
+    const bytes = stored()
     expect((await applyImport(root, { rows, confirm: true, previewSha: second.previewSha }, { now })).changed).toBe(false)
-    expect(fs.readFileSync(stateFile())).toEqual(bytes)
+    expect(stored()).toEqual(bytes)
   })
 
   it('assertUnionOnly rejects a changed or missing entry', () => {

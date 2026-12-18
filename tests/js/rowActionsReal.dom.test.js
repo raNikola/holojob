@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startListServer, scoredRow, routeRow as listRouteRow } from './setup/jobsListServer.js'
 import { mountScreen, settle, stubServer, until, viewport } from './setup/jobsScreenHarness.js'
+import { loadState } from '../../scripts/job-state-store.js'
 
 vi.setConfig({ testTimeout: 60000, hookTimeout: 60000 })
 
@@ -69,7 +70,7 @@ const has = (id, label) => Boolean(rowOf(id)?.querySelector(`button[aria-label="
 const click = async (id, label) => { await until(() => has(id, label), { what: () => `the ${label} button of ${id}; the screen shows ${shown()}, pressed: ${[...screen.container.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent).join('|')}, and: ${screen.text().replace(/Type a word and press Enter.*?(?=Product Manager)/s, "").slice(0, 900)}` }); return screen.click(rowOf(id).querySelector(`button[aria-label="${label}"]`)) }
 const shown = () => IDS.filter((id) => rowOf(id))
 const showing = () => Number(/Showing (\d+)/.exec(screen.text())?.[1])
-const stateOnDisk = () => { try { return JSON.parse(fs.readFileSync(path.join(server.root, 'data/jobs/job-state.json'), 'utf-8')).jobs } catch { return {} } }
+const stateOnDisk = () => loadState(server.root).doc.jobs
 const entryOf = (id) => stateOnDisk()[`url:https://x.example/${id}`]
 const hold = () => { let release; gate = new Promise((resolve) => { release = resolve }); return () => { gate = null; release() } }
 const holdLists = () => { listHeld = []; return { reads: () => listHeld.length, letGo: (index) => listHeld[index]?.(), stop: () => { const rest = listHeld; listHeld = null; rest.forEach((go) => go()) } } }
