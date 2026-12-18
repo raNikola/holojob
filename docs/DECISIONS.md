@@ -3863,3 +3863,9 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 **Fix.** The line goes to stderr; `tests/js/listActiveGroups.test.js` runs the script on a database-master root and parses its stdout. A failed list now records a fixed code (`script_error`, `bad_output`, `timeout`, `not_started`), and a step that could not send records its cause (`NOT_SENT_WORDS` in `run_rescrape.py`).
 
 **Not a fault.** No run was scheduled on 2026-12-17 (the schedule runs Sunday, Wednesday, Friday). A LinkedIn search shows the default window (78 h since 2026-12-18, then 72 h) when no complete read is recorded for it: a capped search records none.
+
+## AI Memory moves to the server (owner brief 2026-12-18; branch `feature/ai-memory-server`, not deployed)
+
+- Same pattern as the profile: server single master, flag, verified browser import from Settings, disposable read cache. Tag `ai-memory-server-ready`; the cleanup commits and tag live on `feature/browser-cleanup`.
+- Decided by Code (details and reasons in `docs/plans/ai-memory-server.md`): the import is a union, not a keep-one choice; a 409 on a normal write is re-read and re-applied (up to 3 times); a failed write is a notice and is dropped; Reset profile and the zip backup treat AI Memory as before.
+- Decided by Code: sign-out removes a browser copy only when the server is the master and that browser's import is verified (profile and intelligence too).
