@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import ai_memory_cutover as script  # noqa: E402
 
-from storage import porting, storage_config  # noqa: E402
+from storage import ai_memory_repo, porting, storage_config  # noqa: E402
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def test_cutover_rollback_check_and_rollback(data):
     body = put(data, {"careerGoals": ["a synthetic goal"]})
     assert run(data, "--rollback-check") == 0
     check = data / "ai" / "ai-memory.json.rollback-check"
-    assert check.read_text() == body and stat.S_IMODE(check.stat().st_mode) == 0o600
+    assert not check.exists()  # it verified, so the check removed its own output
     assert storage_config.backend(data, "ai_memory") == "sqlite"
     assert run(data, "--rollback") == 0 and storage_config.backend(data, "ai_memory") == "sqlite"  # no --confirm
     assert run(data, "--rollback", "--confirm") == 0
@@ -64,3 +64,12 @@ def test_cutover_refuses_without_a_database(tmp_path, monkeypatch):
     d.mkdir()
     assert script.main(["--data-dir", str(d), "--confirm"]) == 1
     assert storage_config.backend(d, "ai_memory") == "json"
+
+
+def test_a_rollback_check_that_does_not_verify_keeps_its_file(data, monkeypatch):
+    assert run(data, "--confirm") == 0
+    put(data, {"careerGoals": ["a synthetic goal"]})
+    real = ai_memory_repo.export
+    monkeypatch.setattr(ai_memory_repo, "export", lambda *a: {**real(*a), "verified": False})
+    assert run(data, "--rollback-check") == 1
+    assert (data / "ai" / "ai-memory.json.rollback-check").exists()
