@@ -67,6 +67,8 @@ def backend(data_dir: Path, store: str) -> str:
 def set_backend(data_dir: Path, store: str, value: str) -> None:
     if store not in STORES or value not in allowed(store):
         raise ValueError(f"unknown store or backend (allowed for {store}: {', '.join(allowed(store)) if store in STORES else 'none'})")
+    if value == "shadow" and store in RETIRED:
+        raise ValueError(f"{store} lives in the database only (stage 7): it is never shadowed")
     doc = read_config(data_dir)
     doc[store] = value
     write_private_text(config_path(data_dir), json.dumps(doc, indent=2) + "\n")

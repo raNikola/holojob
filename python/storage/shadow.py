@@ -1,6 +1,6 @@
 """Shadow mode of stage 3 (SQLITE_MIGRATION_PLAN section 7, step 3): the JSON file stays the master, the database follows it.
 
-Flags `job_history`, `discovered_jobs`, `filtered_ads`, `runs` = "shadow" in `<data>/config/storage.json`. After a run that changed a file the database is
+Flags `job_history`, `discovered_jobs`, `runs` = "shadow" in `<data>/config/storage.json`. After a run that changed a file the database is
 refreshed (`refresh`, called when the outermost pipeline lock is released, or by `scripts/shadow_refresh.py`): a store whose source changed since the
 last refresh is emptied and imported afresh in ONE transaction, and the source's fingerprint (inode, size and time of each file) is recorded in the same
 transaction. A reader (`read_if_fresh`) uses the database only while the recorded fingerprint is the file's fingerprint now; any other case, and any
