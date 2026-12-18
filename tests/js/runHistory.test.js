@@ -372,7 +372,7 @@ describe('the allow-list', () => {
   it('passes the engine of a source through an allow-list: counts, fixed names and a time, never a free text', () => {
     plant(1, {
       sources: [
-        { name: 'stapply', status: 'ok', read: 5, kept: 2, engine: { name: 'stapply', windowHours: 16, windowBasis: 'since_last', rowCap: 5000, rowCapHit: false, queried: 3, tooOld: 1, maxAgeDays: 14,
+        { name: 'stapply', status: 'ok', read: 5, kept: 2, engine: { name: 'stapply', windowHours: 16, windowBasis: 'since_last', rowCap: 10000, rowCapHit: false, queried: 3, tooOld: 1, maxAgeDays: 14,
           datasetNewest: '2026-12-01T14:30:03+00:00', secret: 'CANARY-ENGINE', descriptions: { cap: 50, fetched: 2, note: 'CANARY-ENGINE' } } },
         { name: 'jobspy', status: 'ok', read: 5, kept: 2, engine: { name: 'jobdrop', deferred: true, searchHttpAttempts: 9, searchesSkippedByPlace: 4, extra: 'CANARY-ENGINE',
           descriptions: { mode: 'after_title_filter', stopped: 'CANARY-ENGINE', fetched: 3 }, capSplits: { splitCount: 1, noSplitCount: 0, split: [{ term: 'Product Lead', location: 'Europe', ran: 2, of: 45 }, { term: 'x\u0001', location: 'y' }], noSplit: [] } } },

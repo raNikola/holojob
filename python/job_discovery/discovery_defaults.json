@@ -27,7 +27,7 @@
   "maxDescriptionFetchesPerRun": 500,
   "descriptionPauseSec": 1.5,
   "descriptionStopAfter429": 3,
-  "stapplyMaxRows": 5000,
+  "stapplyMaxRows": 10000,
   "stapplyMaxAgeDays": 14,
   "stapplyQueryTimeoutSec": 900,
   "stapplyMaxDescriptionFetches": 50,
