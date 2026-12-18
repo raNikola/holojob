@@ -83,7 +83,7 @@ function run() {
   // 8. Upgrade pip & Install requirements (execSync with quoted paths handles space containing directories)
   console.log('[setup] Upgrading pip inside virtual environment...');
   try {
-    execSync(`"${pythonBinary}" -m pip install --upgrade pip`, { stdio: 'inherit' });
+    execSync(`"${pythonBinary}" -m pip install pip==26.3.1`, { stdio: 'inherit' });
   } catch {
     console.error('[setup] Error: Failed to upgrade pip.');
     process.exit(1);

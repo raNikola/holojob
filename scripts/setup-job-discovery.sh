@@ -12,7 +12,7 @@ fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
 
-pip install --upgrade pip
+pip install pip==26.3.1
 pip install -r requirements.txt
 
 # The LinkedIn engine JobDrop has its own environment (see requirements-jobdrop.txt). The Dockerfile builds it in a stage of its own and

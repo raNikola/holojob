@@ -67,7 +67,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-RUN npm install -g @anthropic-ai/claude-code && claude --version
+# Pinned like every other dependency (the app runs `claude -p`, python/llm/claude_code.py and python/job_scoring/llm_client.py).
+RUN npm install -g @anthropic-ai/claude-code@2.1.352 && claude --version
 
 # Dependencies first: this layer (pip + Playwright browsers) reruns only when requirements.txt
 # or the setup script changes, not on a code edit.
