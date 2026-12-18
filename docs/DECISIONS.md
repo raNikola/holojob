@@ -3885,3 +3885,6 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 
 - Settings, Data & backups, "Old backups": the newest N of each kind of on-request backup are kept (default 5); the list to delete is shown and removed only on confirm. Automatic versions and database snapshots keep their own limits and are not listed. Decisions: `docs/plans/retention.md`.
 - `scripts/list-data-growth.py --data-dir DIR` lists sizes of what grows under the data folder (read only, no private names). No new limit is added by this work.
+## Storage baseline, repeat (owner brief 2026-12-18; branch `feature/storage-baseline-s7`)
+
+- The baseline scripts measure the database keys of SQLite plan section 10; `scripts/compare_storage_baseline.py` judges a run by the owner's five criteria. Not yet run on real data. Method, decisions and commands: `docs/plans/storage-baseline.md`.
