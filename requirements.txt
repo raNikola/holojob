@@ -4,8 +4,8 @@
 # Job discovery
 python-jobspy==1.4.0
 duckdb==2.0.1
-pandas==2.3.3
-numpy==1.26.3
+pandas==3.1.2
+numpy==2.5.5
 requests==2.34.2
 beautifulsoup4==4.15.0
 soupsieve==2.9.2
@@ -35,8 +35,3 @@ pytest==8.4.1
 pytest-xdist==3.8.0
 execnet==2.1.2
 
-# TODO: major upgrades for later
-# pandas==3.0.6 (breaking changes — testirati pre upgrade-a)
-# numpy==2.5.4 (breaking changes — testirati pre upgrade-a)
-# pyee==14.0.0 (major — testirati sa playwright)
-# pytest==9.1.1 (major — testirati)
