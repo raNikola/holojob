@@ -69,6 +69,8 @@ const EXPECTED = [
   'profile.backup: POST /api/profile/backup',
   'profile.reset: POST /api/profile/reset',
   'profile.intelligence-save: POST /api/intelligence/save',
+  'backup.retention: GET|PUT /api/backups/retention',
+  'backup.retention-apply: POST /api/backups/retention/apply',
   'backup.export: POST /api/backup/export',
   'backup.import: POST /api/backup/import',
   'system.health: GET /api/health',

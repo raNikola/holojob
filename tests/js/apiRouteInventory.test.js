@@ -117,6 +117,9 @@ vi.mock('../../scripts/run-rescrape.js', () => ({
   rescrapeStatus: fn('rescrape.rescrapeStatus'), runHttpStatus: fn('rescrape.runHttpStatus', () => 200), startRescrape: fn('rescrape.startRescrape'),
   withRunLock: fn('rescrape.withRunLock', async (work) => ({ busy: false, value: await work() })),
 }))
+vi.mock('../../scripts/backup-retention.js', () => ({
+  retentionPlan: fn('retention.retentionPlan', () => ({ keep: 5, kinds: [] })), writeKeep: fn('retention.writeKeep', () => 3), applyRetention: fn('retention.applyRetention', () => ({ removed: [] })),
+}))
 vi.mock('../../scripts/backup-handler.js', () => ({
   createBackupStream: fn('backup.createBackupStream', () => Readable.from(['zip'])),
   importBackupZip: fn('backup.importBackupZip', () => ({ ok: true, restored: 0 })),
@@ -242,6 +245,9 @@ const AFTER_STORES = [
   POST('/api/profile/reset', ['profile.runProfileReset'], { send: { confirm: 'RESET' } }),
   POST('/api/profile/reset', [], { status: 409, tag: 'unconfirmed', noWrong: true }),
   POST('/api/intelligence/save', ['intelligence.saveIntelligenceToDisk'], { send: { intelligence: {} } }),
+  R('GET', '/api/backups/retention', ['retention.retentionPlan'], {}),
+  R('PUT', '/api/backups/retention', ['retention.writeKeep', 'retention.retentionPlan'], { send: { keep: 3 } }),
+  POST('/api/backups/retention/apply', ['retention.applyRetention'], { send: { confirm: true, previewSha: 'x' } }),
   POST('/api/backup/export', ['rescrape.withRunLock', 'rescrape.incompleteCommit', 'view.ensureViewCurrent', 'backup.createBackupStream'], { zip: true }),
   POST('/api/backup/export', ['rescrape.withRunLock', 'rescrape.incompleteCommit'], {
     status: 409, body: { ok: false, error: 'commit_incomplete' }, tag: 'unfinished save', noWrong: true,

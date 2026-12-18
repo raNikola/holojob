@@ -3881,3 +3881,7 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 
 - `scripts/list-cutover-leftovers.py --data-dir DIR` lists the migration's leftovers by category with sizes; `--delete <category> --confirm` removes that category only. `store_cutover.py rollback-check` now removes its own output after a successful verify.
 - `*.pre-cutover` is made by `rollback` (the frozen file moved aside), not by a cutover. Details and decisions: `docs/plans/cutover-leftovers.md`.
+## Retention (owner brief 2026-12-18; branch `feature/retention`)
+
+- Settings, Data & backups, "Old backups": the newest N of each kind of on-request backup are kept (default 5); the list to delete is shown and removed only on confirm. Automatic versions and database snapshots keep their own limits and are not listed. Decisions: `docs/plans/retention.md`.
+- `scripts/list-data-growth.py --data-dir DIR` lists sizes of what grows under the data folder (read only, no private names). No new limit is added by this work.
