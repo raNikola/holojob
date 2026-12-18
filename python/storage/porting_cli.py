@@ -6,11 +6,13 @@ import argparse
 import json
 import os
 import resource
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
-from . import porting
+from . import cutover, porting, storage_config
 from .connect import connect
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,8 +89,13 @@ def import_main(argv=None) -> int:
 
 def verify_main(argv=None) -> int:
     p = _parser("Compare a database with the JSON files: counts, per-row hashes, order, non-row parts, table checksums, ledger cost, integrity.")
-    p.add_argument("--db", type=Path, help="default: data/db/holojob.db.new")
+    p.add_argument("--db", type=Path, help="default: data/db/holojob.db.new (with --database-only: data/db/holojob.db)")
+    p.add_argument("--database-only", action="store_true", help="check the live database by itself: integrity, foreign keys, and every master store exported and read back equal")
     args = p.parse_args(argv)
+    if args.database_only:
+        report = verify_database(args.data_dir, args.db)
+        _say(args, report)
+        return 0 if report["ok"] else 1
     db = args.db or args.data_dir / "db" / porting.DB_NAME
     conn = connect(db, read_only=True)
     try:
@@ -97,6 +104,25 @@ def verify_main(argv=None) -> int:
         conn.close()
     _say(args, report)
     return 0 if report["ok"] else 1
+
+
+def verify_database(data_dir: Path, db: Path | None = None) -> dict:
+    """The database checked by itself (stage 7: the JSON files of a master store are stale or gone). Each master store is exported into a private
+    temporary folder inside the data folder, read back, compared with the database, and the folder removed."""
+    data_dir = Path(data_dir)
+    names = [store.name for flag, store in cutover.STORES.items() if storage_config.backend(data_dir, flag) == "sqlite"]
+    conn = connect(db or storage_config.database_path(data_dir), read_only=True)
+    scratch = Path(tempfile.mkdtemp(dir=data_dir / "db", prefix=".verify-"))
+    try:
+        integrity = [r[0] for r in conn.execute("PRAGMA integrity_check")]
+        foreign = [tuple(r) for r in conn.execute("PRAGMA foreign_key_check")]
+        exported = porting.export_all(conn, scratch, names) if names else {}
+        verified = exported.get("verified")
+    finally:
+        conn.close()
+        shutil.rmtree(scratch, ignore_errors=True)
+    ok = integrity == ["ok"] and not foreign and (not verified or bool(verified.get("ok")))
+    return {"ok": ok, "integrity_check": integrity, "foreign_key_violations": len(foreign), "stores_checked": names, "verified": verified}
 
 
 def export_main(argv=None) -> int:

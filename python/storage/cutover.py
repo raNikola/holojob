@@ -16,7 +16,7 @@ from pathlib import Path
 
 from job_scoring import pipeline_lock
 
-from . import master, porting, storage_config
+from . import master, porting, storage_config, wal_guard
 from .connect import connect
 from .snapshot import create_snapshot
 from .tx import tx
@@ -115,6 +115,24 @@ def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
                 "snapshot": snapshot["path"].name if snapshot else None, "flag": "sqlite", "data_dir": str(data_dir.resolve())}
     finally:
         lock.release()
+
+
+def cutover_retired(data_dir: Path, image: str | None = None) -> dict:
+    """Every retired store brought to `sqlite`, whatever state it is in (the deploy step of stage 7). One already there is skipped; one with a file is
+    cut over; one without a file holds nothing to import, so only its flag is set (the database, migrated here if it is new, keeps what it has)."""
+    data_dir = Path(data_dir)
+    done = {}
+    for name in storage_config.RETIRED:
+        if storage_config.backend(data_dir, name) == "sqlite":
+            done[name] = "already master"
+        elif STORES[name].source_path(data_dir).exists():
+            wal_guard.check(data_dir, image or wal_guard.DEFAULT_IMAGE)
+            done[name] = f"cut over, {cutover(data_dir, name)['rows']} rows"
+        else:
+            connect(storage_config.database_path(data_dir)).close()
+            storage_config.set_backend(data_dir, name, "sqlite")
+            done[name] = "no file: flag set"
+    return {"stores": done}
 
 
 def rollback_check(data_dir: Path, name: str) -> dict:

@@ -3869,3 +3869,10 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 - Same pattern as the profile: server single master, flag, verified browser import from Settings, disposable read cache. Tag `ai-memory-server-ready`; the cleanup commits and tag live on `feature/browser-cleanup`.
 - Decided by Code (details and reasons in `docs/plans/ai-memory-server.md`): the import is a union, not a keep-one choice; a 409 on a normal write is re-read and re-applied (up to 3 times); a failed write is a notice and is dropped; Reset profile and the zip backup treat AI Memory as before.
 - Decided by Code: sign-out removes a browser copy only when the server is the master and that browser's import is verified (profile and intelligence too).
+
+## SQLite stage 7, first part (owner brief 2026-12-18; branch `feature/sqlite-stage7`, not deployed)
+
+- **Scope:** only `job_state` and `ai_ledger`, the stores recorded as master on the real data (SQLite plan section 16). The other stores keep their JSON paths until they are recorded as cut over.
+- **Decided by Code:** a JSON file that was never cut over is refused, never read; a fresh instance uses the database without a flag; `storage.json` still accepts `json` (rollback and the previous image need it); the deploy step is one command that is safe in any flag state; `verify_sqlite.py --database-only` added.
+- **Rollback:** export with `store_cutover.py rollback <store> --confirm`, then the previous image. A flag alone is no longer a rollback for these two stores. Procedure: `docs/plans/sqlite-stage7.md`.
+

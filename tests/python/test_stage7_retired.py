@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from seed_store import seed
-from storage import cutover, job_state_repo, storage_config
+from storage import cutover, job_state_repo, ledger_repo, porting_cli, storage_config, wal_guard
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -72,3 +72,43 @@ def test_no_code_outside_porting_opens_a_retired_file():
                 if any(name in code for name in names) and OPEN.search(code) and "measure_node_busy" not in path.name:  # measure_node_busy seeds a temp folder, then cuts it over
                     offenders.append(f"{path.relative_to(ROOT)}:{number}")
     assert not offenders
+
+
+LEDGER = [{"type": "call", "id": "c1", "ts": "2026-12-01T00:00:00Z", "decision": "allowed", "cost": 0.5}]
+
+
+def test_the_ledger_goes_back_to_its_file_and_in_again(tmp_path):
+    seed(tmp_path, "ledger", {"lines": LEDGER})
+    storage_config.set_backend(tmp_path, "ai_ledger", "sqlite")
+    assert cutover.rollback_check(tmp_path, "ai_ledger")["verified"]["ok"]
+    cutover.rollback(tmp_path, "ai_ledger")
+    file = tmp_path / storage_config.RETIRED["ai_ledger"]
+    assert [json.loads(line) for line in file.read_text().splitlines()] == LEDGER
+    cutover.cutover(tmp_path, "ai_ledger")
+    assert [json.loads(line) for line in ledger_repo.lines(tmp_path)] == LEDGER
+
+
+@pytest.mark.parametrize("flags", [{}, {"job_state": "json"}, {"job_state": "sqlite", "ai_ledger": "json"}, {"job_state": "sqlite", "ai_ledger": "sqlite"}],
+                         ids=["no flags", "one on json", "mixed", "all on sqlite"])
+def test_the_deploy_step_brings_every_retired_store_to_sqlite_whatever_its_state(tmp_path, monkeypatch, flags):
+    monkeypatch.setattr(wal_guard, "check", lambda *a, **k: None)
+    for name, value in flags.items():
+        if value == "sqlite":
+            seed(tmp_path, SOURCES[name], STATE if name == "job_state" else {"lines": LEDGER})
+        else:
+            file = tmp_path / storage_config.RETIRED[name]
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(json.dumps(STATE) if name == "job_state" else "".join(json.dumps(r) + "\n" for r in LEDGER))
+        storage_config.set_backend(tmp_path, name, value)
+    cutover.cutover_retired(tmp_path)
+    assert {storage_config.backend(tmp_path, name) for name in storage_config.RETIRED} == {"sqlite"}
+    assert job_state_repo.load(tmp_path)["jobs"] == (STATE["jobs"] if "job_state" in flags else {})
+    assert len(ledger_repo.lines(tmp_path)) == (1 if "ai_ledger" in flags else 0)
+
+
+def test_the_database_is_checked_without_any_json_file(tmp_path):
+    seed(tmp_path, "job_state", STATE)
+    storage_config.set_backend(tmp_path, "job_state", "sqlite")
+    report = porting_cli.verify_database(tmp_path)
+    assert report["ok"] and report["stores_checked"] == ["job_state"]
+    assert not list((tmp_path / "db").glob(".verify-*"))
