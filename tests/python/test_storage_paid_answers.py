@@ -59,7 +59,7 @@ def test_cutover_imports_exactly_and_rollback_gives_back_a_verified_file(tmp_pat
 def test_a_journal_left_by_a_stopped_run_refuses_the_cutover(tmp_path, monkeypatch):
     data = _data(tmp_path, monkeypatch)
     path = _file(data, "jobops-fit.json", {"a": {"score": 1}})
-    paid_journal.append(paid_journal.path_for(path), {"key": "b", "entry": {"score": 2}})
+    paid_journal.path_for(path).write_text(json.dumps({"key": "b", "entry": {"score": 2}}) + "\n")  # left by a run of an older image
     with pytest.raises(cutover.CutoverRefused, match="journal"):
         cutover.cutover(data, "paid_jobops")
     assert sc.backend(data, "paid_jobops") == "json"
@@ -120,16 +120,11 @@ CHILD = textwrap.dedent('''
     if point == "reply":
         os._exit(137)                                  # killed with the answer only in memory
     if point == "mid":
-        if os.environ["MODE"] == "sqlite":
-            from storage import storage_config as sc
-            from storage.tx import tx
-            conn = sc.open_store_db(store.parent.parent)
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute("INSERT INTO paid_answers (feature, answer_key, answer_json, created_at, row_version) VALUES ('jobops_fit', ?, ?, 'x', 1)", (key, json.dumps(entry)))
-            os._exit(137)                              # killed inside the write transaction, before COMMIT
-        journal = paid_journal.path_for(store)
-        journal.write_bytes(json.dumps({"key": key, "entry": entry}).encode()[:20])   # killed in the middle of the append
-        os._exit(137)
+        from storage import storage_config as sc
+        conn = sc.open_store_db(store.parent.parent)
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("INSERT INTO paid_answers (feature, answer_key, answer_json, created_at, row_version) VALUES ('jobops_fit', ?, ?, 'x', 1)", (key, json.dumps(entry)))
+        os._exit(137)                                  # killed inside the write transaction, before COMMIT
     paid_journal.append(paid_journal.path_for(store), {"key": key, "entry": entry})   # committed / fsynced
     if point == "answered":
         os._exit(137)                                  # killed after the answer is safe, before the ledger result
@@ -137,31 +132,29 @@ CHILD = textwrap.dedent('''
 ''')
 
 
-def _run(tmp_path, data, mode, point):
-    env = {**os.environ, "HOLOJOB_DATA_DIR": str(data), "HOLOJOB_AI_DIR": str(data / "ai"), "HOLOJOB_AI_PRICING": str(data / "pricing.json"), "MODE": mode,
+def _run(tmp_path, data, point):
+    env = {**os.environ, "HOLOJOB_DATA_DIR": str(data), "HOLOJOB_AI_DIR": str(data / "ai"), "HOLOJOB_AI_PRICING": str(data / "pricing.json"),
            "HOLOJOB_PIPELINE_LOCK": str(data / "jobs" / ".pipeline.lock"), "PYTHONDONTWRITEBYTECODE": "1"}
     script = tmp_path / "child.py"
     script.write_text(CHILD)
     return subprocess.run([sys.executable, str(script), str(ROOT), point], env=env, capture_output=True, text=True, timeout=60)
 
 
-@pytest.mark.parametrize("mode", ["journal", "sqlite"])
 @pytest.mark.parametrize("point, paid, answer_kept", [("reply", 2, True), ("mid", 2, True), ("answered", 1, True), ("finished", 1, True)])
-def test_a_process_killed_at_every_point_of_the_paid_call(tmp_path, monkeypatch, mode, point, paid, answer_kept):
-    """Same outcome for the journal and the database. A reply that never became durable has to be paid for again (nothing can prevent that); every answer that was
+def test_a_process_killed_at_every_point_of_the_paid_call(tmp_path, monkeypatch, point, paid, answer_kept):
+    """A reply that never became durable has to be paid for again (nothing can prevent that); every answer that was
     committed is found by the retry (no second payment); the reservation is one ledger row per call, settled once or counted at its estimate, never twice."""
     data = _data(tmp_path, monkeypatch)
     (data / "ai").mkdir()
     (data / "ai" / "settings.json").write_text(json.dumps({"dailyLimit": 1000, "monthlyLimit": 10000}))
     (data / "pricing.json").write_text(json.dumps({"currency": "USD", "entries": [{"provider": "openai", "model": "*", "class": "paid", "inputPerMTok": 1.0, "outputPerMTok": 1.0, "source": "t", "checkedAt": "2026-10-29"}]}))
     store = _file(data, "jobops-fit.json", {"older": {"score": 1}})
-    if mode == "sqlite":
-        cutover.cutover(data, "paid_jobops")
-    first = _run(tmp_path, data, mode, point)
+    cutover.cutover(data, "paid_jobops")
+    first = _run(tmp_path, data, point)
     assert first.returncode in (0, 137), first.stderr
-    second = _run(tmp_path, data, mode, "finished")  # the retry after the restart
+    second = _run(tmp_path, data, "finished")  # the retry after the restart
     assert second.returncode == 0, second.stderr
-    entries = paid_journal.overlay(store, json.loads(store.read_text())["entries"] if mode == "journal" else {})
+    entries = paid_journal.overlay(store, {})
     assert entries["answer-key"]["score"] == 77 and entries["older"] == {"score": 1}, "the paid answer and the earlier ones are readable after the restart"
     rows = [json.loads(line) for line in ledger_repo.lines(data)]
     allowed = [r for r in rows if r.get("type") == "call" and r.get("decision") == "allowed"]
@@ -170,7 +163,7 @@ def test_a_process_killed_at_every_point_of_the_paid_call(tmp_path, monkeypatch,
     assert len(allowed) == paid and len(hits) == 2 - paid, "no double payment of a committed answer"
     assert len({r["id"] for r in allowed}) == len(allowed) and len({r["id"] for r in results}) == len(results), "no duplicate ledger row"
     assert {r["id"] for r in results} <= {r["id"] for r in allowed}, "a result belongs to a reservation"
-    if mode == "sqlite" and point == "mid":
+    if point == "mid":
         conn = connect(sc.database_path(data), read_only=True)
         assert conn.execute("SELECT COUNT(*) FROM paid_answers WHERE answer_key = 'answer-key'").fetchone()[0] == 1, "the killed transaction left no half row; the retry wrote one"
         conn.close()

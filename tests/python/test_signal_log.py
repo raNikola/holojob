@@ -8,6 +8,7 @@ import stat
 from pathlib import Path
 
 import signal_log
+from seed_store import cut_over
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("report_user_signals", ROOT / "scripts" / "report_user_signals.py")
@@ -28,6 +29,7 @@ def seed(root: Path):
         "k1": {"jobId": "adA", "score": 71, "at": "2026-11-30T10:00:00+00:00"},
         "k2": {"jobId": "adA", "score": 83, "at": "2026-12-01T10:00:00+00:00"},
     }}), encoding="utf-8")
+    cut_over(root / "data", "paid_jobops")
 
 
 def test_an_event_is_filled_from_the_servers_own_stores_and_the_file_is_private(tmp_path):

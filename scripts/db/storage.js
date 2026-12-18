@@ -65,7 +65,7 @@ export const NODE_BUSY_TIMEOUT_MS = 100
 const open = new Map()
 
 // Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. Twin of python/storage/storage_config.py RETIRED.
-export const RETIRED = { job_state: 'jobs/job-state.json', ai_ledger: 'ai/usage-ledger.jsonl', application_settings: 'applications/settings.json', applications: 'applications/applications.json', paid_fit3: 'cache/fit3.json' }
+export const RETIRED = { job_state: 'jobs/job-state.json', ai_ledger: 'ai/usage-ledger.jsonl', application_settings: 'applications/settings.json', applications: 'applications/applications.json', paid_fit3: 'cache/fit3.json', paid_jobops: 'cache/jobops-fit.json' }
 
 /** The flag says sqlite, or the store is retired and has no JSON file to move (a fresh instance). */
 export const isMasterStore = (dataDir, store) => storageBackend(dataDir, store) === 'sqlite' || (store in RETIRED && !fs.existsSync(path.join(dataDir, RETIRED[store])))

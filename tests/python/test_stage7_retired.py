@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 STATE = {"version": 1, "updatedAt": "2026-12-01T00:00:00Z", "jobs": {"url:https://x/1": {"jobId": "j1", "status": "saved", "statusAt": None, "keep": True}}}
 DOCS = {}  # flag name -> a small document of that store
 DOCS["paid_fit3"] = {"entries": {}}
-SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3"}  # flag name -> porting name of every retired store
+DOCS["paid_jobops"] = {"entries": {}}
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops"}  # flag name -> porting name of every retired store
 
 
 @pytest.fixture(autouse=True)
