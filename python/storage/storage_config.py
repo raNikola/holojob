@@ -72,7 +72,7 @@ def set_backend(data_dir: Path, store: str, value: str) -> None:
 
 
 # Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. The file named here is only what `porting` reads and writes.
-RETIRED = {"job_state": "jobs/job-state.json", "ai_ledger": "ai/usage-ledger.jsonl"}
+RETIRED = {"job_state": "jobs/job-state.json", "ai_ledger": "ai/usage-ledger.jsonl", "application_settings": "applications/settings.json"}
 
 
 def is_master(data_dir: Path, store: str) -> bool:
@@ -87,11 +87,36 @@ def unwritten(data_dir: Path, store: str) -> bool:
     return backend(data_dir, store) != "sqlite" and is_master(data_dir, store) and not database_path(data_dir).exists()
 
 
+def not_cut_over(store: str) -> str:
+    return f"{store} is still in its JSON file ({RETIRED[store]}): stop the server and run scripts/store_cutover.py cutover {store} --confirm"
+
+
+def holds(data_dir: Path, store: str) -> bool:
+    """Is the database this store's home? A retired store has no other home, so this is True or a refusal (never "false": that would mean reading the frozen file)."""
+    if store not in RETIRED:
+        return backend(data_dir, store) == "sqlite"
+    if not is_master(data_dir, store):
+        raise StorageNotReady(not_cut_over(store))
+    return True
+
+
+def open_db(data_dir: Path, store: str):
+    return open_master_db(data_dir, store) if store in RETIRED else open_store_db(data_dir)
+
+
+def open_read_db(data_dir: Path, store: str):
+    """For a read: a fresh instance that has written nothing answers from an empty in-memory database, so a read creates no file."""
+    if store in RETIRED and unwritten(data_dir, store):
+        from .connect import connect
+        return connect(":memory:")
+    return open_db(data_dir, store)
+
+
 def open_master_db(data_dir: Path, store: str):
     """The database for a retired store. A JSON file that was never cut over is refused (never read, never ignored); a fresh instance gets its database here."""
     data_dir = Path(data_dir)
     if not is_master(data_dir, store):
-        raise StorageNotReady(f"{store} is still in its JSON file ({RETIRED[store]}): stop the server and run scripts/store_cutover.py cutover {store} --confirm")
+        raise StorageNotReady(not_cut_over(store))
     if backend(data_dir, store) != "sqlite" and not database_path(data_dir).exists():
         from .connect import connect
         connect(database_path(data_dir)).close()

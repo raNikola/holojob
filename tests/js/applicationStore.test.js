@@ -13,6 +13,8 @@ import { daysBetween, daysInCurrentStage, daysInStage, foldApplication, isActive
 import { boardColumn, defaultSettings, labelFor, mergeBackupSettings } from '../../src/modules/applications/stageRegistry.js'
 import { describeEvent } from '../../src/modules/applications/trackerController.js'
 import { writeVerdict } from './helpers/documentVerdict.js'
+import { cutOver } from './db/cutOver.js'
+import { readApplicationSettingsDocument } from '../../scripts/master-store.js'
 
 const require = createRequire(import.meta.url)
 const AdmZip = require('adm-zip')
@@ -687,9 +689,17 @@ describe('backup', () => {
 // --- stage registry (6f) -----------------------------------------------------------------------
 
 const settingsFile = () => path.join(root, 'data/applications/settings.json')
-const settingsBytes = () => (fs.existsSync(settingsFile()) ? fs.readFileSync(settingsFile()) : null)
+// the settings live in the database; writeSettings imports a file the way the owner's cutover does
+const settingsDoc = () => readApplicationSettingsDocument(root)
+const settingsBytes = () => (settingsDoc() === null ? null : Buffer.from(JSON.stringify(settingsDoc())))
+function writeSettings(content) {
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
+  fs.writeFileSync(settingsFile(), content)
+  cutOver(root)
+}
+const mergeSettings = async (data) => ({ applications: await store.mergeFromBackup(root, [{ name: 'data/applications/settings.json', data: Buffer.from(data) }], { now }) })
 const stageOp = (body) => call('POST', '/api/applications/settings/stages', body)
-const getSettingsSync = () => JSON.parse(fs.readFileSync(settingsFile(), 'utf-8'))
+const getSettingsSync = () => settingsDoc()
 const getSettings = async () => (await call('GET', '/api/applications/settings')).json
 const move = (id, body) => call('POST', `/api/applications/${id}/move`, body)
 const foldedOf = async (id) => foldApplication((await getStore()).applications[id])
@@ -915,7 +925,7 @@ describe('stage registry', () => {
   it('unfiled catches an open application whose stage the registry lacks', async () => {
     const id = (await create()).json.application.id
     await move(id, { toStage: 'onsite' })
-    fs.writeFileSync(settingsFile(), JSON.stringify({
+    writeSettings(JSON.stringify({
       version: 1, updatedAt: null, trackingEnabled: true, followUpReminders: true, changes: [],
       stages: { work: [{ key: 'screen', label: 'Screen', retired: false, interview: false }, { key: 'offer', label: 'Offer', retired: false, interview: false }] },
     }))
@@ -928,10 +938,9 @@ describe('stage registry', () => {
 
   it('invalid settings are never overwritten', async () => {
     const id = (await create()).json.application.id
-    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
     const storeBefore = storeBytes()
-    for (const content of ['{broken', JSON.stringify({ version: 1 }), JSON.stringify({ version: 2 }), '[]']) {
-      fs.writeFileSync(settingsFile(), content)
+    for (const content of [JSON.stringify({ version: 1 }), JSON.stringify({ version: 2 })]) {
+      writeSettings(content)
       for (const res of [
         await create({ jobId: OTHER_BOARD_JOB.jobId }),
         await addEvent(id, { type: 'note_added', data: { text: 'x' } }),
@@ -940,7 +949,7 @@ describe('stage registry', () => {
         await call('POST', '/api/applications/settings', { trackingEnabled: false }),
         await call('GET', '/api/applications/settings'),
       ]) expect(res.status).toBe(500)
-      expect(fs.readFileSync(settingsFile(), 'utf-8')).toBe(content)
+      expect(settingsDoc()).toEqual(JSON.parse(content))
     }
     expect(storeBytes()).toEqual(storeBefore)
     expect((await call('GET', '/api/applications')).status).toBe(200)
@@ -949,9 +958,8 @@ describe('stage registry', () => {
   it('rejects a duplicate stage key, a reserved key and a bad flag in the file', async () => {
     const mk = (work) => JSON.stringify({ version: 1, trackingEnabled: true, followUpReminders: true, stages: { work } })
     const stage = (key, extra = {}) => ({ key, label: key, retired: false, interview: false, ...extra })
-    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
     for (const work of [[stage('a'), stage('a')], [stage('applied')], [stage('A')], [stage('a', { retired: 'no' })], [stage('a', { label: ' ' })]]) {
-      fs.writeFileSync(settingsFile(), mk(work))
+      writeSettings(mk(work))
       expect((await call('GET', '/api/applications/settings')).status).toBe(500)
     }
   })
@@ -962,7 +970,7 @@ describe('stage registry', () => {
 function dataTree(dir = path.join(root, 'data'), out = {}) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) dataTree(full, out)
+    if (entry.isDirectory()) { if (path.relative(root, full) !== 'data/db') dataTree(full, out) }
     else out[path.relative(root, full)] = sha(fs.readFileSync(full))
   }
   return out
@@ -991,14 +999,12 @@ describe('tracking switch', () => {
     expect((await call('GET', '/api/applications')).status).toBe(200)
     expect((await call('GET', '/api/applications/settings')).status).toBe(200)
     expect((await call('GET', `/api/applications/${id}/files/Acme_Resume.pdf`)).status).toBe(200)
-    expect(dataTree()).toEqual({ ...treeBefore, 'data/applications/settings.json': dataTree()['data/applications/settings.json'] })
+    expect(dataTree()).toEqual(treeBefore) // the settings row is the only thing that moved
 
     const on = await call('POST', '/api/applications/settings', { trackingEnabled: true })
     expect(on.status).toBe(200)
     const tree = dataTree()
-    for (const [name, hash] of Object.entries(treeBefore)) {
-      if (name !== 'data/applications/settings.json') expect(tree[name]).toBe(hash)
-    }
+    for (const [name, hash] of Object.entries(treeBefore)) expect(tree[name]).toBe(hash)
     const settingsAfter = JSON.parse(settingsBytes())
     const strip = ({ updatedAt, changes, ...rest }) => rest
     expect(strip(settingsAfter)).toEqual(strip(settingsBefore))
@@ -1027,7 +1033,7 @@ describe('tracking switch', () => {
     expect(names).toContain('data/applications/settings.json')
     const result = await importBackupZip(root, zip, { now })
     expect(result.applications.unchanged).toEqual([app.id])
-    expect(result.applications.settings).toBe('unchanged')
+    expect(result.refused).toContain('data/applications/settings.json (this store is in the database: restore a database snapshot)')
     expect((await getSettings()).settings.trackingEnabled).toBe(false)
   })
 
@@ -1623,11 +1629,11 @@ describe('backup of the stage settings', () => {
   })
   const stage = (key, label, extra = {}) => ({ key, label, retired: false, interview: false, ...extra })
 
-  it('without a current file the backup file is written byte for byte', async () => {
+  it('without current settings the backup document is written as it is', async () => {
     const data = backupSettings([stage('a', 'A'), stage('b', 'B', { retired: true })])
-    const result = await importBackupZip(root, zipOf({ 'data/applications/settings.json': data }), { now })
+    const result = await mergeSettings(data)
     expect(result.applications.settings).toBe('written')
-    expect(fs.readFileSync(settingsFile(), 'utf-8')).toBe(data)
+    expect(settingsDoc()).toEqual(JSON.parse(data))
     expect(result.applications.ignored).toEqual([])
   })
 
@@ -1640,7 +1646,7 @@ describe('backup of the stage settings', () => {
       stage('panel', 'Panel', { retired: true }),
     ], { followUpReminders: true, trackingEnabled: false })
     clock = new Date('2026-11-04T12:00:00.000Z')
-    const result = await importBackupZip(root, zipOf({ 'data/applications/settings.json': data }), { now })
+    const result = await mergeSettings(data)
     expect(result.applications.settings).toBe('merged')
     expect(result.applications.backupPath).toBe('data/backups/applications-20261104-120000')
     expect(fs.readFileSync(path.join(root, result.applications.backupPath, 'settings.json'))).toEqual(
@@ -1657,14 +1663,14 @@ describe('backup of the stage settings', () => {
 
     // a second restore of the same file adds nothing
     const bytes = settingsBytes()
-    expect((await importBackupZip(root, zipOf({ 'data/applications/settings.json': data }), { now })).applications.settings).toBe('unchanged')
+    expect((await mergeSettings(data)).applications.settings).toBe('unchanged')
     expect(settingsBytes()).toEqual(bytes)
   })
 
   it('an open application on a key the board lacks shows under Unfiled after a restore', async () => {
     const id = (await create()).json.application.id
     await move(id, { toStage: 'onsite' })
-    fs.writeFileSync(settingsFile(), backupSettings([stage('screen', 'Screen'), stage('offer', 'Offer')]))
+    writeSettings(backupSettings([stage('screen', 'Screen'), stage('offer', 'Offer')]))
     const { settings } = await getSettings()
     expect(boardColumn(await foldedOf(id), settings)).toBe('unfiled')
   })
@@ -1673,22 +1679,19 @@ describe('backup of the stage settings', () => {
     await stageOp({ op: 'add', label: 'Extra' })
     const before = settingsBytes()
     for (const data of ['{broken', JSON.stringify({ version: 1 }), backupSettings([stage('applied', 'Applied')])]) {
-      const result = await importBackupZip(root, zipOf({ 'data/applications/settings.json': data }), { now })
+      const result = await mergeSettings(data)
       expect(result.applications.settings).toBe('kept')
       expect(result.applications.conflicts.map((c) => c.appId)).toEqual([null])
       expect(settingsBytes()).toEqual(before)
     }
   })
 
-  it('a current file that is unreadable is left alone, and the applications still merge', async () => {
-    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
-    fs.writeFileSync(settingsFile(), '{broken')
-    const app = (await (async () => { fs.rmSync(settingsFile()); return create() })()).json.application
-    fs.writeFileSync(settingsFile(), '{broken')
-    const zip = zipOf({ 'data/applications/settings.json': backupSettings([stage('a', 'A')]) })
-    const result = await importBackupZip(root, zip, { now })
+  it('current settings that are invalid are left alone, and the applications still merge', async () => {
+    const app = (await create()).json.application
+    writeSettings(JSON.stringify({ version: 1 }))
+    const result = await mergeSettings(backupSettings([stage('a', 'A')]))
     expect(result.applications.settings).toBe('kept')
-    expect(fs.readFileSync(settingsFile(), 'utf-8')).toBe('{broken')
+    expect(settingsDoc()).toEqual({ version: 1 })
     expect(store.loadStore(root).applications[app.id]).toEqual(app)
   })
 
@@ -1767,14 +1770,13 @@ describe('delete a removed column', () => {
     const id = (await create()).json.application.id
     await move(id, { toStage: key })
     // put the application back under a retired stage the way a backup merge can: settings edited on disk
-    const file = settingsFile()
-    const raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    const raw = settingsDoc()
     raw.stages.work.find((s) => s.key === key).retired = true
-    fs.writeFileSync(file, JSON.stringify(raw))
+    writeSettings(JSON.stringify(raw))
     const refused = await stageOp({ op: 'delete', key })
     expect(refused.status).toBe(409)
     expect(refused.json.error).toBe('Move the cards to another active column first.')
-    expect(JSON.parse(fs.readFileSync(file, 'utf-8')).stages.deleted).toBeUndefined()
+    expect(settingsDoc().stages.deleted).toBeUndefined()
     // a closed application on it does not block
     await addEvent(id, { type: 'outcome_set', data: { outcome: 'withdrawn' } })
     const ok = await stageOp({ op: 'delete', key })

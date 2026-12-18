@@ -12,7 +12,7 @@ from storage import cutover, job_state_repo, ledger_repo, porting_cli, storage_c
 ROOT = Path(__file__).resolve().parents[2]
 
 STATE = {"version": 1, "updatedAt": "2026-12-01T00:00:00Z", "jobs": {"url:https://x/1": {"jobId": "j1", "status": "saved", "statusAt": None, "keep": True}}}
-SOURCES = {"job_state": "job_state", "ai_ledger": "ledger"}  # flag name -> porting name of every retired store
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings"}  # flag name -> porting name of every retired store
 
 
 @pytest.fixture(autouse=True)
@@ -60,8 +60,16 @@ def test_a_cutover_never_empties_a_database_that_has_no_file_to_import(tmp_path)
 OPEN = re.compile(r"read_text|write_text|read_bytes|write_bytes|readFileSync|writeFileSync|\bopen\(|load_json\(|_read\(|\bread\(")
 
 
+def _names(rel: str) -> re.Pattern:
+    """The file as code spells it: by name, or for a name other folders also use (`settings.json`), only beside its own folder."""
+    folder, name = rel.split("/")
+    if name != "settings.json":
+        return re.compile(re.escape(name))
+    return re.compile(rf"{folder}[^\n]*{re.escape(name)}")
+
+
 def test_no_code_outside_porting_opens_a_retired_file():
-    names = [Path(rel).name for rel in storage_config.RETIRED.values()]
+    patterns = [_names(rel) for rel in storage_config.RETIRED.values()]
     offenders = []
     for base in ("python", "scripts", "src"):
         for path in (ROOT / base).rglob("*"):
@@ -69,7 +77,7 @@ def test_no_code_outside_porting_opens_a_retired_file():
                 continue
             for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                 code = line.split("#")[0].split("//")[0]
-                if any(name in code for name in names) and OPEN.search(code) and "measure_node_busy" not in path.name:  # measure_node_busy seeds a temp folder, then cuts it over
+                if any(p.search(code) for p in patterns) and OPEN.search(code) and "measure_node_busy" not in path.name:  # measure_node_busy seeds a temp folder, then cuts it over
                     offenders.append(f"{path.relative_to(ROOT)}:{number}")
     assert not offenders
 
@@ -94,11 +102,11 @@ def test_the_deploy_step_brings_every_retired_store_to_sqlite_whatever_its_state
     monkeypatch.setattr(wal_guard, "check", lambda *a, **k: None)
     for name, value in flags.items():
         if value == "sqlite":
-            seed(tmp_path, SOURCES[name], STATE if name == "job_state" else {"lines": LEDGER})
+            seed(tmp_path, SOURCES[name], {"job_state": STATE, "ai_ledger": {"lines": LEDGER}}.get(name, {"version": 1}))
         else:
             file = tmp_path / storage_config.RETIRED[name]
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(json.dumps(STATE) if name == "job_state" else "".join(json.dumps(r) + "\n" for r in LEDGER))
+            file.write_text("".join(json.dumps(r) + "\n" for r in LEDGER) if name == "ai_ledger" else json.dumps(STATE if name == "job_state" else {"version": 1}))
         storage_config.set_backend(tmp_path, name, value)
     cutover.cutover_retired(tmp_path)
     assert {storage_config.backend(tmp_path, name) for name in storage_config.RETIRED} == {"sqlite"}

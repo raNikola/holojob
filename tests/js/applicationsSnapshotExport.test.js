@@ -4,14 +4,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { exportApplicationsSnapshot } from '../../scripts/export-applications-snapshot.js'
+import { cutOver } from './db/cutOver.js'
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'appsnap-'))
   const dir = path.join(root, 'data/applications')
   fs.mkdirSync(path.join(dir, 'files/app-0123456789abcdef'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'applications.json'), '{"version":1,"applications":{}}\n')
-  fs.writeFileSync(path.join(dir, 'settings.json'), '{}\n')
+  fs.writeFileSync(path.join(dir, 'settings.json'), '{"version":1}\n')
   fs.writeFileSync(path.join(dir, 'files/app-0123456789abcdef/cv.pdf'), 'bytes')
+  cutOver(root)
   return root
 }
 const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')

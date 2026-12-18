@@ -21,8 +21,8 @@ FLAG_STORE = {"job_history": "history", "filtered_ads": "filtered", "scored_jobs
 
 
 def is_master(data_dir: Path, flag: str) -> bool:
-    """True when this store's flag is `sqlite`. A bad storage.json raises StorageConfigError (never "false": that would read the frozen file)."""
-    return storage_config.backend(Path(data_dir), flag) == "sqlite"
+    """True when the database is this store's home (`storage_config.holds`): a bad storage.json or a retired store still in its file raises."""
+    return storage_config.holds(Path(data_dir), flag)
 
 
 def revision_key(flag: str) -> str:
@@ -44,7 +44,7 @@ def revision(conn, flag: str) -> int:
 
 def read(data_dir: Path, flag: str, *, slim: bool = False) -> dict:
     store = porting.BY_NAME[FLAG_STORE[flag]]
-    conn = storage_config.open_store_db(Path(data_dir))
+    conn = storage_config.open_read_db(Path(data_dir), flag)
     try:
         with tx(conn, "read"):
             return store.compose_slim(conn) if slim and hasattr(store, "compose_slim") else store.compose(conn)
@@ -55,7 +55,7 @@ def read(data_dir: Path, flag: str, *, slim: bool = False) -> dict:
 def write(data_dir: Path, flag: str, doc: dict) -> bool:
     """Replace the store with `doc`. False (and nothing written, no revision change) when the database already holds exactly this document."""
     store = porting.BY_NAME[FLAG_STORE[flag]]
-    conn = storage_config.open_store_db(Path(data_dir))
+    conn = storage_config.open_db(Path(data_dir), flag)
     try:
         with tx(conn, "write"):
             if store.compose(conn) == doc:
@@ -88,14 +88,14 @@ def ledger_dir(path) -> Path | None:
     if p.name != LEDGER_NAME or p.parent.name != "jobs":
         return None
     data_dir = p.parent.parent
-    if not storage_config.config_path(data_dir).exists():
+    if "job_history" not in storage_config.RETIRED and not storage_config.config_path(data_dir).exists():
         return None
     return data_dir if is_master(data_dir, "job_history") else None
 
 
 def ledger_state(data_dir: Path) -> tuple[bool, int | None]:
     """(the ledger exists in the database, its generation). One read transaction. A ledger with no rows and no meta does not exist."""
-    conn = storage_config.open_store_db(Path(data_dir))
+    conn = storage_config.open_read_db(Path(data_dir), "job_history")
     try:
         with tx(conn, "read"):
             rows = conn.execute("SELECT EXISTS (SELECT 1 FROM job_history) OR EXISTS (SELECT 1 FROM history_meta)").fetchone()[0]
@@ -111,7 +111,7 @@ def ledger_sha(path) -> str:
     import hashlib  # noqa: PLC0415
     data_dir = ledger_dir(path)
     if data_dir is not None:
-        conn = storage_config.open_store_db(data_dir)
+        conn = storage_config.open_read_db(data_dir, "job_history")
         try:
             return f"db:{revision(conn, 'job_history')}"
         finally:
@@ -148,7 +148,7 @@ def jobs_dir(path, flag: str) -> Path | None:
     if p.name != JOBS_FILES[flag] or p.parent.name != "jobs":
         return None
     data_dir = p.parent.parent
-    if not storage_config.config_path(data_dir).exists():
+    if flag not in storage_config.RETIRED and not storage_config.config_path(data_dir).exists():
         return None
     return data_dir if is_master(data_dir, flag) else None
 
@@ -157,7 +157,7 @@ def jobs_exist(data_dir: Path, flag: str) -> bool:
     """The store holds a document in the database (rows or document parts). A store with neither is as good as an absent file."""
     table = {"scored_jobs": "jobs", "manual_jobs": "manual_jobs"}[flag]
     doc_store = FLAG_STORE[flag]
-    conn = storage_config.open_store_db(Path(data_dir))
+    conn = storage_config.open_read_db(Path(data_dir), flag)
     try:
         with tx(conn, "read"):
             return bool(conn.execute(f"SELECT EXISTS (SELECT 1 FROM {table}) OR EXISTS (SELECT 1 FROM store_docs WHERE store = ?)", (doc_store,)).fetchone()[0])
@@ -194,7 +194,7 @@ def jobs_stamp(path, flag: str) -> str:
     """What stands for the store's bytes in a check that it did not change between two steps: `db:<revision>` when master, else the file's mtime and size."""
     data_dir = jobs_dir(path, flag)
     if data_dir is not None:
-        conn = storage_config.open_store_db(data_dir)
+        conn = storage_config.open_read_db(data_dir, flag)
         try:
             return f"db:{revision(conn, flag)}"
         finally:
@@ -219,7 +219,7 @@ def answers_flag(path) -> str | None:
     flag = ANSWER_FILES.get(p.name)
     if flag is None or p.parent.name != "cache":
         return None
-    if not storage_config.config_path(p.parent.parent).exists():
+    if flag not in storage_config.RETIRED and not storage_config.config_path(p.parent.parent).exists():
         return None
     return flag if is_master(p.parent.parent, flag) else None
 
@@ -232,7 +232,7 @@ def answers_read(path, flag: str) -> dict:
 def answers_put(path, flag: str, entries: dict, *, replace: bool = True, extras: dict | None = None) -> int:
     """Commit `entries` (and `extras`, the cache's other top-level keys) in one transaction. With `replace` false an existing key keeps its answer. Returns how many rows changed."""
     store = porting.BY_NAME[FLAG_STORE[flag]]
-    conn = storage_config.open_store_db(Path(path).parent.parent)
+    conn = storage_config.open_db(Path(path).parent.parent, flag)
     changed = 0
     try:
         with tx(conn, "write"):
@@ -260,7 +260,7 @@ def answers_put(path, flag: str, entries: dict, *, replace: bool = True, extras:
 
 
 def answers_exist(path, flag: str) -> bool:
-    conn = storage_config.open_store_db(Path(path).parent.parent)
+    conn = storage_config.open_read_db(Path(path).parent.parent, flag)
     try:
         with tx(conn, "read"):
             return bool(conn.execute("SELECT EXISTS (SELECT 1 FROM paid_answers WHERE feature = ?)", (porting.BY_NAME[FLAG_STORE[flag]].feature,)).fetchone()[0])

@@ -3,29 +3,29 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { isMasterStore, openStoreDb } from './db/storage.js'
+import { holdsStore, openDb, openReadDb, RETIRED } from './db/storage.js'
 import { tx } from './db/tx.js'
 
 export { BusyError } from './db/driver.js' // re-exported: a store module outside scripts/db never imports the driver itself
 
 const dataDirOf = (root) => path.join(root, 'data')
 
-/** True when the store's flag is `sqlite`. A bad storage.json throws (never "false": that would read the frozen file). */
-export const isMasterAt = (dataDir, flag) => isMasterStore(dataDir, flag)
+/** True when the database is the store's home (`holdsStore`): a bad storage.json or a retired store still in its file throws. */
+export const isMasterAt = (dataDir, flag) => holdsStore(dataDir, flag)
 export const isMaster = (root, flag) => isMasterAt(dataDirOf(root), flag)
 
 /** The data folder when `file` is the canonical `<data>/jobs/job_history.json` of a folder whose history is master in the database, else null. */
 export function masterLedgerDir(file) {
   if (path.basename(file) !== 'job_history.json' || path.basename(path.dirname(file)) !== 'jobs') return null
   const dataDir = path.dirname(path.dirname(file))
-  if (!fs.existsSync(path.join(dataDir, 'config', 'storage.json'))) return null
+  if (!('job_history' in RETIRED) && !fs.existsSync(path.join(dataDir, 'config', 'storage.json'))) return null
   return isMasterAt(dataDir, 'job_history') ? dataDir : null
 }
 
 /** '' while the store is a file; `db:<revision>` once it is master. Reads one small row. */
 export function masterStamp(root, flag) {
   if (!isMaster(root, flag)) return ''
-  const row = openStoreDb(dataDirOf(root)).prepare("SELECT value_json FROM store_docs WHERE store = 'master' AND key = ?").get(`${flag}.revision`)
+  const row = openReadDb(dataDirOf(root), flag).prepare("SELECT value_json FROM store_docs WHERE store = 'master' AND key = ?").get(`${flag}.revision`)
   return `db:${row?.value_json ?? '0'}`
 }
 
@@ -35,7 +35,7 @@ const rows = (db, sql, ...args) => db.prepare(sql).all(...args)
 
 /** The job history ledger as the file used to hold it (ad text included), from the database. null when the ledger does not exist there. */
 export function readLedgerDocument(root) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openReadDb(dataDirOf(root), 'job_history')
   const meta = rows(db, 'SELECT key, value_json FROM history_meta ORDER BY rowid')
   const entries = rows(db, 'SELECT job_id, entry_json FROM job_history ORDER BY rowid')
   if (meta.length === 0 && entries.length === 0) return null
@@ -53,7 +53,7 @@ export function readLedgerDocument(root) {
 
 /** One ledger entry's ad (the `job` object, text included), or null. Reads one row. */
 export function readLedgerJob(root, jobId) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openReadDb(dataDirOf(root), 'job_history')
   const row = db.prepare('SELECT entry_json FROM job_history WHERE job_id = ?').get(jobId)
   if (!row) return null
   const job = JSON.parse(row.entry_json).job ?? null
@@ -64,7 +64,7 @@ export function readLedgerJob(root, jobId) {
 
 /** The filtered ads store as the file held it, from the database. null when there is none. */
 export function readFilteredDocument(root) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openReadDb(dataDirOf(root), 'filtered_ads')
   const docs = rows(db, "SELECT key, value_json FROM store_docs WHERE store = 'filtered' ORDER BY rowid")
   const ads = rows(db, 'SELECT job_id, row_json FROM filtered_ads ORDER BY rowid')
   if (docs.length === 0 && ads.length === 0) return null
@@ -77,7 +77,7 @@ export function readFilteredDocument(root) {
 /** The ledger's generation, from the database (the peek of the file's first bytes, for a master ledger). */
 export const ledgerState = (root) => ledgerStateAt(dataDirOf(root))
 export function ledgerStateAt(dataDir) {
-  const db = openStoreDb(dataDir)
+  const db = openReadDb(dataDir, 'job_history')
   const exists = db.prepare('SELECT EXISTS (SELECT 1 FROM job_history) OR EXISTS (SELECT 1 FROM history_meta) AS e').get().e === 1
   const row = db.prepare("SELECT value_json FROM history_meta WHERE key = 'generation'").get()
   const generation = row ? JSON.parse(row.value_json) : null
@@ -95,13 +95,13 @@ const JOBS_FILES = { scored_jobs: 'scored_jobs.json', manual_jobs: 'manual_jobs.
 export function masterJobsDir(file, flag) {
   if (path.basename(file) !== JOBS_FILES[flag] || path.basename(path.dirname(file)) !== 'jobs') return null
   const dataDir = path.dirname(path.dirname(file))
-  if (!fs.existsSync(path.join(dataDir, 'config', 'storage.json'))) return null
+  if (!(flag in RETIRED) && !fs.existsSync(path.join(dataDir, 'config', 'storage.json'))) return null
   return isMasterAt(dataDir, flag) ? dataDir : null
 }
 
 /** The scored list as the file held it (ad text and facts back in the rows), from the database. null when the store holds nothing. */
 export function readScoredDocument(root) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openReadDb(dataDirOf(root), 'scored_jobs')
   const docs = rows(db, "SELECT key, value_json FROM store_docs WHERE store = 'scored' ORDER BY rowid")
   const jobs = rows(db, 'SELECT job_id, row_json FROM jobs ORDER BY rowid')
   if (docs.length === 0 && jobs.length === 0) return null
@@ -120,7 +120,7 @@ export function readScoredDocument(root) {
 
 /** The hand-entered jobs as the file held them, from the database. null when the store holds nothing. */
 export function readManualDocument(root) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openReadDb(dataDirOf(root), 'manual_jobs')
   const docs = rows(db, "SELECT key, value_json FROM store_docs WHERE store = 'manual' ORDER BY rowid")
   const jobs = rows(db, 'SELECT row_json FROM manual_jobs ORDER BY rowid')
   if (docs.length === 0 && jobs.length === 0) return null
@@ -150,7 +150,7 @@ const JOBS_TABLE = { scored_jobs: ['jobs', 'scored'], manual_jobs: ['manual_jobs
 /** Cheap: whether the store holds anything in the database (one indexed probe, never the document). */
 function storeHoldsDocument(dataDir, flag) {
   const [table, docStore] = JOBS_TABLE[flag]
-  const db = openStoreDb(dataDir)
+  const db = openReadDb(dataDir, flag)
   return Boolean(db.prepare(`SELECT EXISTS (SELECT 1 FROM ${table}) OR EXISTS (SELECT 1 FROM store_docs WHERE store = ?) AS held`).get(docStore).held)
 }
 
@@ -167,7 +167,7 @@ export function readJobsMeta(file) {
   for (const flag of Object.keys(JOBS_FILES)) {
     const dataDir = masterJobsDir(file, flag)
     if (dataDir === null) continue
-    const row = openStoreDb(dataDir).prepare('SELECT value_json FROM store_docs WHERE store = ? AND key = ?').get(JOBS_TABLE[flag][1], 'meta')
+    const row = openReadDb(dataDir, flag).prepare('SELECT value_json FROM store_docs WHERE store = ? AND key = ?').get(JOBS_TABLE[flag][1], 'meta')
     return row ? JSON.parse(row.value_json) : undefined
   }
   return JSON.parse(fs.readFileSync(file, 'utf-8')).meta
@@ -190,7 +190,7 @@ const PAID_FEATURE = { paid_fit3: 'fit3', paid_jobops: 'jobops_fit', paid_qualif
 
 /** The cache document as the file held it (`entries` and the other top-level keys), from the database. null when the store holds nothing. */
 export function readPaidDocument(root, flag) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openReadDb(dataDirOf(root), flag)
   const entries = rows(db, 'SELECT answer_key, answer_json FROM paid_answers WHERE feature = ? ORDER BY rowid', PAID_FEATURE[flag])
   const docs = rows(db, 'SELECT key, value_json FROM store_docs WHERE store = ? ORDER BY rowid', flag)
   if (entries.length === 0 && docs.length === 0) return null
@@ -204,7 +204,7 @@ export function readPaidDocument(root, flag) {
 
 /** The tracker store as the file held it, from the database. null when the store holds nothing. */
 export function readApplicationsDocument(root) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openReadDb(dataDirOf(root), 'applications')
   const docs = rows(db, "SELECT key, value_json FROM store_docs WHERE store = 'applications' ORDER BY rowid")
   const apps = rows(db, 'SELECT application_id, record_json FROM applications ORDER BY rowid')
   if (docs.length === 0 && apps.length === 0) return null
@@ -220,7 +220,7 @@ export function readApplicationsDocument(root) {
 }
 
 export function readApplicationSettingsDocument(root) {
-  const found = rows(openStoreDb(dataDirOf(root)), 'SELECT key, value_json FROM application_settings ORDER BY rowid')
+  const found = rows(openReadDb(dataDirOf(root), 'application_settings'), 'SELECT key, value_json FROM application_settings ORDER BY rowid')
   return found.length === 0 ? null : Object.fromEntries(found.map((r) => [r.key, JSON.parse(r.value_json)]))
 }
 
@@ -233,7 +233,7 @@ const jobIdOf = (app) => (typeof app.posting?.jobId === 'string' ? app.posting.j
  * error for the caller, never a wait (the event loop stays free).
  */
 export function writeApplicationsDocument(root, prev, next) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openDb(dataDirOf(root), 'applications')
   tx(db, 'write', () => {
     const put = db.prepare('INSERT INTO store_docs (store, key, value_json) VALUES (?, ?, ?) ON CONFLICT (store, key) DO UPDATE SET value_json = excluded.value_json')
     for (const [key, value] of Object.entries(next)) if (key !== 'applications') put.run('applications', key, JSON.stringify(value))
@@ -258,7 +258,7 @@ export function writeApplicationsDocument(root, prev, next) {
 }
 
 export function writeApplicationSettingsDocument(root, settings) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openDb(dataDirOf(root), 'application_settings')
   tx(db, 'write', () => {
     db.exec('DELETE FROM application_settings')
     const put = db.prepare('INSERT INTO application_settings (key, value_json) VALUES (?, ?)')
@@ -277,4 +277,4 @@ function bumpRevision(db, flag) {
 export const applicationsSha = (root) => crypto.createHash('sha256').update(`db:${masterStamp(root, 'applications').replace(/^db:/, '')}`).digest('hex')
 
 /** Does any application (voided ones too) name this job? One indexed query. */
-export const applicationNamesJob = (root, jobId) => Boolean(openStoreDb(dataDirOf(root)).prepare('SELECT 1 FROM applications WHERE job_id = ? LIMIT 1').get(jobId))
+export const applicationNamesJob = (root, jobId) => Boolean(openReadDb(dataDirOf(root), 'applications').prepare('SELECT 1 FROM applications WHERE job_id = ? LIMIT 1').get(jobId))

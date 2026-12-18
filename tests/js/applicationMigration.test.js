@@ -7,6 +7,7 @@ import path from 'node:path'
 import * as store from '../../scripts/application-store.js'
 import { foldApplication, isActive } from '../../src/modules/applications/foldApplication.js'
 import { INTERVIEW_STAGES } from '../../src/modules/jobs/applicationTracking.js'
+import { cutOver } from './db/cutOver.js'
 
 const NOW = new Date('2026-11-03T10:00:00.000Z')
 const id16 = (n) => crypto.createHash('sha256').update(`job-${n}`).digest('hex').slice(0, 16)
@@ -164,6 +165,7 @@ describe('plan and dry run', () => {
     const settings = store.loadSettings(root)
     settings.stages.work.find((s) => s.key === 'offer').retired = true
     fs.writeFileSync(path.join(root, 'data/applications/settings.json'), JSON.stringify(settings))
+    cutOver(root)
     const res = await preview([{ ...slim(id16('o')), applicationTracking: { applied: true, appliedDate: '2026-10-01', interviewStage: 'Offer' } }])
     expect(res.entries[0].warnings.join()).toContain('target stage "offer" is not on the board')
   })

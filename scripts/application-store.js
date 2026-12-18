@@ -252,15 +252,11 @@ function saveStore(root, prev, next) {
  * guessed from defaults.
  */
 export function loadSettings(root) {
-  const file = storePaths(root).settings
-  const inDb = isMaster(root, 'application_settings')
-  if (inDb ? false : !fs.existsSync(file)) return defaultSettings()
+  isMaster(root, 'application_settings') // refuses a settings.json that was never cut over
   let settings
   try {
-    if (inDb) {
-      settings = readApplicationSettingsDocument(root)
-      if (settings === null) return defaultSettings()
-    } else settings = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    settings = readApplicationSettingsDocument(root)
+    if (settings === null) return defaultSettings()
   } catch (e) {
     throw new StoreError(500, `settings.json is unreadable, refusing to touch it: ${e.message}`)
   }
@@ -273,8 +269,8 @@ export function loadSettings(root) {
 function saveSettings(root, settings) {
   const problem = settingsProblem(settings)
   if (problem) throw new StoreError(500, `refusing to write invalid settings (${problem})`)
-  if (isMaster(root, 'application_settings')) return busyAs503(() => writeApplicationSettingsDocument(root, settings))
-  writeFileAtomic(storePaths(root).settings, `${JSON.stringify(settings, null, 2)}\n`)
+  isMaster(root, 'application_settings')
+  return busyAs503(() => writeApplicationSettingsDocument(root, settings))
 }
 
 /** The settings for a write that creates or appends: refused while tracking is off. */
@@ -1064,7 +1060,6 @@ function wellFormed(id, app) {
  * side are reported and left alone.
  */
 function mergeSettingsFromBackup(root, entry, report, now) {
-  const paths = storePaths(root)
   let backup
   try {
     backup = JSON.parse(Buffer.from(entry.data).toString('utf-8'))
@@ -1077,9 +1072,9 @@ function mergeSettingsFromBackup(root, entry, report, now) {
     report.conflicts.push({ appId: null, reason: `backup settings.json invalid (${problem}); current kept` })
     return 'kept'
   }
-  if (isMaster(root, 'application_settings') ? readApplicationSettingsDocument(root) === null : !fs.existsSync(paths.settings)) {
-    if (isMaster(root, 'application_settings')) saveSettings(root, backup)
-    else writeFileAtomic(paths.settings, entry.data)
+  isMaster(root, 'application_settings')
+  if (readApplicationSettingsDocument(root) === null) {
+    saveSettings(root, backup)
     return 'written'
   }
   let current

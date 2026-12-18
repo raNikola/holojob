@@ -45,9 +45,11 @@ export function exportApplicationsSnapshot(root, { now = () => new Date() } = {}
   for (const rel of files) {
     const dest = path.join(dir, rel)
     fs.mkdirSync(path.dirname(dest), { recursive: true, mode: PRIVATE_DIR_MODE })
-    const master = fromDb[rel] && isMaster(root, fromDb[rel][0]) ? fromDb[rel][1](root) : null
-    if (master) replaceFileAtomic(dest, `${JSON.stringify(master, null, 2)}\n`, { mode: PRIVATE_FILE_MODE })
-    else copyToNewFile(path.join(source, rel), dest, PRIVATE_FILE_MODE)
+    if (fromDb[rel] && isMaster(root, fromDb[rel][0])) { // the database's document or nothing: a frozen file of that name is not the store
+      const master = fromDb[rel][1](root)
+      if (!master) continue
+      replaceFileAtomic(dest, `${JSON.stringify(master, null, 2)}\n`, { mode: PRIVATE_FILE_MODE })
+    } else copyToNewFile(path.join(source, rel), dest, PRIVATE_FILE_MODE)
     const bytes = fs.readFileSync(dest)
     manifest.files[rel] = { sha256: sha256(bytes), bytes: bytes.length }
   }

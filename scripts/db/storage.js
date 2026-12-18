@@ -63,7 +63,7 @@ export const NODE_BUSY_TIMEOUT_MS = 100
 const open = new Map()
 
 // Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. Twin of python/storage/storage_config.py RETIRED.
-export const RETIRED = { job_state: 'jobs/job-state.json', ai_ledger: 'ai/usage-ledger.jsonl' }
+export const RETIRED = { job_state: 'jobs/job-state.json', ai_ledger: 'ai/usage-ledger.jsonl', application_settings: 'applications/settings.json' }
 
 /** The flag says sqlite, or the store is retired and has no JSON file to move (a fresh instance). */
 export const isMasterStore = (dataDir, store) => storageBackend(dataDir, store) === 'sqlite' || (store in RETIRED && !fs.existsSync(path.join(dataDir, RETIRED[store])))
@@ -71,9 +71,27 @@ export const isMasterStore = (dataDir, store) => storageBackend(dataDir, store) 
 /** A fresh instance that has written nothing: a read finds the store empty without creating the database. */
 export const storeUnwritten = (dataDir, store) => storageBackend(dataDir, store) !== 'sqlite' && isMasterStore(dataDir, store) && !fs.existsSync(databasePath(dataDir))
 
+const notCutOver = (store) => `${store} is still in its JSON file (${RETIRED[store]}): stop the server and run scripts/store_cutover.py cutover ${store} --confirm`
+
+/** Is the database this store's home? A retired store has no other home, so this is true or a refusal (never false: that would mean reading the frozen file). */
+export function holdsStore(dataDir, store) {
+  if (!(store in RETIRED)) return storageBackend(dataDir, store) === 'sqlite'
+  if (!isMasterStore(dataDir, store)) throw new StorageNotReady(notCutOver(store))
+  return true
+}
+
+export const openDb = (dataDir, store) => (store in RETIRED ? openMasterDb(dataDir, store) : openStoreDb(dataDir))
+
+let nothing = null
+/** For a read: a fresh instance that has written nothing answers from an empty in-memory database, so a read creates no file. */
+export function openReadDb(dataDir, store) {
+  if (store in RETIRED && storeUnwritten(dataDir, store)) return (nothing ??= connect(':memory:'))
+  return openDb(dataDir, store)
+}
+
 /** The database for a retired store. A JSON file that was never cut over is refused; a fresh instance gets its database here. */
 export function openMasterDb(dataDir, store) {
-  if (!isMasterStore(dataDir, store)) throw new StorageNotReady(`${store} is still in its JSON file (${RETIRED[store]}): stop the server and run scripts/store_cutover.py cutover ${store} --confirm`)
+  if (!isMasterStore(dataDir, store)) throw new StorageNotReady(notCutOver(store))
   if (storageBackend(dataDir, store) !== 'sqlite' && !fs.existsSync(databasePath(dataDir))) connect(databasePath(dataDir)).close()
   return openStoreDb(dataDir)
 }

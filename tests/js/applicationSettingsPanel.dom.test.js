@@ -13,6 +13,8 @@ import * as client from '../../src/modules/applications/applicationsClient.js'
 import ApplicationSettingsPanel from '../../src/components/settings/ApplicationSettingsPanel.jsx'
 import { defaultSettings } from '../../src/modules/applications/stageRegistry.js'
 import { ToastProvider } from '../../src/context/ToastContext.jsx'
+import { readApplicationSettingsDocument } from '../../scripts/master-store.js'
+import { cutOver } from './db/cutOver.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -22,7 +24,7 @@ let container
 let reactRoot
 let posts
 const settingsFile = () => path.join(root, 'data/applications/settings.json')
-const saved = () => (fs.existsSync(settingsFile()) ? JSON.parse(fs.readFileSync(settingsFile(), 'utf-8')) : {})
+const saved = () => readApplicationSettingsDocument(root) ?? {}
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
 
 beforeEach(async () => {
@@ -143,10 +145,11 @@ describe('delete a removed column', () => {
   const trash = (label) => [...container.querySelectorAll('li')].find((li) => li.textContent.includes(label) && li.querySelector('button[aria-label="Delete column permanently"]'))?.querySelector('button[aria-label="Delete column permanently"]')
   const dialogButton = (text) => [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === text)
   const retireOnDisk = (key) => {
-    const raw = fs.existsSync(settingsFile()) ? saved() : defaultSettings()
+    const raw = readApplicationSettingsDocument(root) ?? defaultSettings()
     raw.stages.work.find((s) => s.key === key).retired = true
     fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
     fs.writeFileSync(settingsFile(), JSON.stringify(raw))
+    cutOver(root)
   }
 
   it('an empty removed column has a trash icon; a click asks first; Cancel changes nothing; Delete permanently writes and the row goes', async () => {

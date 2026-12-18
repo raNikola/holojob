@@ -13,6 +13,8 @@ import { DAY_SETTINGS, defaultSettings, settingsProblem } from '../../src/module
 import { planSave, timeline } from '../../src/modules/applications/trackerController.js'
 import { draftFrom } from '../../src/modules/applications/trackerController.js'
 import { todayLocal } from '../../src/modules/applications/localDay.js'
+import { cutOver } from './db/cutOver.js'
+import { readApplicationSettingsDocument } from '../../scripts/master-store.js'
 
 // Derived next action (owner brief 2026-12-14; thresholds of plan section 5). Synthetic applications only.
 const settings = defaultSettings()
@@ -394,9 +396,10 @@ describe('the two settings only (owner decision 2026-12-14)', () => {
       const file = path.join(root, 'data/applications/settings.json')
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(file, JSON.stringify(old), { mode: 0o600 })
-      const before = fs.readFileSync(file, 'utf8')
+      cutOver(root)
+      const before = readApplicationSettingsDocument(root)
       expect(store.readSettings(root).settings.reminderNoReplyDays).toBe(3) // reading does not rewrite
-      expect(fs.readFileSync(file, 'utf8')).toBe(before)
+      expect(readApplicationSettingsDocument(root)).toEqual(before)
       const saved = await store.changeSettings(root, { reminderGhostDays: 40 }, { now: () => new Date('2026-12-14T09:00:00.000Z') })
       expect(saved.settings).toMatchObject({ reminderGhostDays: 40, reminderNoReplyDays: 3, reminderThankYouDays: -4 })
     } finally {
