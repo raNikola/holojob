@@ -11,7 +11,7 @@ from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PINNED = "1.4.0"
+PINNED = "1.5.0"
 
 
 def test_both_requirement_files_pin_the_installed_jobspy():
