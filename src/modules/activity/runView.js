@@ -155,6 +155,18 @@ const STOP_WORDS = {
   safety_cap: 'the safety cap of ads per run was reached',
   cap: 'the spending cap or the ad limit was reached',
 }
+// Why a step could not send (`cause`, python run_rescrape.NOT_SENT_WORDS). A record without it keeps the general words above.
+const NOT_SENT_WORDS = {
+  no_active_list: 'the Active list could not be built',
+  no_price: 'no price is known for the selected model',
+  no_profile: 'there is no profile or intelligence for the privacy scan',
+  no_model: 'no AI model is selected in Settings',
+  no_prompt: 'the stored prompt copy is not usable',
+  matching_setup: 'matching could not be set up (profile or model)',
+  engine_setup: 'the engine could not be set up',
+  error: 'the step failed with an error',
+}
+export const stepStopWords = (step) => (step.stopped === 'not_sent' && NOT_SENT_WORDS[step.cause] ? `nothing could be sent: ${NOT_SENT_WORDS[step.cause]}` : STOP_WORDS[step.stopped] ?? step.stopped)
 // The same limits as a noun phrase, for "stopped by ...".
 const STOP_SHORT = { run_usd: 'the run spend limit', run_ads: 'the ads-per-run limit', daily: 'the daily AI budget', monthly: 'the monthly AI budget', call_cap: 'the paid call limit', safety_cap: 'the safety cap of ads per run' }
 // The priority groups, in the order the passes run: the same one budget is spent on them in this order.
@@ -173,7 +185,7 @@ const shortOfTarget = (step) => Math.max(0, step.target - (Number.isFinite(step.
  * read from the list). "Walk progress 31 of 200, stopped by the ads-per-run limit".
  */
 export function walkText(step) {
-  const stop = step.stopped ? `, stopped by ${STOP_SHORT[step.stopped] ?? STOP_WORDS[step.stopped] ?? step.stopped}` : ''
+  const stop = step.stopped ? `, stopped by ${STOP_SHORT[step.stopped] ?? stepStopWords(step)}` : ''
   return `Walk progress ${(step.inList ?? 0).toLocaleString()} of ${step.target.toLocaleString()}${stop}`
 }
 
@@ -211,9 +223,6 @@ export function waitingFigures(run) {
   return { queue: Number.isFinite(total) ? Math.max(0, total - gapWaiting) : stepQueue, shortfall }
 }
 
-/** The limit that stopped a paid step, in words. */
-export const stopWords = (code) => STOP_WORDS[code] ?? code
-
 /**
  * What a run's paid steps did, from the one `paid` block of its record: a headline (limit, spend, distinct ads) and one line per step
  * (done, failed, spend, "Stopped: <limit>, N ads waiting"). Null for a run with none.
@@ -231,7 +240,7 @@ export function paidSummary(run) {
     if (step.failed) parts.push(`${step.failed} failed (tried again next run)`)
     // A target step says how far the walk got and how far the list is short of its target; "waiting" would read as a queue of ads.
     const gap = hasTarget(step) ? `, ${shortOfTarget(step).toLocaleString()} short of the target (a gap to fill, not a queue)` : Number.isFinite(step.waiting) ? `, ${adWord(step.waiting)} waiting` : ''
-    const stop = step.stopped && !hasTarget(step) ? ` Stopped: ${STOP_WORDS[step.stopped] ?? step.stopped}${gap}.` : ''
+    const stop = step.stopped && !hasTarget(step) ? ` Stopped: ${stepStopWords(step)}${gap}.` : ''
     const below = Number.isFinite(step.belowLine) && step.belowLine > 0 ? ` ${adWord(step.belowLine)} below the fit line, not sent.` : ''
     const over = Number.isFinite(step.overCeiling) && step.overCeiling > 0 ? ` ${adWord(step.overCeiling)} outside the reading ceiling (the top scores), not read.` : ''
     const matched = step.matched ? ` ${adWord(step.matched)} matched against your profile.` : ''
@@ -301,7 +310,10 @@ const PROTECTED_REASON_WORDS = {
 export function protectedSummary(run) {
   const block = run.protectedAds
   if (!block) return null
-  if (block.unavailable) return { headline: 'Applied, Saved and Keep ads: this run could not check whether any was left out.', lines: [] }
+  if (block.unavailable) {
+    const why = { active_list: ': the Active list could not be built', error: ': the check failed with an error' }[block.why] ?? ''
+    return { headline: `Applied, Saved and Keep ads: this run could not check whether any was left out${why}.`, lines: [] }
+  }
   const expected = Object.entries(block.expected ?? {}).filter(([, n]) => n > 0)
   // Expected states are one count line: nothing went wrong, and nothing is silent.
   const counted = expected.length ? `Expected: ${expected.map(([reason, n]) => `${n} because ${PROTECTED_REASON_WORDS[reason]}`).join(', ')}.` : ''

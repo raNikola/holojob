@@ -659,7 +659,7 @@ def main(argv=None) -> int:
         return _main(args)
     except Exception as exc:  # noqa: BLE001  the cause is named, not hidden
         print(f"job-ops fit: skipped, {type(exc).__name__}: {str(exc)[:160]}")
-        print(summary(**empty(0, 0, run_budget.STOP_NOT_SENT, {})))
+        print(summary(**{**empty(0, 0, run_budget.STOP_NOT_SENT, {}), "cause": "error"}))
         return 0
 
 
@@ -764,10 +764,10 @@ def _main(args) -> int:
     ctx, profile, selection = _context(args)
     if ctx is None:
         print("job-ops fit: skipped, no profile or intelligence on disk; nothing was sent")
-        return 0 if args.import_bench else _finish(empty(0, 0, run_budget.STOP_NOT_SENT, {}))
+        return 0 if args.import_bench else _finish({**empty(0, 0, run_budget.STOP_NOT_SENT, {}), "cause": "no_profile"})
     if ctx.model_key is None:
         print("job-ops fit: no AI model selected in Settings; nothing was sent")
-        return 0 if args.import_bench else _finish(empty(0, 0, run_budget.STOP_NOT_SENT, {}))
+        return 0 if args.import_bench else _finish({**empty(0, 0, run_budget.STOP_NOT_SENT, {}), "cause": "no_model"})
     if args.import_bench:
         return _import(args, ctx)
     lock = pipeline_lock.acquire()
@@ -846,7 +846,8 @@ def _main(args) -> int:
             return _finish(empty(len(groups["todo"]), len(groups["todo"]), limits.stop, groups))
         if problem or not known or not send:
             return _finish({**empty(len(groups["todo"]), len(groups["todo"]) if (problem or not known) else len(over_limit),
-                                    run_budget.STOP_NOT_SENT if (problem or not known) else None, groups), "privacyRefused": len(refused), "refusedIds": refused})
+                                    run_budget.STOP_NOT_SENT if (problem or not known) else None, groups), "privacyRefused": len(refused), "refusedIds": refused,
+                            **({"cause": "no_prompt" if problem else "no_price"} if (problem or not known) else {})})
         os.environ.setdefault(ai_gate.TRIGGER_ENV, ai_gate.MANUAL)
         guard = guard_for(limits.usd, provider, model)
         with ai_gate.context(feature=FEATURE):

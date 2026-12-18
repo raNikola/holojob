@@ -461,7 +461,7 @@ def main(argv=None) -> int:
         return _main(args)
     except Exception as exc:  # noqa: BLE001  a step in a run must never fail it; the cause is named, not hidden
         print(f"fit assessment: skipped, {type(exc).__name__}: {str(exc)[:160]}")
-        print(summary(**empty(0, 0, run_budget.STOP_NOT_SENT, {})))
+        print(summary(**{**empty(0, 0, run_budget.STOP_NOT_SENT, {}), "cause": "error"}))
         return 0
 
 
@@ -494,7 +494,7 @@ def _main(args) -> int:
         ctx = load_context(args.profile, args.intelligence)
         if ctx is None:
             print("fit assessment: skipped, no profile or intelligence on disk; nothing was sent")
-            return _finish(args, empty(0, 0, run_budget.STOP_NOT_SENT, {}))
+            return _finish(args, {**empty(0, 0, run_budget.STOP_NOT_SENT, {}), "cause": "no_profile"})
         profile = json.loads(args.profile.read_text(encoding="utf-8"))
         path = store_path()
         entries = read_store(path)
@@ -546,7 +546,8 @@ def _main(args) -> int:
             return 0
         if not price.get("priceKnown") or not send:
             return _finish(args, {**empty(len(groups["todo"]), len(groups["todo"]) if not price.get("priceKnown") else len(over_limit),
-                                         run_budget.STOP_NOT_SENT if not price.get("priceKnown") else None, groups), "privacyRefused": len(refused)})
+                                         run_budget.STOP_NOT_SENT if not price.get("priceKnown") else None, groups), "privacyRefused": len(refused),
+                                  **({"cause": "no_price"} if not price.get("priceKnown") else {})})
         os.environ.setdefault(ai_gate.TRIGGER_ENV, ai_gate.MANUAL)
         guard = guard_for(limits.usd, provider, model)
         with ai_gate.context(feature=FEATURE):

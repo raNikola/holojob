@@ -1230,6 +1230,7 @@ def enrich(args: argparse.Namespace) -> int:
             "reading", candidates=len(queue), read=done, failed=failed + matching.failed, waiting=walked["waiting"] + refused + left, stopped=stopped,
             spentUsd=round(guard.spent(), 4) if guard else 0.0, matched=matching.done, inList=walked["found"], sent=walked["sent"],
             **({"target": walked["target"]} if walked["target"] is not None else {}),
+            **({"cause": "matching_setup"} if stopped == run_budget.STOP_NOT_SENT else {}),
             **({} if args.qualify else {"matchingOff": 1}),
             **({"belowLine": args.below_line} if getattr(args, "below_line", None) is not None else {}),
             **({"privacyRefused": len(private), "refusedIds": private} if private else {})), flush=True)

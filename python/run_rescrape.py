@@ -79,6 +79,12 @@ LIMIT_WORDS = {  # a stop code as the words the Activity screen may show (run-hi
     "fit_not_allowed": "fit assessment not allowed in Settings", "jobops_not_allowed": "job-ops fit score not allowed in Settings",
     "not_sent": "nothing could be sent", "no_report": "the step did not report", "safety_cap": "safety cap of ads per run",
 }
+NOT_SENT_WORDS = {  # why a step could not send (`cause` of its summary line); run-history.js allows exactly these
+    "no_active_list": "the Active list could not be built", "no_price": "no price is known for the selected model",
+    "no_profile": "there is no profile or intelligence for the privacy scan", "no_model": "no AI model is selected in Settings",
+    "no_prompt": "the stored prompt copy is not usable", "matching_setup": "matching could not be set up (profile or model)",
+    "engine_setup": "the engine could not be set up", "error": "the step failed with an error",
+}
 RUN_ID = re.compile(r"^[0-9A-Za-z]{1,32}$")
 OUTPUT_TAIL_LINES = 3
 CANCEL_POLL_SECONDS = 0.2
@@ -276,6 +282,12 @@ GROUP_WORDS = {"protected": "Applied, Saved and Keep ads", "new": "new ads", "ex
 SKIP_GROUP = "all"  # a step skipped for every group at once (no limit set, engine fill not allowed)
 
 
+def _why_no_list(budget) -> str:
+    """" (code)" after "the Active list could not be built", or nothing when the code is not known."""
+    code = getattr(budget, "list_failure", None)
+    return f" ({code})" if code else ""
+
+
 class PaidBudget:
     """The run's one budget for job-ops, reading, matching and engine fill. Settings hold the limits; the AI ledger holds what was spent.
 
@@ -351,7 +363,7 @@ class PaidBudget:
         if not keys:
             return
         if not self.active_ok:
-            run_log.add_issue(record, "warning", "Muted companies: the Active list could not be built, so the protected ads are not known and no muted company's ads were left out of the paid steps this run")
+            run_log.add_issue(record, "warning", f"Muted companies: the Active list could not be built{_why_no_list(self)}, so the protected ads are not known and no muted company's ads were left out of the paid steps this run")
             return
         try:
             ledger = _ledger_document(data_dir() / "jobs" / "job_history.json").get("jobs") or {}
@@ -370,7 +382,7 @@ class PaidBudget:
         The ids go to a file the reading step reads through `HOLOJOB_WINDOW_EXCLUDED_IDS` (`run_budget.window_excluded_ids`). Applied, Saved and Keep ads are never named
         (the writer's `windowExcluded` is null for them). Without the Active list nothing is left out and the record says so. The count goes in the record."""
         if not self.active_ok:
-            run_log.add_issue(record, "warning", "Recommended window: the Active list could not be built, so Rejected, closed and expired ads were not left out of reading and matching this run")
+            run_log.add_issue(record, "warning", f"Recommended window: the Active list could not be built{_why_no_list(self)}, so Rejected, closed and expired ads were not left out of reading and matching this run")
             return
         active = json.loads(self.active_file.read_text(encoding="utf-8"))
         ids = {str(r.get("id")) for r in active if r.get("windowExcluded")}
@@ -384,6 +396,8 @@ class PaidBudget:
         """(the ids of the step's `protected` pass, the file that names them)."""
         return (self.first, self.first_file) if name == "reading" else (self.protected, self.protected_file)
 
+    list_failure: str | None = None  # backlog_rows.LAST_FAILURE of the failed call
+
     def prepare_backlog(self, record: dict) -> None:
         """Owner decision 2026-11-28 (rule A): the backlog pass also offers the ledger-only ads of the Active list. The Active list is the screen's own function
         (`scripts/list-active-groups.js --detail`, run once here, after discovery); the steps only get the ids. If it cannot be built the pass offers none of them
@@ -393,7 +407,8 @@ class PaidBudget:
         active = backlog_rows.active_rows(ROOT)
         if active is None:
             self.backlog_count = None
-            run_log.add_issue(record, "warning", "Backlog: the Active list could not be built, so the ledger-only ads were not offered to the paid steps this run")
+            self.list_failure = backlog_rows.LAST_FAILURE
+            run_log.add_issue(record, "warning", f"Backlog: the Active list could not be built{_why_no_list(self)}, so the ledger-only ads were not offered to the paid steps this run")
             return
         backlog_rows.write_private_text(self.active_file, json.dumps(active))  # ids, group and history state only; mode 600 like the id lists
         self.active_ok = True
@@ -452,14 +467,15 @@ class PaidBudget:
                                                    "failed": count("failed") + before.get("failed", 0), "waiting": waiting,
                                                    "stopped": stopped if stopped in self.rb.STOP_CODES else None, "spentUsd": round(usd, 4), "ads": len(ads),
                                                    **{key: count(key) for key in ("belowLine", "inList", "target", "matchingOff") if key in summary},
-                                                   **({"matched": count("matched") + before.get("matched", 0)} if "matched" in summary else {})}
+                                                   **({"matched": count("matched") + before.get("matched", 0)} if "matched" in summary else {}),
+                                                   **({"cause": summary["cause"]} if stopped == self.rb.STOP_NOT_SENT and summary.get("cause") in NOT_SENT_WORDS else {})}
         return done
 
-    def skipped(self, name: str, code: str, group: str = SKIP_GROUP) -> None:
+    def skipped(self, name: str, code: str, group: str = SKIP_GROUP, cause: str | None = None) -> None:
         if name in self.groups.get(group, {}):  # the second walk did not run: the first one's counts stay
             self.groups[group][name]["stopped"] = self.groups[group][name]["stopped"] or code
             return
-        self.groups.setdefault(group, {})[name] = {"candidates": 0, "done": 0, "failed": 0, "waiting": None, "stopped": code, "spentUsd": 0.0, "ads": 0}
+        self.groups.setdefault(group, {})[name] = {"candidates": 0, "done": 0, "failed": 0, "waiting": None, "stopped": code, "spentUsd": 0.0, "ads": 0, **({"cause": cause} if cause else {})}
 
     def no_report(self, name: str, group: str) -> None:
         """A paid step ended well but printed no summary: never a silent step."""
@@ -486,7 +502,8 @@ class PaidBudget:
                 # The walk down the rank counts what is still missing to reach the target (at most the unread ads left), not a queue of ads that wait.
                 tail = f", {max(0, step['target'] - step.get('inList', 0))} short of the target"
             where = f", {GROUP_WORDS[group]}" if group in GROUP_WORDS else ""
-            run_log.add_issue(record, "warning", f"Stopped: {LIMIT_WORDS[step['stopped']]}{tail} ({STEP_WORDS[name]}{where})")
+            cause = f": {NOT_SENT_WORDS[step['cause']]}" if step.get("cause") else ""
+            run_log.add_issue(record, "warning", f"Stopped: {LIMIT_WORDS[step['stopped']]}{cause}{tail} ({STEP_WORDS[name]}{where})")
         return waiting
 
 
@@ -499,7 +516,7 @@ def run_expiry(record: dict, budget: "PaidBudget", lock: pipeline_lock.Lock) -> 
         return record
     if not budget.active_ok:
         run_log.event(record, "step_skipped", step="expiry", reason="no_active_list")
-        run_log.add_issue(record, "warning", "Expiry check: the Active list could not be built, so no ad was checked this run")
+        run_log.add_issue(record, "warning", f"Expiry check: the Active list could not be built{_why_no_list(budget)}, so no ad was checked this run")
         return record
     record, _, summary = run_step(record, "expiry", [str(EXPIRY), "--active-json", str(budget.active_file)], lock)
     if summary:
@@ -571,7 +588,7 @@ def intake(record: dict, lock: pipeline_lock.Lock, paid_off: str | None = None) 
                         run_log.event(record, "step_skipped", step=name, reason="run_limit_not_set" if code == budget.rb.STOP_UNSET else code)
                     continue
                 if name == "jobops" and group == "backlog" and not budget.active_ok:  # the Active list is the screen's own: never guessed
-                    budget.skipped(name, budget.rb.STOP_NOT_SENT, group)
+                    budget.skipped(name, budget.rb.STOP_NOT_SENT, group, cause="no_active_list")
                     run_log.event(record, "step_skipped", step=name, reason="no_active_list")
                     continue
                 if budget.usd_left() <= 0:  # nothing is left to spend: the pass cannot even plan without a scoring pass, which is not worth running
@@ -748,7 +765,7 @@ def protected_check(record: dict, cancelled: bool) -> dict:
 
         return protected_audit.add_expiry(protected_audit.check(record, ROOT, cancelled=cancelled), record.get("expiry"))
     except Exception:  # noqa: BLE001
-        return {"unavailable": True}
+        return {"unavailable": True, "why": "error"}
 
 
 def settle_cancel(record: dict, succeeded: bool, mode: str = "full") -> tuple[bool, bool]:

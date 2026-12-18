@@ -25,33 +25,45 @@ from atomic_write import write_private_text
 
 ROOT = Path(__file__).resolve().parents[2]
 ACTIVE_SCRIPT = "scripts/list-active-groups.js"
+# Why the last call of the script gave no list: a fixed code (the run record shows it; the script's own output is never stored).
+LAST_FAILURE: str | None = None
+
+
+def _ask(mode: str, root: Path, runner=None) -> list[dict] | None:
+    """The rows `list-active-groups.js <mode>` writes, or None with `LAST_FAILURE` set."""
+    global LAST_FAILURE
+    LAST_FAILURE = None
+    run = runner or (lambda cmd: subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=300))
+    try:
+        done = run(["node", ACTIVE_SCRIPT, "--root", str(root), mode])
+        if done.returncode != 0:
+            LAST_FAILURE = "script_error"
+            return None
+        rows = json.loads(done.stdout)
+    except subprocess.TimeoutExpired:
+        LAST_FAILURE = "timeout"
+        return None
+    except ValueError:
+        LAST_FAILURE = "bad_output"
+        return None
+    except (OSError, subprocess.SubprocessError):
+        LAST_FAILURE = "not_started"
+        return None
+    if not (isinstance(rows, list) and all(isinstance(r, dict) for r in rows)):
+        LAST_FAILURE = "bad_output"
+        return None
+    return rows
 
 
 def active_rows(root: Path = ROOT, runner=None) -> list[dict] | None:
     """The Active list as the screen builds it (`list-active-groups.js --detail`, run by Node), or None when it cannot be built (then no backlog ad is a candidate:
     the pass fails closed, it never guesses what Active is)."""
-    run = runner or (lambda cmd: subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=300))
-    try:
-        done = run(["node", ACTIVE_SCRIPT, "--root", str(root), "--detail"])
-        if done.returncode != 0:
-            return None
-        rows = json.loads(done.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    return rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else None
+    return _ask("--detail", root, runner)
 
 
 def protected_ads(root: Path = ROOT, runner=None) -> list[dict] | None:
     """Every Applied, Saved or Keep ad, in Active or in History (`list-active-groups.js --protected`): id, title, company, closed. None when it cannot be built."""
-    run = runner or (lambda cmd: subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=300))
-    try:
-        done = run(["node", ACTIVE_SCRIPT, "--root", str(root), "--protected"])
-        if done.returncode != 0:
-            return None
-        rows = json.loads(done.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
-    return rows if isinstance(rows, list) and all(isinstance(r, dict) for r in rows) else None
+    return _ask("--protected", root, runner)
 
 
 def protected_rows(group: str | None, jobs_path: Path, ids_path: Path | None, have: set[str]) -> list[dict]:

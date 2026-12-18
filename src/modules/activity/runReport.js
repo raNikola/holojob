@@ -6,7 +6,7 @@ import {
   GROUP_TITLES, STEP_TITLES, NOT_RECORDED, NUMBER_HELP, PROOF_HELP, SEARCH_NOTE, SEARCH_STATE_LABELS, SOURCE_NEW_NOTE,
   completeReadText, engineLines, filterReasonText, formatDuration, formatTime, harvestedText, ledgerText, paidSummary, pickedText, proofView,
   protectedSummary, savedText, scoringText, searchStatesText, searchWindowText, show, sourceStatusLabel, stagingText, statusLabel, statusSentence,
-  triggerLabel, watchedText, paidSteps, stopWords, hasDiscovery, walkText,
+  triggerLabel, watchedText, paidSteps, stepStopWords, hasDiscovery, walkText,
 } from './runView.js'
 
 const cell = (value) => String(value ?? '').replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim()
@@ -52,7 +52,7 @@ function summaryLines(run, recommendedNow = null) {
   const lines = []
   const steps = paidSteps(run)
   const paid = run.paid
-  const stops = [...new Set(steps.map(([, , step]) => step.stopped).filter(Boolean))].map(stopWords)
+  const stops = [...new Set(steps.filter(([, , step]) => step.stopped).map(([, , step]) => stepStopWords(step)))]
   lines.push(`Outcome: ${statusLabel(run.status, run)}.${paid ? (stops.length ? ` Paid steps stopped by: ${stops.join('; ')}.` : ' No limit stopped a paid step.') : ''}`)
 
   if (paid) {

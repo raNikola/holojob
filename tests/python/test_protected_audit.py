@@ -2,6 +2,7 @@
 temp files, no model call, no node."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import backlog_rows
@@ -42,7 +43,7 @@ def test_the_check_names_every_protected_ad_left_out_and_says_when_it_could_not_
     block = protected_audit.check({"paid": {"refused": {"reading": ["a"]}}}, tmp_path, runner=runner)
     assert block["checked"] == 3 and [one["jobId"] for one in block["left"]] == ["a"] and block["left"][0]["title"] == "PM"
     assert block["expected"] == {"closed": 1}, "an expected state is counted, so it is never silent"
-    assert protected_audit.check({}, tmp_path, runner=lambda cmd: SimpleNamespace(returncode=1, stdout="")) == {"unavailable": True}
+    assert protected_audit.check({}, tmp_path, runner=lambda cmd: SimpleNamespace(returncode=1, stdout="")) == {"unavailable": True, "why": "active_list"}
 
 
 def test_scraped_scored_ads_go_first_in_reading_only(tmp_path, monkeypatch):
@@ -81,3 +82,13 @@ def test_a_refusal_reported_by_a_step_reaches_the_reason(monkeypatch):
     budget.finish(record)
     refused = {step: set(ids) for step, ids in record["paid"]["refused"].items()}
     assert left({**DONE, "llmFacts": None}, refused=refused) == {"reading": "privacy"}
+
+
+def test_a_failed_active_list_says_which_way_it_failed():
+    """Run 9815668f67c9: the script wrote a log line before its JSON, four steps were skipped and the record gave no cause."""
+    import backlog_rows  # noqa: PLC0415
+
+    ran = lambda code, out: lambda cmd: SimpleNamespace(returncode=code, stdout=out)  # noqa: E731
+    for runner, why in ((ran(0, "node writer on container\n[]"), "bad_output"), (ran(1, ""), "script_error")):
+        assert backlog_rows._ask("--detail", Path("."), runner) is None and backlog_rows.LAST_FAILURE == why  # conftest replaces `active_rows`
+    assert backlog_rows._ask("--detail", Path("."), ran(0, "[]")) == [] and backlog_rows.LAST_FAILURE is None

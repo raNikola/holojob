@@ -559,3 +559,18 @@ describe('the shared reason codes', () => {
     expect(emitted).toEqual(Object.keys(table).sort())
   })
 })
+
+// Run 9815668f67c9 showed these as "Message details withheld": the app's own wording, so it is shown whole, with and without its cause code.
+describe('the Active-list and could-not-send issues are shown', () => {
+  it.each([
+    'Backlog: the Active list could not be built, so the ledger-only ads were not offered to the paid steps this run',
+    'Backlog: the Active list could not be built (bad_output), so the ledger-only ads were not offered to the paid steps this run',
+    'Expiry check: the Active list could not be built (script_error), so no ad was checked this run',
+    'Recommended window: the Active list could not be built (timeout), so Rejected, closed and expired ads were not left out of reading and matching this run',
+    "Muted companies: the Active list could not be built (not_started), so the protected ads are not known and no muted company's ads were left out of the paid steps this run",
+    'Stopped: nothing could be sent: the Active list could not be built (job-ops fit score, backlog)',
+    'Stopped: nothing could be sent: matching could not be set up (profile or model) (reading)',
+  ])('%s', (value) => {
+    expect(message(value)).toBe(value)
+  })
+})

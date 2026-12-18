@@ -208,9 +208,9 @@ def describe(est: dict, selection: dict, max_usd: float | None) -> list[str]:
     return lines
 
 
-def _summary(candidates: int, filled: int, failed: int, waiting: int | None, stopped: str | None, reserved: float = 0.0, refused=()) -> str:
+def _summary(candidates: int, filled: int, failed: int, waiting: int | None, stopped: str | None, reserved: float = 0.0, refused=(), cause: str | None = None) -> str:
     return run_budget.summary_line("engine", candidates=candidates, filled=filled, failed=failed, waiting=waiting, stopped=stopped, reservedUsd=reserved,
-                                   **({"refusedIds": [str(i) for i in refused]} if refused else {}))  # ads the privacy scan did not send
+                                   **({"refusedIds": [str(i) for i in refused]} if refused else {}), **({"cause": cause} if cause else {}))  # ads the privacy scan did not send
 
 
 def rescrape_main(args) -> int:
@@ -227,7 +227,7 @@ def rescrape_main(args) -> int:
                                                         backlog_ids=args.backlog_ids, protected_ids=args.protected_ids)
         except SystemExit as exc:
             print(f"engine: skipped, {exc}")
-            print(_summary(0, 0, 0, None, run_budget.STOP_NOT_SENT))
+            print(_summary(0, 0, 0, None, run_budget.STOP_NOT_SENT, cause="engine_setup"))
             return 0
         order = [k for k in engine.plan_order if k in send]
         candidates = len(order)

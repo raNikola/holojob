@@ -115,7 +115,7 @@ def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> 
     try:
         ads = backlog_rows.protected_ads(root, runner)
         if ads is None:
-            return {"unavailable": True}
+            return {"unavailable": True, "why": "active_list"}
         data = root / "data"
         scored = data / "jobs" / "scored_jobs.json"
         rows = {str(r.get("jobId")): r for r in (scored_store.read(scored)["jobs"] if scored_store.exists(scored) else [])}
@@ -140,4 +140,4 @@ def check(record: dict, root: Path, *, cancelled: bool = False, runner=None) -> 
                 left.append({"jobId": job_id, "title": str(ad.get("title") or ""), "company": str(ad.get("company") or ""), "items": items})
         return {"checked": len(ads), "left": left[:MAX_LISTED], "more": max(0, len(left) - MAX_LISTED), **({"expected": expected} if expected else {})}
     except Exception:  # noqa: BLE001 - a report on the run never fails it, and says that it could not report
-        return {"unavailable": True}
+        return {"unavailable": True, "why": "error"}

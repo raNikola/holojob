@@ -93,7 +93,7 @@ const WHOLE = [
   /^No source gave a usable result, so nothing was imported and the job list was not changed\.$/,
   /^(?:discovery|classification|reading|fit|jobops|fit-line|scoring-prepare|engine|scoring) failed with exit code -?\d+/, // a step's output tail follows the colon and is cut (see `message`)
   // A limit stopped a paid step: "Stopped: run spend limit, 12 ads waiting (reading)". The words are python run_rescrape.LIMIT_WORDS.
-  /^Stopped: (?:run spend limit|ads-per-run limit|daily AI budget|monthly AI budget|paid call limit|3 calls in a row failed|AI gate refused the next call|run limit not set in Settings|engine fill not allowed in Settings|fit assessment not allowed in Settings|job-ops fit score not allowed in Settings|nothing could be sent|the step did not report|safety cap of ads per run)(?:, \d+ ads? waiting|, \d+ short of the target)? \((?:classification|reading|fit assessment|job-ops fit score|engine fill)(?:, (?:Applied, Saved and Keep ads|new ads|existing Strong\/Possible ads|backlog|down the rank))?\)$/,
+  /^Stopped: (?:run spend limit|ads-per-run limit|daily AI budget|monthly AI budget|paid call limit|3 calls in a row failed|AI gate refused the next call|run limit not set in Settings|engine fill not allowed in Settings|fit assessment not allowed in Settings|job-ops fit score not allowed in Settings|nothing could be sent(?:: (?:the Active list could not be built|no price is known for the selected model|there is no profile or intelligence for the privacy scan|no AI model is selected in Settings|the stored prompt copy is not usable|matching could not be set up \(profile or model\)|the engine could not be set up|the step failed with an error))?|the step did not report|safety cap of ads per run)(?:, \d+ ads? waiting|, \d+ short of the target)? \((?:classification|reading|fit assessment|job-ops fit score|engine fill)(?:, (?:Applied, Saved and Keep ads|new ads|existing Strong\/Possible ads|backlog|down the rank))?\)$/,
   /^Run \w+ left an incomplete save of the job files\. Written: [^.]*\. Not written: [^.]*\. They may not match each other\. Nothing was repaired\.$/,
   /^A save of the job files did not finish \(its marker is unreadable\); they may not match each other\. Nothing was repaired\.$/,
   /^The run did not finish: it stopped(?: during \w+)? \(killed, or the server restarted\)\. It was not resumed\.$/,
@@ -104,6 +104,11 @@ const WHOLE = [
   /^Cancelled\. Paid answers already received are kept and no ad was added or removed\. Scoring was skipped; Recalculate scores runs it\.$/,
   /^Recalculate scores failed\. Nothing was changed in the list\.$/,
   /^board [\w.-]{1,60} answered with 0 ads; its open ads were kept$/,
+  // python run_rescrape: the Active list could not be built (backlog_rows.LAST_FAILURE, a fixed code). Records before the code was added carry none.
+  /^Muted companies: the Active list could not be built(?: \((?:script_error|bad_output|timeout|not_started)\))?, so the protected ads are not known and no muted company's ads were left out of the paid steps this run$/,
+  /^Recommended window: the Active list could not be built(?: \((?:script_error|bad_output|timeout|not_started)\))?, so Rejected, closed and expired ads were not left out of reading and matching this run$/,
+  /^Backlog: the Active list could not be built(?: \((?:script_error|bad_output|timeout|not_started)\))?, so the ledger-only ads were not offered to the paid steps this run$/,
+  /^Expiry check: the Active list could not be built(?: \((?:script_error|bad_output|timeout|not_started)\))?, so no ad was checked this run$/,
   // python jobspy_provider (_state_warnings, _deferred_warnings, the cap-split line) and stapply_provider: fixed texts with counts only. A text that names a
   // search, a place or an exception ("narrower search <term> @ <place>: ...", "<part>: LinkedIn could not be read ...") is not here and stays withheld.
   /^\d+ searches were rate limited \(HTTP 429\), one retry included: what they read is kept, they are not counted as complete$/,
@@ -414,6 +419,8 @@ function projectImport(imported) {
 }
 // The fixed stop codes of a paid step (python run_budget.STOP_CODES); `cap` is the code of an older record.
 const STOP_CODES = ['run_usd', 'run_ads', 'daily', 'monthly', 'call_cap', 'failures', 'unset', 'gate', 'engine_not_allowed', 'fit_not_allowed', 'jobops_not_allowed', 'not_sent', 'no_report', 'safety_cap', 'cap']
+// Why a step could not send (python run_rescrape.NOT_SENT_WORDS).
+const NOT_SENT_CAUSES = ['no_active_list', 'no_price', 'no_profile', 'no_model', 'no_prompt', 'matching_setup', 'engine_setup', 'error']
 const PAID_STEP_KEYS = ['classification', 'reading', 'fit', 'jobops', 'engine']
 // The priority groups of a Re-scrape's paid passes (python run_rescrape.STEP_PASSES); `all` holds a step skipped for every group at once.
 const PAID_GROUP_KEYS = ['protected', 'new', 'rank', 'existing', 'backlog', 'all']
@@ -429,6 +436,7 @@ function projectPaid(block) {
     return [key, {
       candidates: count(one.candidates), done: count(one.done), failed: count(one.failed), waiting: count(one.waiting),
       stopped: pick(one.stopped, STOP_CODES, null), spentUsd: usd(one.spentUsd), ads: count(one.ads),
+      ...(NOT_SENT_CAUSES.includes(one.cause) ? { cause: one.cause } : {}),
       ...(one.belowLine === undefined ? {} : { belowLine: count(one.belowLine) }), // ads under the fit line: left for a later run, never "waiting"
       ...(one.overCeiling === undefined ? {} : { overCeiling: count(one.overCeiling) }), // an older record: outside the reading ceiling of that time
       // reading: ads matched against the profile, how many are in the main list and the target the walk goes to
@@ -465,7 +473,7 @@ function projectExpiry(block) {
 
 function projectProtected(block) {
   if (!block || typeof block !== 'object') return null
-  if (block.unavailable === true) return { unavailable: true }
+  if (block.unavailable === true) return { unavailable: true, ...(['active_list', 'error'].includes(block.why) ? { why: block.why } : {}) }
   const left = (Array.isArray(block.left) ? block.left : []).slice(0, 60).flatMap((one) => {
     if (!one || typeof one.jobId !== 'string' || !JOB_ID.test(one.jobId)) return []
     const items = (Array.isArray(one.items) ? one.items : []).slice(0, PROTECTED_STEPS.length)
