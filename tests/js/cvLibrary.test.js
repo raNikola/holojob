@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addCv, canRemoveCv, cvFilesToDiscard, ensureCvLibrary, removeCv, renameCv, setDefaultCv,
 } from '../../src/utils/cvLibrary'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 const parsed = (skill) => ({ skills: [skill], projects: [], education: [], workExperience: [], certifications: [], links: [] })
 
@@ -69,16 +70,12 @@ describe('library actions', () => {
 
 describe('loadProfile migration', () => {
   it('lists the stored résumé on load when the profile has no library yet', async () => {
-    const store = new Map()
-    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
-    const { loadProfile, STORAGE_KEY } = await import('../../src/utils/storage')
-    store.set(STORAGE_KEY, JSON.stringify(profile()))
+    const { loadProfile } = await import('../../src/utils/storage')
+    holdCandidateDocs(profile())
     const loaded = loadProfile()
     expect(loaded.cvLibrary).toHaveLength(1)
     expect(loaded.defaultCvId).toBe(loaded.cvLibrary[0].id)
-    expect(JSON.parse(store.get(STORAGE_KEY)).cvLibrary).toHaveLength(1)
     expect(loaded.resume.fileName).toBe('Full CV.pdf')
-    delete globalThis.localStorage
   })
 })
 

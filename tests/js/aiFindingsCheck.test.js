@@ -13,6 +13,7 @@ import { REGENERATE_CONFIRM, analysisButtonState, fetchFindingStatus, regenerate
 import { setAiSecret, setSecretsRoot } from '../../scripts/secret-store.js'
 import { CANARY, useTempSecretStore } from './helpers/secretTestStore.js'
 import { selectProvider, withSelection } from './helpers/selectionStub.js'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 const realFetch = globalThis.fetch
 const secrets = useTempSecretStore()
@@ -126,9 +127,9 @@ describe('the browser asks with the same context it runs with', () => {
 
   it('fetchFindingStatus is fresh after a run built from the same job, and not fresh once the job changes', async () => {
     const data = new Map([
-      ['job-dashboard-candidate-profile', JSON.stringify({ basicProfile: { currentRole: 'PM' }, completion: {} })],
       ['job-dashboard-discovered-jobs', JSON.stringify({ jobs: [JOB] })],
     ])
+    holdCandidateDocs({ basicProfile: { currentRole: 'PM' }, completion: {} })
     globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) }
     vi.stubGlobal('fetch', (url, init) => realFetch(`${base}${url}`, init))
     const browserContext = (job) => ({ ...buildAiContext({ featureId: 'jobAnalysis', job }), redactionHints: buildAiRedactionHints({ job }) })

@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import fs from 'node:fs'
 import { takeProfileSnapshot, profileChangedSince } from '../../src/utils/profileSnapshot.js'
-import { restoreProfile, saveProfile } from '../../src/utils/storage.js'
+import { loadProfile, restoreProfile, saveProfile } from '../../src/utils/storage.js'
+import { getProfileDoc, holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 const profile = () => ({
   basicProfile: { fullName: 'A', targetRoles: ['PM'], minSalaryEur: 1500 },
@@ -31,25 +32,21 @@ describe('profile snapshot', () => {
   })
 })
 
-describe('restoring a snapshot into localStorage', () => {
-  const real = globalThis.localStorage
-  let store
+describe('restoring a snapshot', () => {
   beforeEach(() => {
-    store = new Map()
-    globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }
+    holdCandidateDocs()
   })
-  afterEach(() => { globalThis.localStorage = real })
 
   it('writes the profile back exactly, undoing edits that autosaved', () => {
     const original = profile()
     saveProfile(original)
-    const snap = takeProfileSnapshot(JSON.parse([...store.values()][0]))
+    const snap = takeProfileSnapshot(loadProfile())
     const edited = { ...snap, basicProfile: { ...snap.basicProfile, fullName: 'Someone Else', minSalaryEur: 9999 } }
     saveProfile(edited)
-    expect(JSON.parse([...store.values()][0]).basicProfile.fullName).toBe('Someone Else')
+    expect(loadProfile().basicProfile.fullName).toBe('Someone Else')
 
     restoreProfile(snap)
-    const back = JSON.parse([...store.values()][0])
+    const back = getProfileDoc()
     expect(back).toEqual(snap)                       // exact, including the old updatedAt
     expect(back.basicProfile.minSalaryEur).toBe(1500)
   })

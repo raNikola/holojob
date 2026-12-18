@@ -1,5 +1,6 @@
 import fs from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 import { describeFailure, syncMessages, syncProfileWithStatus } from '../../src/modules/jobs/profileSync.js'
 
 const CANARY = 'CANARY-PROFILE-TEXT-4471'
@@ -20,6 +21,9 @@ const run = async (spec) => {
   return { result, lines: syncMessages(result), fetchFn }
 }
 const texts = (lines) => lines.map((l) => l.text)
+
+// The whole-file mirror route is the demo's path only (the server master takes writes through the candidate client).
+beforeEach(() => holdCandidateDocs())
 
 describe('the Review screen sync check: the save and the status are separate', () => {
   it('save ok, status ok: one success line', async () => {

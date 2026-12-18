@@ -1,10 +1,10 @@
 import { buildExportProfile } from '../../utils/exportJson.js'
 import { ensureApiAvailable } from '../../utils/apiAvailability.js'
 import { announceSaveRefused } from './saveRefused.js'
-import { candidateActive, flushCandidate } from '../candidate/candidateClient.js'
+import { candidateIsDemo, flushCandidate } from '../candidate/candidateClient.js'
 
 export async function saveProfileToDataDir(profile) {
-  if (candidateActive()) { // the server is the master: the profile was written through the client; this waits for it and says whether it arrived
+  if (!candidateIsDemo()) { // the server is the master: the profile was written through the client; this waits for it and says whether it arrived
     const done = await flushCandidate()
     return done.ok ? { ok: true, rev: 'server' } : { ok: false, reason: 'not saved' }
   }
@@ -84,7 +84,7 @@ async function call(fetchFn, url, init) {
  * @returns {Promise<{ save: { ok: boolean, status: number }, health: { ok: boolean, status: number, reason?: string } }>}
  */
 export async function syncProfileWithStatus(profile, { fetchFn = globalThis.fetch } = {}) {
-  if (candidateActive()) { // nothing to push: report whether the server took every change, and ask its status
+  if (!candidateIsDemo()) { // nothing to push: report whether the server took every change, and ask its status
     const [flushed, probed] = await Promise.all([flushCandidate(), call(fetchFn, '/api/pipeline/health')])
     const body = probed.ok ? await probed.res.json().catch(() => null) : null
     const health = { ok: probed.ok && body?.available === true, status: probed.status, ...(probed.ok && body?.available !== true ? { reason: 'the server says it is not available' } : {}) }

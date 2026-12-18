@@ -5,9 +5,10 @@ import {
   normalizeWorkAuthorization,
 } from '../../src/utils/workAuthorization.js'
 import { generateCandidateIntelligence } from '../../src/modules/intelligence/candidateIntelligenceEngine.js'
-import { getDefaultProfile, loadProfile, STORAGE_KEY } from '../../src/utils/storage.js'
+import { getDefaultProfile, loadProfile } from '../../src/utils/storage.js'
 import geography from '../../src/data/geography.json'
 import sampleProfile from '../../fixtures/candidate-profile.sample.json'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 describe('normalizers', () => {
   it('keep entered work rights and drop empty rows', () => {
@@ -81,6 +82,7 @@ describe('generateCandidateIntelligence', () => {
 describe('loadProfile', () => {
   const real = globalThis.localStorage
   beforeEach(() => {
+    holdCandidateDocs()
     const store = new Map()
     globalThis.localStorage = {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -99,7 +101,7 @@ describe('loadProfile', () => {
 
   it('reads a profile saved before these fields existed as nothing set', () => {
     const { workAuthorization, allowedLocations, relocation, ...old } = getDefaultProfile().basicProfile
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...getDefaultProfile(), basicProfile: { ...old, fullName: 'Jo' } }))
+    holdCandidateDocs({ ...getDefaultProfile(), basicProfile: { ...old, fullName: 'Jo' } })
     const bp = loadProfile().basicProfile
     expect(bp.workAuthorization).toEqual({ holds: [], openToSponsorship: false, b2bAvailable: false })
     expect(bp.allowedLocations).toEqual([])

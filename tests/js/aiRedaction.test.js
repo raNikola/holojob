@@ -7,6 +7,7 @@ import { buildAiContext, buildAiRedactionHints } from '../../src/modules/ai/aiCo
 import { setAiSecret } from '../../scripts/secret-store.js'
 import { CANARY, useTempSecretStore } from './helpers/secretTestStore.js'
 import { selectProvider, withSelection } from './helpers/selectionStub.js'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 // A request's `settings` are not read by the server; the selection is what it stores.
 const runAiFeature = (args) => { selectProvider(args.settings); return runAi(args) }
@@ -58,10 +59,9 @@ const PROFILE = {
 }
 
 function installStorage() {
+  holdCandidateDocs({ ...PROFILE, completion: {} }, { candidateSummary: { headline: 'PM' }, roleStrategy: { primaryRoles: ['PM'] } })
   const data = new Map([
-    ['job-dashboard-candidate-profile', JSON.stringify({ ...PROFILE, completion: {} })],
     ['job-dashboard-discovered-jobs', JSON.stringify({ jobs: [JOB] })],
-    ['job-dashboard-candidate-intelligence', JSON.stringify({ candidateSummary: { headline: 'PM' }, roleStrategy: { primaryRoles: ['PM'] } })],
   ])
   globalThis.localStorage = {
     getItem: (k) => data.get(k) ?? null,

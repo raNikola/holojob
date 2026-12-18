@@ -3,19 +3,18 @@
  *
  *   GET  /api/ai-memory                  { enabled, rev, doc, imported }
  *   PUT  /api/ai-memory                  { doc, baseRev }                      409 `stale` with the current rev: the browser reads again and re-applies its append
- *   POST /api/ai-memory/import/preview   { memory }                            counts only; writes nothing
- *   POST /api/ai-memory/import           { memory, confirm: true, previewSha } the one-time move of a browser's copy: a UNION, so nothing is dropped
  *
- * Off (`storage.json` "ai_memory": "json", the default) the routes answer `enabled: false` / 409 `not_enabled` and the browser stays the master.
+ * Off (`storage.json` "ai_memory": "json") the routes answer `enabled: false` / 409 `not_enabled` and the app shows a blocking screen: the browser keeps no copy. The one-time
+ * browser import ended with the cleanup step; `server_imports` still says whether one was verified.
  * The document is private: no AI payload builder imports this module; what an AI feature sends is what the browser's context builder sent before.
  */
 import crypto from 'node:crypto'
-import { countAdditions, getDefaultMemory, MEMORY_LISTS, mergeMemories } from '../src/modules/ai/aiMemoryMerge.js'
+import { getDefaultMemory, MEMORY_LISTS } from '../src/modules/ai/aiMemoryMerge.js'
 import { BusyError } from './db/driver.js'
 import { openStoreDb, storageBackend } from './db/storage.js'
 import { tx } from './db/tx.js'
 import { MAX_LARGE_BODY_BYTES, readRawBody } from './read-body.js'
-import { importedAt, recordImport } from './server-imports.js'
+import { importedAt } from './server-imports.js'
 
 export class AiMemoryError extends Error {
   constructor(status, message, extra = {}) {
@@ -87,39 +86,6 @@ export async function writeAiMemory(root, body, { now = () => new Date() } = {})
   })
 }
 
-const previewShaOf = (incoming, row) => sha256(JSON.stringify([incoming, row ? [row.rev, row.sha256] : null]))
-const itemsOf = (doc) => MEMORY_LISTS.reduce((n, key) => n + doc[key].length, 0)
-
-function planImport(body, row) {
-  const incoming = sanitize(body?.memory)
-  const held = docOf(row) ?? getDefaultMemory()
-  const add = countAdditions(held, incoming)
-  return { incoming, held, counts: { browser: itemsOf(incoming), add, server: itemsOf(held) } }
-}
-
-export function previewAiMemoryImport(root, body) {
-  requireEnabled(root)
-  const row = getRow(openStoreDb(dataDirOf(root)))
-  const { incoming, counts } = planImport(body, row)
-  return { status: 200, dryRun: true, previewSha: previewShaOf(incoming, row), counts }
-}
-
-export async function applyAiMemoryImport(root, body, { now = () => new Date() } = {}) {
-  requireEnabled(root)
-  if (body?.confirm !== true) throw new AiMemoryError(409, 'The import needs { "confirm": true }')
-  return write(root, (db) => {
-    const row = getRow(db)
-    const { incoming, held, counts } = planImport(body, row)
-    if (body.previewSha !== previewShaOf(incoming, row)) throw new AiMemoryError(409, 'previewSha does not match the browser data and the current server data; run the preview again', { code: 'stale_preview' })
-    const at = now().toISOString()
-    if (counts.add > 0 || !row) putRow(db, mergeMemories(held, incoming), (row?.rev ?? 0) + 1, at)
-    // Verify by reading back: everything the browser had is on the server.
-    const verified = countAdditions(docOf(getRow(db)), incoming) === 0
-    if (verified) recordImport(db, 'ai_memory', at)
-    return { status: 200, dryRun: false, written: counts.add, counts, verified }
-  })
-}
-
 function sendJson(res, status, data) {
   if (res.writableEnded) return
   res.statusCode = status
@@ -133,11 +99,7 @@ async function readBody(req, res) {
   try { return raw ? JSON.parse(raw) : {} } catch { throw new AiMemoryError(400, 'Body is not valid JSON') }
 }
 
-const WRITES = {
-  'PUT /api/ai-memory': writeAiMemory,
-  'POST /api/ai-memory/import/preview': previewAiMemoryImport,
-  'POST /api/ai-memory/import': applyAiMemoryImport,
-}
+const WRITES = { 'PUT /api/ai-memory': writeAiMemory }
 
 /** Handle a request under /api/ai-memory. Returns false for any other URL. */
 export async function handleAiMemoryRequest(req, res, url, { root, demoMode = () => false } = {}) {
@@ -145,7 +107,7 @@ export async function handleAiMemoryRequest(req, res, url, { root, demoMode = ()
   try {
     const route = `${req.method} ${url}`
     if (demoMode()) { // the demo keeps everything in the page
-      if (route === 'GET /api/ai-memory') sendJson(res, 200, { ok: true, enabled: false })
+      if (route === 'GET /api/ai-memory') sendJson(res, 200, { ok: true, enabled: false, demo: true })
       else sendJson(res, 409, { ok: false, code: 'not_enabled', error: 'Not available in demo mode.' })
       return true
     }

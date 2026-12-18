@@ -13,14 +13,15 @@ installAuthFetch()
 // leaves the page with what this browser can show.
 const FIRST_READ_MS = 4000
 async function prepareApp() {
-  const [{ probeApiAvailability }, { flushOnPageHide, hydrateCandidate }, , { hydrateAiMemory }] = await Promise.all([
+  const [{ probeApiAvailability }, { flushOnPageHide, hydrateCandidate }, { scrubLegacyCandidateKeys }, { hydrateAiMemory }] = await Promise.all([
     import('./utils/apiAvailability.js'),
     import('./modules/candidate/candidateClient.js'),
-    import('./modules/candidate/legacyBrowserCopy.js'),
+    import('./modules/candidate/legacyScrub.js'),
     import('./modules/ai/aiMemory.js'),
   ])
   probeApiAvailability()
   await Promise.race([Promise.all([hydrateCandidate(), hydrateAiMemory()]), new Promise((resolve) => setTimeout(resolve, FIRST_READ_MS))])
+  scrubLegacyCandidateKeys()
   window.addEventListener('pagehide', flushOnPageHide)
 }
 

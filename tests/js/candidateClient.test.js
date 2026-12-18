@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyCandidateImport, loadCandidate, previewCandidateImport, writeIntelligence, writeProfile } from '../../scripts/candidate-store.js'
+import { loadCandidate, writeIntelligence, writeProfile } from '../../scripts/candidate-store.js'
 import { connect } from '../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../scripts/db/storage.js'
 import { tempDir } from './db/helpers.js'
@@ -36,8 +36,6 @@ function serve() {
       }
       if (url === '/api/candidate/profile') { putCalls.push(['profile', body]); return reply(200, { ok: true, ...(await writeProfile(root, body)) }) }
       if (url === '/api/candidate/intelligence') { putCalls.push(['intelligence', body]); return reply(200, { ok: true, ...(await writeIntelligence(root, body)) }) }
-      if (url === '/api/candidate/import/preview') return reply(200, { ok: true, ...previewCandidateImport(root, body) })
-      if (url === '/api/candidate/import') return reply(200, { ok: true, ...(await applyCandidateImport(root, body)) })
     } catch (e) {
       return reply(e.status ?? 500, { error: e.message, ...(e.extra ?? {}), ...(e.code ? { code: e.code } : {}) })
     }
@@ -51,12 +49,12 @@ async function openBrowser() {
   const storage = fakeStorage()
   vi.stubGlobal('localStorage', storage)
   const client = await import('../../src/modules/candidate/candidateClient.js')
-  const legacy = await import('../../src/modules/candidate/legacyBrowserCopy.js')
+  const scrub = await import('../../src/modules/candidate/legacyScrub.js')
   const profileStore = await import('../../src/utils/storage.js')
   const intel = await import('../../src/modules/intelligence/intelligenceExport.js')
   serve()
   await client.hydrateCandidate()
-  return { storage, client, legacy, profileStore, intel }
+  return { storage, client, scrub, profileStore, intel }
 }
 
 beforeEach(() => {
@@ -97,18 +95,13 @@ describe('reads', () => {
     expect(fresh.profileStore.loadProfile().resume.rawText).toBe('RAW CV TEXT')
   })
 
-  it('with the server master a write goes to the server only: the browser key is written after the server took it, and only once this browser is verified', async () => {
+  it('a write goes to the server only: the browser is never written', async () => {
     await seed()
     const b = await openBrowser()
     b.profileStore.saveProfile({ ...b.profileStore.loadProfile(), meta: { ...b.profileStore.loadProfile().meta, lastStep: 3 } })
     await b.client.flushCandidate()
     expect(loadCandidate(root).profile.doc.meta.lastStep).toBe(3)
-    expect(b.storage.log).toEqual([]) // not verified: the browser's own copy is not touched
-    b.legacy.markCandidateImportVerified()
-    b.storage.log.length = 0
-    b.profileStore.saveProfile({ ...b.profileStore.loadProfile(), meta: { ...b.profileStore.loadProfile().meta, lastStep: 4 } })
-    await b.client.flushCandidate()
-    expect(b.storage.log.some(([, k]) => k === 'job-dashboard-candidate-profile')).toBe(true) // the cache follows the server
+    expect(b.storage.log).toEqual([])
   })
 })
 
@@ -170,22 +163,24 @@ describe('a failed write', () => {
     expect(loadCandidate(root).profile.doc.basicProfile.targetRoles).toEqual(['typed while offline'])
   })
 
-  it('with the server away at page load, a verified browser shows its cached copy read-only and writes are refused; an unverified one shows nothing it cannot trust', async () => {
+  it('with the server away at page load nothing is shown from the browser, writes are refused, and the documents appear when the server answers', async () => {
     await seed()
-    const first = await openBrowser()
-    first.legacy.markCandidateImportVerified()
-    first.profileStore.saveProfile({ ...first.profileStore.loadProfile(), meta: { ...first.profileStore.loadProfile().meta, lastStep: 2 } })
-    await first.client.flushCandidate() // the cache follows
     down = true
-    vi.resetModules()
-    vi.stubGlobal('localStorage', first.storage)
-    const client = await import('../../src/modules/candidate/candidateClient.js')
-    await import('../../src/modules/candidate/legacyBrowserCopy.js')
-    serve()
-    await client.hydrateCandidate()
-    expect(client.getCandidateState()).toMatchObject({ enabled: true, reachable: false })
-    expect(client.getProfileDoc().basicProfile.fullName).toBe('Test Person')
-    expect(await client.writeProfileDoc({ x: 1 })).toMatchObject({ ok: false, reason: 'read_only' })
+    const b = await openBrowser()
+    const notices = []
+    b.client.onCandidateNotice((n) => notices.push(n.kind))
+    expect(b.client.getCandidateState()).toMatchObject({ known: false, reachable: false })
+    expect(b.client.getProfileDoc()).toBeNull()
+    expect(b.storage.log).toEqual([])
+    expect(await b.client.writeProfileDoc({ x: 1 })).toMatchObject({ ok: false, reason: 'read_only' })
+    expect(putCalls).toEqual([])
+    down = false
+    const replaced = []
+    b.client.onCandidateExternal((d) => replaced.push(...d))
+    await b.client.hydrateCandidate()
+    expect(b.profileStore.loadProfile().basicProfile.fullName).toBe('Test Person')
+    expect(replaced).toContain('profile')
+    expect(notices).toContain('back')
   })
 })
 
@@ -228,19 +223,40 @@ describe('the profile and the intelligence are one unit', () => {
   })
 })
 
-describe('the browser import', () => {
-  it('copies the pair of a browser that holds its own copy, verified, and the server\'s copy stays when the owner keeps it', async () => {
-    const root0 = root
-    expect(root0).toBeTruthy()
-    const b = await openBrowser() // the server has nothing yet
-    b.storage.setItem('job-dashboard-candidate-profile', JSON.stringify(PROFILE({ targetRoles: ['local'] })))
-    b.storage.setItem('job-dashboard-candidate-intelligence', JSON.stringify(INTEL()))
-    const preview = await b.client.previewCandidateImport(b.legacy.legacyPair())
-    expect(preview.counts).toEqual({ profile: 'add', intelligence: 'add', conflict: 0 })
-    expect(loadCandidate(root).profile.exists).toBe(false) // a dry run writes nothing
-    const done = await b.client.runCandidateImport(b.legacy.legacyPair(), preview.previewSha)
-    expect(done.verified).toBe(true)
-    expect(loadCandidate(root).profile.doc.basicProfile.targetRoles).toEqual(['local'])
-    expect(b.client.getProfileDoc().basicProfile.targetRoles).toEqual(['local'])
+describe('the keys the browser held the documents in before the server master', () => {
+  const LEGACY = ['job-dashboard-candidate-profile', 'job-dashboard-candidate-intelligence', 'job-dashboard-intelligence-stale', 'job-dashboard-profile-sync-pending', 'job-dashboard-candidate-import-verified']
+
+  it('are removed once the server holds the profile, and kept while it holds none (a browser that never reached it is not wiped)', async () => {
+    const empty = await openBrowser() // the server has nothing yet
+    for (const k of LEGACY) empty.storage.setItem(k, '1')
+    expect(empty.scrub.scrubLegacyCandidateKeys()).toBe(0)
+    expect(LEGACY.every((k) => empty.storage.getItem(k) === '1')).toBe(true)
+    await seed()
+    const b = await openBrowser()
+    for (const k of LEGACY) b.storage.setItem(k, '1')
+    b.storage.setItem('job-dashboard-theme', 'dark')
+    expect(b.scrub.scrubLegacyCandidateKeys()).toBe(LEGACY.length)
+    expect(LEGACY.every((k) => b.storage.getItem(k) === null)).toBe(true)
+    expect(b.storage.getItem('job-dashboard-theme')).toBe('dark')
+  })
+
+  it('with the server not switched on (not the demo) the page shows no profile and a write is refused: nothing is held, stored or sent', async () => {
+    fs.writeFileSync(path.join(root, 'data', 'config', 'storage.json'), JSON.stringify({ candidate_data: 'json' }))
+    const b = await openBrowser()
+    expect(b.client.candidateBlock()).toBe('not_enabled')
+    const result = await b.profileStore.saveProfile({ ...b.profileStore.loadProfile(), basicProfile: { fullName: 'Typed' } }) && await b.client.flushCandidate()
+    expect(result.ok).toBe(false)
+    expect(b.storage.log).toEqual([])
+    expect(putCalls).toEqual([])
+  })
+
+  it('the gate states: the server never reached is "unreachable" and becomes none once it answers', async () => {
+    await seed()
+    down = true
+    const b = await openBrowser()
+    expect(b.client.candidateBlock()).toBe('unreachable')
+    down = false
+    await b.client.hydrateCandidate()
+    expect(b.client.candidateBlock()).toBeNull()
   })
 })

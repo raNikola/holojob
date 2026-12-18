@@ -1,34 +1,21 @@
 import { saveIntelligenceToDataDir } from '../jobs/intelligenceSync.js'
 import { generateCandidateIntelligence } from './candidateIntelligenceEngine.js'
-import { candidateActive, getIntelligenceDoc, writeIntelligenceDoc } from '../candidate/candidateClient.js'
+import { clearCandidateMemory, getIntelligenceDoc, writeIntelligenceDoc } from '../candidate/candidateClient.js'
 
 /** @typedef {import('../../types/holojob.d.ts').CandidateIntelligence} CandidateIntelligence */
-
-export const INTELLIGENCE_STORAGE_KEY = 'job-dashboard-candidate-intelligence'
 
 /**
  * @param {CandidateIntelligence} intelligence
  * @param {{ builtFor?: 'current' | 'keep' }} [options] 'current' (the default): regenerated from the profile as it is now. 'keep': a weights-only edit, still built for the profile it was.
  */
 export function saveIntelligence(intelligence, options = {}) {
-  if (candidateActive()) { // the server is the master (see candidateClient.js)
-    void writeIntelligenceDoc(intelligence, options)
-    return intelligence
-  }
-  localStorage.setItem(INTELLIGENCE_STORAGE_KEY, JSON.stringify(intelligence))
+  void writeIntelligenceDoc(intelligence, options) // the server is the master (see candidateClient.js)
   return intelligence
 }
 
 /** @returns {CandidateIntelligence|null} */
 export function loadIntelligence() {
-  if (candidateActive()) return getIntelligenceDoc()
-  try {
-    const raw = localStorage.getItem(INTELLIGENCE_STORAGE_KEY)
-    if (!raw) return null
-    return JSON.parse(raw)
-  } catch {
-    return null
-  }
+  return getIntelligenceDoc()
 }
 
 /**
@@ -43,9 +30,9 @@ export function regenerateIntelligence(profile, options = {}) {
   return generateCandidateIntelligence(profile, { ...options, previousIntelligence: loadIntelligence() })
 }
 
-/** Legacy browser master only (the server's reset route clears the server's copy). */
+/** Empties this page's copy when the server is not the master (the demo); the server's reset route clears the server's. */
 export function clearIntelligence() {
-  if (!candidateActive()) localStorage.removeItem(INTELLIGENCE_STORAGE_KEY)
+  clearCandidateMemory()
 }
 
 export function buildIntelligenceExport(intelligence) {

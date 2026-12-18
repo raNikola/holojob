@@ -19,8 +19,7 @@ import AboutPanel from './AboutPanel'
 import ApplicationSettingsPanel from './ApplicationSettingsPanel'
 import Button from '../ui/Button'
 import { useProfile } from '../../context/ProfileContext'
-import { clearIntelligence, saveIntelligence } from '../../modules/intelligence/intelligenceExport'
-import { candidateActive, hydrateCandidate } from '../../modules/candidate/candidateClient'
+import { hydrateCandidate } from '../../modules/candidate/candidateClient'
 import { JOBS_STORAGE_KEY, importJobsFromFile, loadJobs } from '../../modules/jobs/jobStorage'
 import { saveScreenState } from '../../modules/jobs/jobsStore'
 import { onListJobs } from '../../modules/jobs/jobFilters'
@@ -35,7 +34,7 @@ import { Notify } from '../../context/ToastContext'
 const FIELD_CLASS = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100'
 
 export default function SettingsHome() {
-  const { profile, resetProfile, updateProfile } = useProfile()
+  const { profile, updateProfile } = useProfile()
   const [importError, setImportError] = useState(null)
   const [status, setStatus] = useState(null)
   const [demoLoading, setDemoLoading] = useState(false)
@@ -93,15 +92,7 @@ export default function SettingsHome() {
     try {
       const result = await importBackupZip(file)
       setStatus(`Restored ${result.count} files from backup. Reload the page to sync browser state.`)
-      if (candidateActive()) {
-        await hydrateCandidate() // the server holds the profile and the intelligence: a restore does not write them (the answer lists them as refused), the screen reads the server's
-      } else {
-        const intelRes = await fetch('/api/intelligence/candidate')
-        if (intelRes.ok) {
-          const intel = await intelRes.json()
-          if (intel) saveIntelligence(intel)
-        }
-      }
+      await hydrateCandidate() // the server holds the profile and the intelligence: a restore does not write them (the answer lists them as refused), the screen reads the server's
     } catch (e) {
       setImportError(e.message)
     } finally {
@@ -136,17 +127,10 @@ export default function SettingsHome() {
   }
 
   const handleClearAll = () => {
-    if (candidateActive()) { // the profile and the intelligence are on the server: this clears only this browser's job cache (Settings > Reset profile removes the server's copy)
-      if (!window.confirm("Clear this browser's job cache? Your profile, intelligence and jobs are on the server and stay there.")) return
-      localStorage.removeItem(JOBS_STORAGE_KEY)
-      setStatus("This browser's job cache cleared. Reload to read it again from the server.")
-      return
-    }
-    if (!window.confirm('Clear all local data (profile, intelligence, jobs)? This cannot be undone.')) return
-    resetProfile()
-    clearIntelligence()
+    // The profile and the intelligence are on the server (Settings > Reset profile removes them there); this clears only this browser's job cache.
+    if (!window.confirm("Clear this browser's job cache? Your profile, intelligence and jobs are on the server and stay there.")) return
     localStorage.removeItem(JOBS_STORAGE_KEY)
-    setStatus('All local data cleared. Reload to start fresh.')
+    setStatus("This browser's job cache cleared. Reload to read it again from the server.")
   }
 
   const ctx = {

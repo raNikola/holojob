@@ -136,6 +136,7 @@ describe('no test can change the real data/ folder', () => {
     vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {})
     vi.spyOn(fs, 'mkdirSync').mockImplementation(() => {})
     expect(() => replaceFileAtomic(PROBE, '{"a":1}', { mode: 0o600 })).toThrow(/real data/)
+    vi.stubEnv('DEMO_MODE', '1') // the whole-file route is open in demo mode only
     expect(() => saveProfileToDisk({ basicProfile: {} })).toThrow(/real data|backup before writing/) // the default path is the real profile mirror: refused (now already at the backup's read)
     expect(exists(PROBE)).toBe(false)
   })
