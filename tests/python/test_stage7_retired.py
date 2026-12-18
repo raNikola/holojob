@@ -12,7 +12,7 @@ from storage import cutover, job_state_repo, storage_config
 ROOT = Path(__file__).resolve().parents[2]
 
 STATE = {"version": 1, "updatedAt": "2026-12-01T00:00:00Z", "jobs": {"url:https://x/1": {"jobId": "j1", "status": "saved", "statusAt": None, "keep": True}}}
-SOURCES = {"job_state": "job_state"}  # flag name -> porting name of every retired store
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger"}  # flag name -> porting name of every retired store
 
 
 @pytest.fixture(autouse=True)

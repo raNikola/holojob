@@ -47,16 +47,15 @@ def read_all(conn) -> list[dict]:
 
 
 def lines(data_dir) -> list[str]:
-    """The ledger as JSONL lines, whichever store is master (for the owner's read-only scripts). A line number is the row id."""
+    """The ledger as JSONL lines (for the owner's read-only scripts). A line number is the row id."""
     from pathlib import Path
 
     from . import storage_config
 
     data_dir = Path(data_dir)
-    if storage_config.backend(data_dir, "ai_ledger") == "json":
-        file = data_dir / "ai" / "usage-ledger.jsonl"
-        return file.read_text(encoding="utf-8").splitlines() if file.exists() else []
-    conn = storage_config.open_store_db(data_dir)
+    if storage_config.unwritten(data_dir, "ai_ledger"):
+        return []
+    conn = storage_config.open_master_db(data_dir, "ai_ledger")
     try:
         return [json.dumps(row, ensure_ascii=False) for row in read_all(conn)]
     finally:

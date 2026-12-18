@@ -30,7 +30,7 @@ Files, created at runtime and never committed (data/ai/ is in .gitignore):
 
     data/ai/settings.json        budget, limits, automation switch (defaults below when missing)
     data/ai/pricing-overrides.json  owner edits to the price table, merged over src/data/aiPricing.json
-    data/ai/usage-ledger.jsonl   append-only, one JSON object per line
+    data/db/holojob.db, table ai_ledger   the ledger: append-only, one row per line (the old data/ai/usage-ledger.jsonl is only read by the cutover)
 
 Costs are always estimates: tokens times the price-table entry. Tokens are the
 provider's own count when it reports one, else characters / 4.
@@ -211,10 +211,6 @@ def ai_dir() -> Path:
 
 def settings_path() -> Path:
     return ai_dir() / "settings.json"
-
-
-def ledger_path() -> Path:
-    return ai_dir() / "usage-ledger.jsonl"
 
 
 def pricing_path() -> Path:
@@ -565,28 +561,20 @@ def _storage():
     return config
 
 
-def _ledger_backend() -> str:
-    return _storage().backend(_data_dir(), "ai_ledger")
-
-
 def _ledger_conn():
-    """This thread's connection to the master database (opened once per thread and data folder; fails closed when it is not ready)."""
+    """This thread's connection to the database (opened once per thread and data folder; fails closed when it is not ready, or when a ledger file was never cut over)."""
     cache = _local.__dict__.setdefault("conns", {})
     key = str(_data_dir())
     if key not in cache:
-        cache[key] = _storage().open_store_db(_data_dir())
+        cache[key] = _storage().open_master_db(_data_dir(), "ai_ledger")
     return cache[key]
 
 
 @contextmanager
 def _ledger_locked():
-    """The one-writer-at-a-time step of every ledger write (and of reserve's check-and-record)."""
-    if _ledger_backend() == "json":
-        with _locked():
-            yield
-        return
+    """The one-writer-at-a-time step of every ledger write (and of reserve's check-and-record): one BEGIN IMMEDIATE transaction."""
+    conn = _ledger_conn()  # first: _storage() puts python/ on the path when this file runs as a script
     from storage.tx import tx  # noqa: PLC0415
-    conn = _ledger_conn()
     with tx(conn, "write"):
         _local.tx_conn = conn
         try:
@@ -598,41 +586,24 @@ def _ledger_locked():
 def _append(row: dict, base: dict | None = None) -> None:
     """Append one row; the ledger is never rewritten or truncated. A resolved API key is masked first (secret_store). `base` is the call row of a result row."""
     row = {k: secret_store.mask(v) if isinstance(v, str) else v for k, v in row.items()}
-    if _ledger_backend() == "sqlite":
-        from storage import ledger_repo  # noqa: PLC0415
-        conn = getattr(_local, "tx_conn", None)
-        if conn is None:
-            raise RuntimeError("ledger write outside _ledger_locked()")
-        ledger_repo.append(conn, row, base)
-        return
-    with open(ledger_path(), "a", encoding="utf-8", opener=_private_opener) as handle:
-        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-        handle.flush()
-        os.fsync(handle.fileno())
+    conn = getattr(_local, "tx_conn", None)
+    if conn is None:
+        raise RuntimeError("ledger write outside _ledger_locked()")
+    from storage import ledger_repo  # noqa: PLC0415
+    ledger_repo.append(conn, row, base)
 
 
 def read_ledger() -> list[dict]:
-    if _ledger_backend() == "sqlite":
-        from storage import ledger_repo  # noqa: PLC0415
-        conn = getattr(_local, "tx_conn", None)
-        if conn is not None:
-            return ledger_repo.read_all(conn)
-        from storage.tx import tx  # noqa: PLC0415
-        conn = _ledger_conn()
-        with tx(conn, "read"):
-            return ledger_repo.read_all(conn)
-    path = ledger_path()
-    if not path.exists():
+    conn = getattr(_local, "tx_conn", None)
+    if _storage().unwritten(_data_dir(), "ai_ledger") and conn is None:
         return []
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue  # a torn last line from a crash is skipped, never repaired in place
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
+    from storage import ledger_repo  # noqa: PLC0415
+    from storage.tx import tx  # noqa: PLC0415
+    if conn is not None:
+        return ledger_repo.read_all(conn)
+    conn = _ledger_conn()
+    with tx(conn, "read"):
+        return ledger_repo.read_all(conn)
 
 
 def _calls(rows: list[dict]) -> list[dict]:
@@ -975,7 +946,7 @@ def usage_summary(now: datetime | None = None) -> dict:
         "settings": public_settings(settings),
         "settingsFile": str(settings_path()),
         "settingsFileExists": settings_path().exists(),
-        "ledgerFile": str(ledger_path() if _ledger_backend() == "json" else _storage().database_path(_data_dir())),
+        "ledgerFile": str(_storage().database_path(_data_dir())),
         "pricingFile": str(pricing_path()),
         "pricingOverridesFile": str(pricing_overrides_path()),
         "pricing": load_pricing(),

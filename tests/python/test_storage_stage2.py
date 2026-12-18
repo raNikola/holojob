@@ -15,7 +15,6 @@ import pytest
 
 import ai_gate
 from conftest import permissive_ai_budget
-from storage import porting
 from storage import storage_config as sc
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,33 +32,8 @@ def _use_gate(now=NOON):
     ai_gate.refuse("openai", "m", "no selection", feature="x")
 
 
-def _flip(tmp_path, store="ai_ledger"):
-    """Import the JSONL ledger into a new live database (what the cutover command does) and set the flag."""
-    conn, target = porting.open_new_database(tmp_path, "holojob.db")
-    porting.import_all(conn, tmp_path, ["ledger"])
-    conn.close()
-    sc.set_backend(tmp_path, store, "sqlite")
-    return target
-
-
-def test_the_same_rows_give_the_same_totals_and_recent_calls_from_the_table(tmp_path, monkeypatch):
-    _gate_rows(tmp_path, monkeypatch)
-    _use_gate()
-    file = tmp_path / "ai" / "usage-ledger.jsonl"
-    before_rows, before_totals, before_recent = ai_gate.read_ledger(), ai_gate.totals(NOON), ai_gate.recent_rows()
-    _flip(tmp_path)
-    assert ai_gate.read_ledger() == before_rows
-    assert ai_gate.totals(NOON) == before_totals and ai_gate.recent_rows() == before_recent
-    frozen = file.read_bytes()
-    _use_gate()  # new calls go to the table; the JSON file is frozen
-    assert file.read_bytes() == frozen
-    assert len(ai_gate.read_ledger()) == len(before_rows) * 2
-    assert ai_gate.totals(NOON)["today"]["calls"] == 2 * before_totals["today"]["calls"]
-
-
 def test_a_result_row_keeps_the_feature_of_its_call_in_the_table(tmp_path, monkeypatch):
     _gate_rows(tmp_path, monkeypatch)
-    _flip(tmp_path)
     ai_gate.reserve("openai", "m", 400, feature="reading", now=NOON).finish(True, input_tokens=10, output_tokens=5, now=NOON)
     conn = sc.open_store_db(tmp_path)
     try:
@@ -83,16 +57,8 @@ def test_a_flag_that_cannot_be_honoured_fails_and_spends_nothing(tmp_path, monke
         ai_gate.read_ledger()
 
 
-def test_no_flag_means_json_and_nothing_else_changes(tmp_path, monkeypatch):
-    _gate_rows(tmp_path, monkeypatch)
-    assert sc.backend(tmp_path, "ai_ledger") == "json" == sc.backend(tmp_path, "job_state")
-    _use_gate()
-    assert (tmp_path / "ai" / "usage-ledger.jsonl").exists() and not (tmp_path / "db").exists()
-
-
 def test_separate_processes_cannot_oversubscribe_a_call_cap_without_the_file_lock(tmp_path, monkeypatch):
     _gate_rows(tmp_path, monkeypatch, maxCallsDaily=3)
-    _flip(tmp_path)
     env = {**os.environ, "HOLOJOB_AI_DIR": str(tmp_path / "ai"), "HOLOJOB_AI_PRICING": str(tmp_path / "pricing.json"), "HOLOJOB_AI_TRIGGER": "manual",
            "PYTEST_CURRENT_TEST": "", "HOLOJOB_DB_ISOLATION": "1"}
     payload = json.dumps({"provider": "openai", "model": "m", "promptChars": 400, "feature": "x", "trigger": "manual"})
@@ -110,7 +76,7 @@ def test_separate_processes_cannot_oversubscribe_a_call_cap_without_the_file_loc
 
 # --- the cutover command ----------------------------------------------------------------------------------------------------------------------
 
-from storage import cutover, job_state_repo  # noqa: E402
+from storage import cutover, job_state_repo, ledger_repo  # noqa: E402
 from job_scoring import pipeline_lock  # noqa: E402
 
 STATE = {"version": 1, "updatedAt": "2026-12-01T00:00:00Z", "jobs": {
@@ -138,12 +104,12 @@ def test_cutover_moves_job_state_leaves_the_json_alone_and_the_reader_follows_th
 
 
 def test_the_next_store_is_snapshotted_first_and_both_stay_consistent(data, tmp_path, monkeypatch):
-    permissive_ai_budget(tmp_path, monkeypatch)
-    _use_gate()
+    (data / "ai").mkdir(exist_ok=True)
+    (data / "ai" / "usage-ledger.jsonl").write_text("".join(json.dumps({"type": "call", "id": str(n), "ts": NOON.isoformat(), "decision": "allowed"}) + "\n" for n in range(4)))
     cutover.cutover(data, "job_state")
     report = cutover.cutover(data, "ai_ledger")
     assert report["snapshot"].startswith("cutover-") and report["rows"] == 4
-    assert len(ai_gate.read_ledger()) == 4 and job_state_repo.load(data) == STATE
+    assert len(ledger_repo.lines(data)) == 4 and job_state_repo.load(data) == STATE
 
 
 def test_a_run_in_progress_refuses_the_cutover_and_changes_nothing(data):

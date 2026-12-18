@@ -111,20 +111,30 @@ def prepare(args) -> int:
     return 0
 
 
+def _scratch_ledger(root: Path) -> None:
+    """A copy of the owner's ledger in the scratch folder's own database (made once), so the gate's limits count the real usage and nothing is written back."""
+    python_dir = str(Path(__file__).resolve().parents[1] / "python")
+    if python_dir not in sys.path:
+        sys.path.insert(0, python_dir)
+    from storage import cutover, ledger_repo, storage_config
+
+    file = root / storage_config.RETIRED["ai_ledger"]
+    copied = [] if file.exists() else ledger_repo.lines(DATA)
+    if copied:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("\n".join(copied) + "\n", encoding="utf-8")
+        cutover.cutover(root, "ai_ledger")
+
+
 def score(args) -> int:
     scratch = _outside_data(args.dir)
     ai = scratch / "ai"
     ai.mkdir(parents=True, exist_ok=True)
     if (DATA / "ai" / "settings.json").exists() and not (ai / "settings.json").exists():  # copies: the gate's limits count the owner's real usage, and nothing is written back
         shutil.copyfile(DATA / "ai" / "settings.json", ai / "settings.json")
-    if not (ai / "usage-ledger.jsonl").exists():  # the master ledger (file or database) as a JSONL copy; the scratch gate runs on the file
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
-        from storage import ledger_repo
-        copied = ledger_repo.lines(DATA)
-        if copied:
-            (ai / "usage-ledger.jsonl").write_text("\n".join(copied) + "\n", encoding="utf-8")
     os.environ["HOLOJOB_AI_DIR"] = str(ai)
     os.environ["HOLOJOB_PIPELINE_LOCK"] = str(scratch / ".pipeline.lock")
+    _scratch_ledger(scratch)
     os.environ.setdefault("HOLOJOB_CONFIG_DIR", str(DATA / "config"))  # the AI selection (read only)
     os.environ.setdefault("HOLOJOB_SECRETS_DIR", str(DATA / "secrets"))  # the provider's key, read by the gate; never printed
     import jobops_fit
@@ -263,11 +273,11 @@ def match_cmd(args) -> int:
         if (DATA / src).exists() and not (tree / dst).exists():
             shutil.copyfile(DATA / src, tree / dst)
             os.chmod(tree / dst, 0o600)
-    for name in ("settings.json", "usage-ledger.jsonl"):
-        if (DATA / "ai" / name).exists() and not (tree / "ai" / name).exists():
-            shutil.copyfile(DATA / "ai" / name, tree / "ai" / name)
+    if (DATA / "ai" / "settings.json").exists() and not (tree / "ai" / "settings.json").exists():
+        shutil.copyfile(DATA / "ai" / "settings.json", tree / "ai" / "settings.json")
     os.environ["HOLOJOB_AI_DIR"] = str(tree / "ai")
     os.environ["HOLOJOB_PIPELINE_LOCK"] = str(scratch / ".pipeline.lock")
+    _scratch_ledger(tree)
     os.environ.setdefault("HOLOJOB_CONFIG_DIR", str(DATA / "config"))
     os.environ.setdefault("HOLOJOB_SECRETS_DIR", str(DATA / "secrets"))
     import competency_mapping
@@ -328,8 +338,10 @@ def result_cmd(args) -> int:
         print(f"{i} | {job['company']} | {job['title'].strip()} | JobOps {jobops.get(i)} | read {bool(facts.get('_fingerprint'))} visa={facts.get('visaSponsorship')} mode={facts.get('workMode')} | "
               f"blockedBy={[b.get('text') for b in row.get('blockedBy') or []]} eligibility={(row.get('eligibility') or {}).get('label')} | state={(decision or {}).get('state')} percent={pct} "
               f"coverage={(decision or {}).get('coverage')} why={(decision or {}).get('why')} band={band} | above weakest {jobops.get(i, 0) > weakest}; qualifies for the window {qualifies and jobops.get(i, 0) > weakest}")
-    ledger = [json.loads(x) for x in (tree / "ai" / "usage-ledger.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
-    orig = sum(1 for _ in open(DATA / "ai" / "usage-ledger.jsonl", encoding="utf-8"))
+    from storage import ledger_repo
+
+    ledger = [json.loads(x) for x in ledger_repo.lines(tree)]
+    orig = len(ledger_repo.lines(DATA))
     new = ledger[orig:]
     calls = [r for r in new if r.get("type") == "call"]
     cost = sum(float(r.get("costUsd") or r.get("cost") or r.get("usd") or 0) for r in calls)

@@ -169,7 +169,7 @@ def test_setting_a_model_free_needs_confirm():
 def test_settings_and_pricing_changes_cannot_undo_an_existing_refusal():
     with pytest.raises(ai_gate.AiRefused):
         ai_gate.reserve("openai", "gpt-x", 400, feature="jobAnalysis", now=NOON)
-    ledger_before = ai_gate.ledger_path().read_bytes()
+    ledger_before = ai_gate.read_ledger()
     refused_before = ai_gate.totals(NOON)["today"]["refused"]
     assert refused_before == 1
 
@@ -178,14 +178,13 @@ def test_settings_and_pricing_changes_cannot_undo_an_existing_refusal():
     assert ai_gate.save_pricing_overrides(
         [entry(cls="free", inputPerMTok=0, outputPerMTok=0)], confirm=True)["ok"]
 
-    ledger_after = ai_gate.ledger_path().read_bytes()
-    assert ledger_after.startswith(ledger_before) and ledger_after == ledger_before  # nothing appended or rewritten
+    assert ai_gate.read_ledger() == ledger_before  # nothing appended or rewritten
     totals = ai_gate.totals(NOON)
     assert totals["today"]["refused"] == 1 and totals["thisMonth"]["refused"] == 1
     row = ai_gate.recent_rows()[0]
     assert row["decision"] == "refused" and row["class"] == "paid"  # the class it had when it was refused
     ai_gate.reserve("openai", "gpt-x", 400, now=NOON)  # a new call is judged by the new rules
-    assert ai_gate.ledger_path().read_bytes().startswith(ledger_before)
+    assert ai_gate.read_ledger()[: len(ledger_before)] == ledger_before
 
 
 def test_recent_rows_are_the_last_50_newest_first_and_hide_secrets():
@@ -204,8 +203,8 @@ def test_recent_rows_are_the_last_50_newest_first_and_hide_secrets():
 def test_no_gate_function_edits_or_deletes_a_ledger_row():
     public = {n for n in dir(ai_gate) if not n.startswith("_")}
     assert not {n for n in public if any(w in n for w in ("delete", "clear", "truncate", "purge", "edit"))}
-    source = (ROOT / "python" / "llm" / "ai_gate.py").read_text()
-    assert source.count("open(ledger_path()") == 1 and 'open(ledger_path(), "a"' in source  # one writer, append mode
+    source = (ROOT / "python" / "llm" / "ai_gate.py").read_text() + (ROOT / "python" / "storage" / "ledger_repo.py").read_text()
+    assert "UPDATE ai_ledger" not in source and "DELETE FROM ai_ledger" not in source  # rows are only ever inserted
 
 
 def test_cli_settings_put_round_trip():

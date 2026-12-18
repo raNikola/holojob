@@ -11,6 +11,7 @@ from conftest import select_provider, write_secret_store
 import ai_gate
 import llm_client
 import secret_store
+from storage import ledger_repo
 
 CANARY = "sk-canary-STORE-0123456789abcdef"
 ENV_CANARY = "sk-canary-ENV-0123456789abcdef"
@@ -51,8 +52,7 @@ def sent(monkeypatch, tmp_path, open_ai_budget):
 
 
 def _ledger_text(tmp_path):
-    path = tmp_path / "ai" / "usage-ledger.jsonl"
-    return path.read_text() if path.exists() else ""
+    return "\n".join(ledger_repo.lines(tmp_path))
 
 
 def _ledger(tmp_path):

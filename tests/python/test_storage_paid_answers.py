@@ -163,7 +163,7 @@ def test_a_process_killed_at_every_point_of_the_paid_call(tmp_path, monkeypatch,
     assert second.returncode == 0, second.stderr
     entries = paid_journal.overlay(store, json.loads(store.read_text())["entries"] if mode == "journal" else {})
     assert entries["answer-key"]["score"] == 77 and entries["older"] == {"score": 1}, "the paid answer and the earlier ones are readable after the restart"
-    rows = [json.loads(line) for line in (data / "ai" / "usage-ledger.jsonl").read_text().splitlines() if line.strip()]
+    rows = [json.loads(line) for line in ledger_repo.lines(data)]
     allowed = [r for r in rows if r.get("type") == "call" and r.get("decision") == "allowed"]
     hits = [r for r in rows if r.get("type") == "call" and r.get("decision") == "cache-hit"]
     results = [r for r in rows if r.get("type") == "result"]
@@ -179,6 +179,7 @@ def test_a_process_killed_at_every_point_of_the_paid_call(tmp_path, monkeypatch,
 # --- nothing opens the three cache files by itself -----------------------------------------------------------------------------------------------------
 
 import re  # noqa: E402
+from storage import ledger_repo
 
 NAMES = re.compile(r"(fit3|jobops-fit|qualification)\.json")
 ACCESS = re.compile(r"read_text|read_bytes|open\(|readFileSync|writeFileSync|existsSync|json\.loads|write_private_text|write_text|write_text_atomic|\.exists\(\)|statSync|copyFile")

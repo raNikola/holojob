@@ -207,25 +207,22 @@ def test_restore_creates_a_missing_live_folder_as_700_and_leaves_an_existing_one
 
 
 def test_a_new_ledger_its_lock_and_folder_are_private():
+    ai_gate.record_cache_hit("openai", "m")
     with ai_gate._locked():
-        ai_gate._append({"v": 1, "type": "test"})
+        pass
     assert mode_of(ai_gate.ai_dir()) == 0o700
-    assert mode_of(ai_gate.ledger_path()) == 0o600
+    assert mode_of(ai_gate.ai_dir().parent / "db" / "holojob.db") == 0o600
     assert mode_of(ai_gate.ai_dir() / ".ledger.lock") == 0o600
 
 
-def test_appending_keeps_the_ledger_rows_and_the_modes_of_existing_files():
+def test_taking_the_lock_keeps_the_modes_of_existing_files():
     folder = ai_gate.ai_dir()
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     folder.chmod(0o755)
-    ai_gate.ledger_path().write_text('{"v": 1, "type": "old"}\n')
-    ai_gate.ledger_path().chmod(0o644)
     (folder / ".ledger.lock").touch()
     (folder / ".ledger.lock").chmod(0o644)
     with ai_gate._locked():
-        ai_gate._append({"v": 1, "type": "new"})
-    assert [row["type"] for row in ai_gate.read_ledger()] == ["old", "new"]
-    assert mode_of(ai_gate.ledger_path()) == 0o644
+        pass
     assert mode_of(folder / ".ledger.lock") == 0o644
     assert mode_of(folder) == 0o755
 
