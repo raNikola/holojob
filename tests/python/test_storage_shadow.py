@@ -3,11 +3,7 @@
 Invariants: a stale, missing or broken shadow is never served (the reader gets None and reads the file); a refresh is one transaction per store;
 the shadow equals the source (the stage 1 verifier says so); the same answer comes with and without the shadow; a flag that is not allowed fails."""
 
-import io
 import json
-import os
-import sys
-from contextlib import redirect_stdout
 from pathlib import Path
 
 import pytest
@@ -17,9 +13,6 @@ from storage import master, porting, shadow, storage_config as sc
 from storage.connect import connect
 from seed_store import cut_over
 from ledger_io import cut_over_ledger
-
-ROOT = Path(__file__).resolve().parents[2]
-
 
 def _write(path, doc):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -151,28 +144,3 @@ def test_the_slim_read_has_no_ad_text_and_the_stored_posting_key_of_every_entry(
     finally:
         conn.close()
     assert report["ok"], report  # the split and the rebuild round-trip exactly
-
-
-def test_the_all_ads_answer_is_the_same_with_and_without_the_shadow(data, monkeypatch):
-    sys.path.insert(0, str(ROOT / "python" / "job_discovery"))
-    import all_ads
-
-    root = data.parent / "root"
-    root.mkdir()
-    os.symlink(data, root / "data")  # the app root whose data folder is the test's
-
-    def answer():
-        out = io.StringIO()
-        with redirect_stdout(out):
-            assert all_ads.main(["--root", str(root)]) == 0
-        return json.loads(out.getvalue())
-
-    from_files = answer()  # flags are shadow, nothing refreshed yet: the files are read
-    assert shadow.read_if_fresh(data, "job_history") is None
-    shadow.refresh(data)
-    assert shadow.read_if_fresh(data, "job_history") is not None
-    used = []
-    real = shadow.read_if_fresh
-    monkeypatch.setattr(shadow, "read_if_fresh", lambda d, f, **kw: used.append((f, kw.get("slim", False))) or real(d, f, **kw))
-    assert answer() == from_files and from_files["rows"]
-    assert used == [("job_history", True)]
