@@ -73,7 +73,7 @@ def set_backend(data_dir: Path, store: str, value: str) -> None:
 
 
 # Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. The file named here is only what `porting` reads and writes.
-RETIRED = {"job_state": "jobs/job-state.json", "ai_ledger": "ai/usage-ledger.jsonl", "application_settings": "applications/settings.json", "applications": "applications/applications.json", "paid_fit3": "cache/fit3.json", "paid_jobops": "cache/jobops-fit.json", "paid_qualification": "cache/qualification.json"}
+RETIRED = {"job_state": "jobs/job-state.json", "ai_ledger": "ai/usage-ledger.jsonl", "application_settings": "applications/settings.json", "applications": "applications/applications.json", "paid_fit3": "cache/fit3.json", "paid_jobops": "cache/jobops-fit.json", "paid_qualification": "cache/qualification.json", "manual_jobs": "jobs/manual_jobs.json"}
 
 
 def is_master(data_dir: Path, store: str) -> bool:

@@ -11,7 +11,7 @@ APPROVED = re.compile(r"scored_store|readJobsFile|jobsFileExists|readScoredDocum
 # Not the application: evaluation, calibration and one-off analysis tools, and the migration's own importer/exporter/verifier. They read the frozen files by name and say so in their docs.
 TOOLS = re.compile(r"(^python/calibration/|^scripts/(measure|experiment_|simulate_|replay_|analyze_|audit_|check_ceiling|verify_scoring|list_|import_qualification|coverage_check|role-tier|ats_pilot|pilot_ats|harvest_ats|count-owner|measure)|^python/storage/)")
 # Reviewed by hand (2026-12-15): each names the file without opening it, or passes the path on to a routed function.
-PATH_ONLY = {
+PATH_ONLY = {"scripts/db/storage.js": "the table of retired store files", 
     "python/job_scoring/classify_new.py": "passes the path to run_budget.prior_view (routed)",
     "python/job_scoring/enrich_jobs.py": "passes the path to run_budget.prior_view (routed)",
     "python/job_scoring/rescore_kept.py": "passes the path to import_job_url.merge_into_scored (routed)",
@@ -50,7 +50,7 @@ def test_every_production_file_that_names_the_two_files_goes_through_the_access_
 
 ACCESS_LINE = re.compile(r"read_text|read_bytes|open\(|readFileSync|writeFileSync|existsSync|json\.loads|write_private_text|write_text|copyFile|statSync")
 # Files that own the file access to the two stores. Everywhere else, a line that names one of the two files AND opens something is a stale-read hole.
-LINE_OWNERS = {"scripts/master-store.js", "scripts/job-list.js", "scripts/db/scored-slim.js", "scripts/backup-handler.js", "python/job_scoring/scored_store.py", "python/storage/master.py"}
+LINE_OWNERS = {"scripts/db/storage.js", "scripts/master-store.js", "scripts/job-list.js", "scripts/db/scored-slim.js", "scripts/backup-handler.js", "python/job_scoring/scored_store.py", "python/storage/master.py"}
 
 
 def test_no_line_outside_the_access_layer_opens_the_two_files_by_name():

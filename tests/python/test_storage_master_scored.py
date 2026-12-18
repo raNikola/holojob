@@ -56,7 +56,8 @@ def _stable(doc):
 
 def _make_master(data, *flags):
     for flag in flags:
-        cutover.cutover(data, flag, allow_missing=True)
+        if not (flag in sc.RETIRED and sc.is_master(data, flag)):  # a retired store with no file is already in the database
+            cutover.cutover(data, flag, allow_missing=True)
 
 
 def test_recalculate_gives_the_same_list_in_both_modes_and_writes_only_the_database_when_master(tmp_path, monkeypatch):

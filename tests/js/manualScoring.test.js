@@ -11,6 +11,7 @@ import { NO_DESCRIPTION, addManualJob, scoreStoredJob, scoredPatch, syncManualJo
 import { manualJobArgs, runManualJobs } from '../../scripts/run-manual-job.js'
 import { createBackupStream } from '../../scripts/backup-handler.js'
 import { buildAiContext } from '../../src/modules/ai/aiContextBuilder.js'
+import { cutOver } from './db/cutOver.js'
 
 const require = createRequire(import.meta.url)
 const AdmZip = require('adm-zip')
@@ -362,6 +363,7 @@ describe('backup', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'holojob-backup-'))
     fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
     fs.writeFileSync(path.join(root, 'data/jobs/manual_jobs.json'), JSON.stringify({ jobs: [{ jobId: ID }] }))
+    cutOver(root, 'manual_jobs')
     const chunks = []
     for await (const chunk of createBackupStream(root)) chunks.push(chunk)
     const names = new AdmZip(Buffer.concat(chunks)).getEntries().map((e) => e.entryName)

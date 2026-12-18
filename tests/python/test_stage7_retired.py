@@ -16,7 +16,8 @@ DOCS = {}  # flag name -> a small document of that store
 DOCS["paid_fit3"] = {"entries": {}}
 DOCS["paid_jobops"] = {"entries": {}}
 DOCS["paid_qualification"] = {"entries": {}}
-SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification"}  # flag name -> porting name of every retired store
+DOCS["manual_jobs"] = {"jobs": []}
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification", "manual_jobs": "manual"}  # flag name -> porting name of every retired store
 
 
 @pytest.fixture(autouse=True)

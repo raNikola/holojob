@@ -7,7 +7,8 @@ import { deleteManualJob } from '../../scripts/manual-job-delete.js'
 import { loadState, patchState } from '../../scripts/job-state-store.js'
 import { createApplication } from '../../scripts/application-store.js'
 import crypto from 'node:crypto'
-import { writeApplications, applicationsBytes } from './db/cutOver.js'
+import { writeApplications, applicationsBytes, cutOver } from './db/cutOver.js'
+import { readManualDocument } from '../../scripts/master-store.js'
 
 const ID = 'manual-123e4567-e89b-12d3-a456-426614174000'
 const OTHER = 'manual-223e4567-e89b-12d3-a456-426614174000'
@@ -93,6 +94,7 @@ describe('deleteManualJob (server)', () => {
 
   it('uses the address stored on the server even when the browser sends none', async () => {
     write('data/jobs/manual_jobs.json', { jobs: [{ jobId: ID, jobUrl: URL_A }] })
+    cutOver(root, 'manual_jobs')
     store(app('app-1', { jobId: null, postingKey: `url:${URL_A}`, url: URL_A }))
     const py = fakePython()
     expect((await deleteManualJob(root, { jobId: ID }, { spawnFn: py.spawnFn, python: 'py' })).status).toBe(409)
@@ -139,6 +141,7 @@ describe('delete and create are one critical section', () => {
       setTimeout(() => {
         fs.mkdirSync(path.dirname(manual), { recursive: true })
         fs.writeFileSync(manual, JSON.stringify({ jobs: [], deleted: [ID] }))
+        cutOver(root, 'manual_jobs') // Python writes the database
         child.stdout.emit('data', Buffer.from(`${JSON.stringify({ ok: true, removed: { manual: 1, scored: 1 } })}\n`))
         child.emit('close', 0)
       }, 30)
@@ -148,7 +151,7 @@ describe('delete and create are one critical section', () => {
   const appsFor = () => {
     try { return Object.values(JSON.parse(applicationsBytes(root)).applications).filter((a) => a.posting.jobId === ID) } catch { return [] }
   }
-  const deletedIds = () => { try { return JSON.parse(read('data/jobs/manual_jobs.json')).deleted ?? [] } catch { return [] } }
+  const deletedIds = () => readManualDocument(root)?.deleted ?? []
   const now = () => new Date(Date.UTC(2026, 9, 11, 10, 0, 0))
 
   it.each(['create first', 'delete first', 'create arrives while Python is deleting'])('%s: never an application for a deleted job', async (order) => {
