@@ -3,6 +3,7 @@
 // cutover command writes the flag. An unreadable file or an unknown value THROWS (never a silent fall back to json: that would split the truth).
 import fs from 'node:fs'
 import path from 'node:path'
+import { replaceFileAtomic } from '../atomic-file.js'
 import { connect } from './connect.js'
 import { loadMigrations, pendingVersions } from './migrate.js'
 
@@ -89,6 +90,37 @@ let nothing = null
 export function openReadDb(dataDir, store) {
   if (store in RETIRED && storeUnwritten(dataDir, store)) return (nothing ??= connect(':memory:'))
   return openDb(dataDir, store)
+}
+
+// Stage 7: the owner's per-ad data and the profile with the intelligence are the server's from the start. They have no `json` mode outside DEMO_MODE (the demo keeps
+// everything in the page). One exception: profile or intelligence files without the flag are an install that was never cut over, which is refused until
+// scripts/candidate_cutover.py copies them in (a write would otherwise replace them). Twin of python/storage/storage_config.py.
+const CANDIDATE_FILES = ['profile/candidate-profile.json', 'intelligence/candidate-intelligence.json']
+const demo = () => ['1', 'true'].includes((process.env.DEMO_MODE ?? '').toLowerCase())
+
+export function serverStoreOn(dataDir, store) {
+  if (storageBackend(dataDir, store) === 'sqlite') return true
+  if (demo()) return false
+  return store === 'ad_owner_data' || !CANDIDATE_FILES.some((file) => fs.existsSync(path.join(dataDir, file)))
+}
+
+export function openServerStore(dataDir, store) {
+  if (!serverStoreOn(dataDir, store)) throw new StorageNotReady(`${store} is not served by the database here`)
+  if (storageBackend(dataDir, store) !== 'sqlite' && !fs.existsSync(databasePath(dataDir))) connect(databasePath(dataDir)).close()
+  return openStoreDb(dataDir)
+}
+
+/** For a read: a fresh instance that has written nothing answers from an empty in-memory database, so a read creates no file. */
+export function openServerStoreRead(dataDir, store) {
+  if (serverStoreOn(dataDir, store) && storageBackend(dataDir, store) !== 'sqlite' && !fs.existsSync(databasePath(dataDir))) return (nothing ??= connect(':memory:'))
+  return openServerStore(dataDir, store)
+}
+
+/** Before a fresh instance's first write: record that the database is this store's home (the profile's projection file must not read as "never cut over" afterwards). */
+export function claimServerStore(dataDir, store) {
+  if (storageBackend(dataDir, store) === 'sqlite') return
+  fs.mkdirSync(path.dirname(configPath(dataDir)), { recursive: true, mode: 0o700 })
+  replaceFileAtomic(configPath(dataDir), `${JSON.stringify({ ...readConfig(dataDir), [store]: 'sqlite' }, null, 2)}\n`, { mode: 0o600 })
 }
 
 /** The database for a retired store. A JSON file that was never cut over is refused; a fresh instance gets its database here. */

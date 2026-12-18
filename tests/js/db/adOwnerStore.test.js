@@ -2,7 +2,7 @@
 // answer says whether it is verified), and that no owner field is ever stored elsewhere than this table. Temp folders only.
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyOwnerImport, loadOwnerData, OwnerDataError, patchOwnerData, previewOwnerImport, removeOwnerData } from '../../../scripts/ad-owner-store.js'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
@@ -71,11 +71,19 @@ describe('per-ad writes', () => {
     expect(loadOwnerData(root).count).toBe(0)
   })
 
-  it('is off by default: nothing is read or written, and the answer says so', async () => {
+  it('is on without any flag: a fresh install writes to its database from the start', async () => {
+    const root = makeRoot({ enabled: false })
+    await patchOwnerData(root, { key: K1, jobId: 'j1', patch: { notes: 'a' }, baseRev: null }, { now })
+    expect(loadOwnerData(root)).toMatchObject({ enabled: true, count: 1 })
+  })
+
+  it('is off in the demo: nothing is read or written, and the answer says so', async () => {
+    vi.stubEnv('DEMO_MODE', '1')
     const root = makeRoot({ enabled: false })
     expect(loadOwnerData(root)).toEqual({ enabled: false, count: 0, rows: {}, revision: 'off' })
     await rejects(() => patchOwnerData(root, { key: K1, jobId: 'j1', patch: { notes: 'a' }, baseRev: null }, { now }), 409, 'not_enabled')
     await rejects(() => previewOwnerImport(root, { rows: [] }), 409, 'not_enabled')
+    vi.unstubAllEnvs()
   })
 
   it('removes the row of a deleted ad and only that one', async () => {

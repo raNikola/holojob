@@ -4,7 +4,7 @@
     ... store_cutover.py rollback-check job_state          # writes <file>.rollback-check, verifies it against the database, removes it when it verified; flips nothing
     ... store_cutover.py rollback job_state --confirm      # verified export becomes the file, the frozen one is kept as <file>.pre-cutover, the flag goes to json
     ... store_cutover.py flag job_state json               # the bare flag (storage.json); sqlite only through `cutover`, except ad_owner_data (no file to import):
-    ... store_cutover.py flag ad_owner_data sqlite --confirm
+    ... store_cutover.py cutover-retired --confirm            # every store not yet in the database, the profile and the owner data included
 
 Stop the server first (a request in flight is not protected), and let any run finish: the pipeline lock is taken. Without --confirm `cutover` only says what it would do.
 """

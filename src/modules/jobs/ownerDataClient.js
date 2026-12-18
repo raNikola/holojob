@@ -94,6 +94,8 @@ export const setCacheWriter = (fn) => { cacheWriter = fn }
 
 /** Lays the server's owner fields over the stored list (the read cache), by the rule above. Saves only when something changed. */
 function applyServerRows(rows) {
+  // a browser that holds no owner data of its own has nothing an import could protect, so it follows the server (a new browser, a fresh install)
+  if (!ownerImportVerified() && ownerRowsFromJobs(loadJobs().jobs).length === 0) markOwnerImportVerified()
   if (!ownerCacheFollowsServer()) return
   const stored = loadJobs()
   let changed = false

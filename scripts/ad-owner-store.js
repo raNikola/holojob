@@ -14,12 +14,12 @@
  *        request names it in `resolutions` ({ "<key>": "server" | "browser" }); "browser" writes the browser's fields over the server's (an explicit choice), "server" keeps the server's.
  *        The answer says whether every ad is now on the server as the browser had it or as the owner resolved it (`verified`); the browser removes its copy only after that.
  *
- * Off (`storage.json` "ad_owner_data": "json", the default) the routes answer `enabled: false` / 409 `not_enabled` and nothing is read or written. Counts and ids only in every answer
+ * Off (DEMO_MODE) the routes answer `enabled: false` / 409 `not_enabled` and nothing is read or written. Counts and ids only in every answer
  * except GET, which returns the owner's own data to the owner's own browser. This module is NOT imported by any AI payload builder (tests/js/adOwnerPrivacy.test.js).
  */
 import crypto from 'node:crypto'
 import { BusyError } from './db/driver.js'
-import { openStoreDb, storageBackend } from './db/storage.js'
+import { claimServerStore, openServerStore, openServerStoreRead, serverStoreOn } from './db/storage.js'
 import { tx } from './db/tx.js'
 import { MAX_LARGE_BODY_BYTES, readRawBody } from './read-body.js'
 
@@ -51,7 +51,9 @@ const FIELDS = {
 export const OWNER_FIELDS = Object.keys(FIELDS)
 
 const dataDirOf = (root) => `${root}/data`
-export const ownerDataEnabled = (root) => storageBackend(dataDirOf(root), 'ad_owner_data') === 'sqlite'
+export const ownerDataEnabled = (root) => serverStoreOn(dataDirOf(root), 'ad_owner_data') // off in the demo only
+const writeDb = (root) => { claimServerStore(dataDirOf(root), 'ad_owner_data'); return openServerStore(dataDirOf(root), 'ad_owner_data') }
+const readDb = (root) => openServerStoreRead(dataDirOf(root), 'ad_owner_data')
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
@@ -81,14 +83,14 @@ function rowOf(r) {
 }
 
 function readAll(root) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = readDb(root)
   const read = () => Object.fromEntries(db.prepare('SELECT * FROM ad_owner_data ORDER BY match_key').all().map((r) => [r.match_key, rowOf(r)]))
   return db.inTransaction ? read() : tx(db, 'read', read)
 }
 
 const WRITE_WAIT_MS = 20000
 async function write(root, fn) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = writeDb(root)
   const deadline = Date.now() + WRITE_WAIT_MS
   for (;;) {
     let started = false
@@ -103,13 +105,13 @@ async function write(root, fn) {
 }
 
 const requireEnabled = (root) => {
-  if (!ownerDataEnabled(root)) throw new OwnerDataError(409, 'The server does not hold the owner data yet (storage flag ad_owner_data is not sqlite).', { code: 'not_enabled' })
+  if (!ownerDataEnabled(root)) throw new OwnerDataError(409, 'The server holds no owner data in demo mode (the demo keeps it in the page).', { code: 'not_enabled' })
 }
 
 /** A name for the owner data as it stands: changes with any write, a delete or an import, and with nothing else (the revision of this domain). `off` while the flag is off. */
 export function ownerStamp(root) {
   if (!ownerDataEnabled(root)) return 'off'
-  const db = openStoreDb(dataDirOf(root))
+  const db = readDb(root)
   const row = db.inTransaction
     ? db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS revs, COALESCE(MAX(updated_at), \'\') AS at FROM ad_owner_data').get()
     : tx(db, 'read', () => db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS revs, COALESCE(MAX(updated_at), \'\') AS at FROM ad_owner_data').get())
@@ -128,7 +130,7 @@ export function readOwnerRow(root, body) {
   requireEnabled(root)
   const key = body?.key
   if (typeof key !== 'string' || !MATCH_KEY.test(key)) throw new OwnerDataError(400, 'key must be a job match key')
-  const db = openStoreDb(dataDirOf(root))
+  const db = readDb(root)
   const read = () => db.prepare('SELECT * FROM ad_owner_data WHERE match_key = ?').get(key)
   const row = db.inTransaction ? read() : tx(db, 'read', read)
   return { status: 200, row: row ? rowOf(row) : null }

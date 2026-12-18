@@ -47,7 +47,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-describe('with the server not holding the owner data (the default)', () => {
+describe('with the server not holding the owner data (the demo)', () => {
   it('writes nothing to the server and saves the screen state as before', async () => {
     stubServer({ enabled: false })
     await refreshOwnerData()
@@ -56,6 +56,23 @@ describe('with the server not holding the owner data (the default)', () => {
     await flush()
     expect(calls.filter((c) => c.method === 'POST')).toEqual([])
     expect(loadJobs().jobs.map((j) => j.notes)).toEqual(['mine', 'b note'])
+  })
+})
+
+describe('a browser whose import was never run', () => {
+  const rows = { [KA]: { jobId: 'a', rev: 1, notes: 'from server' } }
+
+  it('follows the server when it holds no owner data of its own: a new browser, or a fresh install', async () => {
+    stubServer({ rows })
+    await refreshOwnerData()
+    expect(loadJobs().jobs[0].notes).toBe('from server')
+  })
+
+  it('keeps what only it holds until the import is verified', async () => {
+    saveJobs({ meta: null, jobs: [{ ...A, notes: 'only here' }, B], filters: {}, importedAt: null })
+    stubServer({ rows })
+    await refreshOwnerData()
+    expect(loadJobs().jobs[0].notes).toBe('only here')
   })
 })
 
