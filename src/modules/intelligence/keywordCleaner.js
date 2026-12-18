@@ -1,6 +1,6 @@
 import { SKILLS_DICTIONARY } from '../../data/skillsDictionary.js'
 import { isKeywordShaped } from './keywordShape.js'
-import vocabulary from '../../data/skillsVocabulary.json'
+import vocabulary from '../../data/skillsVocabulary.json' with { type: 'json' }
 
 export const GENERIC_KEYWORD_NOISE = new Set([
   'full', 'stack', 'engineer', 'software', 'internal', 'state', 'university',

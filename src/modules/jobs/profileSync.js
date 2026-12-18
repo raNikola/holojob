@@ -1,4 +1,4 @@
-import { buildExportProfile } from '../../utils/exportJson'
+import { buildExportProfile } from '../../utils/exportJson.js'
 import { ensureApiAvailable } from '../../utils/apiAvailability.js'
 import { announceSaveRefused } from './saveRefused.js'
 import { candidateActive, flushCandidate } from '../candidate/candidateClient.js'

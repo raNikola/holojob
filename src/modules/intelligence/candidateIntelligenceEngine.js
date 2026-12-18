@@ -14,7 +14,7 @@ import { runIntelligenceQualityChecks } from './intelligenceQualityChecks.js'
 import { buildCandidateStrengths } from './strengthsBuilder.js'
 import { formatLanguages } from '../../utils/languages.js'
 import { normalizeRoleFamily } from '../../utils/roleFamily.js'
-import defaultWeights from '../../data/scoringWeights.json'
+import defaultWeights from '../../data/scoringWeights.json' with { type: 'json' }
 
 // The one set of default weights, shared with the settings panel and the Python
 // scorer (python/job_scoring/scorer.py reads the same file).

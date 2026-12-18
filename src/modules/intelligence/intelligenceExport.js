@@ -1,5 +1,5 @@
-import { saveIntelligenceToDataDir } from '../jobs/intelligenceSync'
-import { generateCandidateIntelligence } from './candidateIntelligenceEngine'
+import { saveIntelligenceToDataDir } from '../jobs/intelligenceSync.js'
+import { generateCandidateIntelligence } from './candidateIntelligenceEngine.js'
 import { candidateActive, getIntelligenceDoc, writeIntelligenceDoc } from '../candidate/candidateClient.js'
 
 /** @typedef {import('../../types/holojob.d.ts').CandidateIntelligence} CandidateIntelligence */

@@ -6,8 +6,8 @@
 // state it: proven experience, never an assumption. The text of an entry is read here and never stored.
 
 import { SKILLS_DICTIONARY } from '../../data/skillsDictionary.js'
-import vocabulary from '../../data/skillsVocabulary.json'
-import domainAdjacency from '../../data/domainAdjacency.json'
+import vocabulary from '../../data/skillsVocabulary.json' with { type: 'json' }
+import domainAdjacency from '../../data/domainAdjacency.json' with { type: 'json' }
 import { containsTerm } from '../../utils/termMatch.js'
 import { isKeywordShaped } from './keywordShape.js'
 

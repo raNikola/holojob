@@ -1,4 +1,4 @@
-import roleFamilies from '../data/roleFamilies.json'
+import roleFamilies from '../data/roleFamilies.json' with { type: 'json' }
 
 // The family ids scoring knows (python/job_scoring/scorer.py reads the same file).
 export const ROLE_FAMILY_IDS = Object.keys(roleFamilies)

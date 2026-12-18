@@ -1,4 +1,4 @@
-import { buildIntelligenceExport } from '../intelligence/intelligenceExport'
+import { buildIntelligenceExport } from '../intelligence/intelligenceExport.js'
 import { ensureApiAvailable } from '../../utils/apiAvailability.js'
 import { announceSaveRefused } from './saveRefused.js'
 import { candidateActive, flushCandidate } from '../candidate/candidateClient.js'

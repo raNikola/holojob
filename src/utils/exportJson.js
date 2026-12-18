@@ -1,4 +1,4 @@
-import { saveProfileToDataDir } from '../modules/jobs/profileSync'
+import { saveProfileToDataDir } from '../modules/jobs/profileSync.js'
 
 export function buildExportProfile(profile) {
   const clone = JSON.parse(JSON.stringify(profile))
