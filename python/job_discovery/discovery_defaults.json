@@ -1,7 +1,7 @@
 {
   "_comment": "Defaults of the discovery search settings. The owner overrides any key in data/config/discovery.json (same names); a missing or invalid key falls back to this file. Nothing here is a candidate's market: locationSplits and termQualifiers only say how a search that hit the results cap is cut into narrower ones.",
   "resultsPerSearch": 50,
-  "defaultWindowHours": 72,
+  "defaultWindowHours": 78,
   "windowOverlapHours": 6,
   "maxWindowHours": 336,
   "rateLimitRetryPauseSec": 60,

@@ -52,7 +52,7 @@ describe('search states and harvested boards', () => {
     const states = { base: 2, narrower: 0, complete: 0, capped: 1, rate_limited: 1, failed: 0, roundCount: 0 }
     const searches = [
       { term: 'Product Manager', location: 'Europe', kind: 'base', state: 'capped', read: 50, kept: 40, windowHours: 30, windowBasis: 'since_last', retried: false, roundCount: false },
-      { term: 'Product Lead', location: 'Berlin', kind: 'base', state: 'rate_limited', read: 10, kept: 8, windowHours: 72, windowBasis: 'default', retried: true, roundCount: true },
+      { term: 'Product Lead', location: 'Berlin', kind: 'base', state: 'rate_limited', read: 10, kept: 8, windowHours: 78, windowBasis: 'default', retried: true, roundCount: true },
     ]
     const sources = [
       { name: 'jobspy', status: 'partial', read: 60, kept: 48, new: 3, error: null, boardsFailed: [], skipReason: null, searchStates: states, searches },
@@ -65,7 +65,7 @@ describe('search states and harvested boards', () => {
     expect(text).toContain('Hit the results cap')
     expect(text).toContain('Rate limited (HTTP 429)')
     expect(text).toContain('30 h since the last complete run, with overlap')
-    expect(text).toContain('72 h (no complete read recorded for this search)')
+    expect(text).toContain('78 h (no complete read recorded for this search)')
     expect(text).toContain('Harvested boards: 3 read, 1 failed; they held 20 postings and 5 passed the filters.')
     const badges = [...container.querySelectorAll('[data-testid=search-details] tbody tr')].map((row) => row.cells[1].textContent)
     expect(badges).toHaveLength(2)

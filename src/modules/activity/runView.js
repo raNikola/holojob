@@ -484,7 +484,7 @@ export function searchStatesText(states) {
   return `${head}: ${parts.join(', ') || 'none ran'}.${tail}`
 }
 
-/** "12 h since the last complete run, with overlap", or "72 h (no complete read recorded for this search)": a capped search records no complete read, so it keeps the default window. */
+/** "12 h since the last complete run, with overlap", or "78 h (no complete read recorded for this search)": a capped search records no complete read, so it keeps the default window. */
 export function searchWindowText(row) {
   if (!Number.isFinite(row.windowHours)) return NOT_RECORDED
   return row.windowBasis === 'since_last' ? `${row.windowHours} h since the last complete run, with overlap` : `${row.windowHours} h (no complete read recorded for this search)`

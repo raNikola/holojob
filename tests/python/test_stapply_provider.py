@@ -196,7 +196,7 @@ def test_a_complete_query_moves_the_window_and_a_capped_one_does_not(monkeypatch
     provider = provider_with(tmp_path, [row(i) for i in range(3)], calls)
     run(provider)
     assert provider.completed_searches and provider.last_outcome.status == "ok"
-    assert calls[0]["cutoff"] == NOW - timedelta(hours=72), "no earlier complete run: the default window"
+    assert calls[0]["cutoff"] == NOW - timedelta(hours=78), "no earlier complete run: the default window"
     capped = provider_with(tmp_path, [row(i) for i in range(100)])
     run(capped)
     assert capped.completed_searches == {}, "the window must not move past ads the row cap kept from being read"
