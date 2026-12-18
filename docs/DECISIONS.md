@@ -3850,9 +3850,9 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 
 **Edge cases decided by Code.**
 - "Deadline later than the Active period" is read as any deadline not passed: an ad the period would drop has, by definition, a deadline later than its period if the deadline is still ahead. The other reading (more than 14 days from today) would drop an ad three days before its deadline.
-- `stale` (30 days and 3 runs without a sighting) is an age exit, so the deadline outweighs it too. The Stapply rule (age from first sighting) likewise.
+- **Stale stays out** (owner decision 2026-12-18, second of the day): an ad unseen for 30 days and 3 runs is not brought back by a deadline. The deadline outweighs the Active period only.
+- The Stapply rule (age from first sighting) is the Active period for that source, so the deadline outweighs it.
 - `older_key` (the search settings changed) and `unclassified` are not age exits and stay as they were.
-- Among repost copies a stale copy ranks below found, held and absent.
 
 **Consequence.** Ads the rule keeps in Active can be offered to the paid steps as backlog, inside the run limits; the order of the passes is unchanged. Owner count: `scripts/measure_deadline_hold.py` (read only, counts only).
 

@@ -11,7 +11,7 @@
     { "id": "none-recent", "class": "absent", "seenDaysAgo": 5, "deadlineInDays": null, "active": true },
     { "id": "closed-future", "class": "closed", "seenDaysAgo": 2, "deadlineInDays": 40, "active": false },
     { "id": "applied-future", "class": "absent", "seenDaysAgo": 30, "deadlineInDays": 40, "applied": true, "active": false },
-    { "id": "stale-future", "class": "stale", "seenDaysAgo": 45, "deadlineInDays": 40, "active": true },
+    { "id": "stale-future", "class": "stale", "seenDaysAgo": 45, "deadlineInDays": 40, "active": false },
     { "id": "stale-none", "class": "stale", "seenDaysAgo": 45, "deadlineInDays": null, "active": false },
     { "id": "other-search-future", "class": "older_key", "seenDaysAgo": 30, "deadlineInDays": 40, "active": false },
     { "id": "unknown-future", "class": "unclassified", "seenDaysAgo": 30, "deadlineInDays": 40, "active": false },

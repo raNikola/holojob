@@ -40,8 +40,8 @@ all_ads = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(all_ads)
 
 DAY = 86400.0
-COPY_RANK = {"found": 0, "held": 1, "absent": 2, "stale": 3}
-AGE_CLASSES = ("found", "held", "absent", "stale")  # allAds.js: a deadline that has not passed outweighs age for these
+COPY_RANK = {"found": 0, "held": 1, "absent": 2}
+PERIOD_CLASSES = ("found", "held", "absent")  # allAds.js: a deadline that has not passed outweighs the Active period for these (not Stale)
 FILTERED = ("filtered", "filtered_incomplete")
 
 
@@ -127,7 +127,7 @@ def membership(data: dict, now: float, window_days: int | None, deadline_holds: 
         seen = _time(row.get("lastSeen"))
         recent = window_days is not None and seen is not None and now - seen <= window_days * DAY
         ends = _time(row.get("expiresAt"))
-        held = deadline_holds and ends is not None and ends >= now and (not klass or klass in AGE_CLASSES)
+        held = deadline_holds and ends is not None and ends >= now and (not klass or klass in PERIOD_CLASSES)
         # historyStateOf
         hist = None
         if klass == "closed":
@@ -143,7 +143,7 @@ def membership(data: dict, now: float, window_days: int | None, deadline_holds: 
                         hist = "archived"
                 elif klass and klass not in ("found", "held") and not recent:
                     hist = "archived"
-        eligible = klass in ("found", "held") or (klass == "absent" and (recent or held)) or (klass == "stale" and held)
+        eligible = klass in ("found", "held") or (klass == "absent" and (recent or held))
         entries.append({"row": row, "protected": protected, "worked": worked, "hist": hist, "eligible": eligible, "applied": is_applied, "klass": klass})
     verdict: dict[str, str] = {}
     candidates = []
