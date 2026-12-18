@@ -15,7 +15,7 @@ import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
 import { candidateEnabled, readDoc } from './candidate-store.js'
 import { isMaster, readFilteredDocument, readLedgerDocument, readApplicationSettingsDocument, readApplicationsDocument, readManualDocument, readPaidDocument, readScoredDocument } from './master-store.js'
-import { databasePath } from './db/storage.js'
+import { databasePath, storageBackend } from './db/storage.js'
 
 const require = createRequire(import.meta.url)
 const { ZipArchive } = require('archiver')
@@ -248,7 +248,7 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
       continue
     }
     if (RUN_STATE_FILES.has(name) || isStagingPath(name)) continue
-    if (candidateEnabled(root) && (name === 'data/profile/candidate-profile.json' || name === 'data/intelligence/candidate-intelligence.json')) { // a derived projection: the database is the store
+    if (storageBackend(path.join(root, 'data'), 'candidate_data') === 'sqlite' && (name === 'data/profile/candidate-profile.json' || name === 'data/intelligence/candidate-intelligence.json')) { // a derived projection: the database is the store
       refused.push(`${name} (the server holds this document: it is not restored from a file)`)
       continue
     }

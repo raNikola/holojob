@@ -240,8 +240,10 @@ describe('the keys the browser held the documents in before the server master', 
     expect(b.storage.getItem('job-dashboard-theme')).toBe('dark')
   })
 
-  it('with the server not switched on (not the demo) the page shows no profile and a write is refused: nothing is held, stored or sent', async () => {
-    fs.writeFileSync(path.join(root, 'data', 'config', 'storage.json'), JSON.stringify({ candidate_data: 'json' }))
+  it('on an install never cut over from its profile files the page shows no profile and a write is refused: nothing is held, stored or sent', async () => {
+    fs.writeFileSync(path.join(root, 'data', 'config', 'storage.json'), JSON.stringify({}))
+    fs.mkdirSync(path.join(root, 'data', 'profile'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'data', 'profile', 'candidate-profile.json'), '{}')
     const b = await openBrowser()
     expect(b.client.candidateBlock()).toBe('not_enabled')
     const result = await b.profileStore.saveProfile({ ...b.profileStore.loadProfile(), basicProfile: { fullName: 'Typed' } }) && await b.client.flushCandidate()

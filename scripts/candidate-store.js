@@ -8,7 +8,7 @@
  *   PUT  /api/candidate/profile          { doc, baseRev, markIntelligenceStale? }   compare-and-set: 409 `stale` (with the current rev) when `baseRev` is not the stored one
  *   PUT  /api/candidate/intelligence     { doc, baseRev, profileRev }              the same, and `profileRev` is the profile revision the document was built for
  *
- * Off (`storage.json` "candidate_data": "json", the default) the routes answer `enabled: false` / 409 `not_enabled`; the page then holds the documents in memory only.
+ * Off (the demo, or profile files that were never cut over: scripts/candidate_cutover.py) the routes answer `enabled: false` / 409 `not_enabled`; the page then holds the documents in memory only.
  * On: the JSON files `data/profile/candidate-profile.json` and `data/intelligence/candidate-intelligence.json` are a DERIVED PROJECTION: written here after each commit (and healed at
  * start and on every read) for the Python readers, the redaction and the backups that still read files. Nothing but this module writes them (tests/js/candidateStore.test.js).
  * Answers carry counts, revisions and ids; only GET returns the documents, to the owner's own browser. This module is NOT imported by any AI payload builder (tests/js/candidatePrivacy.test.js).
@@ -20,7 +20,7 @@ import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic
 import { backupBeforeWrite } from './auto-backup.js'
 import { importedAt } from './server-imports.js'
 import { BusyError } from './db/driver.js'
-import { openStoreDb, storageBackend } from './db/storage.js'
+import { claimServerStore, openServerStore, openServerStoreRead, serverStoreOn } from './db/storage.js'
 import { tx } from './db/tx.js'
 import { MAX_LARGE_BODY_BYTES, readRawBody } from './read-body.js'
 import { assertSafeToReplace } from './save-guard.js'
@@ -37,7 +37,9 @@ const DOMAINS = ['profile', 'intelligence']
 const FILES = { profile: 'data/profile/candidate-profile.json', intelligence: 'data/intelligence/candidate-intelligence.json' }
 const MAX_DOC_BYTES = 20 * 1024 * 1024
 const dataDirOf = (root) => `${root}/data`
-export const candidateEnabled = (root) => storageBackend(dataDirOf(root), 'candidate_data') === 'sqlite'
+export const candidateEnabled = (root) => serverStoreOn(dataDirOf(root), 'candidate_data') // false in the demo, and on an install never cut over from its files
+const writeDb = (root) => { claimServerStore(dataDirOf(root), 'candidate_data'); return openServerStore(dataDirOf(root), 'candidate_data') }
+const readDb = (root) => openServerStoreRead(dataDirOf(root), 'candidate_data')
 /**
  * The browser's own copy of the profile or the intelligence is taken by the server in DEMO MODE only (the demo mirrors its example profile through the whole-file routes and the run
  * requests). Everywhere else those paths are closed, whatever the flag says: with the flag off the page holds nothing it may send, and a flag that cannot be read must not open them.
@@ -72,12 +74,12 @@ function comparableProfile(doc) {
 const sameProfile = (a, b) => canonicalJson(comparableProfile(a)) === canonicalJson(comparableProfile(b))
 
 const requireEnabled = (root) => {
-  if (!candidateEnabled(root)) throw new CandidateError(409, 'The server does not hold the profile yet (storage flag candidate_data is not sqlite).', { code: 'not_enabled' })
+  if (!candidateEnabled(root)) throw new CandidateError(409, 'The profile is still in its JSON files: stop the server and run scripts/candidate_cutover.py --confirm.', { code: 'not_enabled' })
 }
 
 const WRITE_WAIT_MS = 20000
 async function write(root, fn) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = writeDb(root)
   const deadline = Date.now() + WRITE_WAIT_MS
   for (;;) {
     let started = false
@@ -107,7 +109,7 @@ function viewOf(row, { withDoc = true } = {}) {
 /** The stored documents. `since` = { profile: rev, intelligence: rev } the caller already holds: such a document is left out (`unchanged: true`). */
 export function loadCandidate(root, since = {}) {
   if (!candidateEnabled(root)) return { enabled: false }
-  const rows = rowsOf(openStoreDb(dataDirOf(root)))
+  const rows = rowsOf(readDb(root))
   healProjections(root, rows)
   const out = { enabled: true, imported: importedAt(dataDirOf(root), 'candidate') }
   for (const domain of DOMAINS) {
@@ -120,14 +122,14 @@ export function loadCandidate(root, since = {}) {
 /** The revision of each domain, for /api/jobs/revisions: changes with a write and with nothing else. `off` while the flag is off. */
 export function candidateStamps(root) {
   if (!candidateEnabled(root)) return { profile: 'off', intelligence: 'off' }
-  const rows = rowsOf(openStoreDb(dataDirOf(root)))
+  const rows = rowsOf(readDb(root))
   return { profile: `p${rows.profile?.rev ?? 0}`, intelligence: `i${rows.intelligence?.rev ?? 0}:${rows.intelligence?.profile_rev ?? 0}:${rows.intelligence?.stale ?? 0}:p${rows.profile?.rev ?? 0}` }
 }
 
 /** The stored document of a domain, or null (off, none, reset). The one reader for server code that needs the profile or the intelligence while the flag is on. */
 export function readDoc(root, domain) {
   if (!candidateEnabled(root)) return null
-  const row = rowsOf(openStoreDb(dataDirOf(root)))[domain]
+  const row = rowsOf(readDb(root))[domain]
   return row ? JSON.parse(row.body) : null
 }
 
@@ -140,7 +142,7 @@ function writeProjection(root, domain, body) {
 }
 
 /** Rewrites a projection file that does not equal the stored document (a write that died between commit and projection, a restore that put an old file back). Never throws. */
-export function healProjections(root, rows = rowsOf(openStoreDb(dataDirOf(root)))) {
+export function healProjections(root, rows = rowsOf(readDb(root))) {
   let healed = 0
   for (const domain of DOMAINS) {
     const row = rows[domain]
@@ -265,7 +267,7 @@ export function writeIntelligence(root, body, { now = () => new Date() } = {}) {
  */
 export function resetCandidate(root, { now = () => new Date() } = {}) {
   if (!candidateEnabled(root)) return { reset: false }
-  const db = openStoreDb(dataDirOf(root))
+  const db = readDb(root)
   return tx(db, 'write', () => {
     const at = now().toISOString()
     for (const domain of DOMAINS) {

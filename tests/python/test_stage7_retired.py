@@ -128,3 +128,18 @@ def test_the_database_is_checked_without_any_json_file(tmp_path):
     report = porting_cli.verify_database(tmp_path)
     assert report["ok"] and report["stores_checked"] == ["job_state"]
     assert not list((tmp_path / "db").glob(".verify-*"))
+
+
+def test_cutover_retired_brings_the_profile_and_the_owner_data_to_the_database_once(tmp_path):
+    from storage import candidate_repo
+    data = tmp_path / "data"
+    (data / "profile").mkdir(parents=True)
+    profile = data / "profile/candidate-profile.json"
+    profile.write_text('{"name": "Fictional"}')
+    with pytest.raises(storage_config.StorageNotReady, match="candidate_cutover"):
+        candidate_repo.enabled(data)  # files without the flag: refused until copied in
+    done = cutover.cutover_retired(data)["stores"]
+    assert done["candidate_data"] == done["ad_owner_data"] == "flag set"
+    assert storage_config.backend(data, "candidate_data") == storage_config.backend(data, "ad_owner_data") == "sqlite"
+    assert candidate_repo.rows(data)["profile"]["body"] == profile.read_text() == '{"name": "Fictional"}'
+    assert cutover.cutover_retired(data)["stores"]["candidate_data"] == "already master"

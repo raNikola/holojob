@@ -18,13 +18,20 @@ describe('no AI payload builder can reach the candidate store', () => {
     const builders = [
       ...files('src/modules/ai', (n) => n.endsWith('.js')),
       ...files('scripts', (n) => /^(ai-|run-ai|run-tailor)/.test(n) && n.endsWith('.js')),
-      ...files('python', (n) => n.endsWith('.py')).filter((f) => !f.includes(`${path.sep}storage${path.sep}`) && !f.includes(`${path.sep}project_intelligence${path.sep}`)),
+      // competency_backup.py is the Python backup tool: it copies the stored documents into data/backups and back (held to that by the next test)
+      ...files('python', (n) => n.endsWith('.py')).filter((f) => !f.includes(`${path.sep}storage${path.sep}`) && !f.includes(`${path.sep}project_intelligence${path.sep}`) && !f.endsWith(`${path.sep}competency_backup.py`)),
       path.join(ROOT, 'scripts/api/routes/ai.js'),
     ]
     expect(builders.length).toBeGreaterThan(20)
     // run-tailor.js reads the flag and heals the projection files before a run; it never reads a document (tailoring reads the files like Python does).
     const offenders = builders.filter((file) => NAMES.test(fs.readFileSync(file, 'utf8').replace(/import \{ candidateEnabledOrFalse, demoModeOn, syncProjections \} from '\.\/candidate-store\.js'\n/, ''))).map((f) => path.relative(ROOT, f))
     expect(offenders).toEqual([])
+  })
+
+  it('the competency backup copies the documents to files and back and has no way to send them anywhere', () => {
+    const text = fs.readFileSync(path.join(ROOT, 'python/match_engine/competency_backup.py'), 'utf8')
+    expect(text).not.toMatch(/ai_gate|\bllm\b|urllib|requests\.|http|socket/)
+    expect([...new Set(text.match(/candidate_repo\.\w+/g))].sort()).toEqual(['candidate_repo.FILES', 'candidate_repo.enabled', 'candidate_repo.restore', 'candidate_repo.rows'])
   })
 
   it('the project scan touches the store only to merge its findings into the intelligence, never to read a document for its prompt', () => {

@@ -9,6 +9,8 @@ import types
 
 import pytest
 
+from storage import cutover
+
 import ai_gate
 import ai_selection
 import confirmed_facts
@@ -150,6 +152,8 @@ def tree(tmp_path):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text)
         (root / rel).chmod(0o644)
+    (root / "data/profile/confirmed-facts.json").write_text("[]")  # a document that is still a file
+    cutover.cutover_retired(root / "data")  # the profile is the server's: its file stays as the projection
     (root / ".gitignore").write_text("data/backups/\n")
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     return root
@@ -173,10 +177,10 @@ def test_a_backup_leaves_an_existing_backups_folder_as_it_is(tree):
 
 
 def test_restore_gives_back_the_mode_recorded_at_backup_time(tree):
-    live = tree / "data/profile/candidate-profile.json"
+    live = tree / "data/profile/confirmed-facts.json"
     live.chmod(0o640)
     target = cb.backup(tree, "t1")
-    assert mode_of(target / "data/profile/candidate-profile.json") == 0o600
+    assert mode_of(target / "data/profile/confirmed-facts.json") == 0o600
     live.chmod(0o644)
     cb.restore(target, tree)
     assert mode_of(live) == 0o640
@@ -190,13 +194,14 @@ def test_restore_of_a_backup_without_recorded_modes_uses_the_copy_mode(tree):
         del meta["mode"]
     manifest_path.write_text(json.dumps(manifest))
     cb.restore(target, tree)
-    assert mode_of(tree / "data/profile/candidate-profile.json") == 0o600
+    assert mode_of(tree / "data/profile/confirmed-facts.json") == 0o600
 
 
 def test_restore_creates_a_missing_live_folder_as_700_and_leaves_an_existing_one(tree):
     target = cb.backup(tree, "t1")
     (tree / "data/jobs").chmod(0o755)
     (tree / "data/profile/candidate-profile.json").unlink()
+    (tree / "data/profile/confirmed-facts.json").unlink()
     (tree / "data/profile").rmdir()
     cb.restore(target, tree)
     assert mode_of(tree / "data/profile") == 0o700
@@ -388,6 +393,7 @@ def test_a_project_scan_keeps_the_modes_of_the_existing_files(tmp_path, monkeypa
     output, intelligence = _scan(tmp_path, monkeypatch)
     intelligence.write_text("{}")
     intelligence.chmod(0o644)
+    cutover.cutover_retired(tmp_path / "data")  # the server holds the intelligence: the file is its projection
     output.chmod(0o640)
     output.parent.chmod(0o755)
     _scan(tmp_path, monkeypatch)

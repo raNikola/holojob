@@ -37,6 +37,7 @@ if str(ROOT / "python") not in sys.path:
 from match_engine import competency_report  # noqa: E402 (puts job_scoring on the path)
 import job_history  # noqa: E402
 import pipeline_lock  # noqa: E402
+from storage import candidate_repo  # noqa: E402
 from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic  # noqa: E402
 from requirement_frames import frame_key  # noqa: E402
 from requirement_ids import PROVISIONAL_PREFIX  # noqa: E402
@@ -83,6 +84,7 @@ def ignored_by_git(path: Path, root: Path) -> bool:
 
 
 LEDGER_REL = "data/jobs/job_history.json"
+CANDIDATE_RELS = {"data/" + name: domain for domain, name in candidate_repo.FILES.items()}
 
 
 def _history_in_database(root: Path):
@@ -92,6 +94,7 @@ def _history_in_database(root: Path):
 
 def backup(root: Path = ROOT, stamp: str | None = None) -> Path:
     in_database = _history_in_database(root) is not None
+    held = candidate_repo.rows(root / "data") if candidate_repo.enabled(root / "data") else None  # None: the files are the documents (demo)
     stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
     target = root / BACKUPS_DIR / f"competency-2c3-{stamp}"
     if (root / BACKUPS_DIR).resolve() not in target.resolve().parents:
@@ -110,6 +113,14 @@ def backup(root: Path = ROOT, stamp: str | None = None) -> Path:
                 make_private_dirs(dest.parent)
                 job_history.export_copy(src, dest)
                 files[rel] = {"sha256": sha256(dest), "bytes": dest.stat().st_size, "mode": PRIVATE_FILE_MODE, "fromDatabase": True}
+            continue
+        if rel in CANDIDATE_RELS and held is not None:  # the database's exact text; the file beside it is only its projection
+            row = held.get(CANDIDATE_RELS[rel])
+            if row and row["body"] != "null":
+                dest = target / rel
+                make_private_dirs(dest.parent)
+                write_text_atomic(dest, row["body"], new_file_mode=PRIVATE_FILE_MODE)
+                files[rel] = {"sha256": sha256(dest), "bytes": dest.stat().st_size, "mode": PRIVATE_FILE_MODE, "fromDatabase": True, "stale": row["stale"]}
             continue
         if not src.exists():
             continue
@@ -176,13 +187,27 @@ def _restore_files(source: Path, root: Path, manifest: dict) -> list[str]:
         document = json.loads((source / LEDGER_REL).read_text(encoding="utf-8"))
         if not isinstance(document, dict) or not isinstance(document.get("jobs"), dict):
             raise SystemExit("the job history in this backup has no jobs; nothing restored")
+    in_database = candidate_repo.enabled(root / "data")
+    documents = {}
+    for rel, domain in CANDIDATE_RELS.items():  # read and checked before anything changes
+        if not in_database:
+            break
+        if rel in manifest["files"]:
+            body = (source / rel).read_bytes().decode("utf-8")
+            if not isinstance(json.loads(body), dict):
+                raise SystemExit(f"the {domain} in this backup is not a document; nothing restored")
+            documents[domain] = {"body": body, "stale": manifest["files"][rel].get("stale", 0)}
+        elif rel in manifest["absent"] and domain in candidate_repo.rows(root / "data"):
+            documents[domain] = {"body": None}  # the run created it
     for rel, meta in manifest["files"].items():
-        if rel == LEDGER_REL and data_dir is not None:
+        if (rel == LEDGER_REL and data_dir is not None) or (rel in CANDIDATE_RELS and in_database):
             continue
         dest = root / rel
         make_private_dirs(dest.parent)
         _copy_atomic(source / rel, dest, meta.get("mode"))
     for rel in manifest["absent"]:
+        if rel in CANDIDATE_RELS and in_database:
+            continue
         if rel == LEDGER_REL and data_dir is not None:
             if job_history.exists(root / rel):  # the run created it
                 document = job_history.empty_ledger()
@@ -190,6 +215,8 @@ def _restore_files(source: Path, root: Path, manifest: dict) -> list[str]:
         (root / rel).unlink(missing_ok=True)
     if document is not None:  # one transaction: the whole document or the previous one
         job_history._master().write(data_dir, "job_history", document)
+    if documents:
+        candidate_repo.restore(root / "data", documents)
     return sorted(manifest["files"])
 
 

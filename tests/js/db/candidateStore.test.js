@@ -3,7 +3,7 @@
 // Temp folders only.
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { candidateStamps, CandidateError, healProjections, loadCandidate, projectionPath, readDoc, resetCandidate, writeIntelligence, writeProfile } from '../../../scripts/candidate-store.js'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
@@ -32,13 +32,36 @@ const rejects = async (fn, status, code) => {
   return error
 }
 
-describe('off switch', () => {
-  it('answers not enabled and reads and writes nothing while the flag is off', async () => {
-    const root = makeRoot({ enabled: false })
+describe('when the server does not hold the documents', () => {
+  const refuses = async (root) => {
     expect(loadCandidate(root)).toEqual({ enabled: false })
     expect(candidateStamps(root)).toEqual({ profile: 'off', intelligence: 'off' })
     await rejects(() => writeProfile(root, { doc: profile(), baseRev: 0 }), 409, 'not_enabled')
+  }
+
+  it('on an install never cut over from its files: nothing is read or written, and the file is left as it is', async () => {
+    const root = makeRoot({ enabled: false })
+    fs.mkdirSync(path.dirname(projectionPath(root, 'profile')), { recursive: true })
+    fs.writeFileSync(projectionPath(root, 'profile'), '{"mine": true}')
+    await refuses(root)
+    expect(fs.readFileSync(projectionPath(root, 'profile'), 'utf-8')).toBe('{"mine": true}')
+  })
+
+  it('in the demo: the server holds nothing', async () => {
+    vi.stubEnv('DEMO_MODE', '1')
+    const root = makeRoot({ enabled: false })
+    await refuses(root)
     expect(fs.existsSync(projectionPath(root, 'profile'))).toBe(false)
+    vi.unstubAllEnvs()
+  })
+})
+
+describe('a fresh install', () => {
+  it('writes to its database without any cutover, and stays there once the projection file exists', async () => {
+    const root = makeRoot({ enabled: false })
+    await writeProfile(root, { doc: profile(), baseRev: 0 }, { now })
+    expect(fs.existsSync(projectionPath(root, 'profile'))).toBe(true)
+    expect(loadCandidate(root)).toMatchObject({ enabled: true, profile: { rev: 1 } })
   })
 })
 

@@ -13,7 +13,7 @@ from conftest import fail_replacing
 from match_engine import competency_backup as cb
 from requirement_frames import frame_key
 from requirement_ids import provisional_id
-from storage import master, porting
+from storage import candidate_repo, cutover, master, porting
 
 JOB = {"jobId": "j1", "title": "Clown", "company": "Circus", "description": "Plays the kazoo.",
        "llmFacts": {"requirements": [{"id": "kazoo", "text": "Kazoo"}, {"id": provisional_id("Juggling"), "text": "Juggling"}]}}
@@ -44,6 +44,7 @@ def tree(tmp_path):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
     master.write(root / "data", "job_history", LEDGER)  # the job history lives in the database
+    cutover.cutover_retired(root / "data")  # and so does the profile (its file stays as the projection)
     (root / ".gitignore").write_text("data/backups/\n")
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     return root
@@ -71,7 +72,7 @@ def test_backup_copies_files_with_checksums_and_notes_the_absent_ones(tree):
     assert "data/requirement-remap.json" in manifest["absent"] and "data/competency-aliases.json" in manifest["absent"]
     for rel, meta in manifest["files"].items():
         assert cb.sha256(target / rel) == meta["sha256"]
-        if rel != cb.LEDGER_REL:
+        if rel != cb.LEDGER_REL:  # the profile's projection equals the database's text, so it compares like a file
             assert cb.sha256(tree / rel) == meta["sha256"]
     assert manifest["files"][cb.LEDGER_REL]["fromDatabase"] and json.loads((target / cb.LEDGER_REL).read_text()) == ledger(tree)
     assert stat.S_IMODE((target / cb.LEDGER_REL).stat().st_mode) == 0o600
@@ -180,6 +181,30 @@ def test_a_job_history_the_run_created_is_emptied_by_the_restore(tree, tmp_path)
     master.write(fresh / "data", "job_history", LEDGER)
     cb.restore(target, fresh)
     assert ledger(fresh)["jobs"] == {}
+
+
+def profile_row(root):
+    return candidate_repo.rows(root / "data")["profile"]
+
+
+def test_the_profile_comes_from_the_database_not_from_a_stale_file_beside_it(tree):
+    held = profile_row(tree)["body"]
+    (tree / "data/profile/candidate-profile.json").write_text('{"name": "edited behind the database"}')
+    target = cb.backup(tree, "t1")
+    assert (target / "data/profile/candidate-profile.json").read_text() == held
+    candidate_repo.restore(tree / "data", {"profile": {"body": '{"name": "later"}'}})
+    cb.restore(target, tree)
+    assert profile_row(tree)["body"] == held and (tree / "data/profile/candidate-profile.json").read_text() == held
+
+
+def test_restore_refuses_a_damaged_profile_export_and_the_database_does_not_move(tree):
+    target = cb.backup(tree, "t1")
+    candidate_repo.restore(tree / "data", {"profile": {"body": '{"name": "later"}'}})
+    before = profile_row(tree)
+    (target / "data/profile/candidate-profile.json").write_text("tampered")
+    with pytest.raises(SystemExit, match="damaged"):
+        cb.restore(target, tree)
+    assert profile_row(tree) == before
 
 
 def test_the_cli_restores_to_the_given_root_only(tree, capsys):

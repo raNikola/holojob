@@ -110,6 +110,22 @@ def holds(data_dir: Path, store: str) -> bool:
     return True
 
 
+# Stage 7: the profile with the intelligence is the server's from the start (twin of scripts/db/storage.js serverStoreOn). Files without the flag are an install
+# that was never cut over: refused until scripts/candidate_cutover.py copies them in.
+CANDIDATE_FILES = ("profile/candidate-profile.json", "intelligence/candidate-intelligence.json")
+
+
+def candidate_on(data_dir: Path) -> bool:
+    """True when the database holds the profile and the intelligence; False in DEMO_MODE (the demo keeps them in the page); raises on an install never cut over."""
+    if backend(data_dir, "candidate_data") == "sqlite":
+        return True
+    if os.environ.get("DEMO_MODE", "").lower() in ("1", "true"):
+        return False
+    if any((Path(data_dir) / name).exists() for name in CANDIDATE_FILES):
+        raise StorageNotReady("the profile is still in its JSON files: stop the server and run scripts/candidate_cutover.py --confirm")
+    return True
+
+
 def open_db(data_dir: Path, store: str):
     return open_master_db(data_dir, store) if store in RETIRED else open_store_db(data_dir)
 

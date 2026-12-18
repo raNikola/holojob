@@ -24,7 +24,58 @@ FILES = {"profile": "profile/candidate-profile.json", "intelligence": "intellige
 
 
 def enabled(data_dir) -> bool:
-    return storage_config.backend(Path(data_dir), "candidate_data") == "sqlite"
+    return storage_config.candidate_on(Path(data_dir))
+
+
+def _open(data_dir):
+    """The database, created (and migrated) on a fresh instance."""
+    file = storage_config.database_path(Path(data_dir))
+    if not file.exists():
+        from .connect import connect
+        connect(file).close()
+    return storage_config.open_store_db(Path(data_dir))
+
+
+def rows(data_dir) -> dict:
+    """{domain: {"body", "rev", "profile_rev", "stale"}} as stored (`body` is the exact text; 'null' after a reset)."""
+    if not storage_config.database_path(Path(data_dir)).exists():
+        return {}
+    conn = storage_config.open_store_db(Path(data_dir))
+    try:
+        with tx(conn, "read"):
+            found = conn.execute("SELECT domain, body, rev, profile_rev, stale FROM candidate_docs").fetchall()
+    finally:
+        conn.close()
+    return {r[0]: {"body": r[1], "rev": r[2], "profile_rev": r[3], "stale": r[4]} for r in found}
+
+
+def restore(data_dir, documents: dict) -> None:
+    """Puts backed-up documents back in one transaction, each with a new revision. `documents` = {domain: {"body": exact text, or None to reset,
+    "stale": 0|1}}. The intelligence stays "built for this profile" when `stale` is 0. The projection files follow."""
+    data_dir = Path(data_dir)
+    conn = _open(data_dir)
+    try:
+        with tx(conn, "write"):
+            for domain in DOMAINS:  # the profile first: the intelligence names its revision
+                if domain not in documents:
+                    continue
+                body = documents[domain]["body"]
+                body = "null" if body is None else body
+                stale = documents[domain].get("stale", 0)
+                row = conn.execute("SELECT rev FROM candidate_docs WHERE domain = ?", (domain,)).fetchone()
+                profile = conn.execute("SELECT rev FROM candidate_docs WHERE domain = 'profile'").fetchone()
+                profile_rev = None if domain == "profile" else (profile[0] if profile and not stale else 0)
+                conn.execute("INSERT OR REPLACE INTO candidate_docs (domain, body, rev, profile_rev, stale, sha256, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             (domain, body, (row[0] + 1) if row else 1, profile_rev, stale, _sha(body), _now()))
+    finally:
+        conn.close()
+    for domain, document in documents.items():
+        path = projection_path(data_dir, domain)
+        if document["body"] is None:
+            path.unlink(missing_ok=True)
+        else:
+            make_private_dirs(path.parent)
+            write_text_atomic(path, document["body"], new_file_mode=PRIVATE_FILE_MODE)
 
 
 def projection_path(data_dir, domain: str) -> Path:
@@ -55,6 +106,8 @@ def read(data_dir, domain: str):
 def merge_intelligence(data_dir, mutate) -> bool:
     """Applies `mutate(doc)` to the stored intelligence in one write transaction, bumps its revision and rewrites the projection. False when there is no intelligence."""
     data_dir = Path(data_dir)
+    if not storage_config.database_path(data_dir).exists():
+        return False  # a fresh instance holds no intelligence
     conn = storage_config.open_store_db(data_dir)
     try:
         with tx(conn, "write"):

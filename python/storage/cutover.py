@@ -17,7 +17,7 @@ from pathlib import Path
 
 from job_scoring import pipeline_lock
 
-from . import master, porting, storage_config, wal_guard
+from . import candidate_repo, master, porting, storage_config, wal_guard
 from .connect import connect
 from .snapshot import create_snapshot
 from .tx import tx
@@ -140,6 +140,22 @@ def cutover_retired(data_dir: Path, image: str | None = None) -> dict:
             connect(storage_config.database_path(data_dir)).close()
             storage_config.set_backend(data_dir, name, "sqlite")
             done[name] = "no file: flag set"
+    for name in ("ad_owner_data", "candidate_data"):  # no JSON master file: the owner's data lived in the browser, the profile's files stay as its projection
+        if storage_config.backend(data_dir, name) == "sqlite":
+            done[name] = "already master"
+            continue
+        connect(storage_config.database_path(data_dir)).close()
+        if name == "candidate_data":
+            lock = pipeline_lock.acquire(path=lock_file(data_dir))
+            if lock is None:
+                raise CutoverRefused(pipeline_lock.BUSY_MESSAGE)
+            try:
+                if not candidate_repo.seed(data_dir)["verified"]:
+                    raise CutoverRefused("the profile read back from the database did not match; its flag was not set")
+            finally:
+                lock.release()
+        storage_config.set_backend(data_dir, name, "sqlite")
+        done[name] = "flag set"
     return {"stores": done}
 
 
