@@ -1,5 +1,5 @@
-// The browser side of AI Memory against the real server store (temp folders): the key is never changed before a verified import, becomes a cache after it, sign-out keeps a
-// copy that was not imported, a second writer's items survive, and no server-side AI module can reach the store.
+// The browser side of AI Memory after the cleanup, against the real server store (temp folders): the browser keeps no copy, a server that cannot be asked or a store that is not
+// switched on blocks the page, the old keys are removed only once the server holds the memory, a second writer's items survive, and no server-side AI module reaches the store.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,20 +13,26 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 let items
 let root
 let client
-const respond = (status, body) => ({ ok: status < 300, status, json: async () => body })
+let down
 
 async function serve(url, init = {}) {
-  const body = init.body ? JSON.parse(init.body) : undefined
-  const run = { 'GET /api/ai-memory': () => ({ status: 200, ...store.loadAiMemoryDoc(root) }), 'PUT /api/ai-memory': () => store.writeAiMemory(root, body), 'POST /api/ai-memory/import/preview': () => store.previewAiMemoryImport(root, body), 'POST /api/ai-memory/import': () => store.applyAiMemoryImport(root, body) }[`${init.method ?? 'GET'} ${url}`]
-  try { const { status, ...rest } = await run(); return respond(status, rest) } catch (e) { return respond(e.status, { error: e.message, ...e.extra }) }
+  if (down) throw new Error('unreachable')
+  const respond = (status, body) => ({ ok: status < 300, status, json: async () => body })
+  try {
+    if ((init.method ?? 'GET') === 'GET') return respond(200, store.loadAiMemoryDoc(root))
+    const { status, ...rest } = await store.writeAiMemory(root, JSON.parse(init.body))
+    return respond(status, rest)
+  } catch (e) { return respond(e.status, { error: e.message, ...e.extra }) }
 }
+const setFlag = (value) => fs.writeFileSync(path.join(root, 'data', 'config', 'storage.json'), JSON.stringify({ ai_memory: value }))
 
 beforeEach(async () => {
+  down = false
   root = tempDir('aimemory-client-')
   connect(path.join(root, 'data', 'db', 'holojob.db')).close()
   fs.mkdirSync(path.join(root, 'data', 'config'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'data', 'config', 'storage.json'), '{"ai_memory":"sqlite"}')
-  items = new Map([['job-dashboard-ai-memory', JSON.stringify({ careerGoals: ['from this browser'] })]])
+  setFlag('sqlite')
+  items = new Map([['job-dashboard-ai-memory', JSON.stringify({ careerGoals: ['old browser copy'] })]])
   vi.stubGlobal('localStorage', { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => { items.set(k, v) }, removeItem: (k) => { items.delete(k) } })
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('fetch', vi.fn(serve))
@@ -36,22 +42,32 @@ beforeEach(async () => {
 })
 afterEach(() => { vi.unstubAllGlobals(); closeStoreDbs() })
 
-const held = () => store.loadAiMemoryDoc(root).doc
-
 describe('AI Memory in the browser', () => {
-  it('leaves the key and a sign-out alone until this browser is imported; after it the key follows the server', async () => {
-    const before = items.get('job-dashboard-ai-memory')
+  it('never reads or writes a browser copy, and blocks while the server cannot be asked or its store is off', async () => {
+    down = true
     await client.hydrateAiMemory()
+    expect(client.aiMemoryBlock()).toBe('unreachable')
+    expect(client.loadAiMemory().careerGoals).toEqual([])
+    down = false
+    setFlag('json')
+    await client.hydrateAiMemory()
+    expect(client.aiMemoryBlock()).toBe('not_enabled')
+    setFlag('sqlite')
+    await client.hydrateAiMemory()
+    expect(client.aiMemoryBlock()).toBeNull()
     await client.mergeFeatureIntoMemory('skillGap', { highImpactSkills: ['SQL'] })
-    expect(held().recommendedSkills).toEqual(['SQL'])
-    const { clearPrivateCaches } = await import('../../src/modules/auth/clearCaches.js')
-    clearPrivateCaches()
-    expect(items.get('job-dashboard-ai-memory')).toBe(before)
+    expect(store.loadAiMemoryDoc(root).doc.recommendedSkills).toEqual(['SQL'])
+    expect(JSON.parse(items.get('job-dashboard-ai-memory')).careerGoals).toEqual(['old browser copy'])
+  })
 
-    const preview = await client.previewAiMemoryImport(client.legacyAiMemory())
-    expect((await client.runAiMemoryImport(client.legacyAiMemory(), preview.previewSha)).verified).toBe(true)
-    expect(JSON.parse(items.get('job-dashboard-ai-memory'))).toMatchObject({ careerGoals: ['from this browser'], recommendedSkills: ['SQL'] })
-    clearPrivateCaches()
+  it('removes the old key only once the server holds a memory', async () => {
+    const { scrubLegacyCandidateKeys } = await import('../../src/modules/candidate/legacyScrub.js')
+    await client.hydrateAiMemory()
+    scrubLegacyCandidateKeys()
+    expect(items.has('job-dashboard-ai-memory')).toBe(true)
+    await store.writeAiMemory(root, { doc: { careerGoals: ['on the server'] }, baseRev: 0 })
+    await client.hydrateAiMemory()
+    scrubLegacyCandidateKeys()
     expect(items.has('job-dashboard-ai-memory')).toBe(false)
   })
 
@@ -59,7 +75,7 @@ describe('AI Memory in the browser', () => {
     await client.hydrateAiMemory()
     await store.writeAiMemory(root, { doc: { careerGoals: ['other device'] }, baseRev: 0 })
     await client.mergeFeatureIntoMemory('careerStrategy', { careerDirection: 'mine' })
-    expect(held().careerGoals).toEqual(['other device', 'mine'])
+    expect(store.loadAiMemoryDoc(root).doc.careerGoals).toEqual(['other device', 'mine'])
   })
 })
 

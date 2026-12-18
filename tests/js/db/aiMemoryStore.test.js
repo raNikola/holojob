@@ -1,9 +1,9 @@
-// AI Memory on the server (docs/plans/ai-memory-server.md): off writes nothing, compare-and-set, the import is a union that loses nothing, and a verified import is recorded.
+// AI Memory on the server (docs/plans/ai-memory-server.md): off writes nothing, compare-and-set.
 // Temp folders only.
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AiMemoryError, applyAiMemoryImport, loadAiMemoryDoc, previewAiMemoryImport, writeAiMemory } from '../../../scripts/ai-memory-store.js'
+import { AiMemoryError, loadAiMemoryDoc, writeAiMemory } from '../../../scripts/ai-memory-store.js'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
 import { tempDir } from './helpers.js'
@@ -21,10 +21,6 @@ const refusal = async (fn) => {
   try { await fn() } catch (e) { expect(e).toBeInstanceOf(AiMemoryError); return e }
   throw new Error('expected a refusal')
 }
-const importing = async (root, memory) => {
-  const { previewSha } = previewAiMemoryImport(root, { memory })
-  return applyAiMemoryImport(root, { memory, confirm: true, previewSha })
-}
 
 describe('AI Memory on the server', () => {
   it('is off until the flag is set: nothing is read or written', async () => {
@@ -41,24 +37,4 @@ describe('AI Memory on the server', () => {
     expect(loadAiMemoryDoc(root).doc.careerGoals).toEqual(['lead'])
   })
 
-  it('the preview writes nothing; two browsers import one after the other and neither loses an item', async () => {
-    const root = makeRoot()
-    const first = { careerGoals: ['lead'], applicationLessons: ['shorter letters'] }
-    expect(previewAiMemoryImport(root, { memory: first }).counts).toEqual({ browser: 2, add: 2, server: 0 })
-    expect(loadAiMemoryDoc(root)).toMatchObject({ rev: 0, doc: null, imported: null })
-    expect((await importing(root, first)).verified).toBe(true)
-    expect((await importing(root, { careerGoals: ['Lead', 'staff role'] })).written).toBe(1)
-    const after = loadAiMemoryDoc(root)
-    expect(after.doc.careerGoals).toEqual(['lead', 'staff role'])
-    expect(after.doc.applicationLessons).toEqual(['shorter letters'])
-    expect(after.imported).not.toBeNull()
-  })
-
-  it('refuses an import whose preview the server has moved past', async () => {
-    const root = makeRoot()
-    const memory = { careerGoals: ['lead'] }
-    const { previewSha } = previewAiMemoryImport(root, { memory })
-    await writeAiMemory(root, { doc: { careerGoals: ['other'] }, baseRev: 0 })
-    expect((await refusal(() => applyAiMemoryImport(root, { memory, confirm: true, previewSha }))).extra.code).toBe('stale_preview')
-  })
 })

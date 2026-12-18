@@ -1,4 +1,4 @@
-// The shape of AI Memory and how it grows: lists that only take new items. Shared by the browser and the server store (the import is a union, so nothing is ever dropped).
+// The shape of AI Memory and how it grows: lists that only take new items. Shared by the browser and the server store.
 export const MEMORY_LISTS = [
   'careerGoals', 'preferredCompanies', 'preferredIndustries', 'avoidIndustries',
   'identifiedWeaknesses', 'identifiedStrengths', 'recommendedSkills', 'applicationLessons', 'interviewLessons',
@@ -41,15 +41,5 @@ export function applyFeature(memory, featureId, result) {
   if (featureId === 'interviewPrep') add('interviewLessons', result.revisionTopics)
   return next
 }
-
-/** How many items `incoming` would add to `held` (a union), list by list, summed. */
-export function countAdditions(held, incoming) {
-  return MEMORY_LISTS.reduce((n, key) => n + dedupeAppend(held?.[key], incoming?.[key]).length - (held?.[key]?.length ?? 0), 0)
-}
-
-export const mergeMemories = (held, incoming) => ({
-  ...held,
-  ...Object.fromEntries(MEMORY_LISTS.map((key) => [key, dedupeAppend(held?.[key], incoming?.[key])])),
-})
 
 export const sameLists = (a, b) => MEMORY_LISTS.every((key) => (a?.[key]?.length ?? 0) === (b?.[key]?.length ?? 0))
