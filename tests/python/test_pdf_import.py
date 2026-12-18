@@ -267,8 +267,9 @@ Page 2 of 2
 """
 
     @pytest.fixture(scope="class")
-    def draft(self):
-        return parse_text(self.PDF, "linkedin_pdf", today=date(2026, 11, 1))
+    @classmethod
+    def draft(cls):
+        return parse_text(cls.PDF, "linkedin_pdf", today=date(2026, 11, 1))
 
     def test_top_skills_is_a_skills_heading_in_this_mode_only(self, draft):
         assert draft["parsedData"]["skills"] == ["Product Strategy", "Roadmapping"]

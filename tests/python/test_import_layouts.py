@@ -119,7 +119,7 @@ def cases(key: str):
         yield pytest.param(name, id=name, marks=marks)
 
 
-@pytest.mark.parametrize("name", cases("entries"))
+@pytest.mark.parametrize("name", list(cases("entries")))
 def test_entries(name):
     entries = load(name)["parsedData"]["experienceDetail"]
     got = [(e["title"], e["company"], e["location"], e["start"], e["end"], len(e["bullets"])) for e in entries]
