@@ -2,6 +2,7 @@ import Card from '../ui/Card'
 import ApplicationMigrationPanel from './ApplicationMigrationPanel'
 import JobStatePanel from './JobStatePanel'
 import OwnerDataPanel from './OwnerDataPanel'
+import ImportedStatusPanel from './ImportedStatusPanel'
 
 /**
  * Settings > Data & backups > Data migration: the copies from this browser to the server: the old per-job tracking into the application store,
@@ -15,6 +16,7 @@ export default function DataMigrationPanel() {
         <ApplicationMigrationPanel />
         <JobStatePanel />
         <OwnerDataPanel />
+        <ImportedStatusPanel />
       </div>
     </Card>
   )
