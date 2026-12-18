@@ -188,6 +188,20 @@ def test_a_missing_source_file_refuses_unless_the_store_is_allowed_to_be_empty(d
 def test_rollback_check_exports_and_verifies_but_flips_nothing(data):
     cutover.cutover(data, "job_state")
     out = cutover.rollback_check(data, "job_state")
-    assert out["verified"]["ok"] and (data / "jobs" / "job-state.json.rollback-check").exists()
+    assert out["verified"]["ok"] and out["removed"] == ["job-state.json.rollback-check"]
     assert sc.backend(data, "job_state") == "sqlite"
-    assert json.loads((data / "jobs" / "job-state.json.rollback-check").read_text()) == STATE
+    assert not (data / "jobs" / "job-state.json.rollback-check").exists()
+
+
+def test_a_rollback_check_that_does_not_verify_keeps_its_files(data, monkeypatch):
+    cutover.cutover(data, "job_state")
+    real = cutover.porting.export_all
+
+    def failing(*args, **kwargs):
+        report = real(*args, **kwargs)
+        report["verified"]["ok"] = False
+        return report
+
+    monkeypatch.setattr(cutover.porting, "export_all", failing)
+    out = cutover.rollback_check(data, "job_state")
+    assert "removed" not in out and json.loads((data / "jobs" / "job-state.json.rollback-check").read_text()) == STATE
