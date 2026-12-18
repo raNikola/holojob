@@ -41,7 +41,8 @@ describe('display overlay of the server state', () => {
 })
 
 describe('writes go to the server first', () => {
-  const respond = (status, body) => vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: status < 400, status, json: async () => body })
+  // Vitest 4+: spyOn on an existing spy returns the same mock, so each answer starts with an empty call list.
+  const respond = (status, body) => vi.spyOn(globalThis, 'fetch').mockClear().mockResolvedValue({ ok: status < 400, status, json: async () => body })
 
   it('a failed write rejects and leaves the cache as it was', async () => {
     respond(200, { doc: docOf([]), sha256: 'aa' })
@@ -65,7 +66,7 @@ describe('writes go to the server first', () => {
   it('a stale answer refreshes the cache and still rejects', async () => {
     respond(200, { doc: docOf([]), sha256: 'aa' })
     await refreshJobState()
-    const spy = vi.spyOn(globalThis, 'fetch')
+    const spy = vi.spyOn(globalThis, 'fetch').mockClear()
       .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'changed', code: 'stale' }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ doc: docOf([[2, entry(2)]]), sha256: 'cc' }) })
     await expect(writeJobState(job(1), { keep: true })).rejects.toMatchObject({ status: 409 })

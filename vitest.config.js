@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   // Components are .jsx without a React import; render them with the automatic runtime.
-  esbuild: { jsx: 'automatic' },
+  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     include: ['tests/js/**/*.test.js'],
     environment: 'node',
@@ -16,9 +16,9 @@ export default defineConfig({
     hookTimeout: 30000,
     // Node 25+ ships a built-in Web Storage global; without --localstorage-file it shadows the jsdom localStorage / sessionStorage and the
     // DOM tests fail with "Cannot read properties of undefined". The workers start without it (TD-12, docs/DECISIONS.md "Node runtime").
-    // `pool` is explicit because the option lives under the pool that runs the files (forks is Vitest 3's default).
+    // `pool` is explicit because the flag is one of the forked process (forks is also Vitest's default).
     pool: 'forks',
-    poolOptions: { forks: { execArgv: ['--no-experimental-webstorage'] } },
+    execArgv: ['--no-experimental-webstorage'],
     setupFiles: ['tests/js/setup/findingsRoot.js', 'tests/js/setup/realDataGuard.js'],
     // The second guard: owner-private files are fingerprinted before and after the run (catches what a spawned process writes).
     globalSetup: ['tests/js/setup/realDataFingerprint.js'],
