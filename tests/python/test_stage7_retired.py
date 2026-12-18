@@ -1,0 +1,114 @@
+"""Stage 7 (docs/plans/sqlite-stage7.md): a retired store never reads or writes its JSON file in normal operation, and the way back still works from the database."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from seed_store import seed
+from storage import cutover, job_state_repo, ledger_repo, porting_cli, storage_config, wal_guard
+
+ROOT = Path(__file__).resolve().parents[2]
+
+STATE = {"version": 1, "updatedAt": "2026-12-01T00:00:00Z", "jobs": {"url:https://x/1": {"jobId": "j1", "status": "saved", "statusAt": None, "keep": True}}}
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger"}  # flag name -> porting name of every retired store
+
+
+@pytest.fixture(autouse=True)
+def lock(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOLOJOB_PIPELINE_LOCK", str(tmp_path / "pipeline.lock"))
+
+
+def test_every_retired_store_is_covered_here():
+    assert set(SOURCES) == set(storage_config.RETIRED)
+
+
+def test_a_file_that_was_never_cut_over_is_refused_and_left_alone(tmp_path):
+    file = tmp_path / storage_config.RETIRED["job_state"]
+    file.parent.mkdir(parents=True)
+    file.write_text(json.dumps(STATE))
+    with pytest.raises(storage_config.StorageNotReady, match="cutover job_state"):
+        job_state_repo.load(tmp_path)
+    assert file.read_text() == json.dumps(STATE) and not storage_config.database_path(tmp_path).exists()
+
+
+def test_a_fresh_instance_reads_empty_without_creating_a_database(tmp_path):
+    assert job_state_repo.load(tmp_path)["jobs"] == {}
+    assert not storage_config.database_path(tmp_path).exists()
+
+
+def test_cutover_after_a_rollback_and_rollback_from_the_database_alone(tmp_path):
+    seed(tmp_path, "job_state", STATE)
+    storage_config.set_backend(tmp_path, "job_state", "sqlite")
+    file = tmp_path / storage_config.RETIRED["job_state"]
+    assert cutover.rollback_check(tmp_path, "job_state")["verified"]["ok"]
+    assert not file.exists()
+    cutover.rollback(tmp_path, "job_state")
+    assert json.loads(file.read_text()) == STATE and storage_config.backend(tmp_path, "job_state") == "json"
+    cutover.cutover(tmp_path, "job_state")
+    assert job_state_repo.load(tmp_path) == STATE
+
+
+def test_a_cutover_never_empties_a_database_that_has_no_file_to_import(tmp_path):
+    seed(tmp_path, "job_state", STATE)
+    with pytest.raises(cutover.CutoverRefused, match="would empty it"):
+        cutover.cutover(tmp_path, "job_state", allow_missing=True)
+
+
+# A read or write call on a line (or a path handed to one) that names a retired store's file. `porting` is the one reader and writer (cutover, export, rollback).
+OPEN = re.compile(r"read_text|write_text|read_bytes|write_bytes|readFileSync|writeFileSync|\bopen\(|load_json\(|_read\(|\bread\(")
+
+
+def test_no_code_outside_porting_opens_a_retired_file():
+    names = [Path(rel).name for rel in storage_config.RETIRED.values()]
+    offenders = []
+    for base in ("python", "scripts", "src"):
+        for path in (ROOT / base).rglob("*"):
+            if path.suffix not in (".py", ".js", ".mjs") or path.name == "porting.py" or "node_modules" in path.parts:
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                code = line.split("#")[0].split("//")[0]
+                if any(name in code for name in names) and OPEN.search(code) and "measure_node_busy" not in path.name:  # measure_node_busy seeds a temp folder, then cuts it over
+                    offenders.append(f"{path.relative_to(ROOT)}:{number}")
+    assert not offenders
+
+
+LEDGER = [{"type": "call", "id": "c1", "ts": "2026-12-01T00:00:00Z", "decision": "allowed", "cost": 0.5}]
+
+
+def test_the_ledger_goes_back_to_its_file_and_in_again(tmp_path):
+    seed(tmp_path, "ledger", {"lines": LEDGER})
+    storage_config.set_backend(tmp_path, "ai_ledger", "sqlite")
+    assert cutover.rollback_check(tmp_path, "ai_ledger")["verified"]["ok"]
+    cutover.rollback(tmp_path, "ai_ledger")
+    file = tmp_path / storage_config.RETIRED["ai_ledger"]
+    assert [json.loads(line) for line in file.read_text().splitlines()] == LEDGER
+    cutover.cutover(tmp_path, "ai_ledger")
+    assert [json.loads(line) for line in ledger_repo.lines(tmp_path)] == LEDGER
+
+
+@pytest.mark.parametrize("flags", [{}, {"job_state": "json"}, {"job_state": "sqlite", "ai_ledger": "json"}, {"job_state": "sqlite", "ai_ledger": "sqlite"}],
+                         ids=["no flags", "one on json", "mixed", "all on sqlite"])
+def test_the_deploy_step_brings_every_retired_store_to_sqlite_whatever_its_state(tmp_path, monkeypatch, flags):
+    monkeypatch.setattr(wal_guard, "check", lambda *a, **k: None)
+    for name, value in flags.items():
+        if value == "sqlite":
+            seed(tmp_path, SOURCES[name], STATE if name == "job_state" else {"lines": LEDGER})
+        else:
+            file = tmp_path / storage_config.RETIRED[name]
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(json.dumps(STATE) if name == "job_state" else "".join(json.dumps(r) + "\n" for r in LEDGER))
+        storage_config.set_backend(tmp_path, name, value)
+    cutover.cutover_retired(tmp_path)
+    assert {storage_config.backend(tmp_path, name) for name in storage_config.RETIRED} == {"sqlite"}
+    assert job_state_repo.load(tmp_path)["jobs"] == (STATE["jobs"] if "job_state" in flags else {})
+    assert len(ledger_repo.lines(tmp_path)) == (1 if "ai_ledger" in flags else 0)
+
+
+def test_the_database_is_checked_without_any_json_file(tmp_path):
+    seed(tmp_path, "job_state", STATE)
+    storage_config.set_backend(tmp_path, "job_state", "sqlite")
+    report = porting_cli.verify_database(tmp_path)
+    assert report["ok"] and report["stores_checked"] == ["job_state"]
+    assert not list((tmp_path / "db").glob(".verify-*"))

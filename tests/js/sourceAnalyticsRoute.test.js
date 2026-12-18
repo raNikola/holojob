@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearListIndex, recommendedWindowMembers } from '../../scripts/job-list.js'
 import { handleSourceAnalyticsRequest, setAnalyticsRunner, setWindowReader } from '../../scripts/source-analytics-handler.js'
+import { seedJobState } from './db/seedState.js'
 
 const NOW = Date.parse('2026-12-14T12:00:00Z')
 const iso = (ms) => new Date(NOW - ms).toISOString()
@@ -60,10 +61,10 @@ describe('the source analytics route', () => {
     const options = { root, spawnFn, ensureView: async () => {}, readSettings, now: () => NOW }
     expect(await recommendedWindowMembers(options)).toEqual(['a', 'b'])
     const key = `url:${scored[0].jobUrl}`
-    write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: { [key]: { jobId: 'a', status: 'rejected', statusAt: iso(0), keep: false } } })
+    seedJobState(root, { version: 1, updatedAt: iso(0), jobs: { [key]: { jobId: 'a', status: 'rejected', statusAt: iso(0), keep: false } } })
     clearListIndex()
     expect(await recommendedWindowMembers(options)).toEqual(['b', 'c'])
-    write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: { [`url:${scored[1].jobUrl}`]: { jobId: 'b', status: 'saved', statusAt: iso(0), keep: false } } })
+    seedJobState(root, { version: 1, updatedAt: iso(0), jobs: { [`url:${scored[1].jobUrl}`]: { jobId: 'b', status: 'saved', statusAt: iso(0), keep: false } } })
     clearListIndex()
     expect(await recommendedWindowMembers(options)).toEqual(['a', 'c']) // b is Saved: always shown, takes no place
   })

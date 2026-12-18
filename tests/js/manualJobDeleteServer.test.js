@@ -67,14 +67,14 @@ describe('deleteManualJob (server)', () => {
     store(app('app-1', posting))
     await seedState()
     const appsBefore = read('data/applications/applications.json')
-    const stateBefore = read('data/jobs/job-state.json')
+    const stateBefore = loadState(root).doc
     const py = fakePython()
     const res = await deleteManualJob(root, { jobId: ID, jobUrl: URL_A }, { spawnFn: py.spawnFn, python: 'py' })
     expect(res.status).toBe(409)
     expect(res.body).toMatchObject({ error: 'has_application', applicationIds: ['app-1'] })
     expect(py.spawnFn).not.toHaveBeenCalled()
     expect(read('data/applications/applications.json')).toEqual(appsBefore)
-    expect(read('data/jobs/job-state.json')).toEqual(stateBefore)
+    expect(loadState(root).doc).toEqual(stateBefore)
   })
 
   it('a voided application still protects the job: voiding never unlocks deletion', async () => {
@@ -109,11 +109,11 @@ describe('deleteManualJob (server)', () => {
 
   it('a non-manual job is refused by the Python side and its job-state entry stays', async () => {
     await seedState()
-    const stateBefore = read('data/jobs/job-state.json')
+    const stateBefore = loadState(root).doc
     const res = await deleteManualJob(root, { jobId: ID }, { spawnFn: fakePython(6, { ok: false, error: 'not_manual' }).spawnFn, python: 'py' })
     expect(res.status).toBe(422)
     expect(res.body.error).toBe('not_manual')
-    expect(read('data/jobs/job-state.json')).toEqual(stateBefore)
+    expect(loadState(root).doc).toEqual(stateBefore)
   })
 
   it('answers 409 while a run holds the lock, and rejects a bad id', async () => {

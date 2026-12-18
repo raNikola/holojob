@@ -40,6 +40,15 @@ COPY_FILES = [
 ]
 
 
+def _job_state(data) -> dict:
+    """The owner's statuses from the database (stage 7: job-state.json is no longer read)."""
+    python_dir = str(Path(__file__).resolve().parents[1] / "python")
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import job_state_repo  # noqa: PLC0415
+    return job_state_repo.load(data)
+
+
 def mirror(tmp: Path) -> None:
     """Copy python/ and the scoring inputs into tmp, with the same layout, so ROOT-relative paths resolve there."""
     shutil.copytree(ROOT / "python", tmp / "python", ignore=shutil.ignore_patterns("__pycache__"))
@@ -127,8 +136,8 @@ def _ledger_ads() -> dict[str, dict]:
 
 
 def _must_keep_ids() -> tuple[set[str], str]:
-    """Saved and Rejected from job-state.json, Applied from the runner's exported id file (HOLOJOB_APPLICATION_JOB_IDS)."""
-    state = json.loads((REAL_DATA / "jobs" / "job-state.json").read_text(encoding="utf-8")).get("jobs") or {}
+    """Saved and Rejected from the job state, Applied from the runner's exported id file (HOLOJOB_APPLICATION_JOB_IDS)."""
+    state = _job_state(REAL_DATA)["jobs"]
     ids = {str(v.get("jobId") or k) for k, v in state.items() if v.get("status") in ("saved", "rejected")}
     path = os.environ.get("HOLOJOB_APPLICATION_JOB_IDS")
     note = "applied ids: not available (HOLOJOB_APPLICATION_JOB_IDS unset)"

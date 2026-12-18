@@ -62,6 +62,22 @@ export const NODE_BUSY_TIMEOUT_MS = 100
 
 const open = new Map()
 
+// Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. Twin of python/storage/storage_config.py RETIRED.
+export const RETIRED = { job_state: 'jobs/job-state.json', ai_ledger: 'ai/usage-ledger.jsonl' }
+
+/** The flag says sqlite, or the store is retired and has no JSON file to move (a fresh instance). */
+export const isMasterStore = (dataDir, store) => storageBackend(dataDir, store) === 'sqlite' || (store in RETIRED && !fs.existsSync(path.join(dataDir, RETIRED[store])))
+
+/** A fresh instance that has written nothing: a read finds the store empty without creating the database. */
+export const storeUnwritten = (dataDir, store) => storageBackend(dataDir, store) !== 'sqlite' && isMasterStore(dataDir, store) && !fs.existsSync(databasePath(dataDir))
+
+/** The database for a retired store. A JSON file that was never cut over is refused; a fresh instance gets its database here. */
+export function openMasterDb(dataDir, store) {
+  if (!isMasterStore(dataDir, store)) throw new StorageNotReady(`${store} is still in its JSON file (${RETIRED[store]}): stop the server and run scripts/store_cutover.py cutover ${store} --confirm`)
+  if (storageBackend(dataDir, store) !== 'sqlite' && !fs.existsSync(databasePath(dataDir))) connect(databasePath(dataDir)).close()
+  return openStoreDb(dataDir)
+}
+
 /** The master database, opened once per data folder. It must exist and be current: Node never migrates (single migration owner). */
 export function openStoreDb(dataDir) {
   const file = databasePath(dataDir)

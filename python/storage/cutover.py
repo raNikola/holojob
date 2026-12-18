@@ -17,7 +17,7 @@ from pathlib import Path
 
 from job_scoring import pipeline_lock
 
-from . import master, porting, storage_config
+from . import master, porting, storage_config, wal_guard
 from .connect import connect
 from .snapshot import create_snapshot
 from .tx import tx
@@ -51,6 +51,16 @@ def lock_file(data_dir: Path) -> Path:
     return Path(os.environ.get("HOLOJOB_PIPELINE_LOCK") or Path(data_dir) / "jobs" / ".pipeline.lock")
 
 
+def _has_rows(data_dir: Path, store: porting.Store) -> bool:
+    if not storage_config.database_path(data_dir).exists():
+        return False
+    conn = connect(storage_config.database_path(data_dir), read_only=True)
+    try:
+        return any(conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in store.tables)
+    finally:
+        conn.close()
+
+
 def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
     data_dir = Path(data_dir)
     if name not in STORES:
@@ -58,6 +68,8 @@ def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
     store = STORES[name]
     if storage_config.backend(data_dir, name) == "sqlite":
         raise CutoverRefused(f"{name} is already master in the database; a second cutover would replace it with the frozen JSON")
+    if name in storage_config.RETIRED and storage_config.is_master(data_dir, name) and _has_rows(data_dir, store):
+        raise CutoverRefused(f"{name} is already held by the database and there is no file to import; a cutover would empty it")
     lock = pipeline_lock.acquire(path=lock_file(data_dir))
     if lock is None:
         raise CutoverRefused(pipeline_lock.BUSY_MESSAGE)
@@ -113,6 +125,24 @@ def _remove_check_output(path: Path) -> str:
     return path.name
 
 
+def cutover_retired(data_dir: Path, image: str | None = None) -> dict:
+    """Every retired store brought to `sqlite`, whatever state it is in (the deploy step of stage 7). One already there is skipped; one with a file is
+    cut over; one without a file holds nothing to import, so only its flag is set (the database, migrated here if it is new, keeps what it has)."""
+    data_dir = Path(data_dir)
+    done = {}
+    for name in storage_config.RETIRED:
+        if storage_config.backend(data_dir, name) == "sqlite":
+            done[name] = "already master"
+        elif STORES[name].source_path(data_dir).exists():
+            wal_guard.check(data_dir, image or wal_guard.DEFAULT_IMAGE)
+            done[name] = f"cut over, {cutover(data_dir, name)['rows']} rows"
+        else:
+            connect(storage_config.database_path(data_dir)).close()
+            storage_config.set_backend(data_dir, name, "sqlite")
+            done[name] = "no file: flag set"
+    return {"stores": done}
+
+
 def rollback_check(data_dir: Path, name: str) -> dict:
     """Step 5, first half: write the store's JSON from the database as `.rollback-check` files (never over the originals, and not over the stage 1
     `.from-db` files, which are the owner's) and verify them against the database. Flips nothing and moves nothing. The files are removed again after a successful verify (`removed` in the
@@ -121,7 +151,7 @@ def rollback_check(data_dir: Path, name: str) -> dict:
     if name not in STORES:
         raise CutoverRefused(f"unknown store: {name}")
     store = STORES[name]
-    if storage_config.backend(data_dir, name) != "sqlite":
+    if not storage_config.is_master(data_dir, name):
         raise CutoverRefused(f"{name} is not master in the database; nothing to roll back")
     lock = pipeline_lock.acquire(path=lock_file(data_dir))
     if lock is None:
@@ -151,7 +181,7 @@ def rollback(data_dir: Path, name: str) -> dict:
     if name not in STORES:
         raise CutoverRefused(f"unknown store: {name}")
     store = STORES[name]
-    if storage_config.backend(data_dir, name) != "sqlite":
+    if not storage_config.is_master(data_dir, name):
         raise CutoverRefused(f"{name} is not master in the database; nothing to roll back")
     lock = pipeline_lock.acquire(path=lock_file(data_dir))
     if lock is None:

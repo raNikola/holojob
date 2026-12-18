@@ -4,7 +4,7 @@
     .venv/bin/python scripts/select-extraction-ads.py --scored RESCORED.json --applied-ids IDS.txt --out SEL.json [--top 100]
 
 Open rows of a scored file (made by a local re-score on a copy, so every row carries `scoreBeforeCaps`) that enrichment would still
-read: not closed or hand-entered, not rejected (data/jobs/job-state.json), not applied (an id file from
+read: not closed or hand-entered, not rejected (the job state), not applied (an id file from
 scripts/export-application-job-ids.js), no facts on the row or in the ledger for its current content, and not outside the allowed
 places. Ranked by scoreBeforeCaps (then matchScore, then id). Writes {"ids": [...]} with mode 600. Reads, never writes, data/.
 """
@@ -21,6 +21,15 @@ import job_history  # noqa: E402
 import row_state  # noqa: E402
 from job_fingerprint import job_fingerprint  # noqa: E402
 from work_authorization import outside_allowed_before_enrichment  # noqa: E402
+
+
+def _job_state(data) -> dict:
+    """The owner's statuses from the database (stage 7: job-state.json is no longer read)."""
+    python_dir = str(Path(__file__).resolve().parents[1] / "python")
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import job_state_repo  # noqa: PLC0415
+    return job_state_repo.load(data)
 
 
 def rejected_ids(state: dict) -> set:
@@ -61,8 +70,7 @@ def main(argv=None) -> int:
     data = a.data_root / "data"
     ledger = job_history.load(data / "jobs/job_history.json")
     prefs = (json.loads((data / "intelligence/candidate-intelligence.json").read_text(encoding="utf-8")).get("jobFitPreferences")) or {}
-    state_file = data / "jobs/job-state.json"
-    state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
+    state = _job_state(data)
     applied = {l.strip() for l in a.applied_ids.read_text().splitlines() if l.strip() and not l.startswith("#")}
     chosen, eligible, why = select(rows, ledger, prefs, applied | rejected_ids(state), a.top)
     fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

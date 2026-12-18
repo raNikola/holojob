@@ -1,5 +1,5 @@
 """job_state read for Python (SQLITE_MIGRATION_PLAN stage 2). Python never writes this store (the owner's statuses are Node's). Returns the document
-the JSON file holds, whichever store is master, so a caller keeps reading `doc["jobs"]`."""
+the old JSON file held, so a caller keeps reading `doc["jobs"]`."""
 
 from __future__ import annotations
 
@@ -11,15 +11,11 @@ from .tx import tx
 
 
 def load(data_dir) -> dict:
-    """{version, updatedAt, jobs: {matchKey: {jobId, status, statusAt, keep}}}. A missing file or an empty table is the empty state."""
+    """{version, updatedAt, jobs: {matchKey: {jobId, status, statusAt, keep}}}. An empty table is the empty state."""
     data_dir = Path(data_dir)
-    if storage_config.backend(data_dir, "job_state") == "json":
-        try:
-            doc = json.loads((data_dir / "jobs" / "job-state.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {"version": 1, "updatedAt": None, "jobs": {}}
-        return doc if isinstance(doc, dict) else {"version": 1, "updatedAt": None, "jobs": {}}
-    conn = storage_config.open_store_db(data_dir)
+    if storage_config.unwritten(data_dir, "job_state"):
+        return {"version": 1, "updatedAt": None, "jobs": {}}
+    conn = storage_config.open_master_db(data_dir, "job_state")
     try:
         with tx(conn, "read"):
             jobs = {k: {"jobId": j, "status": s, "statusAt": at, "keep": bool(keep)}

@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearListIndex, handleJobsListRequest } from '../../scripts/job-list.js'
+import { seedJobState } from './db/seedState.js'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -32,7 +33,7 @@ function write(rel, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, JSON.stringify(value))
 }
-const state = (jobs) => write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: Object.fromEntries(Object.entries(jobs).map(([id, s]) => [`url:https://x.example/${id}`, { jobId: id, status: 'new', statusAt: iso(0), keep: false, ...s }])) })
+const state = (jobs) => seedJobState(root, { version: 1, updatedAt: iso(0), jobs: Object.fromEntries(Object.entries(jobs).map(([id, s]) => [`url:https://x.example/${id}`, { jobId: id, status: 'new', statusAt: iso(0), keep: false, ...s }])) })
 
 beforeEach(() => {
   clearListIndex()
@@ -96,7 +97,7 @@ describe('Recommended through the list route', () => {
   })
 
   it('an Applied ad leaves Recommended (it is in History) and the window refills', async () => {
-    state({ a: { status: 'applied_manually' } })
+    applications([{ id: 'app-0000000000000001', jobId: 'a' }])
     expect(await recommended()).toEqual({ ids: ['b', 'c', 'd'], badge: TARGET, total: TARGET })
   })
 })

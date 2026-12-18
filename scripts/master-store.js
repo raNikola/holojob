@@ -3,7 +3,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { openStoreDb, storageBackend } from './db/storage.js'
+import { isMasterStore, openStoreDb } from './db/storage.js'
 import { tx } from './db/tx.js'
 
 export { BusyError } from './db/driver.js' // re-exported: a store module outside scripts/db never imports the driver itself
@@ -11,7 +11,7 @@ export { BusyError } from './db/driver.js' // re-exported: a store module outsid
 const dataDirOf = (root) => path.join(root, 'data')
 
 /** True when the store's flag is `sqlite`. A bad storage.json throws (never "false": that would read the frozen file). */
-export const isMasterAt = (dataDir, flag) => storageBackend(dataDir, flag) === 'sqlite'
+export const isMasterAt = (dataDir, flag) => isMasterStore(dataDir, flag)
 export const isMaster = (root, flag) => isMasterAt(dataDirOf(root), flag)
 
 /** The data folder when `file` is the canonical `<data>/jobs/job_history.json` of a folder whose history is master in the database, else null. */

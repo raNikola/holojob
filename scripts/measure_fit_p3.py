@@ -48,6 +48,15 @@ STANDARD = "standard"
 # The real Settings, AI ledger (limits) and key store, wherever this runs (a worktree has no data/): a run must never start a ledger of its own.
 
 
+def _job_state(data) -> dict:
+    """The owner's statuses from the database (stage 7: job-state.json is no longer read)."""
+    python_dir = str(Path(__file__).resolve().parents[1] / "python")
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import job_state_repo  # noqa: PLC0415
+    return job_state_repo.load(data)
+
+
 def use_real_settings() -> None:
     """Called by main(), never at import: an import that sets these variables points every later test of the process at the real data/."""
     for env, folder in (("HOLOJOB_CONFIG_DIR", "config"), ("HOLOJOB_AI_DIR", "ai"), ("HOLOJOB_SECRETS_DIR", "secrets")):
@@ -118,7 +127,7 @@ def labelled_ids() -> set[str]:
             out |= set(data.get("ids") if isinstance(data, dict) and "ids" in data else data)
     apps = json.loads((REAL_DATA / "applications" / "applications.json").read_text(encoding="utf-8"))["applications"]
     out |= {(a.get("posting") or {}).get("jobId") for a in apps.values()} - {None}
-    state = json.loads((REAL_DATA / "jobs" / "job-state.json").read_text(encoding="utf-8"))["jobs"]
+    state = _job_state(REAL_DATA)["jobs"]
     out |= {v.get("jobId") for v in state.values() if v.get("status") != "new" or v.get("keep")}
     return {i for i in out if isinstance(i, str)}
 
@@ -510,7 +519,7 @@ def label_set() -> dict[str, dict]:
         kinds = [e.get("type") for e in a.get("events") or [] if e.get("type") in ("application_voided", "application_restored")]
         if not (kinds and kinds[-1] == "application_voided"):
             applied.add(job)
-    state = json.loads((REAL_DATA / "jobs" / "job-state.json").read_text(encoding="utf-8"))["jobs"]
+    state = _job_state(REAL_DATA)["jobs"]
     rejected = {v.get("jobId") for v in state.values() if v.get("status") == "rejected"}
     pos, neg = {}, {}
     for i in applied:

@@ -15,6 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from seed_store import seed
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
@@ -594,14 +596,19 @@ if os.environ.get("FAKE_PAID_SILENT"):
 spec = json.loads(os.environ.get("FAKE_PAID", "{{}}")).get(step + ":" + str(group), {{}})
 if group == "rank" and sum('"group": "rank"' in l and '"step": "reading"' in l for l in (marks / "paid-args.jsonl").read_text().splitlines()) > 1:
     spec = {{**spec, "ids": []}}
-ledger = Path(os.environ["HOLOJOB_AI_DIR"]) / "usage-ledger.jsonl"
-ledger.parent.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, {root_python!r})
+from storage import ledger_repo, storage_config
+from storage.connect import connect
+from storage.tx import tx
+conn = connect(storage_config.database_path(Path(os.environ["HOLOJOB_AI_DIR"]).parent))
 feature = {{"reading": "enrichment", "engine": "evidence-matcher", "jobops": "jobops-fit"}}[step]
-with ledger.open("a") as out:
+with tx(conn, "write"):
     for job_id in spec.get("ids", []):
         call = uuid.uuid4().hex
-        out.write(json.dumps({{"type": "call", "id": call, "ts": datetime.now(timezone.utc).isoformat(), "feature": feature, "decision": "allowed", "jobId": job_id}}) + "\\n")
-        out.write(json.dumps({{"type": "result", "id": call, "cost": spec.get("each", 0)}}) + "\\n")
+        at = datetime.now(timezone.utc).isoformat()
+        base = {{"type": "call", "id": call, "ts": at, "feature": feature, "decision": "allowed", "jobId": job_id}}
+        ledger_repo.append(conn, base)
+        ledger_repo.append(conn, {{"type": "result", "id": call, "ts": at, "cost": spec.get("each", 0)}}, base)
 done_key = {{"reading": "read", "engine": "filled", "jobops": "scored"}}[step]
 print(json.dumps({{"step": step, "candidates": len(spec.get("ids", [])) + spec.get("waiting", 0), done_key: len(spec.get("ids", [])), "failed": 0,
                    "waiting": spec.get("waiting", 0), "stopped": spec.get("stopped"), **({{"sent": len(spec.get("ids", []))}} if group == "rank" else {{}}),
@@ -639,7 +646,7 @@ def fake(tmp_path):
     (tmp_path / "driver.py").write_text(DRIVER.format(
         python=str(py), discovery=str(tmp_path / "fake_discovery.py"), scoring=str(tmp_path / "fake_scoring.py"),
         paid=str(tmp_path / "fake_paid.py")))
-    (tmp_path / "fake_paid.py").write_text(FAKE_PAID.format(marks=str(marks)))
+    (tmp_path / "fake_paid.py").write_text(FAKE_PAID.format(marks=str(marks), root_python=str(ROOT / "python")))
     started = []
 
     def start(*, run_id=RUN_ID, stdout=subprocess.DEVNULL, args=("--providers", "serbia"), **env):
@@ -1155,10 +1162,8 @@ def test_a_scheduled_run_needs_its_schedule_id_and_time(fake):
 
 def test_used_up_paid_budget_with_the_free_option_runs_the_free_steps_only_and_says_so(fake, tmp_path):
     set_settings(tmp_path, dailyLimit=0.5, monthlyLimit=50, runLimitUsd=1.0, runLimitAds=10)
-    ledger = tmp_path / "ai" / "usage-ledger.jsonl"
     now = datetime.now(timezone.utc).isoformat()
-    ledger.write_text("".join(json.dumps(r) + "\n" for r in (
-        {"type": "call", "id": "c1", "ts": now, "feature": "jobops-fit", "provider": "openai", "model": "m", "class": "paid", "decision": "allowed", "cost": 0.6},)))
+    seed(tmp_path, "ledger", {"lines": [{"type": "call", "id": "c1", "ts": now, "feature": "jobops-fit", "provider": "openai", "model": "m", "class": "paid", "decision": "allowed", "cost": 0.6}]})
     assert fake.start(args=("--providers", "serbia", *SCHEDULED, "--when-budget-used-up", "free")).wait(30) == 0
     assert paid_calls(fake) == [], "no paid pass and no scratch scoring for one"
     assert (fake.marks / "discovery-done").exists() and (fake.marks / "scoring-done").exists(), "discovery and the real scoring still ran"
@@ -1172,8 +1177,7 @@ def test_used_up_paid_budget_with_the_free_option_runs_the_free_steps_only_and_s
 
 def test_used_up_paid_budget_without_the_free_option_skips_the_whole_run_with_the_reason(fake, tmp_path):
     set_settings(tmp_path, dailyLimit=10, monthlyLimit=50)
-    (tmp_path / "ai" / "usage-ledger.jsonl").write_text(json.dumps(
-        {"type": "call", "id": "c1", "ts": datetime.now(timezone.utc).isoformat(), "feature": "jobops-fit", "provider": "openai", "model": "m", "class": "paid", "decision": "allowed", "cost": 60}) + "\n")
+    seed(tmp_path, "ledger", {"lines": [{"type": "call", "id": "c1", "ts": datetime.now(timezone.utc).isoformat(), "feature": "jobops-fit", "provider": "openai", "model": "m", "class": "paid", "decision": "allowed", "cost": 60}]})
     assert fake.start(args=("--providers", "serbia", *SCHEDULED, "--when-budget-used-up", "skip")).wait(30) == 0  # the month is used up (60 >= 50)
     saved = on_disk(RUN_ID)
     assert saved["status"] == "skipped" and saved["schedule"]["skipReason"] == "budget_used_up" and saved["finishedAt"]

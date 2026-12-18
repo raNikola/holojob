@@ -71,6 +71,33 @@ def set_backend(data_dir: Path, store: str, value: str) -> None:
     write_private_text(config_path(data_dir), json.dumps(doc, indent=2) + "\n")
 
 
+# Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. The file named here is only what `porting` reads and writes.
+RETIRED = {"job_state": "jobs/job-state.json", "ai_ledger": "ai/usage-ledger.jsonl"}
+
+
+def is_master(data_dir: Path, store: str) -> bool:
+    """The flag says sqlite, or the store is retired and has no JSON file to move (a fresh instance)."""
+    if backend(data_dir, store) == "sqlite":
+        return True
+    return store in RETIRED and not (Path(data_dir) / RETIRED[store]).exists()
+
+
+def unwritten(data_dir: Path, store: str) -> bool:
+    """A fresh instance that has written nothing: a read finds the store empty without creating the database."""
+    return backend(data_dir, store) != "sqlite" and is_master(data_dir, store) and not database_path(data_dir).exists()
+
+
+def open_master_db(data_dir: Path, store: str):
+    """The database for a retired store. A JSON file that was never cut over is refused (never read, never ignored); a fresh instance gets its database here."""
+    data_dir = Path(data_dir)
+    if not is_master(data_dir, store):
+        raise StorageNotReady(f"{store} is still in its JSON file ({RETIRED[store]}): stop the server and run scripts/store_cutover.py cutover {store} --confirm")
+    if backend(data_dir, store) != "sqlite" and not database_path(data_dir).exists():
+        from .connect import connect
+        connect(database_path(data_dir)).close()
+    return open_store_db(data_dir)
+
+
 def open_store_db(data_dir: Path):
     """The master database for a store whose flag is sqlite: must exist and be current (no migration here, no snapshot: `scripts/migrate_sqlite.py` does that)."""
     from .connect import connect

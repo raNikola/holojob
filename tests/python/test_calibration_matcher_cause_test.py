@@ -12,6 +12,7 @@ import llm_client
 from calibration import matcher_cause_test as mc
 from conftest import select_provider
 from llm_client import LlmUnavailable
+from seed_store import seed
 
 PROFILE = {
     "basicProfile": {"fullName": "Zorana Testovic", "email": "zorana.testovic@example.test", "phone": "+381 64 123 4567"},
@@ -221,8 +222,7 @@ START = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
 
 
 def write_ledger(rows):
-    ai_gate.ledger_path().parent.mkdir(parents=True, exist_ok=True)
-    ai_gate.ledger_path().write_text("".join(json.dumps(r) + "\n" for r in rows))
+    seed(ai_gate.ai_dir().parent, "ledger", {"lines": [{"v": 1, **r} for r in ({"ts": START.isoformat(), **row} for row in rows)]})
 
 
 def call_row(i, minutes, feature=mc.FEATURE, decision="allowed", cost=0.05):

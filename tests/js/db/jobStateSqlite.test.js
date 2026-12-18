@@ -1,5 +1,4 @@
-// Stage 2: the job-state store with the table as master. The same operations on a JSON root and a table root must answer the same; the table root
-// never writes the JSON file; a flag that cannot be honoured throws; two processes never lose each other's write. Temp roots only.
+// The job-state store in the database (stage 2; the JSON path was removed in stage 7): it never writes the old JSON file; a flag that cannot be honoured throws; two processes never lose each other's write. Temp roots only.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,13 +6,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs, StorageConfigError, StorageNotReady } from '../../../scripts/db/storage.js'
 import {
-  applyImport, loadState, mergeStateFromBackup, patchState, patchStateBatch, previewImport, removeJobStateEntries, stateStamp,
+  loadState, patchState, removeJobStateEntries, stateStamp,
 } from '../../../scripts/job-state-store.js'
 import { ROOT, runPython, tempDir } from './helpers.js'
 
 afterEach(() => closeStoreDbs())
 
-function jsonRoot() {
+function unflaggedRoot() {
   return tempDir('js-root-')
 }
 function sqliteRoot() {
@@ -27,48 +26,8 @@ let tick = 0
 const now = () => new Date(Date.UTC(2026, 11, 15, 10, 0, tick++))
 const key = (n) => `url:https://acme.example/${n}`
 const jsonFile = (root) => path.join(root, 'data/jobs/job-state.json')
-const strip = (out) => { const { sha256: _s, ...rest } = out; return rest }
-
-async function script(root) {
-  const out = []
-  out.push(strip(await patchState(root, { key: key(1), jobId: 'job1', patch: { keep: true } }, { now })))
-  out.push(strip(await patchState(root, { key: key(2), jobId: 'job2', patch: { status: 'saved' } }, { now })))
-  out.push(strip(await patchState(root, { key: key(2), jobId: 'job2', patch: { status: 'saved' } }, { now }))) // a no-op
-  out.push(strip(await patchStateBatch(root, { items: [1, 2, 3].map((n) => ({ key: key(n), jobId: `job${n}` })), patch: { status: 'rejected' } }, { now })))
-  out.push(await patchState(root, { key: key(1), jobId: 'job1', patch: { status: 'saved' }, baseEntry: null }, { now }).catch((e) => ({ status: e.status, extra: e.extra })))
-  out.push(await removeJobStateEntries(root, 'job3'))
-  const { updatedAt: _u, ...doc } = loadState(root).doc // removal stamps the real clock (as before)
-  out.push(doc)
-  return out
-}
 
 describe('job state with the table as master', () => {
-  it('answers exactly what the JSON store answers for the same operations, and leaves no JSON file', async () => {
-    tick = 0
-    const a = await script(jsonRoot())
-    const dbRoot = sqliteRoot()
-    tick = 0
-    const b = await script(dbRoot)
-    expect(b).toEqual(a)
-    expect(fs.existsSync(jsonFile(dbRoot))).toBe(false)
-  })
-
-  it('previews and applies the browser import (union only, no backup) and merges a restored file the same way', async () => {
-    const rows = [{ jobId: 'job7', key: key(7), status: 'saved', keep: false }, { jobId: 'job8', key: key(8), status: 'new', keep: true }]
-    const run = async (root) => {
-      await patchState(root, { key: key(7), jobId: 'job7', patch: { status: 'rejected' } }, { now })
-      const preview = previewImport(root, { rows })
-      const applied = await applyImport(root, { rows, confirm: true, previewSha: preview.previewSha }, { now })
-      const merged = mergeStateFromBackup(root, Buffer.from(JSON.stringify({ version: 1, jobs: { [key(9)]: { jobId: 'job9', status: 'saved', statusAt: null, keep: false }, [key(7)]: { jobId: 'job7', status: 'new', statusAt: null, keep: false } } })), { now })
-      return [preview.counts, applied.counts, applied.changed, merged, loadState(root).doc, applied.backupPath ?? null]
-    }
-    tick = 0
-    const a = await run(jsonRoot())
-    tick = 0
-    const b = await run(sqliteRoot())
-    expect(b).toEqual(a)
-  })
-
   it('names a change of the table (the list cache) and not a read', async () => {
     const root = sqliteRoot()
     const empty = stateStamp(root)
@@ -108,7 +67,7 @@ describe('job state with the table as master', () => {
   }, 60_000)
 
   it('reads what the Python cutover command moved, and keeps writing to the same table', async () => {
-    const root = jsonRoot()
+    const root = unflaggedRoot()
     const entry = { jobId: 'job1', status: 'saved', statusAt: '2026-12-01T00:00:00Z', keep: true }
     fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
     fs.writeFileSync(jsonFile(root), JSON.stringify({ version: 1, updatedAt: '2026-12-01T00:00:00Z', jobs: { [key(1)]: entry } }))

@@ -34,15 +34,24 @@ import staging  # noqa: E402
 FILTERED_SOURCES = ("jobspy", "workable", "infostud", "joberty")  # the providers that call role_filter
 
 
+def _job_state(data) -> dict:
+    """The owner's statuses from the database (stage 7: job-state.json is no longer read)."""
+    python_dir = str(Path(__file__).resolve().parents[1] / "python")
+    if python_dir not in sys.path:
+        sys.path.append(python_dir)
+    from storage import job_state_repo  # noqa: PLC0415
+    return job_state_repo.load(data)
+
+
 def _read(rel: str) -> dict:
     path = REAL_DATA / rel
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def must_keep() -> tuple[dict[str, set], str]:
-    """{id: {"saved"|"rejected"|"applied"}}: Saved and Rejected from job-state.json, Applied from HOLOJOB_APPLICATION_JOB_IDS."""
+    """{id: {"saved"|"rejected"|"applied"}}: Saved and Rejected from the job state, Applied from HOLOJOB_APPLICATION_JOB_IDS."""
     out: dict[str, set] = {}
-    for key, value in (_read("jobs/job-state.json").get("jobs") or {}).items():
+    for key, value in _job_state(REAL_DATA)["jobs"].items():
         if value.get("status") in ("saved", "rejected"):
             out.setdefault(str(value.get("jobId") or key), set()).add(value["status"])
     path = os.environ.get("HOLOJOB_APPLICATION_JOB_IDS")

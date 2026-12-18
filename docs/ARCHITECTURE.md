@@ -523,7 +523,7 @@ there is no override (save in smaller steps); scripts that write the files direc
       podman tag localhost/holojob:latest localhost/holojob:<release-tag>
       podman-compose -f /srv/holojob/docker-compose.yml up -d --force-recreate --no-build
       # 5. checks: health 200 (use an allowed Host header: -H "Host: localhost:3073" http://127.0.0.1:3073/api/pipeline/health),
-      #    row and Blocked counts, band counts equal to the release report, no new line in data/ai/usage-ledger.jsonl.
+      #    row and Blocked counts, band counts equal to the release report, no new AI ledger row.
       #    Roll back on any failure: podman tag localhost/holojob:rollback-<date> localhost/holojob:latest, then the same recreate.
 
   A re-score after a deploy runs inside the container (`podman exec holojob ...`) or through the app's own route, never by copying code in.
@@ -679,3 +679,8 @@ never changed or added, and a list that keeps none of them keeps all); the US se
 Settings has eight categories (`src/modules/settings/settingsRegistry.js`): Job search, Sources, Applications, AI & costs, Privacy & security, Data & backups, System, Danger zone; the sections and the removals are in DECISIONS, "Settings reorganised and System > Updates". Sources settings apply to Run full pipeline only (Process pending jobs searches nothing).
 
 **Updates check.** `scripts/update-check.js` compares the pinned version of each direct dependency (Python imports + pytest, `jobdrop`, npm `dependencies` at the lock-file version) with PyPI / the npm registry. Routes: `GET /api/updates`, `POST /api/updates/tick` (app load; starts a due automatic check in the background), `POST /api/updates/check` (manual), `PUT /api/updates/settings`, `POST /api/updates/seen`. State: `data/config/update-check.json`. Needs `requirements.txt`, `requirements-jobdrop.txt`, `package.json`, `package-lock.json` next to `scripts/` (the Dockerfile copies all four). Tests inject a temp root, a fake fetch and a clock.
+
+## Storage after SQLite stage 7
+
+The job state and the AI ledger live only in `data/db/holojob.db`: their old files (`jobs/job-state.json`, `ai/usage-ledger.jsonl`) are read by the cutover and written by a rollback, nowhere else. A store is retired by listing it in `RETIRED` (`python/storage/storage_config.py`, `scripts/db/storage.js`); every store not listed still has a flag and both paths. `scripts/verify_sqlite.py --database-only` checks the database without the files. Procedure and rollback: `docs/plans/sqlite-stage7.md`.
+

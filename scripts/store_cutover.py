@@ -29,8 +29,8 @@ FLAG_ONLY_STORES = ("ad_owner_data",)  # stores with no JSON master file: the ba
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=("cutover", "rollback-check", "rollback", "flag"))
-    p.add_argument("store", choices=sorted(set(cutover.STORES) | set(storage_config.STORES)))
+    p.add_argument("command", choices=("cutover", "cutover-retired", "rollback-check", "rollback", "flag"))
+    p.add_argument("store", nargs="?", choices=sorted(set(cutover.STORES) | set(storage_config.STORES)))
     p.add_argument("value", nargs="?", choices=("json", "sqlite", "shadow"))
     p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data"))
     p.add_argument("--confirm", action="store_true")
@@ -39,8 +39,16 @@ def main(argv=None) -> int:
     p.add_argument("--allow-missing", action="store_true", help="the store's file may be absent (the store is really empty)")
     a = p.parse_args(argv)
     print(f"data dir: {a.data_dir.resolve()}", file=sys.stderr)
+    if (a.store is None) != (a.command == "cutover-retired"):
+        p.error("cutover-retired takes no store; every other command needs one")
     try:
-        if a.command == "cutover":
+        if a.command == "cutover-retired":
+            if not a.confirm:
+                print(json.dumps({"would": "cut over every retired store not yet on sqlite", "flags_now": {n: storage_config.backend(a.data_dir, n) for n in storage_config.RETIRED},
+                                  "needs": "--confirm, server stopped, no run in progress"}))
+                return 0
+            report = cutover.cutover_retired(a.data_dir, a.image)
+        elif a.command == "cutover":
             if not a.confirm:
                 print(json.dumps({"would": f"cutover {a.store}", "flag_now": storage_config.backend(a.data_dir, a.store), "needs": "--confirm, server stopped, no run in progress"}))
                 return 0
@@ -86,7 +94,7 @@ def main(argv=None) -> int:
                 print(f"refused: {err}", file=sys.stderr)
                 return 2
             report = {"store": a.store, "flag": a.value}
-    except (cutover.CutoverRefused, storage_config.StorageConfigError) as err:
+    except (cutover.CutoverRefused, storage_config.StorageConfigError, wal_guard.WalGuardRefused) as err:
         print(f"refused: {err}", file=sys.stderr)
         return 1
     report["wall_seconds"] = round(time.monotonic() - START, 2)

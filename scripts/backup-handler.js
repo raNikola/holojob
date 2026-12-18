@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { createRequire } from 'node:module'
 import { isStoreBackupEntry, mergeFromBackup, storePaths } from './application-store.js'
-import { isJobStateBackupEntry, mergeStateFromBackup } from './job-state-store.js'
+import { isJobStateBackupEntry, loadState, mergeStateFromBackup } from './job-state-store.js'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
@@ -51,7 +51,7 @@ const MASTER_FILES_FIXED = { 'data/jobs/job_history.json': ['job_history', readL
 const masterFilesOf = (root) => {
   const paths = storePaths(root)
   const rel = (file) => path.relative(root, file).split(path.sep).join('/')
-  return { ...MASTER_FILES_FIXED, [rel(paths.store)]: ['applications', readApplicationsDocument], [rel(paths.settings)]: ['application_settings', readApplicationSettingsDocument] }
+  return { ...MASTER_FILES_FIXED, 'data/jobs/job-state.json': ['job_state', (r) => { const state = loadState(r); return state.sha256 === 'none' ? null : state.doc }], [rel(paths.store)]: ['applications', readApplicationsDocument], [rel(paths.settings)]: ['application_settings', readApplicationSettingsDocument] }
 }
 const masterStoresOf = (root) => Object.entries(masterFilesOf(root)).filter(([, [flag]]) => isMaster(root, flag)).map(([name]) => name)
 
@@ -120,7 +120,7 @@ export function createBackupStream(root, clientPayload = {}) {
     version: MANIFEST_VERSION,
     app: 'holojob',
     browserState,
-    ...(masterStores.length ? { masterStores } : {}),
+    ...(masterStores.some((name) => contents.has(name)) ? { masterStores: masterStores.filter((name) => contents.has(name)) } : {}),
     files,
   }, null, 2), { name: MANIFEST_NAME })
 
@@ -218,7 +218,7 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
   let jobState = null
   const storeEntries = []
   const dataRoot = path.resolve(root, 'data') + path.sep
-  const inDatabase = new Set(masterStoresOf(root))
+  const inDatabase = new Set(masterStoresOf(root).filter((name) => !isJobStateBackupEntry(name))) // job state is merged into the database, never refused
 
   for (const entry of entries) {
     if (safeRelativePath(entry.entryName) === null) {

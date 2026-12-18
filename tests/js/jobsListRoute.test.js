@@ -11,6 +11,7 @@ import { clearListIndex, handleJobsListRequest } from '../../scripts/job-list.js
 import { ViewUnrecoverable } from '../../scripts/view-guard.js'
 import { queryJobList } from '../../src/modules/jobs/jobListQuery.js'
 import { importJobsFromFile } from '../../src/modules/jobs/jobStorage.js'
+import { seedJobState } from './db/seedState.js'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -120,7 +121,7 @@ describe('a page', () => {
     // j01 and j02 were first seen recently (isNew); j02 is also Saved; j03 is Keep; j04 has an old ad that is re-seen (not new) and a status of new.
     const rows = SCORED.map((row) => ({ ...row, isNew: ['j01', 'j02'].includes(row.jobId), firstSeen: ['j01', 'j02'].includes(row.jobId) ? iso(DAY) : row.firstSeen }))
     writeScored(rows)
-    write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: {
+    seedJobState(root, { version: 1, updatedAt: iso(0), jobs: {
       [`url:${SCORED[2].jobUrl}`]: { jobId: SCORED[2].jobId, status: 'saved', statusAt: iso(0), keep: false },
       [`url:${SCORED[3].jobUrl}`]: { jobId: SCORED[3].jobId, status: 'new', statusAt: null, keep: true },
     } })
@@ -176,7 +177,7 @@ describe('the revision', () => {
     const first = (await call(q({ mode: 'all' }))).json
     const same = await call(q({ mode: 'all', offset: 4, revision: first.revision }))
     expect(same.json.rows).toHaveLength(4)
-    write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: { [`url:${SCORED[0].jobUrl}`]: { jobId: SCORED[0].jobId, status: 'saved', statusAt: iso(0), keep: false } } })
+    seedJobState(root, { version: 1, updatedAt: iso(0), jobs: { [`url:${SCORED[0].jobUrl}`]: { jobId: SCORED[0].jobId, status: 'saved', statusAt: iso(0), keep: false } } })
     const moved = await call(q({ mode: 'all', offset: 4, revision: first.revision }))
     expect(moved.json).toEqual({ ok: true, changed: true, revision: expect.any(String) })
     expect(moved.json.revision).not.toBe(first.revision)
@@ -293,7 +294,7 @@ describe('failures say so', () => {
 
 describe('the full ad on open', () => {
   it('is the whole row, with the owner\'s status laid over it', async () => {
-    write('data/jobs/job-state.json', { version: 1, updatedAt: iso(0), jobs: { [`url:${SCORED[2].jobUrl}`]: { jobId: SCORED[2].jobId, status: 'rejected', statusAt: iso(0), keep: true } } })
+    seedJobState(root, { version: 1, updatedAt: iso(0), jobs: { [`url:${SCORED[2].jobUrl}`]: { jobId: SCORED[2].jobId, status: 'rejected', statusAt: iso(0), keep: true } } })
     const { status, json } = await call(q({ jobId: SCORED[2].jobId }), { path: '/api/jobs/list/ad' })
     expect(status).toBe(200)
     expect(json.row.description).toBe(SCORED[2].description)

@@ -19,7 +19,7 @@ Every real model call goes through `python/llm/ai_gate.py` before it is made (Py
 `llm_client.complete_json`, `claude_code._run`; Node: `scripts/ai-gate.js` from
 `run-ai.js`). A new call site uses one of those, never a provider directly. Budget,
 limits and the automation switch are in `data/ai/settings.json` (missing = budget 0,
-automation off); the append-only ledger is `data/ai/usage-ledger.jsonl`; prices and
+automation off); the append-only ledger is the `ai_ledger` table of `data/db/holojob.db`; prices and
 free / local / paid classes are in `src/data/aiPricing.json` (unknown = paid). Usage:
 `GET /api/ai/usage`.
 

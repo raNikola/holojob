@@ -21,6 +21,7 @@ import enrich_jobs
 import llm_client
 from conftest import permissive_ai_budget, select_provider
 from llm_enhancer import LlmFitEnhancer
+from storage import ledger_repo
 
 ROOT = Path(__file__).resolve().parents[2]
 NOON = datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc)
@@ -318,18 +319,17 @@ def test_automation_on_does_not_lift_the_budget(tmp_path, monkeypatch, posts):
 
 def test_the_ledger_is_append_only(tmp_path, monkeypatch):
     permissive_ai_budget(tmp_path, monkeypatch, maxCallsDaily=2)
-    path = ai_gate.ledger_path()
     snapshots = []
     for step in (lambda: _reserve(), lambda: ai_gate.record_cache_hit("openai", "m"),
                  lambda: _reserve(provider="ollama"), lambda: _reserve()):
         step()
-        snapshots.append(path.read_bytes())
+        snapshots.append(ai_gate.read_ledger())
     with pytest.raises(ai_gate.AiRefused):
         ai_gate.reserve("openai", "m", 10, now=NOON)
-    snapshots.append(path.read_bytes())
+    snapshots.append(ai_gate.read_ledger())
     for before, after in zip(snapshots, snapshots[1:]):
-        assert after.startswith(before) and len(after) > len(before)
-    assert all(json.loads(line)["v"] == 1 for line in path.read_text().splitlines())
+        assert after[: len(before)] == before and len(after) > len(before)
+    assert all(row["v"] == 1 for row in snapshots[-1])
 
 
 def test_a_ledger_line_has_every_field_the_owner_asked_for(posts, no_keys):
@@ -470,6 +470,7 @@ def _copy_app(dest: Path) -> Path:
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(ROOT / "python", dest / "python", ignore=ignore)
     shutil.copytree(ROOT / "src" / "data", dest / "src" / "data", ignore=ignore)
+    shutil.copytree(ROOT / "db" / "migrations", dest / "db" / "migrations")
     data = dest / "data"
     (data / "intelligence").mkdir(parents=True)
     (data / "jobs").mkdir()
@@ -511,6 +512,6 @@ def test_the_pipeline_runs_end_to_end_with_zero_ai_calls(tmp_path, automation):
     assert scored["meta"]["aiEnrichment"] == {"jobsWithoutFacts": 5, "jobs": 5}
     assert scored["meta"]["quality"]["reduced"] is True
     assert scored["meta"]["quality"]["reason"] == summary["quality"]["reason"]
-    rows = [json.loads(line) for line in (ai / "usage-ledger.jsonl").read_text().splitlines()]
+    rows = [json.loads(line) for line in ledger_repo.lines(ai.parent)]
     assert [r["decision"] for r in rows] == ["refused"]
     assert rows[0]["trigger"] == "automation"

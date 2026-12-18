@@ -1,22 +1,20 @@
 /**
  * Owner state of jobs on the server (Wave 6 j; the narrow first part of STEP5_SERVER_MASTER_PLAN 2.3).
  *
- *   data/jobs/job-state.json   { version: 1, updatedAt, jobs: { "<matchKey>": { jobId, status, statusAt, keep } } }
+ * The document is { version: 1, updatedAt, jobs: { "<matchKey>": { jobId, status, statusAt, keep } } }, held in the job_state table of data/db/holojob.db.
  *
  * Only `status` (new | saved | rejected) and `keep` live here. "Applied" is never stored: it is derived from the application store.
- * The pipeline never reads or writes this file. The version of the file is the sha256 of its bytes (`none` when it does not exist); it is
+ * The pipeline never writes it. The version of the document is the sha256 of its canonical form (`none` when it is empty); it is
  * returned for display. A per-ad write (single or batch) carries the entry the client saw for that key (`baseEntry`, `null` when it saw none;
  * batch: `base` on each item). The write is refused with 409 `stale` only when THAT entry has changed, so two clicks on different ads never
- * collide and a change to the same ad from another tab is still caught. The whole-file hash stays on the whole-file routes (import: `previewSha`).
+ * collide and a change to the same ad from another tab is still caught. The whole-document hash stays on the whole-document routes (import: `previewSha`).
  *
  * Moving the browser's statuses and Keep flags here is a union and never automatic: export the browser state, preview (writes
  * nothing), confirm with the preview's hash, then write (no automatic backup: owner decision 2026-12-16, a backup only when the owner asks). An entry already on the server always wins and nothing is deleted.
  * Rows carry ids, a match key and flags only: no title, company, text, note or contact.
  *
- * Where it lives is `data/config/storage.json` "job_state" (scripts/db/storage.js): "json" (the default) is the file above under the process-local lock;
- * "sqlite" is the job_state table of data/db/holojob.db (SQLITE_MIGRATION_PLAN stage 2), where every write is one BEGIN IMMEDIATE transaction, so the
- * lock is not needed and a second process (or a second tab's request) cannot interleave. The document shape, the routes and the answers are the same;
- * `sha256` is then the hash of the canonical document instead of the bytes of a file. The JSON file is not written once the table is master.
+ * Every write is one BEGIN IMMEDIATE transaction, so a second process or a second tab cannot interleave. The old JSON file is read only by the
+ * owner's cutover (python/storage): an instance whose file was never cut over is refused (docs/plans/sqlite-stage7.md).
  */
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -24,7 +22,7 @@ import path from 'node:path'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { BusyError } from './db/driver.js'
 import { tx } from './db/tx.js'
-import { openStoreDb, storageBackend } from './db/storage.js'
+import { openMasterDb, storeUnwritten } from './db/storage.js'
 import { readRawBody, MAX_LARGE_BODY_BYTES } from './read-body.js'
 import { emitSignals, statusSignals } from './signal-log.js'
 
@@ -65,9 +63,8 @@ function entryChanged(doc, key, hasBase, base) {
 }
 
 const dataDirOf = (root) => path.join(root, 'data')
-const useDb = (root) => storageBackend(dataDirOf(root), 'job_state') === 'sqlite'
+const openDb = (root) => openMasterDb(dataDirOf(root), 'job_state')
 
-const locks = new Map()
 const WRITE_WAIT_MS = 20000 // how long a write waits for another process's write before it answers 503 `busy`
 const WRITE_RETRY_PAUSE_MS = 50
 
@@ -90,18 +87,15 @@ async function writeWhenFree(db, fn) {
   }
 }
 
-function withLock(root, fn) {
-  if (useDb(root)) return Promise.resolve().then(() => writeWhenFree(openStoreDb(dataDirOf(root)), fn)) // a missing database rejects, it never throws here
-  const key = statePaths(root).file
-  const run = (locks.get(key) ?? Promise.resolve()).then(fn)
-  locks.set(key, run.catch(() => {}))
-  return run
-}
+/** One write at a time: the database's write lock. A missing or refused database rejects, it never throws here. */
+const withLock = (root, fn) => Promise.resolve().then(() => writeWhenFree(openDb(root), fn))
 
 export const emptyState = () => ({ version: STATE_VERSION, updatedAt: null, jobs: {} })
 
-function loadStateFromDb(root) {
-  const db = openStoreDb(dataDirOf(root))
+/** The state document and its version hash; no row is the empty state. */
+export function loadState(root) {
+  if (storeUnwritten(dataDirOf(root), 'job_state')) return { doc: emptyState(), sha256: 'none' }
+  const db = openDb(root)
   const read = () => {
     const jobs = {}
     for (const r of db.prepare('SELECT match_key, job_id, status, status_at, keep FROM job_state ORDER BY rowid').all()) {
@@ -117,51 +111,17 @@ function loadStateFromDb(root) {
   return { doc, sha256: sha256(canonicalJson(doc)) }
 }
 
-/** What a change of this store looks like from outside (the list's cache name): the file's size and time, or the table's last write. Reads no row. */
+/** What a change of this store looks like from outside (the list's cache name): the table's last write. Reads no row. */
 export function stateStamp(root) {
-  if (useDb(root)) {
-    const db = openStoreDb(dataDirOf(root))
-    const at = db.prepare("SELECT value_json FROM store_docs WHERE store = 'job_state' AND key = 'updatedAt'").get()
-    return `db:${at?.value_json ?? 'none'}:${db.prepare('SELECT count(*) AS n FROM job_state').get().n}`
-  }
-  try {
-    const stat = fs.statSync(statePaths(root).file)
-    return `${stat.size}:${stat.mtimeMs}`
-  } catch {
-    return 'absent'
-  }
-}
-
-/** A missing file is empty. An unreadable or unknown one throws, so nothing is ever written over it. */
-export function loadState(root) {
-  if (useDb(root)) return loadStateFromDb(root)
-  const { file } = statePaths(root)
-  if (!fs.existsSync(file)) return { doc: emptyState(), sha256: 'none' }
-  const bytes = fs.readFileSync(file)
-  let doc
-  try {
-    doc = JSON.parse(bytes.toString('utf-8'))
-  } catch (e) {
-    throw new StateError(500, `job-state.json is unreadable, refusing to touch it: ${e.message}`)
-  }
-  if (doc?.version !== STATE_VERSION || typeof doc.jobs !== 'object' || doc.jobs === null) {
-    throw new StateError(500, 'job-state.json has an unknown shape, refusing to touch it')
-  }
-  return { doc, sha256: sha256(bytes) }
+  if (storeUnwritten(dataDirOf(root), 'job_state')) return 'absent'
+  const db = openDb(root)
+  const at = db.prepare("SELECT value_json FROM store_docs WHERE store = 'job_state' AND key = 'updatedAt'").get()
+  return `db:${at?.value_json ?? 'none'}:${db.prepare('SELECT count(*) AS n FROM job_state').get().n}`
 }
 
 /** Write `doc`; `prev` is the document it was made from (the table path writes only the difference). Returns the new version hash. */
 function writeState(root, doc, prev) {
-  if (useDb(root)) return writeStateToDb(root, doc, prev)
-  const { file } = statePaths(root)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const text = `${JSON.stringify(doc, null, 2)}\n`
-  replaceFileAtomic(file, text, { mode: PRIVATE_FILE_MODE })
-  return sha256(text)
-}
-
-function writeStateToDb(root, doc, prev) {
-  const db = openStoreDb(dataDirOf(root))
+  const db = openDb(root)
   const upsert = db.prepare(
     'INSERT INTO job_state (match_key, job_id, status, status_at, keep, rev) VALUES (?, ?, ?, ?, ?, 0) '
     + 'ON CONFLICT (match_key) DO UPDATE SET job_id = excluded.job_id, status = excluded.status, status_at = excluded.status_at, keep = excluded.keep, rev = rev + 1',
