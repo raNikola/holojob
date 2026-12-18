@@ -40,20 +40,37 @@ The list is `RETIRED` in `python/storage/storage_config.py` and its twin in `scr
 
 ## Deploy step
 
-`store_cutover.py cutover-retired --confirm`: brings every retired store to `sqlite` whatever its state (already there: skipped; file present: cut over, after the SQLite version guard; no file: only the flag). It also copies profile files that were never copied in into the database and sets `ad_owner_data` and `candidate_data`. No schema migration is added.
+Run after releases 1 and 2 are deployed (the running image is then release 2's), with `main` checked out in `/srv/holojob`:
+
+```fish
+podman image exists localhost/holojob:rollback-release3; or podman tag localhost/holojob:latest localhost/holojob:rollback-release3; and git -C /srv/holojob merge --ff-only release/3-stage7; and env HOLOJOB_COMMIT=(git -C /srv/holojob rev-parse HEAD) podman-compose -f /srv/holojob/docker-compose.yml build; and podman-compose -f /srv/holojob/docker-compose.yml stop; and env HOLOJOB_DATA_DIR=/srv/holojob/data /srv/holojob/.venv/bin/python /srv/holojob/scripts/migrate_sqlite.py; and env HOLOJOB_DATA_DIR=/srv/holojob/data /srv/holojob/.venv/bin/python /srv/holojob/scripts/store_cutover.py cutover-retired --confirm; and env HOLOJOB_DATA_DIR=/srv/holojob/data /srv/holojob/.venv/bin/python /srv/holojob/scripts/verify_sqlite.py --database-only; and podman-compose -f /srv/holojob/docker-compose.yml up -d --force-recreate --no-build
+```
+
+The tag `rollback-release3` is written once: running the block again after a failed step does not overwrite it with the new image.
+
+`cutover-retired` brings every store to `sqlite` whatever its state. With all thirteen already `sqlite` it writes nothing (no file, flag or row) and prints `data dir: ...` and a JSON object naming each store `already master`, with `wall_seconds` and `peak_rss_mb`; exit 0, and the same on every later run. A store that is not `sqlite`: its file is imported (rows, a snapshot, the flag), or with no file only the flag is set; profile files never copied in are copied. `migrate_sqlite.py` has no new schema version (it prints `schema is current`; only its `db_writers` bookkeeping row moves).
+
+**Merge:** release 3 contains release 2, so `--ff-only` works after release 2 was fast-forwarded into `main`. If `main` has a commit release 3 lacks (a merge commit, a hotfix), the block stops before anything changes; run `git -C /srv/holojob merge --no-edit release/3-stage7` and then the block again.
 
 ## Rollback
 
-The previous image reads the same database and the same `sqlite` flags, so **rolling back the image alone is enough**: retag the `rollback-<date>` image as the current image and `podman-compose up -d --force-recreate --no-build`.
+**Image only (enough):** release 2 reads the same database with the same `sqlite` flags.
 
-To go further back, to the JSON files (a flag is no longer a rollback for these eleven):
+```fish
+podman tag localhost/holojob:rollback-release3 localhost/holojob:latest; and podman-compose -f /srv/holojob/docker-compose.yml up -d --force-recreate --no-build
+```
 
-1. Stop the server.
-2. For each file in `RETIRED`, check that no `<file>.pre-cutover` exists beside it: `rollback` refuses to overwrite one. Move it aside if there is one.
-3. `store_cutover.py rollback <store> --confirm`, once for each of `job_state`, `ai_ledger`, `application_settings`, `applications`, `paid_fit3`, `paid_jobops`, `paid_qualification`, `manual_jobs`, `scored_jobs`, `filtered_ads`, `job_history`. Each exports from the database, verifies, keeps the old file as `.pre-cutover`, puts the export in its place and sets the flag to `json`.
-4. Retag the `rollback-<date>` image and start it as above.
+**Back to the JSON files too:** export every file store from the database, set its flag to `json`, then start the release 2 image.
 
-After release 2, `candidate_data` and `ad_owner_data` have no browser copy left: they are rolled back by image only.
+```fish
+podman-compose -f /srv/holojob/docker-compose.yml stop; and for s in job_state ai_ledger application_settings applications paid_fit3 paid_jobops paid_qualification manual_jobs scored_jobs filtered_ads job_history; env HOLOJOB_DATA_DIR=/srv/holojob/data /srv/holojob/.venv/bin/python /srv/holojob/scripts/store_cutover.py rollback $s --confirm; end; podman tag localhost/holojob:rollback-release3 localhost/holojob:latest; and podman-compose -f /srv/holojob/docker-compose.yml up -d --force-recreate --no-build
+```
+
+- `rollback` exports, verifies, keeps the old file as `<file>.pre-cutover`, puts the export in its place and sets the flag to `json` last. A file is never read while stale.
+- A store it refuses (`refused: ...`, for example a `.pre-cutover` file already there, or nothing to export) stays `sqlite`; release 2 reads it from the database. The loop goes on, so the app still starts. The `;` after `end` is deliberate for that reason.
+- `ad_owner_data`, `candidate_data` and `ai_memory` stay `sqlite`: release 2 reads them from the database, and there is no browser copy to go back to.
+- The `.pre-cutover` files block a second rollback until they are moved away.
+- `main` still holds release 3 afterwards: a later `build` brings it back.
 
 ## Verification from the database alone
 
