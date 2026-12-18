@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeProfileFile } from './save-profile.js'
-import { candidateEnabledOrFalse, syncProjections } from './candidate-store.js'
+import { candidateEnabledOrFalse, demoModeOn, syncProjections } from './candidate-store.js'
 import { initSseResponse, sseWrite, streamChildProcess } from './stream-spawn.js'
 import { jobsFileExists, readJobsFile } from './master-store.js'
 
@@ -72,8 +72,8 @@ function prepareTailor(opts = {}) {
   if (!venvReady()) {
     return { error: 'Python venv not found. Run: npm run setup:jobs' }
   }
-  const serverMaster = candidateEnabledOrFalse(ROOT) // the browser's copy is ignored: the files are a projection of the database
-  if (serverMaster) syncProjections(ROOT)
+  const serverMaster = !demoModeOn() // the browser's copy is taken in demo mode only; otherwise the files are a projection of the database
+  if (candidateEnabledOrFalse(ROOT)) syncProjections(ROOT)
   if (opts.profile && !serverMaster) {
     writeProfileFile(opts.profile)
   } else if (opts.profile) {

@@ -5,8 +5,9 @@ import {
   normalizeLanguages,
 } from '../../src/utils/languages.js'
 import { generateCandidateIntelligence } from '../../src/modules/intelligence/candidateIntelligenceEngine.js'
-import { getDefaultProfile, loadProfile, STORAGE_KEY } from '../../src/utils/storage.js'
+import { getDefaultProfile, loadProfile } from '../../src/utils/storage.js'
 import sampleProfile from '../../fixtures/candidate-profile.sample.json'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 const LANGS = [
   { language: 'Serbian', proficiency: 'native' },
@@ -69,6 +70,7 @@ describe('loadProfile', () => {
   const realLocalStorage = globalThis.localStorage
 
   beforeEach(() => {
+    holdCandidateDocs()
     const store = new Map()
     globalThis.localStorage = {
       getItem: (key) => (store.has(key) ? store.get(key) : null),
@@ -81,7 +83,7 @@ describe('loadProfile', () => {
     globalThis.localStorage = realLocalStorage
   })
 
-  const store = (profile) => localStorage.setItem(STORAGE_KEY, JSON.stringify(profile))
+  const store = (profile) => holdCandidateDocs(profile)
 
   it('defaults to an empty languages list', () => {
     expect(getDefaultProfile().basicProfile.languages).toEqual([])

@@ -12,8 +12,9 @@ import {
   HIGH_IMPACT_QUESTION_IDS, answeredQuestionIds, confirmedQuestionIds, derivedEntry, isDerivedAnswer, orderedQuestions, unansweredQuestionIds,
 } from '../../src/modules/profile/questionnaireStatus'
 import { joinAnswerList } from '../../src/utils/answerList'
-import { STORAGE_KEY, getDefaultProfile, loadProfile } from '../../src/utils/storage'
+import { getDefaultProfile, loadProfile } from '../../src/utils/storage'
 import { validateStep } from '../../src/utils/validators'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 function profile(over = {}) {
   const base = getDefaultProfile()
@@ -142,12 +143,7 @@ describe('existing profiles', () => {
   it('load unchanged with all 17 answers', () => {
     const stored = { ...profile({ questionnaire: { answers: allAnswers() } }) }
     stored.meta = { ...stored.meta, questionnaireVersion: '17', onboardingComplete: true }
-    const store = new Map([[STORAGE_KEY, JSON.stringify(stored)]])
-    vi.stubGlobal('localStorage', {
-      getItem: (k) => store.get(k) ?? null,
-      setItem: (k, v) => store.set(k, v),
-      removeItem: (k) => store.delete(k),
-    })
+    holdCandidateDocs(stored)
     const loaded = loadProfile()
     expect(loaded.questionnaire.answers).toEqual(stored.questionnaire.answers)
     expect(unansweredQuestionIds(loaded)).toEqual([])

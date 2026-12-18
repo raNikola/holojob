@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import fs from 'node:fs'
 import defaults from '../../src/data/scoringWeights.json'
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../src/modules/intelligence/candidateIntelligenceEngine.js'
 import { loadIntelligence, regenerateIntelligence, saveIntelligence } from '../../src/modules/intelligence/intelligenceExport.js'
 import sampleProfile from '../../fixtures/candidate-profile.sample.json'
+import { holdCandidateDocs } from '../../src/modules/candidate/candidateClient.js'
 
 const CUSTOM = { roleMatch: 30, skillMatch: 20, locationMatch: 25, experienceMatch: 10, industryMatch: 10, cultureMatch: 5 }
 
@@ -39,16 +40,7 @@ describe('resolveScoringWeights', () => {
 })
 
 describe('regenerating intelligence keeps the saved weights', () => {
-  const real = globalThis.localStorage
-  beforeEach(() => {
-    const store = new Map()
-    globalThis.localStorage = {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => store.set(k, String(v)),
-      removeItem: (k) => store.delete(k),
-    }
-  })
-  afterEach(() => { globalThis.localStorage = real })
+  beforeEach(() => { holdCandidateDocs() })
 
   it('survives a second regeneration with custom weights saved in between', () => {
     const first = regenerateIntelligence(sampleProfile)

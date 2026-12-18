@@ -1,4 +1,5 @@
 import { clearProfile } from '../../utils/storage.js'
+import { hydrateCandidate } from '../candidate/candidateClient.js'
 import { buildExportProfile } from '../../utils/exportJson.js'
 import { buildIntelligenceExport, clearIntelligence } from '../intelligence/intelligenceExport.js'
 
@@ -69,7 +70,8 @@ export async function requestProfileReset(confirmText, { fetchImpl = globalThis.
   } catch {
     return { ok: false, error: GENERIC_FAILURE }
   }
-  clearProfile()
+  await hydrateCandidate() // with the server master its rows are now "none" at a higher revision: the page reads them, so the next write names the right revision
+  clearProfile() // no-op with the server master; empties the page's own copy otherwise (the demo)
   clearIntelligence()
   return { ok: true, backup: typeof body.backup === 'string' ? body.backup : null }
 }

@@ -1,9 +1,9 @@
 import { createContext, useContext, useCallback, useEffect, useState } from 'react'
-import { loadProfile, saveProfile, restoreProfile as restoreStorage, clearProfile as clearStorage, getDefaultProfile } from '../utils/storage'
+import { loadProfile, saveProfile, restoreProfile as restoreStorage, getDefaultProfile } from '../utils/storage'
 import { applyToDefaultCv } from '../utils/cvAnalysis'
 import { addCv, patchCvAnalysis, removeCv, renameCv, setCvAnalysis, setDefaultCv } from '../utils/cvLibrary'
 import { unansweredQuestionIds } from '../modules/profile/questionnaireStatus'
-import { candidateActive, onCandidateExternal } from '../modules/candidate/candidateClient'
+import { onCandidateExternal } from '../modules/candidate/candidateClient'
 import { useCandidateNotices } from '../hooks/useCandidateNotices'
 
 const ProfileContext = createContext(null)
@@ -69,12 +69,7 @@ export function ProfileProvider({ children }) {
 
   const resetProfile = useCallback(() => {
     const fresh = getDefaultProfile()
-    if (candidateActive()) { // the server's copy is replaced through a normal write (the save guard may refuse to empty a filled profile: the proper way is Settings > Reset profile)
-      setProfile(saveProfile(fresh))
-    } else {
-      clearStorage()
-      setProfile(fresh)
-    }
+    setProfile(saveProfile(fresh)) // the server's copy is replaced through a normal write (the save guard may refuse to empty a filled profile: the proper way is Settings > Reset profile)
     setCurrentStep(0)
   }, [])
 

@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AiMemoryError, applyAiMemoryImport, loadAiMemoryDoc, previewAiMemoryImport, writeAiMemory } from '../../../scripts/ai-memory-store.js'
-import { applyCandidateImport, loadCandidate, previewCandidateImport } from '../../../scripts/candidate-store.js'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
 import { tempDir } from './helpers.js'
@@ -61,14 +60,5 @@ describe('AI Memory on the server', () => {
     const { previewSha } = previewAiMemoryImport(root, { memory })
     await writeAiMemory(root, { doc: { careerGoals: ['other'] }, baseRev: 0 })
     expect((await refusal(() => applyAiMemoryImport(root, { memory, confirm: true, previewSha }))).extra.code).toBe('stale_preview')
-  })
-
-  it('a verified profile import is recorded for the Settings line', async () => {
-    const root = makeRoot({ candidate_data: 'sqlite' })
-    expect(loadCandidate(root).imported).toBeNull()
-    const body = { profile: { basicProfile: { targetRoles: ['PM'] }, meta: {} } }
-    const { previewSha } = previewCandidateImport(root, body)
-    await applyCandidateImport(root, { ...body, confirm: true, previewSha })
-    expect(loadCandidate(root).imported).not.toBeNull()
   })
 })

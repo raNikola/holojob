@@ -23,7 +23,7 @@ describe('no AI payload builder can reach the candidate store', () => {
     ]
     expect(builders.length).toBeGreaterThan(20)
     // run-tailor.js reads the flag and heals the projection files before a run; it never reads a document (tailoring reads the files like Python does).
-    const offenders = builders.filter((file) => NAMES.test(fs.readFileSync(file, 'utf8').replace(/import \{ candidateEnabledOrFalse, syncProjections \} from '\.\/candidate-store\.js'\n/, ''))).map((f) => path.relative(ROOT, f))
+    const offenders = builders.filter((file) => NAMES.test(fs.readFileSync(file, 'utf8').replace(/import \{ candidateEnabledOrFalse, demoModeOn, syncProjections \} from '\.\/candidate-store\.js'\n/, ''))).map((f) => path.relative(ROOT, f))
     expect(offenders).toEqual([])
   })
 
