@@ -65,7 +65,7 @@ describe('search states and harvested boards', () => {
     expect(text).toContain('Hit the results cap')
     expect(text).toContain('Rate limited (HTTP 429)')
     expect(text).toContain('30 h since the last complete run, with overlap')
-    expect(text).toContain('72 h (this search was never read in full)')
+    expect(text).toContain('72 h (no complete read recorded for this search)')
     expect(text).toContain('Harvested boards: 3 read, 1 failed; they held 20 postings and 5 passed the filters.')
     const badges = [...container.querySelectorAll('[data-testid=search-details] tbody tr')].map((row) => row.cells[1].textContent)
     expect(badges).toHaveLength(2)
