@@ -81,6 +81,17 @@ describe('single-entry writes', () => {
     expect(stored()).toEqual(before)
   })
 
+  it('refuses to write over a database it cannot read, and leaves it as it is', async () => {
+    const file = path.join(root, 'data/db/holojob.db')
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.mkdirSync(path.join(root, 'data/config'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'data/config/storage.json'), JSON.stringify({ job_state: 'sqlite' }))
+    const damaged = 'not a database '.repeat(400)
+    fs.writeFileSync(file, damaged) // before anything opens it
+    await expect(patchState(root, { key: SAVED.key, jobId: 'job2', patch: { keep: true } }, { now })).rejects.toThrow()
+    expect(fs.readFileSync(file, 'utf-8')).toBe(damaged)
+  })
+
   it('stage 7: a job-state.json that was never cut over is refused, neither read nor written', async () => {
     fs.mkdirSync(path.dirname(stateFile()), { recursive: true })
     fs.writeFileSync(stateFile(), '{"version":1,"jobs":{}}')
