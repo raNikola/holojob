@@ -3863,3 +3863,7 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 **Fix.** The line goes to stderr; `tests/js/listActiveGroups.test.js` runs the script on a database-master root and parses its stdout. A failed list now records a fixed code (`script_error`, `bad_output`, `timeout`, `not_started`), and a step that could not send records its cause (`NOT_SENT_WORDS` in `run_rescrape.py`).
 
 **Not a fault.** No run was scheduled on 2026-12-17 (the schedule runs Sunday, Wednesday, Friday). A LinkedIn search shows the default window (78 h since 2026-12-18, then 72 h) when no complete read is recorded for it: a capped search records none.
+
+## Storage baseline, repeat (owner brief 2026-12-18; branch `feature/storage-baseline-s7`)
+
+- The baseline scripts measure the database keys of SQLite plan section 10; `scripts/compare_storage_baseline.py` judges a run by the owner's five criteria. Not yet run on real data. Method, decisions and commands: `docs/plans/storage-baseline.md`.
