@@ -3863,3 +3863,8 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 **Fix.** The line goes to stderr; `tests/js/listActiveGroups.test.js` runs the script on a database-master root and parses its stdout. A failed list now records a fixed code (`script_error`, `bad_output`, `timeout`, `not_started`), and a step that could not send records its cause (`NOT_SENT_WORDS` in `run_rescrape.py`).
 
 **Not a fault.** No run was scheduled on 2026-12-17 (the schedule runs Sunday, Wednesday, Friday). A LinkedIn search shows the default window (78 h since 2026-12-18, then 72 h) when no complete read is recorded for it: a capped search records none.
+
+## Retention (owner brief 2026-12-18; branch `feature/retention`)
+
+- Settings, Data & backups, "Old backups": the newest N of each kind of on-request backup are kept (default 5); the list to delete is shown and removed only on confirm. Automatic versions and database snapshots keep their own limits and are not listed. Decisions: `docs/plans/retention.md`.
+- `scripts/list-data-growth.py --data-dir DIR` lists sizes of what grows under the data folder (read only, no private names). No new limit is added by this work.
