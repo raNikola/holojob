@@ -2,7 +2,7 @@
 
     env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/ai_memory_cutover.py             # what it would do (writes nothing)
     env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/ai_memory_cutover.py --confirm   # set the flag: the server holds AI Memory from now on
-    ... ai_memory_cutover.py --rollback-check                                                          # writes data/ai/ai-memory.json.rollback-check and verifies it; flips nothing
+    ... ai_memory_cutover.py --rollback-check                                                          # writes data/ai/ai-memory.json.rollback-check, verifies it, removes it when it verified; flips nothing
     ... ai_memory_cutover.py --rollback --confirm                                                      # writes data/ai/ai-memory.json.from-db, verifies it, flag back to json
 
 There is no file to import: the browser holds AI Memory until now, and each browser's copy comes in through Settings > Data & backups > Data migration.
@@ -53,6 +53,9 @@ def main(argv=None) -> int:
                 if not report["verified"]:
                     print("refused: the export did not match the database; the flag was not changed", file=sys.stderr)
                     return 1
+                if a.rollback_check and report["file"]:  # the check is the answer; its file is removed once it has proved right
+                    (a.data_dir / "ai" / report["file"]).unlink()
+                    report["removed"] = report["file"]
                 if a.rollback:
                     storage_config.set_backend(a.data_dir, "ai_memory", "json")
                     report["flag"] = "json"
