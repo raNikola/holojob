@@ -3,10 +3,11 @@ import ApplicationMigrationPanel from './ApplicationMigrationPanel'
 import JobStatePanel from './JobStatePanel'
 import OwnerDataPanel from './OwnerDataPanel'
 import CandidatePanel from './CandidatePanel'
+import AiMemoryPanel from './AiMemoryPanel'
 
 /**
- * Settings > Data & backups > Data migration: the two copies from this browser to the server that still exist while the job list lives in
- * the browser (Step 5 not built): the old per-job tracking into the application store, and Saved / Rejected / Keep into job-state.json.
+ * Settings > Data & backups > Data migration: the copies from this browser to the server: the old per-job tracking into the application store,
+ * Saved / Rejected / Keep into the job state, the owner's per-ad data, the profile with the intelligence, and AI Memory.
  * The server cannot see the browser's list, so only the dry runs below can say what is left; "To migrate 0" in both means nothing is.
  */
 export default function DataMigrationPanel() {
@@ -17,6 +18,7 @@ export default function DataMigrationPanel() {
         <JobStatePanel />
         <OwnerDataPanel />
         <CandidatePanel />
+        <AiMemoryPanel />
       </div>
     </Card>
   )

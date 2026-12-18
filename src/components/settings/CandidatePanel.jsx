@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Loader2 } from 'lucide-react'
 import Part from './MigrationPart'
+import ImportedNote from './ImportedNote'
 import Button from '../ui/Button'
 import { Notify } from '../../context/ToastContext'
 import { getCandidateState, previewCandidateImport, runCandidateImport, subscribeCandidate } from '../../modules/candidate/candidateClient'
@@ -43,6 +44,7 @@ export default function CandidatePanel() {
 
   return (
     <Part title="Your profile and intelligence">
+      {candidate.enabled && <ImportedNote imported={candidate.imported} />}
       {!candidate.enabled ? (
         <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
           The server does not hold these yet, so this browser does. They move when the server&apos;s profile switch is turned on (the deploy steps say how); this panel then copies this browser&apos;s copy.

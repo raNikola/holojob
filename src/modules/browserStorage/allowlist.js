@@ -22,6 +22,7 @@ export const BROWSER_STORAGE_ALLOWLIST = [
   { key: 'job-dashboard-intelligence-stale', store: 'local', maxBytes: 8, reason: 'True after an import until the owner regenerates the intelligence ("profile changed"); a flag, no content.' },
   { key: 'holojob.storageNotice.dismissed', store: 'local', maxBytes: 256, reason: 'Which notices the owner closed: a short JSON list of notice ids; UI-only flag, no user data.' },
   { key: 'job-dashboard-candidate-import-verified', store: 'local', maxBytes: 40, reason: 'When this browser\'s one-time copy of the profile and the intelligence was verified by the server (a timestamp); until it is set a load never changes the browser copy. No content.' },
+  { key: 'job-dashboard-ai-memory-import-verified', store: 'local', maxBytes: 40, reason: 'When this browser\'s one-time copy of AI Memory was verified by the server (a timestamp); until it is set a load never changes the browser copy. No content.' },
   { key: 'job-dashboard-owner-import-verified', store: 'local', maxBytes: 40, reason: 'When this browser\'s one-time copy of the owner\'s per-ad data was verified by the server (a timestamp); until it is set a load never changes the browser data. No content.' },
   { key: 'holojob-demo-bootstrap-done', store: 'session', maxBytes: 8, reason: 'Demo-mode flag; exists only in demo mode.' },
 ]
@@ -35,7 +36,7 @@ export const TOLERATED_UNTIL_MIGRATED = [
   { key: 'job-dashboard-discovered-jobs', store: 'local', until: 'step 5', reason: 'Server becomes the master (Q1).' },
   { key: 'job-dashboard-pipeline-state', store: 'local', until: 'step 5', reason: 'Derived from the server; removed.' },
   { key: 'job-dashboard-ai-chat', store: 'session', until: 'step 5', reason: 'Chat history becomes in-memory only (Q7).' },
-  { key: 'job-dashboard-ai-memory', store: 'local', until: 'step 5', reason: 'Moves to the server or is dropped.' },
+  { key: 'job-dashboard-ai-memory', store: 'local', until: 'step 5', reason: 'The server is the master once its switch is on: until this browser\'s import is verified it is the copy to move; after it, a disposable read cache. Removed with the legacy import path.' },
   { key: 'job-dashboard-ai-cache', store: 'local', until: 'step 5', reason: 'Redundant cache; removed.' },
   { key: 'job-dashboard-ai-usage', store: 'local', until: 'step 5', reason: 'The server ledger is the truth; removed.' },
   { key: 'job-dashboard-outreach-index', store: 'none', until: 'step 5', reason: 'Dead constant, nothing is written; deleted.' },

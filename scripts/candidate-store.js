@@ -21,6 +21,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
+import { importedAt, recordImport } from './server-imports.js'
 import { BusyError } from './db/driver.js'
 import { openStoreDb, storageBackend } from './db/storage.js'
 import { tx } from './db/tx.js'
@@ -108,7 +109,7 @@ export function loadCandidate(root, since = {}) {
   if (!candidateEnabled(root)) return { enabled: false }
   const rows = rowsOf(openStoreDb(dataDirOf(root)))
   healProjections(root, rows)
-  const out = { enabled: true }
+  const out = { enabled: true, imported: importedAt(dataDirOf(root), 'candidate') }
   for (const domain of DOMAINS) {
     const held = Number.isInteger(since[domain]) ? since[domain] : null
     out[domain] = held !== null && rows[domain] && rows[domain].rev === held ? { ...viewOf(rows[domain], { withDoc: false }), unchanged: true } : viewOf(rows[domain])
@@ -361,6 +362,7 @@ export function applyCandidateImport(root, body, { now = () => new Date() } = {}
     const same = (domain, doc) => !doc || (after[domain] && after[domain].body !== 'null' && (domain === 'profile' ? sameProfile(JSON.parse(after[domain].body), doc) : canonicalJson(JSON.parse(after[domain].body)) === canonicalJson(doc)))
     const keptServer = plan.conflict && !takeBrowser
     const verified = pair.invalid === 0 && (keptServer || (same('profile', pair.profile) && same('intelligence', pair.intelligence)))
+    if (verified && pair.profile) recordImport(db, 'candidate', at)
     return { status: 200, dryRun: false, changed: written > 0, written, invalid: pair.invalid, counts: plan.counts, resolved: plan.conflict ? body.resolution : null, verified, text }
   })
   return result.then((r) => {

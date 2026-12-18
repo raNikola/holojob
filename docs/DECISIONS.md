@@ -3872,3 +3872,8 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 - Vitest 4+: the pool option `execArgv` is top-level; `vi.spyOn` on a spy returns the same mock, so a test that reuses a spy clears it. Vitest 5 clears mock calls before each test by default, and the default is kept.
 - `npm audit`: 3 moderate findings remain, one chain (`archiver` -> `readdir-glob` -> `minimatch`), a glob-pattern denial of service. Not reachable here: `scripts/backup-handler.js` calls no `glob()` or `directory()`. npm's offered "fix" is a downgrade of archiver, not taken.
 - `esbuild`'s install script is left unapproved: build and `tsx` work with `--ignore-scripts`.
+## AI Memory moves to the server (owner brief 2026-12-18; branch `feature/ai-memory-server`, not deployed)
+
+- Same pattern as the profile: server single master, flag, verified browser import from Settings, disposable read cache. Tag `ai-memory-server-ready`; the cleanup commits and tag live on `feature/browser-cleanup`.
+- Decided by Code (details and reasons in `docs/plans/ai-memory-server.md`): the import is a union, not a keep-one choice; a 409 on a normal write is re-read and re-applied (up to 3 times); a failed write is a notice and is dropped; Reset profile and the zip backup treat AI Memory as before.
+- Decided by Code: sign-out removes a browser copy only when the server is the master and that browser's import is verified (profile and intelligence too).

@@ -108,3 +108,5 @@ provider, each behind an explicit confirm (CV analysis, fit judge, evidence matc
   links removed before it reaches an error, the ledger or `llmIssues`.
 
 **Dependency update check (not a model call).** `scripts/update-check.js` sends public package names (from `requirements.txt`, `requirements-jobdrop.txt`, `package.json`) to `pypi.org` and `registry.npmjs.org`, one GET each, generic User-Agent, no owner data. Manual button and an automatic check every 1 to 90 days (default 3, can be switched off).
+
+- **AI Memory** (`ai_memory`, `/api/ai-memory*`): lists the browser AI features derive from their own answers. It is stored on the server and read by the browser's context builder, which sends it with a feature exactly as before (no new field, no new step). No server-side AI, redaction or gate module reads the store or the table (`tests/js/aiMemoryClient.test.js`).

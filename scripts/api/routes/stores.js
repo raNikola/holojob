@@ -8,6 +8,7 @@ import { handleApplicationsRequest } from '../../application-store.js'
 import { handleJobStateRequest } from '../../job-state-store.js'
 import { handleOwnerDataRequest } from '../../ad-owner-store.js'
 import { handleUiPrefsRequest } from '../../ui-prefs-store.js'
+import { handleAiMemoryRequest } from '../../ai-memory-store.js'
 import { handleCandidateRequest } from '../../candidate-store.js'
 import { handleCalibrationRequest } from '../../calibration-review.js'
 import { handleMustRequest } from '../../calibration-musts.js'
@@ -25,6 +26,7 @@ export const storeRoutes = [
   { id: 'store.job-state', access: 'private', handle: (req, res, url) => handleJobStateRequest(req, res, url, { root: ROOT }) },
   { id: 'store.ui-prefs', access: 'private', handle: (req, res, url) => handleUiPrefsRequest(req, res, url, { root: ROOT }) },
   { id: 'store.ad-owner-data', access: 'private', handle: (req, res, url) => handleOwnerDataRequest(req, res, url, { root: ROOT }) },
+  { id: 'store.ai-memory', access: 'private', handle: (req, res, url) => handleAiMemoryRequest(req, res, url, { root: ROOT, demoMode: () => getAppConfig().demoMode }) },
   { id: 'store.candidate', access: 'private', handle: (req, res, url) => handleCandidateRequest(req, res, url, { root: ROOT, demoMode: () => getAppConfig().demoMode }) },
   // Before the review handler: that one answers 404 for any other /api/calibration/ URL.
   { id: 'store.calibration-musts', access: 'private', handle: (req, res, url) => handleMustRequest(req, res, url, { root: ROOT }) },
