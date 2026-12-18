@@ -8,15 +8,15 @@
  *
  *   scripts/node-sandbox node scripts/measure-protected-closed.js [ID...]
  */
+import { readJobsFile } from './master-store.js'
 import { spawnSync } from 'node:child_process'
-import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 
 const DATA_ROOT = '/srv/holojob'
-const read = (rel) => JSON.parse(fs.readFileSync(`${DATA_ROOT}/${rel}`, 'utf-8'))
+const readDoc = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`)
 const watched = process.argv.slice(2).length ? process.argv.slice(2) : ['a7fd432ff2874215', '0c346d0d52357fc6', 'e08801f9a1f88500']
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', DATA_ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
@@ -24,8 +24,8 @@ if (run.status !== 0) { console.log(`all_ads.py failed (exit ${run.status})`); p
 const answer = JSON.parse(run.stdout)
 if (!(answer?.ok === true && Array.isArray(answer.rows))) { console.log('all_ads.py gave no rows'); process.exit(1) }
 
-const scored = read('data/jobs/scored_jobs.json')
-const windowDays = read('data/ai/settings.json').activeWindowDays ?? 14
+const scored = readDoc('data/jobs/scored_jobs.json')
+const windowDays = readDoc('data/ai/settings.json').activeWindowDays ?? 14
 const input = {
   stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,
   server: answer.rows,

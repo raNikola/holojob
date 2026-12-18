@@ -80,14 +80,13 @@ def run(root: Path, n: int):
 
 
 def seed(data: Path, n: int) -> None:
-    """For scripts/measure-slim-index.mjs: a scored file of N synthetic rows, the shadow filled from it, the flag set."""
-    from storage import shadow  # noqa: PLC0415
+    """For scripts/measure-slim-index.mjs: N synthetic scored rows, imported into the temp folder's database."""
+    from storage import cutover  # noqa: PLC0415
     assert str(data.resolve()) != "/srv/holojob/data"
     (data / "jobs").mkdir(parents=True, exist_ok=True)
     (data / "config").mkdir(parents=True, exist_ok=True)
     (data / "jobs" / "scored_jobs.json").write_text(json.dumps({"meta": {"generatedAt": "2026-12-14T00:00:00Z"}, "jobs": rows(n)}))
-    (data / "config" / "storage.json").write_text(json.dumps({"scored_jobs": "shadow"}))
-    print(shadow.refresh(data))
+    print(cutover.cutover(data, "scored_jobs"))
 
 
 if __name__ == "__main__":

@@ -124,43 +124,6 @@ def test_the_enrichment_save_backs_up_the_previous_file(data):
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-def test_a_rescore_keeps_the_previous_scored_file(tmp_path, data, monkeypatch):
-    (tmp_path / "intel.json").write_text(json.dumps({"jobFitPreferences": {}, "roleFamily": "product"}))
-    (tmp_path / "jobs.json").write_text(json.dumps({"jobs": [{
-        "jobId": "a", "title": "Product Manager", "company": "Acme", "location": "Niš, Serbia",
-        "description": "Own the roadmap.", "jobUrl": "https://jobs.example/a", "provider": "jobspy", "status": "new",
-    }]}))
-    (tmp_path / "profile.json").write_text(json.dumps({}))
-    out = put(data, "jobs/scored_jobs.json", '{"previous": true}')
-    monkeypatch.setattr(run_scoring, "PROFILE_PATH", tmp_path / "profile.json")
-    monkeypatch.setattr(run_scoring, "FIT_CACHE_PATH", tmp_path / "llm_fit.json")
-    monkeypatch.setattr(shadow, "CACHE_PATH", tmp_path / "engine.json")
-    monkeypatch.setattr("confirmed_facts.load", lambda *a, **k: [])
-    monkeypatch.setattr(shadow, "load_remap", lambda: {})
-    monkeypatch.setattr(sys, "argv", ["run_scoring.py", "--intelligence", str(tmp_path / "intel.json"), "--jobs", str(tmp_path / "jobs.json"),
-                                      "--manual", str(tmp_path / "manual.json"), "--output", str(out)])
-    assert run_scoring.main() == 0
-    assert [j["jobId"] for j in json.loads(out.read_text())["jobs"]] == ["a"]
-    (kept,) = versions(data, "scored_jobs.json")
-    assert kept.endswith("-pre-rescore.json")
-    assert (data / "backups" / "auto" / "scored_jobs.json" / kept).read_text() == '{"previous": true}'
-
-
-def test_manual_job_writes_make_no_scored_backup_and_never_remove_the_pre_rescore_ones(data):
-    import import_job_url
-    scored = put(data, "jobs/scored_jobs.json", json.dumps({"meta": {}, "jobs": []}))
-    for i in range(1, 4):
-        auto_backup.backup_before_write(scored, f"re-score {i}", now=at(i), event="rescore")
-        scored.write_text(f"re-score {i}")
-    scored.write_text(json.dumps({"meta": {}, "jobs": []}))
-    before = versions(data, "scored_jobs.json")
-    assert len(before) == 3
-    for n in range(8):  # eight manual adds or edits through the real merge
-        import_job_url.merge_into_scored([{"jobId": f"manual-{n}", "title": "PM", "manualEntry": True}], scored)
-    assert versions(data, "scored_jobs.json") == before
-    assert len(json.loads(scored.read_text())["jobs"]) == 8
-
-
 def test_a_config_file_is_backed_up_when_its_content_changes_but_not_for_its_save_stamp_alone(data):
     path = put(data, "config/watchlist.json", json.dumps({"version": 1, "updatedAt": "a", "companies": {}}))
     stamp_only = json.dumps({"version": 1, "updatedAt": "b", "companies": {}})

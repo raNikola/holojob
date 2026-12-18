@@ -22,6 +22,7 @@ import llm_client
 from conftest import permissive_ai_budget, select_provider
 from llm_enhancer import LlmFitEnhancer
 from storage import ledger_repo
+from storage import master
 
 ROOT = Path(__file__).resolve().parents[2]
 NOON = datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc)
@@ -499,6 +500,9 @@ def test_the_pipeline_runs_end_to_end_with_zero_ai_calls(tmp_path, automation):
         "PATH": "/nonexistent",  # no claude CLI either
     })
     env.pop("HOLOJOB_AI_TRIGGER", None)
+    # the copy's own data/ counts as "real" to the isolation guard of the copy, and the pipeline creates its database there
+    env.pop("PYTEST_CURRENT_TEST", None)
+    env.pop("HOLOJOB_DB_ISOLATION", None)
     proc = subprocess.run([sys.executable, str(app / "python" / "run_pipeline.py"), "--skip-discovery", "--json"],
                           cwd=app, env=env, capture_output=True, text=True, timeout=120)
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -506,7 +510,8 @@ def test_the_pipeline_runs_end_to_end_with_zero_ai_calls(tmp_path, automation):
     assert summary["quality"]["reduced"] is True
     assert ("automatic AI tasks are off" if not automation else "AI budget is 0") in summary["quality"]["reason"]
     assert summary["enrichment"]["refused"] == 5
-    scored = json.loads((app / "data" / "jobs" / "scored_jobs.json").read_text())
+    scored = master.read(app / "data", "scored_jobs")
+    assert not (app / "data" / "jobs" / "scored_jobs.json").exists()
     assert len(scored["jobs"]) == 5
     assert all(j["aiEnrichment"] == "missing" for j in scored["jobs"])
     assert scored["meta"]["aiEnrichment"] == {"jobsWithoutFacts": 5, "jobs": 5}

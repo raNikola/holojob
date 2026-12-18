@@ -25,6 +25,8 @@ import regional_rules as rr  # noqa: E402
 import regional_scoring  # noqa: E402
 from dimensions.location_match import is_remote_job  # noqa: E402
 from sponsorship_text import refuses_sponsorship  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 SAMPLE = 8
 
@@ -53,7 +55,7 @@ def fingerprint(snap: dict) -> str:
 
 
 def load_json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_store(path)
 
 
 def pct(a: int, b: int) -> str:
@@ -149,7 +151,7 @@ def main() -> int:
         detection[name] = {"tp": tp, "fp": fp, "fn": fn, "tn": tn, "precision": pct(tp, tp + fp), "recall": pct(tp, tp + fn), "n": tp + fp + fn + tn}
     out["detectionVsReading"] = detection
     out["mistakeSamples"] = mistakes
-    scored_ids = {row.get("jobId") for row in (load_json(data / "jobs" / "scored_jobs.json").get("jobs") or [])}
+    scored_ids = {row.get("jobId") for row in (read_store(data / "jobs" / "scored_jobs.json").get("jobs") or [])}
     in_scored, ledger_only = Counter(), Counter()
     for job_id in recommended:
         if outcome_of.get(job_id) in (rr.EXCLUDE, rr.BLOCKED):
@@ -162,7 +164,7 @@ def main() -> int:
     out["recommendedStillKept"] = len(recommended) - sum(changes_rec.values())
 
     # What the existing blocks already say: the right-to-work blocks that stay as they are until the owner decides (brief item 3).
-    scored = load_json(data / "jobs" / "scored_jobs.json").get("jobs") or []
+    scored = read_store(data / "jobs" / "scored_jobs.json").get("jobs") or []
     kinds: Counter = Counter()
     blocked_rec = Counter()
     for row in scored:

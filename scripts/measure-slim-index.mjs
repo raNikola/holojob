@@ -4,6 +4,7 @@
  *   python3 scripts/measure_recalc_commit.py --seed ROOT/data N      writes ROOT/data/jobs/scored_jobs.json (N rows) and fills the shadow
  *   node --expose-gc scripts/measure-slim-index.mjs ROOT/data file|slim
  */
+import { readJobsFile } from './master-store.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
@@ -18,7 +19,7 @@ const time = (fn) => { const t = performance.now(); const out = fn(); return [ou
 const base = heap()
 let held
 if (way === 'file') {
-  const [, ms] = time(() => { const doc = JSON.parse(fs.readFileSync(path.join(data, 'jobs', 'scored_jobs.json'), 'utf-8')); held = importJobsFromFile({ meta: doc.meta, jobs: doc.jobs }, null).jobs })
+  const [, ms] = time(() => { const doc = readJobsFile(path.join(data, 'jobs', 'scored_jobs.json')); held = importJobsFromFile({ meta: doc.meta, jobs: doc.jobs }, null).jobs })
   console.log(JSON.stringify({ way, rows: held.length, buildMs: ms, heapMb: heap() - base }))
 } else {
   const [, cold] = time(() => { held = readSlimScored(data).jobs }) // the first build also works out the clear-remote phrase of every text

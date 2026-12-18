@@ -264,7 +264,7 @@ def match_cmd(args) -> int:
     want = [i for i in args.ids.split(",") if i]
     rows = [j for j in ads if str(j["jobId"]) in want]
     (tree / "jobs" / "discovered_jobs.json").write_text(json.dumps({"jobs": rows}, ensure_ascii=False), encoding="utf-8")
-    (tree / "jobs" / "scored_jobs.json").write_text(json.dumps({"meta": {"scratch": True}, "jobs": []}), encoding="utf-8")
+    scored_store.write(tree / "jobs" / "scored_jobs.json", {"meta": {"scratch": True}, "jobs": []})  # the scratch tree's own database
     (scratch / "ids.json").write_text(json.dumps(want), encoding="utf-8")
     copies = {"profile/candidate-profile.json": "profile/candidate-profile.json", "intelligence/candidate-intelligence.json": "intelligence/candidate-intelligence.json",
               "profile-enrichment.json": "profile-enrichment.json", "cache/requirement-frames.json": "cache/requirement-frames.json",

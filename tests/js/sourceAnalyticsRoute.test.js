@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearListIndex, recommendedWindowMembers } from '../../scripts/job-list.js'
 import { handleSourceAnalyticsRequest, setAnalyticsRunner, setWindowReader } from '../../scripts/source-analytics-handler.js'
 import { seedJobState } from './db/seedState.js'
+import { cutOver } from './db/cutOver.js'
 
 const NOW = Date.parse('2026-12-14T12:00:00Z')
 const iso = (ms) => new Date(NOW - ms).toISOString()
@@ -32,6 +33,7 @@ beforeEach(() => {
   clearListIndex()
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'source-analytics-'))
   write('data/jobs/scored_jobs.json', { meta: { generatedAt: iso(0) }, jobs: scored })
+  cutOver(root, 'scored_jobs')
 })
 afterEach(() => { setAnalyticsRunner(); setWindowReader(); fs.rmSync(root, { recursive: true, force: true }) })
 

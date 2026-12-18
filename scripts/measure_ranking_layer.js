@@ -8,6 +8,7 @@
  *
  * Output (JSON on stdout): counts, ids and public ad titles only. Never a score of a private file, never notes, links or profile fields.
  */
+import { readJobsFile } from './master-store.js'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
@@ -23,13 +24,13 @@ import { isClosedAd } from '../src/modules/jobs/jobHistory.js'
 const argv = process.argv.slice(2)
 const rootAt = argv.indexOf('--root')
 const ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/srv/holojob')
-const read = (rel) => JSON.parse(fs.readFileSync(`${ROOT}/${rel}`, 'utf-8'))
+const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null
 if (!(answer?.ok === true && Array.isArray(answer.rows))) { console.error('all_ads.py gave no rows'); process.exit(1) }
-const scored = read('data/jobs/scored_jobs.json')
-const settings = fs.existsSync(`${ROOT}/data/ai/settings.json`) ? read('data/ai/settings.json') : {}
+const scored = readDoc('data/jobs/scored_jobs.json')
+const settings = fs.existsSync(`${ROOT}/data/ai/settings.json`) ? readDoc('data/ai/settings.json') : {}
 const minFitScore = Number.isInteger(settings.minFitScore) ? settings.minFitScore : 70
 const input = {
   stored: importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs,

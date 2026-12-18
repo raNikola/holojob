@@ -32,6 +32,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from measure_tmp import private_tempdir  # noqa: E402
 from atomic_write import PRIVATE_FILE_MODE, make_private_dirs, write_text_atomic  # noqa: E402
 from scorer import OFF_TRACK_CAP, UNRELATED_TITLE_CAP  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 # Caps scoringVersion 1.4 and older rows carry. Step 2 (1.5) removed them from scorer.py; the numbers stay here, frozen,
 # so a baseline snapshot or a stored 1.4 file can still be read and a changed ad classified by what capped it before.
@@ -152,7 +154,7 @@ def snapshot_rows(rows: list[dict]) -> dict:
 
 
 def load_scored(path: Path) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return read_store(path)
 
 
 def meta_stamp(meta: dict) -> dict:

@@ -18,6 +18,8 @@ import os
 import socket
 import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 
 def sha(value) -> str:
@@ -42,7 +44,7 @@ def main() -> int:
 
     settings = ai_gate.load_settings()
     print(f"effective settings   {sha(settings)[:16]}  ({len(settings)} keys)")
-    rows = json.loads((data / "jobs" / "scored_jobs.json").read_text(encoding="utf-8"))["jobs"]
+    rows = read_store(data / "jobs" / "scored_jobs.json")["jobs"]
     line = int(settings.get("minFitScore") or 70)
     walk = jobops_fit.reading_rank_ids(rows, line)
     print(f"walk order           {sha(walk)[:16]}  ({len(walk)} ads)")

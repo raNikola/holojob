@@ -37,6 +37,8 @@ sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 sys.path.insert(0, str(ROOT / "scripts"))
 import ceilings  # noqa: E402
 from list_unmet_musts_of_capped import marker_for  # noqa: E402  (the marker test of the 2026-11-28 listing)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 DEFAULT_OUT = DATA / "analytics" / "experiments" / "ceiling-replay-20261128"
 SEVERITY = {"CONTRADICTED": 3, "NOT_EVIDENCED": 2, "PARTIAL": 1, "MET": 0}
@@ -110,7 +112,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT))
     args = ap.parse_args()
-    rows = json.loads((DATA / "jobs" / "scored_jobs.json").read_text(encoding="utf-8"))["jobs"]
+    rows = read_store(DATA / "jobs" / "scored_jobs.json")["jobs"]
     ads = [r for r in rows if (r.get("engineShadow") or {}).get("requirements")]
 
     VARIANTS = {"A": ("A", False, False), "B": ("B", False, False), "A collapse": ("A", True, False), "B collapse": ("B", True, False),

@@ -33,6 +33,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 CODE = Path(__file__).resolve().parents[1]
 DATA = Path("/srv/holojob/data")
@@ -70,7 +72,7 @@ def filter_name(code: str) -> str:
 
 
 def load(name: str):
-    return json.loads((DATA / "jobs" / name).read_text(encoding="utf-8"))
+    return read_store(DATA / "jobs" / name)
 
 
 def main() -> int:

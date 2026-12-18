@@ -13,9 +13,8 @@ import { daysBetween, daysInCurrentStage, daysInStage, foldApplication, isActive
 import { boardColumn, defaultSettings, labelFor, mergeBackupSettings } from '../../src/modules/applications/stageRegistry.js'
 import { describeEvent } from '../../src/modules/applications/trackerController.js'
 import { writeVerdict } from './helpers/documentVerdict.js'
-import { cutOver } from './db/cutOver.js'
 import { readApplicationSettingsDocument } from '../../scripts/master-store.js'
-import { applicationsBytes, writeApplications } from './db/cutOver.js'
+import { applicationsBytes, cutOver, writeApplications } from './db/cutOver.js'
 import { connect } from '../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../scripts/db/storage.js'
 
@@ -59,6 +58,7 @@ function makeRoot() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apps-'))
   fs.mkdirSync(path.join(dir, 'data/jobs'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: {}, jobs: [JOB, OTHER_BOARD_JOB] }))
+  cutOver(dir, 'scored_jobs')
   fs.mkdirSync(path.join(dir, 'data/profile/cvs'), { recursive: true })
   fs.writeFileSync(path.join(dir, `data/profile/cvs/${CV_A}.pdf`), PDF_A)
   fs.writeFileSync(path.join(dir, `data/profile/cvs/${CV_B}.pdf`), PDF_B)
@@ -233,6 +233,7 @@ describe('data integrity', () => {
     fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({
       jobs: [{ ...JOB, title: 'Changed', description: 'New text', salary: '9000 EUR' }],
     }))
+    cutOver(root, 'scored_jobs')
     const after = (await getStore()).applications[app.id]
     expect(after.posting).toEqual(app.posting)
     expect(store.snapshotSha(after.posting)).toBe(after.posting.snapshotSha256)
@@ -567,6 +568,7 @@ describe('frozen CV copies', () => {
 
   it('falls back to the ledger, then to the browser record', async () => {
     fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ jobs: [] }))
+    cutOver(root, 'scored_jobs')
     fs.writeFileSync(path.join(root, 'data/jobs/job_history.json'), JSON.stringify({ jobs: { [JOB.jobId]: { job: JOB } } }))
     const fromLedger = (await create()).json.application
     expect(fromLedger.posting.capturedFrom).toBe('job_history')
@@ -614,8 +616,7 @@ describe('backup', () => {
       expect(result.applications.added).toEqual([app.id])
       expect(store.loadStore(other).applications[app.id]).toEqual(app)
       expect(fs.readFileSync(path.join(other, `data/applications/files/${app.id}/Nikola_CV.pdf`))).toEqual(PDF_A)
-      expect(fs.readFileSync(path.join(other, 'data/jobs/scored_jobs.json'))).toEqual(
-        fs.readFileSync(path.join(root, 'data/jobs/scored_jobs.json')))
+      expect(JSON.parse(fs.readFileSync(path.join(other, 'data/jobs/scored_jobs.json'))).jobs).toEqual([JOB, OTHER_BOARD_JOB])
     } finally {
       fs.rmSync(other, { recursive: true, force: true })
     }
@@ -697,6 +698,7 @@ const allowWrites = () => withDb('DROP TRIGGER test_fail')
 function resetTracker() {
   closeStoreDbs()
   for (const dir of ['data/db', 'data/applications']) fs.rmSync(path.join(root, dir), { recursive: true, force: true })
+  cutOver(root, 'scored_jobs')
 }
 const mergeSettings = async (data) => ({ applications: await store.mergeFromBackup(root, [{ name: 'data/applications/settings.json', data: Buffer.from(data) }], { now }) })
 const stageOp = (body) => call('POST', '/api/applications/settings/stages', body)

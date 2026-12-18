@@ -11,15 +11,15 @@
  * The sandbox mounts /srv/holojob/data read-only at its own path, so nothing can be written. `server` rows come from python/job_discovery/all_ads.py
  * (the same file the route runs) with the sandbox's python3; if that fails the script says so and ranks over the scored rows only.
  */
+import { readJobsFile } from './master-store.js'
 import { spawnSync } from 'node:child_process'
-import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 
 const DATA_ROOT = '/srv/holojob'
-const read = (rel) => JSON.parse(fs.readFileSync(`${DATA_ROOT}/${rel}`, 'utf-8'))
+const readDoc = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`)
 
 function mustKeep() {
   const out = new Map()
@@ -43,8 +43,8 @@ function serverRows() {
   return answer?.ok === true && Array.isArray(answer.rows) ? { rows: answer.rows, note: 'server rows from all_ads.py' } : { rows: null, note: 'all_ads.py gave no rows' }
 }
 
-const scored = read('data/jobs/scored_jobs.json')
-const settings = read('data/ai/settings.json')
+const scored = readDoc('data/jobs/scored_jobs.json')
+const settings = readDoc('data/ai/settings.json')
 const windowDays = settings.activeWindowDays ?? 14 // the default of ai_gate.DEFAULT_SETTINGS when Settings holds none
 const { rows: server, note } = serverRows()
 const index = {

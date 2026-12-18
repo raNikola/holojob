@@ -15,6 +15,7 @@ import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
 import { candidateEnabled, readDoc } from './candidate-store.js'
 import { isMaster, readFilteredDocument, readLedgerDocument, readApplicationSettingsDocument, readApplicationsDocument, readManualDocument, readPaidDocument, readScoredDocument } from './master-store.js'
+import { databasePath } from './db/storage.js'
 
 const require = createRequire(import.meta.url)
 const { ZipArchive } = require('archiver')
@@ -220,7 +221,9 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
   const dataRoot = path.resolve(root, 'data') + path.sep
   // job state is merged into the database, never refused; so is the tracker while it holds no application (a restore into a new or emptied install), else it is refused like every store
   const restorable = trackerIsEmpty(root)
-  const inDatabase = new Set(masterStoresOf(root).filter((name) => !isJobStateBackupEntry(name) && !(restorable && isStoreBackupEntry(name))))
+  // An install with no database yet (a restore before the first start, or the restore check's throwaway folder) takes the files as they are: `store_cutover.py cutover-retired` imports them.
+  const hasDatabase = fs.existsSync(databasePath(path.join(root, 'data')))
+  const inDatabase = new Set(hasDatabase ? masterStoresOf(root).filter((name) => !isJobStateBackupEntry(name) && !(restorable && isStoreBackupEntry(name))) : [])
 
   for (const entry of entries) {
     if (safeRelativePath(entry.entryName) === null) {

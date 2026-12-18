@@ -17,7 +17,8 @@ DOCS["paid_fit3"] = {"entries": {}}
 DOCS["paid_jobops"] = {"entries": {}}
 DOCS["paid_qualification"] = {"entries": {}}
 DOCS["manual_jobs"] = {"jobs": []}
-SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification", "manual_jobs": "manual"}  # flag name -> porting name of every retired store
+DOCS["scored_jobs"] = {"jobs": []}
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification", "manual_jobs": "manual", "scored_jobs": "scored"}  # flag name -> porting name of every retired store
 
 
 @pytest.fixture(autouse=True)
@@ -81,8 +82,8 @@ def test_no_code_outside_porting_opens_a_retired_file():
             if path.suffix not in (".py", ".js", ".mjs") or path.name == "porting.py" or "node_modules" in path.parts:
                 continue
             for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-                code = line.split("#")[0].split("//")[0]
-                if any(p.search(code) for p in patterns) and OPEN.search(code) and "measure_node_busy" not in path.name:  # measure_node_busy seeds a temp folder, then cuts it over
+                code = "" if line.lstrip().startswith("*") else line.split("#")[0].split("//")[0]
+                if any(p.search(code) for p in patterns) and OPEN.search(code) and not path.name.startswith(("measure_node_busy", "measure_recalc_commit")):  # both seed a temp folder, then cut it over
                     offenders.append(f"{path.relative_to(ROOT)}:{number}")
     assert not offenders
 

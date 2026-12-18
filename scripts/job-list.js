@@ -124,6 +124,9 @@ const wholeNumber = (text, name) => {
   return Number(text)
 }
 
+/** Test oracle only: with `off` the list is built from the whole scored document, which the slim index must answer the same as. */
+export const slimIndex = { off: false }
+
 /** The checked parameters of a list request. */
 export function parseListRequest(params) {
   if (params.has('limit')) throw new HttpError(400, 'limit is not a parameter: the page size is the Settings field jobsPageSize')
@@ -257,7 +260,7 @@ async function buildIndex({ root, python, spawnFn, revision, previous = null }) 
   if (!held) {
     const answer = JSON.parse(await readAll({ root, python, spawnFn }))
     if (answer?.ok !== true || !Array.isArray(answer.rows)) throw new HttpError(500, 'the list of all ads could not be read')
-    const slim = readSlimScored(path.join(root, 'data')) // the scored rows from the database without the ad text, or null: then the file, as before
+    const slim = slimIndex.off ? null : readSlimScored(path.join(root, 'data')) // the scored rows without the ad text, or null: then the whole document
     const scored = slim ?? readScored(root)
     held = {
       slim: slim !== null,

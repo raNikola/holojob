@@ -65,7 +65,7 @@ def load_inputs():
 
 def load_ads(ids: list[str]) -> dict[str, dict]:
     """Ad rows by id: the scored file first, then the job history ledger (read-only) for ads no longer in the view."""
-    rows = {r["jobId"]: r for r in json.loads(SCORED.read_text(encoding="utf-8"))["jobs"] if r.get("jobId") in set(ids)}
+    rows = {r["jobId"]: r for r in read_store(SCORED)["jobs"] if r.get("jobId") in set(ids)}
     missing = [i for i in ids if i not in rows]
     if missing:
         import job_history

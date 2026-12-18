@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import * as store from '../../scripts/application-store.js'
 import { exportApplicationsSnapshot } from '../../scripts/export-applications-snapshot.js'
 import { snapshotSha } from '../../scripts/application-store.js'
-import { applicationsBytes } from './db/cutOver.js'
+import { cutOver, applicationsBytes } from './db/cutOver.js'
 
 // The owner's four real records are server-side already (origin manual, snapshot taken at apply time). No Wave 6 path may change them.
 
@@ -19,6 +19,7 @@ async function world() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'preserved-'))
   fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
   fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: {}, jobs: ids.map(job) }))
+  cutOver(root, 'scored_jobs')
   const clock = new Date('2026-11-01T10:00:00.000Z')
   for (const jobId of ids) {
     await store.createApplication(root, {
@@ -37,6 +38,7 @@ describe('existing applications survive every Wave 6 path unchanged', () => {
     const others = ['e1b2c3d4e5f60718', 'f1b2c3d4e5f60718']
     const browserJobs = [...ids, ...others].map((jobId) => ({ ...job(jobId), status: 'applied_manually' }))
     fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: {}, jobs: browserJobs }))
+    cutOver(root, 'scored_jobs')
     const at = () => new Date('2026-11-09T10:00:00.000Z')
     const plan = await store.previewMigration(root, { jobs: browserJobs }, { now: at })
     expect(plan.counts.created).toBe(2) // only the two jobs with no application; the four tracked ones are alreadyTracked

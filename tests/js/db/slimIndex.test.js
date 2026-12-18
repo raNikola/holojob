@@ -5,10 +5,11 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { clearListIndex, handleJobsListRequest } from '../../../scripts/job-list.js'
+import { clearListIndex, handleJobsListRequest, slimIndex } from '../../../scripts/job-list.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
 import { forgetPhrases } from '../../../scripts/db/scored-slim.js'
-import { runPython, tempDir } from './helpers.js'
+import { tempDir } from './helpers.js'
+import { cutOver } from './cutOver.js'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -66,24 +67,19 @@ function fakeSpawn(rows) {
   }
 }
 
-async function makeRoot(scored, shadow, master = false) {
+/** A temp root whose scored list is in the database; the JSON file it was imported from is then made unreadable, so any read of it fails the answer. */
+function makeRoot(scored) {
   const root = tempDir('slim-root-')
   const data = path.join(root, 'data')
   fs.mkdirSync(path.join(data, 'jobs'), { recursive: true })
-  fs.writeFileSync(path.join(data, 'jobs', 'scored_jobs.json'), JSON.stringify({ meta: { generatedAt: iso(0) }, jobs: scored }))
-  if (master) {
-    // the store is master: the database is filled by the real cutover and the file is frozen (here made unreadable, so any read of it fails the answer)
-    fs.mkdirSync(path.join(data, 'config'), { recursive: true })
-    const done = await runPython('import os, sys\nfrom pathlib import Path\nfrom storage import cutover\nos.environ["HOLOJOB_PIPELINE_LOCK"] = sys.argv[1] + "/jobs/.pipeline.lock"\ncutover.cutover(Path(sys.argv[1]), "scored_jobs")\ncutover.cutover(Path(sys.argv[1]), "manual_jobs", allow_missing=True)', [data])
-    expect(done.code, done.stderr).toBe(0)
-    fs.writeFileSync(path.join(data, 'jobs', 'scored_jobs.json'), '{ frozen: not json')
-  } else if (shadow) {
-    fs.mkdirSync(path.join(data, 'config'), { recursive: true })
-    fs.writeFileSync(path.join(data, 'config', 'storage.json'), JSON.stringify({ scored_jobs: 'shadow' }))
-    const done = await runPython('import sys\nfrom pathlib import Path\nfrom storage import shadow\nr = shadow.refresh(Path(sys.argv[1]))\nprint([x["result"] if "result" in x else x for x in r])', [data])
-    expect(done.code, done.stderr).toBe(0)
-  }
+  writeScored(root, scored)
   return root
+}
+function writeScored(root, scored) {
+  const file = path.join(root, 'data', 'jobs', 'scored_jobs.json')
+  fs.writeFileSync(file, JSON.stringify({ meta: { generatedAt: iso(0) }, jobs: scored }))
+  cutOver(root, 'scored_jobs')
+  fs.writeFileSync(file, '{ frozen: not json')
 }
 
 function ask(root, rows, { path: urlPath = '/api/jobs/list', method = 'GET', query = '', body } = {}) {
@@ -96,16 +92,21 @@ function ask(root, rows, { path: urlPath = '/api/jobs/list', method = 'GET', que
     if (method === 'POST') setImmediate(() => { req.emit('data', Buffer.from(JSON.stringify(body))); req.emit('end') })
   })
 }
+/** The same request answered from the whole scored document (the slim index switched off). */
+async function askWhole(...args) {
+  slimIndex.off = true
+  try { return await ask(...args) } finally { slimIndex.off = false }
+}
 const strip = (answer) => JSON.parse(JSON.stringify(answer, (key, value) => (key === 'revision' ? undefined : value)))
 const q = (params) => new URLSearchParams(params).toString()
 
 afterEach(() => { clearListIndex(); closeStoreDbs(); forgetPhrases() })
 
-describe('the list from the slim index equals the list from the file', () => {
+describe('the list from the slim index equals the list from the whole document', () => {
   it.each([['a mixed list', { tied: false }], ['a list where only the clear-remote phrase decides the order', { tied: true }]])('answers every request of a seeded battery the same, in all modes: %s', async (_name, options) => {
     const scored = scoredRows(42, 60, options)
     const rows = [...scored.map(route), { ...route(scored[0], 1), jobId: 'ledger-only', title: 'Only in the ledger' }]
-    const [file, slim] = [await makeRoot(scored, false), await makeRoot(scored, true)]
+    const [file, slim] = [makeRoot(scored), makeRoot(scored)]
     const r = rng(7)
     const pick = (list) => list[Math.floor(r() * list.length)]
     const filterSets = [
@@ -121,7 +122,7 @@ describe('the list from the slim index equals the list from the file', () => {
         for (const sort of [null, pick(sorts)]) {
           for (const extra of [{}, { ids: '1' }, { recent: '1' }]) {
             const query = q({ mode, filters: JSON.stringify(filters), ...(sort ? { sort: JSON.stringify(sort) } : {}), ...extra })
-            const [a, b] = [await ask(file, rows, { query }), await ask(slim, rows, { query })]
+            const [a, b] = [await askWhole(file, rows, { query }), await ask(slim, rows, { query })]
             expect(b.status).toBe(a.status)
             expect(strip(b.json)).toEqual(strip(a.json))
             compared += 1
@@ -130,43 +131,30 @@ describe('the list from the slim index equals the list from the file', () => {
       }
       for (const offset of [7, 14, 56]) {
         const query = q({ mode, offset: String(offset), filters: JSON.stringify({ fitView: 'all' }) })
-        const [a, b] = [await ask(file, rows, { query }), await ask(slim, rows, { query })]
+        const [a, b] = [await askWhole(file, rows, { query }), await ask(slim, rows, { query })]
         expect(strip(b.json)).toEqual(strip(a.json))
         compared += 1
       }
     }
     // the one-ad route (the text is read for it), the chosen-rows route and the AI context (both carry the text of their rows)
     for (const id of ['j000', 'j007', 'j031', 'j059']) {
-      const [a, b] = [await ask(file, rows, { path: '/api/jobs/list/ad', query: q({ jobId: id }) }), await ask(slim, rows, { path: '/api/jobs/list/ad', query: q({ jobId: id }) })]
+      const [a, b] = [await askWhole(file, rows, { path: '/api/jobs/list/ad', query: q({ jobId: id }) }), await ask(slim, rows, { path: '/api/jobs/list/ad', query: q({ jobId: id }) })]
       expect(strip(b.json)).toEqual(strip(a.json))
       expect(b.json.row.description).toBe(a.json.row.description)
       compared += 1
     }
     const body = { jobIds: ['j001', 'j002', 'j040', 'nope'] }
     for (const [url] of [['/api/jobs/list/rows'], ['/api/jobs/list/context']]) {
-      const [a, b] = [await ask(file, rows, { path: url, method: 'POST', body }), await ask(slim, rows, { path: url, method: 'POST', body })]
+      const [a, b] = [await askWhole(file, rows, { path: url, method: 'POST', body }), await ask(slim, rows, { path: url, method: 'POST', body })]
       expect(strip(b.json)).toEqual(strip(a.json))
       compared += 1
     }
     expect(compared).toBeGreaterThan(150)
   }, 60000) // a seeded battery of about 400 requests through two real roots: 3 to 5 s alone, over the 5 s default when the suite loads the machine (the pre-push gate failed on this)
 
-  it('answers the same from a master scored list, and never reads the frozen file', async () => {
-    const scored = scoredRows(42, 60, { tied: true })
-    const rows = scored.map(route)
-    const [file, master] = [await makeRoot(scored, false), await makeRoot(scored, false, true)]
-    for (const query of [q({ mode: 'all', filters: JSON.stringify({ fitView: 'all' }) }), q({ mode: 'active' }), q({ mode: 'all', filters: JSON.stringify({ searchText: ['roadmap'], fitView: 'all' }) })]) {
-      const [a, b] = [await ask(file, rows, { query }), await ask(master, rows, { query })]
-      expect(b.status).toBe(200)
-      expect(strip(b.json)).toEqual(strip(a.json))
-    }
-    const [a, b] = [await ask(file, rows, { path: '/api/jobs/list/ad', query: q({ jobId: 'j007' }) }), await ask(master, rows, { path: '/api/jobs/list/ad', query: q({ jobId: 'j007' }) })]
-    expect(strip(b.json)).toEqual(strip(a.json))
-  })
-
   it('does not hold the ad text in the index, and does not hand out its own hint', async () => {
     const scored = scoredRows(5, 20)
-    const slim = await makeRoot(scored, true)
+    const slim = makeRoot(scored)
     const answer = await ask(slim, scored.map(route), { query: q({ mode: 'all', filters: JSON.stringify({ fitView: 'all' }) }) })
     for (const row of answer.json.rows) {
       expect(row).not.toHaveProperty('description')
@@ -174,12 +162,4 @@ describe('the list from the slim index equals the list from the file', () => {
     }
   })
 
-  it('reads the file, not the database, when the file changed after the shadow was filled', async () => {
-    const scored = scoredRows(11, 20)
-    const slim = await makeRoot(scored, true)
-    const changed = scored.map((row, i) => (i === 0 ? { ...row, title: 'Changed after the refresh' } : row))
-    fs.writeFileSync(path.join(slim, 'data', 'jobs', 'scored_jobs.json'), JSON.stringify({ meta: { generatedAt: iso(0) }, jobs: changed }))
-    const answer = await ask(slim, changed.map(route), { path: '/api/jobs/list/ad', query: q({ jobId: 'j000' }) })
-    expect(answer.json.row.title).toBe('Changed after the refresh')
-  })
 })

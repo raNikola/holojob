@@ -3,15 +3,11 @@
 // `clearRemoteOf` in src/modules/jobs/workAuthorization.js) and the Search filter (the texts are read for that one request). The one-ad and chosen-rows routes read the text of their
 // own rows. Everything else of a row (the facts, the marks, the engine's answer) is in the row, exactly as before.
 //
-// Where the rows come from: the database when the scored store is master (`scored_jobs` = sqlite), or when it is in shadow AND the database was filled from the very file that
-// is there now (the recorded fingerprint is the file's inode, size and mtime). Any other case, or any database trouble, gives null and the caller reads the file as before.
-import fs from 'node:fs'
-import path from 'node:path'
+// The rows come from the database, the scored list's one home (stage 7). A database that cannot serve the list gives null and the caller reads the whole document instead.
 import { CLEAR_REMOTE_VERSION, clearRemoteUncached } from '../../src/modules/jobs/workAuthorization.js'
-import { openStoreDb, storageBackend } from './storage.js'
+import { holdsStore, openDb, storeUnwritten } from './storage.js'
 import { tx } from './tx.js'
 
-export const SHADOW_FORMAT = 2 // python/storage/shadow.py FORMAT: part of the recorded fingerprint
 
 const NOT_SET = Symbol('not set')
 const rows = new Map() // job_id -> { json, fact, row }: the parse of a stored row, kept while its stored text (and its facts) stay the same: a store replace re-parses only the rows that changed
@@ -39,40 +35,18 @@ function persistDerived(db, fresh) {
 
 const phrases = new Map() // job_id -> { hash, phrase }: the clear-remote phrase of the text with this hash (the same search, so the same answer, without the memo that would keep every text alive)
 
-export function shadowFingerprint(file) {
-  try {
-    const st = fs.statSync(file, { bigint: true })
-    return `f${SHADOW_FORMAT}:[${st.ino}, ${st.size}, ${st.mtimeNs}]`
-  } catch (err) {
-    if (err.code === 'ENOENT') return null
-    throw err
-  }
-}
-
-const scoredFile = (dataDir) => path.join(dataDir, 'jobs', 'scored_jobs.json')
-
-/** Whether the database holds the scored list as it is now: master, or a shadow filled from the file that is there. */
-export function scoredDatabaseIsCurrent(dataDir, db) {
-  const backend = storageBackend(dataDir, 'scored_jobs')
-  if (backend === 'sqlite') return true
-  if (backend !== 'shadow') return false
-  const recorded = db.prepare("SELECT value_json FROM store_docs WHERE store = 'shadow' AND key = 'scored.fingerprint'").get()
-  const now = shadowFingerprint(scoredFile(dataDir))
-  return Boolean(recorded && now && JSON.parse(recorded.value_json) === now)
-}
-
 /** `{ ...docs, jobs }` with slim rows, or null when the database cannot serve the list now. */
 export function readSlimScored(dataDir) {
   let db
   try {
-    if (storageBackend(dataDir, 'scored_jobs') === 'json') return null
-    db = openStoreDb(dataDir)
+    holdsStore(dataDir, 'scored_jobs')
+    if (storeUnwritten(dataDir, 'scored_jobs')) return null
+    db = openDb(dataDir, 'scored_jobs')
   } catch {
-    return null
+    return null // the caller reads the whole document instead, and meets the same trouble there with its own message
   }
   const fresh = []
   const result = tx(db, 'read', () => {
-    if (!scoredDatabaseIsCurrent(dataDir, db)) return null
     const facts = new Map(db.prepare('SELECT job_id, facts_json FROM job_facts').all().map((r) => [r.job_id, r.facts_json]))
     const hashes = new Map(db.prepare('SELECT job_id, text_hash FROM job_text').all().map((r) => [r.job_id, r.text_hash]))
     const stale = [...hashes].filter(([id, hash]) => phrases.get(id)?.hash !== hash).map(([id]) => id)
@@ -123,7 +97,7 @@ export function readSlimScored(dataDir) {
 
 /** The ad texts of the named jobs (every job when `ids` is null), from the database. A job with no text row is not in the map. */
 export function readScoredTexts(dataDir, ids = null) {
-  const db = openStoreDb(dataDir)
+  const db = openDb(dataDir, 'scored_jobs')
   return tx(db, 'read', () => {
     const out = new Map()
     if (ids === null) {
@@ -145,7 +119,7 @@ export function readScoredTexts(dataDir, ids = null) {
  * candidate is judged by the same JavaScript test. A term with a non-ASCII letter cannot be narrowed that way: every text is judged. No text is kept.
  */
 export function readScoredTextMatches(dataDir, terms) {
-  const db = openStoreDb(dataDir)
+  const db = openDb(dataDir, 'scored_jobs')
   return tx(db, 'read', () => {
     const out = new Map(terms.map((term) => [term, new Set()]))
     const narrowed = terms.every((term) => /^[\x21-\x7e]+$/.test(term))

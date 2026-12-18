@@ -15,12 +15,12 @@ import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { isActive } from '../src/modules/applications/foldApplication.js'
 
 const DATA_ROOT = '/srv/holojob'
-const read = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`) // the scored list from the database when that store is master
+const readDoc = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`) // the scored list from the database when that store is master
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', DATA_ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null
 if (!(answer?.ok === true && Array.isArray(answer.rows))) { console.error('all_ads.py gave no rows'); process.exit(1) }
-const scored = read('data/jobs/scored_jobs.json')
+const scored = readDoc('data/jobs/scored_jobs.json')
 const store = loadStore(DATA_ROOT)
 const state = loadState(DATA_ROOT).doc
 const query = (mode) => queryJobList({
@@ -29,7 +29,7 @@ const query = (mode) => queryJobList({
   jobStateDoc: state,
   applications: { status: 'ready', store, settings: loadApplicationSettings(DATA_ROOT) },
   reference: Date.now(), mode, filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 1000000, withIds: false, withCounts: false,
-  activeWindowDays: read('data/ai/settings.json').activeWindowDays ?? 14,
+  activeWindowDays: readDoc('data/ai/settings.json').activeWindowDays ?? 14,
 }).rows
 const inScored = new Set(scored.jobs.map((job) => String(job.jobId)))
 const inAll = new Set(query('all').map((row) => row.jobId))

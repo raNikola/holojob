@@ -7,7 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearListIndex, handleJobsListRequest } from '../../scripts/job-list.js'
 import { seedJobState } from './db/seedState.js'
-import { writeApplications, applicationsBytes } from './db/cutOver.js'
+import { cutOver, writeApplications, applicationsBytes } from './db/cutOver.js'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -40,6 +40,7 @@ beforeEach(() => {
   clearListIndex()
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'recommended-route-'))
   write('data/jobs/scored_jobs.json', { meta: { generatedAt: iso(0) }, jobs: ROWS })
+  cutOver(root, 'scored_jobs')
 })
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 

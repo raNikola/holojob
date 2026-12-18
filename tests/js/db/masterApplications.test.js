@@ -8,6 +8,7 @@ import * as store from '../../../scripts/application-store.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
 import { applicationNamesJob, applicationsSha, readApplicationSettingsDocument, readApplicationsDocument } from '../../../scripts/master-store.js'
 import { runPython, tempDir } from './helpers.js'
+import { cutOver } from './cutOver.js'
 
 afterEach(() => closeStoreDbs())
 
@@ -21,6 +22,7 @@ function makeRoot() {
   const root = tempDir()
   fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
   fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: {}, jobs: [JOB, OTHER] }))
+  cutOver(root, 'scored_jobs')
   fs.mkdirSync(path.join(root, 'data/profile/cvs'), { recursive: true })
   fs.writeFileSync(path.join(root, `data/profile/cvs/${CV}.pdf`), Buffer.from('%PDF-1.4\ncv'))
   return root

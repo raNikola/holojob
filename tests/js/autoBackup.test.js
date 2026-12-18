@@ -151,7 +151,7 @@ describe('a restore from a backup zip', () => {
   })
 
   it('restoring scored_jobs.json makes no backup and uses up none of the pre-re-score versions', async () => {
-    put('jobs/scored_jobs.json', '{"jobs":["old"]}')
+    put('jobs/scored_jobs.json', '{"jobs":["old"]}') // an install with no database yet: the file is written
     await importBackupZip(tmp, zipOf('data/jobs/scored_jobs.json', '{"jobs":["new"]}'))
     expect(fs.readFileSync(path.join(root, 'jobs/scored_jobs.json'), 'utf8')).toBe('{"jobs":["new"]}')
     expect(fs.existsSync(path.join(root, 'backups'))).toBe(false)

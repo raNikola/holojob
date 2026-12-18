@@ -11,6 +11,7 @@ import lifecycle_report as lr
 import staging
 from dedupe_jobs import posting_key
 from test_import import canon, snapshot
+from seed_store import cut_over
 
 BASE = datetime(2026, 11, 1, 10, tzinfo=timezone.utc)
 
@@ -293,6 +294,7 @@ def test_the_backend_data_join_finds_each_kind(tmp_path):
     (data / "ai" / "findings" / "job" / f"{lr.job_key('j4')}.json").write_text("{}")
     (data / "jobs").mkdir()
     (data / "jobs" / "scored_jobs.json").write_text(json.dumps({"jobs": [{"jobId": "j5", "tailoredAssets": {"x": 1}}, {"jobId": "j6"}]}))
+    cut_over(data, "scored_jobs")
     assert lr.backend_user_data(tmp_path, {"j4", "j9"}, {"j1"}) == {
         "applications": {"j1"}, "tailoredDocuments": {"j2"}, "outreachContacts": {"j3"}, "aiFindings": {"j4"}, "tailoredLinkInScored": {"j5"},
     }
@@ -326,6 +328,7 @@ def on_disk(root, clock, jobs):
     (jobs_dir / "job_history.json").write_text(json.dumps(start))
     (jobs_dir / "discovered_jobs.json").write_text(json.dumps({"meta": {}, "jobs": [{"jobId": j["jobId"]} for j in jobs]}))
     (jobs_dir / "scored_jobs.json").write_text(json.dumps({"meta": {}, "jobs": [{"jobId": j["jobId"]} for j in jobs]}))
+    cut_over(root / "data", "scored_jobs")
     clock.run({"greenhouse": full(jobs[:1])})
 
 

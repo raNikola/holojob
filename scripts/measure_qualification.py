@@ -30,6 +30,8 @@ import measure_fit_b as mfb  # noqa: E402  (sets sys.path and the real config / 
 import enrich_jobs  # noqa: E402
 import job_history  # noqa: E402
 import qualification as q  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 OUT = mfb.REAL_DATA / "analytics" / "experiments" / "qualification"
 FREEZE = ROOT / "python" / "calibration" / "bench_fit" / "freeze.json"
@@ -66,7 +68,7 @@ def labels() -> dict[str, str]:
 def ids_of(name: str) -> list[str]:
     if name == "labels":
         return sorted(labels())
-    rows = json.loads(mfb.SCORED.read_text(encoding="utf-8"))["jobs"]
+    rows = read_store(mfb.SCORED)["jobs"]
     import ai_gate
     line = ai_gate.min_fit_score()
     ranked = sorted((r for r in rows if isinstance(r.get("jobopsScore"), int) and r["jobopsScore"] >= line and not r.get("isClosed") and not r.get("blockedBy")),

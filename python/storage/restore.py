@@ -31,7 +31,8 @@ def database_is_master(data_dir: Path) -> bool:
         config = storage_config.read_config(Path(data_dir))
     except storage_config.StorageConfigError:
         return True  # an unreadable flag file: assume the worst and snapshot
-    return any(value == "sqlite" for value in config.values())
+    # a retired store with no file is held by the database even with no flag written (a fresh instance)
+    return any(value == "sqlite" for value in config.values()) or any(storage_config.holds(Path(data_dir), store) for store in storage_config.RETIRED)
 
 
 def snapshot_before_recalculate(data_dir: Path) -> dict | None:

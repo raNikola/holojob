@@ -12,6 +12,8 @@ import { ViewUnrecoverable } from '../../scripts/view-guard.js'
 import { queryJobList } from '../../src/modules/jobs/jobListQuery.js'
 import { importJobsFromFile } from '../../src/modules/jobs/jobStorage.js'
 import { seedJobState } from './db/seedState.js'
+import { cutOver } from './db/cutOver.js'
+import { closeStoreDbs } from '../../scripts/db/storage.js'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -37,7 +39,7 @@ function write(rel, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value))
 }
-const writeScored = (rows = SCORED) => write('data/jobs/scored_jobs.json', { meta: { generatedAt: iso(0) }, jobs: rows })
+const writeScored = (rows = SCORED) => { write('data/jobs/scored_jobs.json', { meta: { generatedAt: iso(0) }, jobs: rows }); cutOver(root, 'scored_jobs') }
 
 beforeEach(() => {
   clearListIndex()
@@ -164,7 +166,8 @@ describe('a page', () => {
   })
 
   it('an empty data dir is an empty list, not an error', async () => {
-    fs.rmSync(path.join(root, 'data/jobs/scored_jobs.json'))
+    closeStoreDbs()
+    for (const rel of ['data/db', 'data/config', 'data/jobs/scored_jobs.json']) fs.rmSync(path.join(root, rel), { recursive: true, force: true })
     const { status, json } = await call(q({ mode: 'all' }), { spawned: fakeSpawn([]) })
     expect(status).toBe(200)
     expect(json.total).toBe(0)
@@ -285,10 +288,9 @@ describe('failures say so', () => {
   })
 
   it('an unreadable scored file is a 500, not an empty list', async () => {
-    write('data/jobs/scored_jobs.json', '{ not json')
-    const { status, json } = await call(q({ mode: 'all' }))
-    expect(status).toBe(500)
-    expect(json.error).toMatch(/scored_jobs\.json/)
+    closeStoreDbs()
+    fs.rmSync(path.join(root, 'data/db'), { recursive: true, force: true }) // the flag says the database holds the list, and it is gone
+    expect((await call(q({ mode: 'all' }))).status).toBe(500)
   })
 })
 

@@ -170,7 +170,7 @@ def main() -> int:
     args = ap.parse_args()
     eval_dir = Path(args.eval_dir)
 
-    rows = {r["jobId"]: r for r in json.loads((DATA / "jobs" / "scored_jobs.json").read_text(encoding="utf-8"))["jobs"]}
+    rows = {r["jobId"]: r for r in read_store(DATA / "jobs" / "scored_jobs.json")["jobs"]}
     ran, v1, v2 = load_ran(), load_v1(eval_dir), load_v2(eval_dir)
     applied, voided, early_all = load_applied(args.f5_date)
     dev44 = [i for i in json.loads((eval_dir / "dev44-ids.json").read_text(encoding="utf-8")) if i in ran]

@@ -81,7 +81,7 @@ def load_inputs():
 
 
 def scored_rows() -> dict[str, dict]:
-    return {r["jobId"]: r for r in json.loads(SCORED.read_text(encoding="utf-8"))["jobs"]}
+    return {r["jobId"]: r for r in read_store(SCORED)["jobs"]}
 
 
 def load_ads(ids: list[str]) -> dict[str, dict]:

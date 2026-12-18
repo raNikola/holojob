@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cutOver } from './db/cutOver.js'
 import { cancelRescrape, reconcileRuns, readEventsFile, rescrapeStatus, startRescrape, whenIdle, withRunLock } from '../../scripts/run-rescrape.js'
 
 const REPO = path.resolve(import.meta.dirname, '../..')
@@ -478,7 +479,8 @@ describe('backup restore and the lock file', () => {
     fs.mkdirSync(path.join(jobs, 'staging/run1'), { recursive: true })
     fs.writeFileSync(path.join(jobs, 'staging/run1/jobspy.jsonl'), '{"t":"header"}\n')
     fs.writeFileSync(path.join(jobs, 'staging/run1.ledger-before.json'), '{}')
-    fs.writeFileSync(path.join(jobs, 'scored_jobs.json'), '{}')
+    fs.writeFileSync(path.join(jobs, 'scored_jobs.json'), '{"jobs":[{"jobId":"a"}]}')
+    cutOver(path.dirname(path.dirname(jobs)), 'scored_jobs')
 
     const chunks = []
     for await (const chunk of createBackupStream(root)) chunks.push(chunk)

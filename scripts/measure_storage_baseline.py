@@ -32,6 +32,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 CODE = HERE.parent
@@ -255,7 +257,7 @@ def case_sqlite(root: Path, scale: int) -> dict:
     """INDICATIVE ONLY: Python's built-in sqlite3 on `:memory:` loaded from the same rows. Not a migration test: no persistence, no durability, no disk I/O,
     one connection, no concurrent writer. The row has a few real columns (the ones the list filters and sorts by) and the full row as one JSON text."""
     clock, out = Clock(), {}
-    doc = json.loads((root / "data/jobs/scored_jobs.json").read_bytes())
+    doc = read_store(root / "data/jobs/scored_jobs.json")
     rows = scale_list(doc["jobs"], scale)
     del doc
     out["rows"] = len(rows)

@@ -10,6 +10,7 @@ import jobops_fit
 import protected_audit
 import run_budget
 import run_rescrape
+from seed_store import cut_over
 
 DONE = {"jobopsScore": 82, "roleClass": "target", "llmFacts": {"_fingerprint": "f"}, "description": "Own the roadmap.", "qualification": "matched"}
 
@@ -38,6 +39,7 @@ def test_the_reason_is_the_one_that_kept_it_out():
 def test_the_check_names_every_protected_ad_left_out_and_says_when_it_could_not_look(tmp_path):
     (tmp_path / "data" / "jobs").mkdir(parents=True)
     (tmp_path / "data" / "jobs" / "scored_jobs.json").write_text(json.dumps({"jobs": [{**DONE, "jobId": "done"}, {**DONE, "jobId": "a", "llmFacts": None}]}))
+    cut_over(tmp_path / "data", "scored_jobs")
     ads = [{"id": "done"}, {"id": "a", "title": "PM", "company": "Acme"}, {"id": "gone", "closed": True}]
     runner = lambda cmd: SimpleNamespace(returncode=0, stdout=json.dumps(ads))
     block = protected_audit.check({"paid": {"refused": {"reading": ["a"]}}}, tmp_path, runner=runner)

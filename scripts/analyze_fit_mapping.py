@@ -59,7 +59,7 @@ def experiment_dir(path: Path) -> Path:
 
 
 def load_json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_store(path)
 
 
 def scored_rows() -> list[dict]:

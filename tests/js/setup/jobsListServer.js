@@ -8,6 +8,7 @@ import path from 'node:path'
 import { handleApplicationsRequest } from '../../../scripts/application-store.js'
 import { clearListIndex, handleJobsListRequest } from '../../../scripts/job-list.js'
 import { handleJobStateRequest } from '../../../scripts/job-state-store.js'
+import { cutOver } from '../db/cutOver.js'
 
 export const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -35,6 +36,7 @@ export async function startListServer({ scored = SCORED, routeRows = ROUTE_ROWS,
   const writeScored = (rows) => {
     fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
     fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: { generatedAt: iso(0) }, jobs: rows }))
+    cutOver(root, 'scored_jobs')
   }
   writeScored(scored)
   const spawnCalls = []
@@ -79,7 +81,7 @@ export function treeOf(dir) {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name)
       if (entry.isDirectory()) walk(full)
-      else out[path.relative(dir, full)] = `${fs.statSync(full).size}:${fs.statSync(full).mtimeMs}`
+      else if (!/holojob\.db-(wal|shm)$/.test(entry.name)) out[path.relative(dir, full)] = `${fs.statSync(full).size}:${fs.statSync(full).mtimeMs}`
     }
   }
   walk(dir)

@@ -6,6 +6,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { connect } from '../../scripts/db/connect.js'
 import { tempDir } from './db/helpers.js'
+import { cutOver } from './db/cutOver.js'
 
 describe('list-active-groups with the database as master', () => {
   it('writes JSON and nothing else on stdout, in each mode', () => {
@@ -19,6 +20,7 @@ describe('list-active-groups with the database as master', () => {
     const job = { jobId: 'a', title: 'T', company: 'C', location: 'L', jobUrl: 'https://x.example/a', provider: 'jobspy' }
     fs.writeFileSync(path.join(data, 'jobs', 'job_history.json'), JSON.stringify({ version: 1, generation: 1, lastImport: { runId: 'r1', meta: { providers: ['jobspy'] } }, jobs: { a: { job, provider: 'jobspy', firstSeen: seen, lastSeen: seen, seenUnder: 'k', lastRunId: 'r1' } } }))
     fs.writeFileSync(path.join(data, 'jobs', 'scored_jobs.json'), JSON.stringify({ meta: {}, jobs: [job] }))
+    cutOver(path.dirname(data), 'scored_jobs')
     const run = (...mode) => JSON.parse(execFileSync(process.execPath, ['scripts/list-active-groups.js', '--root', root, ...mode], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }))
 
     expect(run('--detail').map((row) => row.id)).toEqual(['a'])

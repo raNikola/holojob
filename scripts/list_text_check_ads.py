@@ -24,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 
 import run_budget  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 TIER_NAMES = {0: "strong", 1: "possible", 2: "not scored", 3: "weak", 4: "blocked"}
 TIER_ORDER = ("strong", "possible", "weak", "blocked", "not read", "not scored", "not in the scored list")
@@ -62,7 +64,7 @@ def main(argv=None) -> int:
     jobs_dir = args.data / "jobs"
     try:
         ledger = _ledger_document(jobs_dir / "job_history.json")
-        scored = json.loads((jobs_dir / "scored_jobs.json").read_text(encoding="utf-8")).get("jobs") or []
+        scored = read_store(jobs_dir / "scored_jobs.json").get("jobs") or []
     except (OSError, ValueError) as exc:
         print(f"cannot read the ledger or the scored list: {type(exc).__name__}", file=sys.stderr)
         return 1

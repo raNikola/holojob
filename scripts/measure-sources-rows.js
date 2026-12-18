@@ -7,8 +7,8 @@
  *
  *   scripts/node-sandbox node scripts/measure-sources-rows.js > rows.json
  */
+import { readJobsFile } from './master-store.js'
 import { spawnSync } from 'node:child_process'
-import fs from 'node:fs'
 import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
 import { readMutedKeys } from './company-mutes.js'
@@ -18,15 +18,15 @@ import { matchBandOf } from '../src/modules/jobs/qualification.js'
 import { appliedJobIds } from '../src/modules/applications/appliedFilter.js'
 
 const ROOT = '/srv/holojob'
-const read = (rel) => JSON.parse(fs.readFileSync(`${ROOT}/${rel}`, 'utf-8'))
+const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', ROOT], { encoding: 'utf-8', maxBuffer: 1024 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null
 if (!(answer?.ok === true && Array.isArray(answer.rows))) { console.error('all_ads.py gave no rows'); process.exit(1) }
-const scored = read('data/jobs/scored_jobs.json')
+const scored = readDoc('data/jobs/scored_jobs.json')
 const stateDoc = loadState(ROOT).doc
 const store = loadStore(ROOT)
 const stored = importJobsFromFile({ meta: scored.meta, jobs: scored.jobs }, null).jobs
-const settings = read('data/ai/settings.json')
+const settings = readDoc('data/ai/settings.json')
 const result = queryJobList({
   stored, server: answer.rows, jobStateDoc: stateDoc, mutedKeys: readMutedKeys(ROOT), applications: { status: 'ready', store, settings: loadApplicationSettings(ROOT) },
   reference: Date.now(), mode: 'active', filters: {}, classes: [], recent: false, sort: null, offset: 0, limit: 100000, withIds: true, withCounts: false, activeWindowDays: settings.activeWindowDays ?? 14,

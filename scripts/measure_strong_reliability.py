@@ -28,6 +28,8 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path("/srv/holojob/data")
@@ -78,7 +80,7 @@ def main() -> int:
     ap.add_argument("--states-json")
     args = ap.parse_args()
 
-    scored = {str(r.get("jobId")): r for r in json.loads((DATA / "jobs" / "scored_jobs.json").read_text(encoding="utf-8")).get("jobs") or [] if isinstance(r, dict)}
+    scored = {str(r.get("jobId")): r for r in read_store(DATA / "jobs" / "scored_jobs.json").get("jobs") or [] if isinstance(r, dict)}
     active = node_json("scripts/list-active-groups.js", args.active_json)
     owner = owner_sets(node_json("scripts/list-owner-states.js", args.states_json))
     strong_ids = [i for i, g in active if g == "strong"]

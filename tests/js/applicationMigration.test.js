@@ -41,7 +41,7 @@ const storeBytes = () => applicationsBytes(root)
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const tree = (dir) => (fs.existsSync(dir)
-  ? fs.readdirSync(dir, { recursive: true }).sort().map((f) => `${f}:${fs.statSync(path.join(dir, f)).mtimeMs}`)
+  ? fs.readdirSync(dir, { recursive: true }).filter((f) => !/holojob\.db-(wal|shm)$/.test(f) && f !== 'db').sort().map((f) => `${f}:${fs.statSync(path.join(dir, f)).mtimeMs}`)
   : null)
 const preview = (jobs) => store.previewMigration(root, { jobs }, { now })
 const migrate = async (jobs, extra = {}) => store.migrateApplications(root, {
@@ -73,6 +73,7 @@ beforeEach(() => {
   clock = new Date(NOW)
   fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
   fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: {}, jobs: [scoredJob(ID.full), scoredJob(ID.tracked)] }))
+  cutOver(root, 'scored_jobs')
   fs.writeFileSync(path.join(root, 'data/jobs/job_history.json'), JSON.stringify({
     jobs: { [ID.ledger]: { job: { ...scoredJob(ID.ledger), title: 'Ledger-only PM', description: 'From the ledger.' } } },
   }))
@@ -154,6 +155,7 @@ describe('plan and dry run', () => {
       expect(app.legacy.notes).toBe('first')
       closeStoreDbs()
       for (const dir of ['data/db', 'data/applications']) fs.rmSync(path.join(root, dir), { recursive: true, force: true })
+      cutOver(root, 'scored_jobs')
     }
   })
 

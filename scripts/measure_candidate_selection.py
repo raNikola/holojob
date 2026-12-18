@@ -43,6 +43,8 @@ import pasted_descriptions  # noqa: E402
 import row_state  # noqa: E402
 import run_budget  # noqa: E402
 from match_engine import fit3  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 JOBS = DATA / "jobs" / "discovered_jobs.json"
 SCORED = DATA / "jobs" / "scored_jobs.json"
@@ -77,7 +79,7 @@ RULES = [
 
 
 def load(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_store(path)
 
 
 def store_entries(path: Path) -> dict:

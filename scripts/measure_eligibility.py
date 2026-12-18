@@ -54,6 +54,8 @@ EXAMPLES = 3
 # ---------------------------------------------------------------- language and contract wording (free heuristics, shared with the app)
 # One definition in python/job_scoring/ad_text_facts.py, which the scorer stamps on every row; the report's contract names keep their older wording.
 from ad_text_facts import LANG_LABEL, contract_wording, detect_language, plain_text  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 CONTRACT_LABEL = {"b2b": "B2B / contractor / freelance only", "employment": "Employment only", "both": "Both", "nothing": "Nothing stated", "notext": "No usable text (under 30 words)"}
 
@@ -294,7 +296,7 @@ def main(argv=None) -> int:
     ap.add_argument("--markdown", action="store_true", help="tables as Markdown (for docs/redesign/FREE_MEASUREMENTS.md; no ids)")
     args = ap.parse_args(argv)
     lists = load_lists(args.lists_json)
-    scored = json.loads((DATA / "jobs" / "scored_jobs.json").read_text(encoding="utf-8"))
+    scored = read_store(DATA / "jobs" / "scored_jobs.json")
     jobs = {str(j.get("jobId")): j for j in scored["jobs"]}
     intelligence = json.loads((DATA / "intelligence" / "candidate-intelligence.json").read_text(encoding="utf-8"))
     prefs = intelligence.get("jobFitPreferences") or {}

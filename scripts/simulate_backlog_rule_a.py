@@ -36,6 +36,8 @@ import enrich_jobs  # noqa: E402
 import job_history  # noqa: E402
 import pasted_descriptions  # noqa: E402
 from match_engine import fit3  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 JOBS = DATA / "jobs" / "discovered_jobs.json"
 SCORED = DATA / "jobs" / "scored_jobs.json"
@@ -111,7 +113,7 @@ def main() -> int:
           f"(Strong {by_tier['strong']}, Possible {by_tier['possible']}); rows built {len(rows)}")
     print(f"limits today: ${limit_usd} and {limit_ads} ads per scan; engine fill allowed: {settings.get('allowEngineFill')}; retries for an unusable class: {ai_gate.classify_retries(settings)}")
 
-    scored = {str(r["jobId"]): r for r in json.loads(SCORED.read_text(encoding="utf-8"))["jobs"]}
+    scored = {str(r["jobId"]): r for r in read_store(SCORED)["jobs"]}
     prefs = (json.loads(INTELLIGENCE.read_text(encoding="utf-8")).get("jobFitPreferences")) or {}
     ledger = job_history.load(job_history.ledger_path(JOBS), read_only=True).get("jobs") or {}
     overlay = pasted_descriptions.load(pasted_descriptions.path_for(JOBS))

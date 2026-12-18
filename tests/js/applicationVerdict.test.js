@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as store from '../../scripts/application-store.js'
 import { GATE_VERSION, verdictPath } from '../../scripts/document-verdicts.js'
 import { writeVerdict } from './helpers/documentVerdict.js'
-import { applicationsDoc } from './db/cutOver.js'
+import { cutOver, applicationsDoc } from './db/cutOver.js'
 
 const JOB = {
   jobId: 'a1b2c3d4e5f60718', provider: 'greenhouse', source: 'greenhouse', title: 'Senior Product Manager', company: 'Acme',
@@ -29,6 +29,7 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'verdict-'))
   fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
   fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: {}, jobs: [JOB, OTHER] }))
+  cutOver(root, 'scored_jobs')
   fs.mkdirSync(path.join(root, 'data/profile/cvs'), { recursive: true })
   fs.writeFileSync(path.join(root, `data/profile/cvs/${CV}.pdf`), '%PDF-library')
   put('Acme_Resume.pdf', PDF)

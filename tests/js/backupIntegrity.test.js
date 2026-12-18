@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { checkBackupRestore, createBackupStream, importBackupZip, verifyBackupZip } from '../../scripts/backup-handler.js'
+import { cutOver } from './db/cutOver.js'
 
 const require = createRequire(import.meta.url)
 const AdmZip = require('adm-zip')
@@ -41,6 +42,7 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-integrity-'))
   write('data/profile/candidate-profile.json', '{"name":"Fictional"}')
   write('data/jobs/scored_jobs.json', '{"jobs":[{"jobId":"a"}]}')
+  cutOver(root, 'scored_jobs')
   write('data/analytics/runs/20261101T000000Z-r1.json', '{"status":"ok"}')
   write('data/analytics/runs/.commit-in-progress.json', '{"runId":"x"}')
   write('data/cache/llm_fit.json', '{"fit":1}')
@@ -124,7 +126,7 @@ describe('verify and tamper detection', () => {
     const target = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-target-'))
     try {
       expect(await importBackupZip(target, old)).toMatchObject({ ok: true, verified: true })
-      expect(fs.readFileSync(path.join(target, 'data/jobs/scored_jobs.json'), 'utf-8')).toContain('"jobId":"a"')
+      expect(JSON.parse(fs.readFileSync(path.join(target, 'data/jobs/scored_jobs.json'), 'utf-8')).jobs).toEqual([{ jobId: 'a' }])
     } finally {
       fs.rmSync(target, { recursive: true, force: true })
     }

@@ -24,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = Path("/srv/holojob/data")
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 import ceilings  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 MARKER = re.compile(r"\b(required?|requirements?|must|mandatory|essential|need(?:ed|s)?|you will have|you have|you bring|you are|minimum|at least|proven|demonstrated|"
                     r"necessary|qualifications|what we(?:'re| are) looking for|who you are)\b", re.I)
@@ -76,7 +78,7 @@ def main() -> int:
     args = ap.parse_args()
     folder = DATA / "analytics" / "experiments" / args.tag
     results = json.loads((folder / "results.json").read_text(encoding="utf-8"))
-    scored = {str(r["jobId"]): r for r in json.loads((DATA / "jobs" / "scored_jobs.json").read_text(encoding="utf-8"))["jobs"]}
+    scored = {str(r["jobId"]): r for r in read_store(DATA / "jobs" / "scored_jobs.json")["jobs"]}
 
     capped = []
     for r in results:

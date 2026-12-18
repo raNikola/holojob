@@ -44,6 +44,8 @@ import backlog_rows  # noqa: E402
 import job_history  # noqa: E402
 import pasted_descriptions  # noqa: E402
 from atomic_write import make_private_dirs, write_private_text  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 JOBS = DATA / "jobs" / "discovered_jobs.json"
 SCORED = DATA / "jobs" / "scored_jobs.json"
@@ -68,7 +70,7 @@ def active_detail() -> list[dict]:
 
 
 def load_scored() -> dict[str, dict]:
-    return {str(r["jobId"]): r for r in json.loads(SCORED.read_text(encoding="utf-8"))["jobs"]}
+    return {str(r["jobId"]): r for r in read_store(SCORED)["jobs"]}
 
 
 def list_ids() -> set[str]:

@@ -47,12 +47,6 @@ def _recalculate(tmp_path, monkeypatch, data):
     assert run_scoring.main() == 0
 
 
-def _stable(doc):
-    doc = json.loads(json.dumps(doc))
-    for key in ("generatedAt", "sourceRunId"):  # a time and a fresh id per run
-        doc["meta"].pop(key, None)
-    return doc
-
 
 def _make_master(data, *flags):
     for flag in flags:
@@ -60,30 +54,16 @@ def _make_master(data, *flags):
             cutover.cutover(data, flag, allow_missing=True)
 
 
-def test_recalculate_gives_the_same_list_in_both_modes_and_writes_only_the_database_when_master(tmp_path, monkeypatch):
-    plain, mastered = tmp_path / "plain", tmp_path / "mastered"
-    results = {}
-    for root in (plain, mastered):
-        root.mkdir()
-        data = _data(root, monkeypatch)
-        manual_jobs.save([{"jobId": "hand1", "title": "Hand entered", "company": "Me", "location": "Remote", "description": "Own the roadmap. " * 20, "manualEntry": True}], data / "jobs" / "manual_jobs.json")
-        if root is mastered:
-            _make_master(data, "scored_jobs", "manual_jobs")
-        _recalculate(root, monkeypatch, data)
-        file = data / "jobs" / "scored_jobs.json"
-        results[root.name] = (file, data)
-    plain_file, _ = results["plain"]
-    master_file, master_data = results["mastered"]
-    assert not master_file.exists(), "a master Recalculate must not write the frozen file"
-    in_db = scored_store.read(master_file)
-    expected = _stable(json.loads(plain_file.read_text()))
-    got = _stable(in_db)
-    assert got["jobs"] == expected["jobs"]
-    assert {k: v for k, v in got["meta"].items() if got["meta"][k] != expected["meta"].get(k)} == {}, "the list in the database is the list the file way gives"
-    assert [j["jobId"] for j in in_db["jobs"]].count("hand1") == 1  # the hand-entered job came back from the database store of manual jobs
-    snapshots = sorted((sc.database_path(master_data).parent / "snapshots").glob("*recalculate*"))
-    assert snapshots, "a master Recalculate starts with a verified snapshot: it replaces the file backup before a re-score"
-    conn = connect(sc.database_path(master_data), read_only=True)
+def test_recalculate_writes_the_database_after_a_snapshot_and_never_the_file(tmp_path, monkeypatch):
+    data = _data(tmp_path, monkeypatch)
+    manual_jobs.save([{"jobId": "hand1", "title": "Hand entered", "company": "Me", "location": "Remote", "description": "Own the roadmap. " * 20, "manualEntry": True}], data / "jobs" / "manual_jobs.json")
+    _recalculate(tmp_path, monkeypatch, data)
+    _recalculate(tmp_path, monkeypatch, data)  # the second run finds a list to protect
+    file = data / "jobs" / "scored_jobs.json"
+    assert not file.exists(), "a Recalculate writes the database only"
+    assert [j["jobId"] for j in scored_store.read(file)["jobs"]].count("hand1") == 1  # the hand-entered job came back from the database store of manual jobs
+    assert sorted((sc.database_path(data).parent / "snapshots").glob("*recalculate*")), "the verified snapshot replaces the file backup before a re-score"
+    conn = connect(sc.database_path(data), read_only=True)
     assert master.revision(conn, "scored_jobs") >= 1
     conn.close()
 
