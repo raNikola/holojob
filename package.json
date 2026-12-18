@@ -44,7 +44,7 @@
     "validate:companies": "node scripts/validate-companies.js"
   },
   "dependencies": {
-    "adm-zip": "^0.5.17",
+    "adm-zip": "^0.6.1",
     "archiver": "^8.0.0",
     "lucide-react": "^1.17.0",
     "pdfjs-dist": "^6.0.227",
