@@ -3863,3 +3863,8 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 **Fix.** The line goes to stderr; `tests/js/listActiveGroups.test.js` runs the script on a database-master root and parses its stdout. A failed list now records a fixed code (`script_error`, `bad_output`, `timeout`, `not_started`), and a step that could not send records its cause (`NOT_SENT_WORDS` in `run_rescrape.py`).
 
 **Not a fault.** No run was scheduled on 2026-12-17 (the schedule runs Sunday, Wednesday, Friday). A LinkedIn search shows the default window (78 h since 2026-12-18, then 72 h) when no complete read is recorded for it: a capped search records none.
+
+## Cutover leftovers (owner brief 2026-12-18; branch `feature/cutover-leftovers`)
+
+- `scripts/list-cutover-leftovers.py --data-dir DIR` lists the migration's leftovers by category with sizes; `--delete <category> --confirm` removes that category only. `store_cutover.py rollback-check` now removes its own output after a successful verify.
+- `*.pre-cutover` is made by `rollback` (the frozen file moved aside), not by a cutover. Details and decisions: `docs/plans/cutover-leftovers.md`.
