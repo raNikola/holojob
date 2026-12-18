@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 from pathlib import Path
 
 from job_scoring import pipeline_lock
@@ -105,9 +106,17 @@ def cutover(data_dir: Path, name: str, *, allow_missing: bool = False) -> dict:
         lock.release()
 
 
+def _remove_check_output(path: Path) -> str:
+    if not path.name.endswith(porting.ROLLBACK_SUFFIX):  # never anything but this check's own output
+        raise CutoverRefused(f"{path.name} is not a rollback-check file; nothing further was removed")
+    shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
+    return path.name
+
+
 def rollback_check(data_dir: Path, name: str) -> dict:
     """Step 5, first half: write the store's JSON from the database as `.rollback-check` files (never over the originals, and not over the stage 1
-    `.from-db` files, which are the owner's) and verify them against the database. Flips nothing and moves nothing."""
+    `.from-db` files, which are the owner's) and verify them against the database. Flips nothing and moves nothing. The files are removed again after a successful verify (`removed` in the
+    report); after a failed one they stay, to be looked at."""
     data_dir = Path(data_dir)
     if name not in STORES:
         raise CutoverRefused(f"unknown store: {name}")
@@ -121,7 +130,10 @@ def rollback_check(data_dir: Path, name: str) -> dict:
         conn = connect(storage_config.database_path(data_dir), read_only=True)
         try:
             with porting.export_suffix(porting.ROLLBACK_SUFFIX):
-                return porting.export_all(conn, data_dir, [store.name])
+                report = porting.export_all(conn, data_dir, [store.name])
+            if (report.get("verified") or {}).get("ok"):  # the check is the answer; its files are only removed when they proved right
+                report["removed"] = [_remove_check_output(Path(item["path"])) for item in report.get("written", [])]
+            return report
         finally:
             conn.close()
     finally:

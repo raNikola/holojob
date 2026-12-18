@@ -3877,3 +3877,7 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 - Same pattern as the profile: server single master, flag, verified browser import from Settings, disposable read cache. Tag `ai-memory-server-ready`; the cleanup commits and tag live on `feature/browser-cleanup`.
 - Decided by Code (details and reasons in `docs/plans/ai-memory-server.md`): the import is a union, not a keep-one choice; a 409 on a normal write is re-read and re-applied (up to 3 times); a failed write is a notice and is dropped; Reset profile and the zip backup treat AI Memory as before.
 - Decided by Code: sign-out removes a browser copy only when the server is the master and that browser's import is verified (profile and intelligence too).
+## Cutover leftovers (owner brief 2026-12-18; branch `feature/cutover-leftovers`)
+
+- `scripts/list-cutover-leftovers.py --data-dir DIR` lists the migration's leftovers by category with sizes; `--delete <category> --confirm` removes that category only. `store_cutover.py rollback-check` now removes its own output after a successful verify.
+- `*.pre-cutover` is made by `rollback` (the frozen file moved aside), not by a cutover. Details and decisions: `docs/plans/cutover-leftovers.md`.
