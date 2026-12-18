@@ -484,10 +484,10 @@ export function searchStatesText(states) {
   return `${head}: ${parts.join(', ') || 'none ran'}.${tail}`
 }
 
-/** "12 h since the last complete run, with overlap" or "72 h (no earlier complete run)". */
+/** "12 h since the last complete run, with overlap", or "72 h (this search was never read in full)": a capped search records no complete read, so it keeps the default window. */
 export function searchWindowText(row) {
   if (!Number.isFinite(row.windowHours)) return NOT_RECORDED
-  return row.windowBasis === 'since_last' ? `${row.windowHours} h since the last complete run, with overlap` : `${row.windowHours} h (no earlier complete run)`
+  return row.windowBasis === 'since_last' ? `${row.windowHours} h since the last complete run, with overlap` : `${row.windowHours} h (this search was never read in full)`
 }
 
 /** Why a search ran: a base search is a planned one (never picked); a narrower one carries the reason the extra-search ranking chose it. */
