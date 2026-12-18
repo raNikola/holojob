@@ -26,6 +26,8 @@ sys.path.insert(0, str(ROOT / "python" / "job_discovery"))
 
 import board_harvest as bh  # noqa: E402
 import discovery_config  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 
 def _curated(root: Path) -> dict[str, set[str]]:
@@ -64,7 +66,10 @@ def gather(root: Path) -> dict:
     "origins": {platform: {slug: set(origin)}}}. Origins: ledger (an ad's URL fields), adText (a link inside the ad's text),
     applications (an application's URL), scrape (a direct URL a search kept)."""
     ledger = _ledger(root / "data" / "jobs" / "job_history.json")
-    store = _json(root / "data" / "applications" / "applications.json")
+    try:
+        store = read_store(root / "data" / "applications" / "applications.json")
+    except (OSError, ValueError):
+        store = {}
     origins: dict[str, dict[str, set[str]]] = {p: {} for p in bh.PLATFORMS}
     with_ats = {p: 0 for p in bh.PLATFORMS}
     with_text = {p: 0 for p in bh.PLATFORMS}

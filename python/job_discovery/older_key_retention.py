@@ -73,16 +73,15 @@ STORE_FILE = ("data", "applications", "applications.json")
 
 
 def _master_store_sha(root) -> str | None:
-    """sha256 of `db:<revision>` when the application tracker is master in the database (the Node exporter computes the same), else None."""
+    """sha256 of `db:<revision>` of the application tracker (the Node exporter computes the same)."""
     import sys  # noqa: PLC0415
     python_dir = str(Path(__file__).resolve().parents[1])
     if python_dir not in sys.path:
         sys.path.append(python_dir)
     from storage import master, storage_config  # noqa: PLC0415
     data_dir = Path(root) / "data"
-    if not storage_config.config_path(data_dir).exists() or not master.is_master(data_dir, "applications"):
-        return None
-    conn = storage_config.open_store_db(data_dir)
+    master.is_master(data_dir, "applications")  # refuses an applications.json that was never cut over
+    conn = storage_config.open_read_db(data_dir, "applications")
     try:
         return hashlib.sha256(f"db:{master.revision(conn, 'applications')}".encode()).hexdigest()
     finally:

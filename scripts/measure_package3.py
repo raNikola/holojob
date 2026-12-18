@@ -30,6 +30,8 @@ sys.path.insert(0, str(ROOT / "python" / "llm"))
 sys.path.insert(0, str(ROOT / "python" / "job_discovery"))
 import role_filter as rf  # noqa: E402
 import staging  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 FILTERED_SOURCES = ("jobspy", "workable", "infostud", "joberty")  # the providers that call role_filter
 
@@ -44,8 +46,10 @@ def _job_state(data) -> dict:
 
 
 def _read(rel: str) -> dict:
-    path = REAL_DATA / rel
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    try:
+        return read_store(REAL_DATA / rel)
+    except FileNotFoundError:
+        return {}
 
 
 def must_keep() -> tuple[dict[str, set], str]:

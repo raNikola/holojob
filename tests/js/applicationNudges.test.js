@@ -15,6 +15,7 @@ import { draftFrom } from '../../src/modules/applications/trackerController.js'
 import { todayLocal } from '../../src/modules/applications/localDay.js'
 import { cutOver } from './db/cutOver.js'
 import { readApplicationSettingsDocument } from '../../scripts/master-store.js'
+import { applicationsDoc, applicationsBytes } from './db/cutOver.js'
 
 // Derived next action (owner brief 2026-12-14; thresholds of plan section 5). Synthetic applications only.
 const settings = defaultSettings()
@@ -321,8 +322,7 @@ describe('dismissal persistence through the store (reload from disk)', () => {
   const now = () => at
   beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'dismiss-')) })
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
-  const file = () => path.join(root, 'data/applications/applications.json')
-  const reload = (id) => JSON.parse(fs.readFileSync(file(), 'utf8')).applications[id]
+  const reload = (id) => applicationsDoc(root).applications[id]
 
   it('is an append-only event the server validates, and is still there after a reload; a new message starts a new cycle', async () => {
     const created = await store.createApplication(root, {
@@ -332,9 +332,9 @@ describe('dismissal persistence through the store (reload from disk)', () => {
     const id = created.application.id
     const entry = nextAction(reload(id), '2026-12-14', settings)
     expect(entry).toMatchObject({ rule: 'N1', state: 'due' })
-    const before = fs.readFileSync(file(), 'utf8')
+    const before = applicationsBytes(root).toString()
     await expect(Promise.resolve().then(() => store.appendEvent(root, id, { type: 'nudge_dismissed', data: { rule: 'N1', anchor: 'nope:9' } }, { now }))).rejects.toThrow(/Unknown event/)
-    expect(fs.readFileSync(file(), 'utf8')).toBe(before)
+    expect(applicationsBytes(root).toString()).toBe(before)
     await store.appendEvent(root, id, dismissEvent(entry), { now })
     const reloaded = reload(id)
     expect(reloaded.events.map((e) => e.type)).toEqual(['applied', 'nudge_dismissed'])
@@ -414,8 +414,7 @@ describe('the ghost suggestion is a button, never automatic (owner decision 2026
   const now = () => at
   beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-')) })
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
-  const file = () => path.join(root, 'data/applications/applications.json')
-  const reload = (id) => JSON.parse(fs.readFileSync(file(), 'utf8')).applications[id]
+  const reload = (id) => applicationsDoc(root).applications[id]
 
   it('shows after the threshold, writes nothing by itself, and writes Ghosted only on the click; then Closed follows the days setting', async () => {
     const { application } = await store.createApplication(root, {
@@ -427,11 +426,11 @@ describe('the ghost suggestion is a button, never automatic (owner decision 2026
     expect(entry).toMatchObject({ rule: 'N1', ghostCheck: expect.any(String), ghostAnchor: `${id}:1` })
     // looking at it, over and over, writes nothing
     for (let i = 0; i < 3; i += 1) { nextAction(reload(id), '2026-12-14', settings); dueNow({ applications: { [id]: reload(id) } }, settings, '2026-12-14') }
-    const before = fs.readFileSync(file(), 'utf8')
+    const before = applicationsBytes(root).toString()
     expect(foldApplication(reload(id)).outcome).toBeNull()
     expect(ghostEvent()).toEqual({ type: 'outcome_set', data: { outcome: 'ghosted' } })
     expect(dismissGhostEvent(entry)).toEqual({ type: 'nudge_dismissed', data: { rule: 'N2', anchor: `${id}:1` } })
-    expect(fs.readFileSync(file(), 'utf8')).toBe(before)
+    expect(applicationsBytes(root).toString()).toBe(before)
     // the click
     await store.appendEvent(root, id, ghostEvent(), { now })
     const folded = foldApplication(reload(id))

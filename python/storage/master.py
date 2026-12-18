@@ -266,3 +266,31 @@ def answers_exist(path, flag: str) -> bool:
             return bool(conn.execute("SELECT EXISTS (SELECT 1 FROM paid_answers WHERE feature = ?)", (porting.BY_NAME[FLAG_STORE[flag]].feature,)).fetchone()[0])
     finally:
         conn.close()
+
+
+# --- any reader that is handed a path -----------------------------------------------------------------------------------------------------------------
+# For the owner's measurement and report scripts, which name a file: a canonical `<data>/<folder>/<name>` of a store that lives in the database is read
+# from the database, every other path is an ordinary file.
+
+_DB_FILES = {("applications", "applications.json"): "applications", ("applications", "settings.json"): "application_settings",
+             ("jobs", "job_history.json"): "job_history", ("jobs", "filtered_ads.json"): "filtered_ads", ("jobs", "scored_jobs.json"): "scored_jobs",
+             ("jobs", "manual_jobs.json"): "manual_jobs", ("cache", "fit3.json"): "paid_fit3", ("cache", "jobops-fit.json"): "paid_jobops",
+             ("cache", "qualification.json"): "paid_qualification"}
+
+
+def read_json(path) -> dict:
+    """The document a reader of `path` wants (see above). A file that does not exist raises FileNotFoundError, as reading it would; so does a jobs store
+    that holds nothing."""
+    p = Path(path)
+    flag = _DB_FILES.get((p.parent.name, p.name))
+    if flag not in storage_config.RETIRED:
+        return json.loads(p.read_text(encoding="utf-8"))
+    data_dir = p.parent.parent
+    if flag == "job_history":
+        return read_ledger_raw(p)
+    if flag in ("scored_jobs", "manual_jobs"):
+        return read_jobs_file(p, flag)
+    storage_config.holds(data_dir, flag)
+    if storage_config.unwritten(data_dir, flag):
+        raise FileNotFoundError(str(p))
+    return read(data_dir, flag)

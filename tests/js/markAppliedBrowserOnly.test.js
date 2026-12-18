@@ -11,6 +11,7 @@ import { buildBoard } from '../../src/modules/applications/boardModel.js'
 import { markApplied, newApplicationDefaults, panelMode } from '../../src/modules/applications/trackerController.js'
 import { buildListBody, fetchListPage, openAd } from '../../src/modules/jobs/jobListClient.js'
 import { JOBS_STORAGE_KEY, getDefaultJobsState, loadJobs, saveJobs } from '../../src/modules/jobs/jobStorage.js'
+import { applicationsBytes } from './db/cutOver.js'
 
 const SECRET = 'PRIVATE-NOTE-5503'
 const OFF = { jobId: 'off1', title: 'Gone Ad', company: 'Acme', location: 'Remote', jobUrl: 'https://x.example/off1', offList: true, status: 'saved', matchScore: 80, matchLabel: 'Good', priority: 'P1', applyRecommendation: 'Apply', isRemote: true, description: 'The ad text.', notes: SECRET }
@@ -33,7 +34,7 @@ afterEach(async () => {
 })
 
 const storedNow = () => loadJobs().jobs
-const applicationsFile = () => fs.readFileSync(path.join(server.root, 'data/applications/applications.json'), 'utf-8')
+const applicationsFile = () => applicationsBytes(server.root).toString()
 
 async function markAppliedOnLocalAd(jobId) {
   await refreshApplications()

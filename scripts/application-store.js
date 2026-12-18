@@ -203,15 +203,11 @@ export function emptyStore() {
 
 /** A missing store is empty. An unreadable one throws, so nothing is ever written over it. */
 export function loadStore(root) {
-  const file = storePaths(root).store
-  const inDb = isMaster(root, 'applications') // master: the database is the store and the frozen file is never read
-  if (inDb ? false : !fs.existsSync(file)) return emptyStore()
+  isMaster(root, 'applications') // refuses an applications.json that was never cut over
   let store
   try {
-    if (inDb) {
-      store = readApplicationsDocument(root)
-      if (store === null) return emptyStore()
-    } else store = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    store = readApplicationsDocument(root)
+    if (store === null) return emptyStore()
   } catch (e) {
     throw new StoreError(500, `applications.json is unreadable, refusing to touch it: ${e.message}`)
   }
@@ -240,8 +236,8 @@ function busyAs503(fn) {
 
 function saveStore(root, prev, next) {
   assertStoreAppendOnly(prev, next)
-  if (isMaster(root, 'applications')) return busyAs503(() => writeApplicationsDocument(root, prev, next))
-  writeFileAtomic(storePaths(root).store, `${JSON.stringify(next, null, 2)}\n`)
+  isMaster(root, 'applications')
+  return busyAs503(() => writeApplicationsDocument(root, prev, next))
 }
 
 // --- tracker settings ------------------------------------------------------------------------
@@ -1029,6 +1025,8 @@ export function applicationFilePath(root, appId, name) {
 // --- backup restore merge (3.1) --------------------------------------------------------------
 
 /** True for a backup zip entry that belongs to this store; such entries go to mergeFromBackup. */
+export const trackerIsEmpty = (root) => Object.keys(loadStore(root).applications).length === 0
+
 export function isStoreBackupEntry(name) {
   return name.startsWith(BACKUP_ENTRY_PREFIX)
 }
@@ -1115,16 +1113,12 @@ export function mergeFromBackup(root, entries, { now = () => new Date() } = {}) 
     }
 
     const current = loadStore(root)
-    const existing = [paths.store, paths.settings].filter((file) => fs.existsSync(file) && !isMaster(root, file === paths.store ? 'applications' : 'application_settings'))
-    const inDatabase = [['applications', paths.store, readApplicationsDocument], ['application_settings', paths.settings, readApplicationSettingsDocument]].filter(([flag]) => isMaster(root, flag))
-    if (existing.length || inDatabase.length) {
+    const stores = [['applications', paths.store, readApplicationsDocument], ['application_settings', paths.settings, readApplicationSettingsDocument]]
+    const held = stores.filter(([flag]) => isMaster(root, flag)).map(([, file, read]) => [file, read(root)]).filter(([, doc]) => doc)
+    if (held.length) {
       const dir = uniqueDir(path.join(paths.backups, `applications-${backupStamp(now())}`))
       fs.mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
-      for (const file of existing) copyToNewFile(file, path.join(dir, path.basename(file)), PRIVATE_FILE_MODE)
-      for (const [, file, read] of inDatabase) { // master: the backup is the database's document, never the frozen file
-        const doc = read(root)
-        if (doc) writeFileAtomic(path.join(dir, path.basename(file)), `${JSON.stringify(doc, null, 2)}\n`)
-      }
+      for (const [file, doc] of held) writeFileAtomic(path.join(dir, path.basename(file)), `${JSON.stringify(doc, null, 2)}\n`) // the database's document
       report.backupPath = path.relative(root, dir)
     }
 

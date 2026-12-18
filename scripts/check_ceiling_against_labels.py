@@ -41,6 +41,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = Path("/srv/holojob/data")
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 import ceilings  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 STRONG = 70
 ENGINE_REASON = "evidence engine"
@@ -137,7 +139,7 @@ def load_v2(eval_dir: Path) -> dict[str, tuple[str, str]]:
 def load_applied(f5_date: str) -> tuple[dict[str, bool], int, set[str]]:
     """({jobId: applied by the F5 date}, voided count, jobIds of every application created by the F5 date, voided or not).
     Only id, createdAt and event types are read; a last void with no restore drops the application from the applied group, but F5 saw it then."""
-    apps = json.loads((DATA / "applications" / "applications.json").read_text(encoding="utf-8"))["applications"]
+    apps = read_store(DATA / "applications" / "applications.json")["applications"]
     out, voided, early_all = {}, 0, set()
     for a in apps.values():
         job = (a.get("posting") or {}).get("jobId")

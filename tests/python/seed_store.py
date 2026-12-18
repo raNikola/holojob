@@ -21,11 +21,12 @@ def seed(data_dir, store: str, doc) -> None:
         conn.close()
 
 
-def cut_over(data_dir) -> None:
+def cut_over(data_dir, *only: str) -> None:
     """What the owner's cutover leaves behind, for fixtures that write a retired store's JSON file: every such file present is imported (by the real
-    `porting` code) and its flag set to `sqlite`. Call it after writing the fixtures; calling it again re-imports the files."""
+    `porting` code) and its flag set to `sqlite`. Call it after writing the fixtures; name the stores to import only those (a stale file of another
+    store would otherwise roll that store back)."""
     data_dir = Path(data_dir)
-    for name in storage_config.RETIRED:
+    for name in only or storage_config.RETIRED:
         store = cutover.STORES[name]
         if not store.source_path(data_dir).exists():
             continue
@@ -44,4 +45,4 @@ def cut_over(data_dir) -> None:
 
 
 if __name__ == "__main__":
-    cut_over(sys.argv[1])
+    cut_over(*sys.argv[1:])

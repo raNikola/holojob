@@ -7,6 +7,7 @@ import { deleteManualJob } from '../../scripts/manual-job-delete.js'
 import { loadState, patchState } from '../../scripts/job-state-store.js'
 import { createApplication } from '../../scripts/application-store.js'
 import crypto from 'node:crypto'
+import { writeApplications, applicationsBytes } from './db/cutOver.js'
 
 const ID = 'manual-123e4567-e89b-12d3-a456-426614174000'
 const OTHER = 'manual-223e4567-e89b-12d3-a456-426614174000'
@@ -19,7 +20,7 @@ const write = (rel, data) => {
   fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
 }
 const app = (id, posting, events = [{ seq: 1, type: 'applied' }]) => ({ id, posting: { title: 'x', ...posting }, events })
-const store = (...apps) => write('data/applications/applications.json', { version: 1, updatedAt: null, requests: {}, applications: Object.fromEntries(apps.map((a) => [a.id, a])) })
+const store = (...apps) => writeApplications(root, { version: 1, updatedAt: null, requests: {}, applications: Object.fromEntries(apps.map((a) => [a.id, a])) })
 const read = (rel) => fs.readFileSync(path.join(root, rel))
 
 /** A stand-in for the Python process: records its argv and exits with `code`. */
@@ -66,14 +67,14 @@ describe('deleteManualJob (server)', () => {
   ])('refuses when an application names the job by %s, and changes nothing', async (_n, posting) => {
     store(app('app-1', posting))
     await seedState()
-    const appsBefore = read('data/applications/applications.json')
+    const appsBefore = applicationsBytes(root)
     const stateBefore = loadState(root).doc
     const py = fakePython()
     const res = await deleteManualJob(root, { jobId: ID, jobUrl: URL_A }, { spawnFn: py.spawnFn, python: 'py' })
     expect(res.status).toBe(409)
     expect(res.body).toMatchObject({ error: 'has_application', applicationIds: ['app-1'] })
     expect(py.spawnFn).not.toHaveBeenCalled()
-    expect(read('data/applications/applications.json')).toEqual(appsBefore)
+    expect(applicationsBytes(root)).toEqual(appsBefore)
     expect(loadState(root).doc).toEqual(stateBefore)
   })
 
@@ -145,7 +146,7 @@ describe('delete and create are one critical section', () => {
     })
   }
   const appsFor = () => {
-    try { return Object.values(JSON.parse(read('data/applications/applications.json')).applications).filter((a) => a.posting.jobId === ID) } catch { return [] }
+    try { return Object.values(JSON.parse(applicationsBytes(root)).applications).filter((a) => a.posting.jobId === ID) } catch { return [] }
   }
   const deletedIds = () => { try { return JSON.parse(read('data/jobs/manual_jobs.json')).deleted ?? [] } catch { return [] } }
   const now = () => new Date(Date.UTC(2026, 9, 11, 10, 0, 0))

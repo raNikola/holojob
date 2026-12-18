@@ -15,6 +15,9 @@ import { describeEvent } from '../../src/modules/applications/trackerController.
 import { writeVerdict } from './helpers/documentVerdict.js'
 import { cutOver } from './db/cutOver.js'
 import { readApplicationSettingsDocument } from '../../scripts/master-store.js'
+import { applicationsBytes, writeApplications } from './db/cutOver.js'
+import { connect } from '../../scripts/db/connect.js'
+import { closeStoreDbs } from '../../scripts/db/storage.js'
 
 const require = createRequire(import.meta.url)
 const AdmZip = require('adm-zip')
@@ -47,7 +50,7 @@ let clock
 
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex')
 const storeFile = () => path.join(root, 'data/applications/applications.json')
-const storeBytes = () => (fs.existsSync(storeFile()) ? fs.readFileSync(storeFile()) : null)
+const storeBytes = () => applicationsBytes(root)
 const now = () => clock
 let seq = 0
 const rid = () => `req-${(seq += 1)}-${crypto.randomUUID()}`
@@ -157,32 +160,17 @@ describe('data integrity', () => {
     expect(fs.readdirSync(path.dirname(storeFile())).filter((f) => f.endsWith('.tmp'))).toEqual([])
   })
 
-  it('leaves the old file intact and no temp file when the rename fails', async () => {
+  it('a write that dies half way leaves the tracker as it was', async () => {
     const first = (await create()).json.application
     const before = storeBytes()
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('disk full') })
-    const { status } = await addEvent(first.id, { type: 'note_added', data: { text: 'x' } })
-    expect(status).toBe(500)
+    failWrites('application_events') // the application row is written first: the transaction must take it back
+    expect((await addEvent(first.id, { type: 'note_added', data: { text: 'x' } })).status).toBe(500)
+    expect((await create({ jobId: OTHER_BOARD_JOB.jobId })).status).toBe(500)
     expect(storeBytes()).toEqual(before)
-    expect(fs.existsSync(`${storeFile()}.tmp`)).toBe(false)
-  })
-
-  it('leaves no partial file when the write dies half way', async () => {
-    const first = (await create()).json.application
-    const before = storeBytes()
-    const realWrite = fs.writeFileSync
-    vi.spyOn(fs, 'writeFileSync').mockImplementationOnce((fd, data) => {
-      realWrite(fd, data.slice(0, 20))
-      throw new Error('EIO')
-    })
-    const { status } = await addEvent(first.id, { type: 'note_added', data: { text: 'x' } })
-    expect(status).toBe(500)
-    expect(storeBytes()).toEqual(before)
-    expect(fs.existsSync(`${storeFile()}.tmp`)).toBe(false)
   })
 
   it('removes the frozen copy when a create fails to save', async () => {
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('disk full') })
+    failWrites('application_events')
     expect((await create()).status).toBe(500)
     expect(storeBytes()).toBeNull()
     const files = path.join(root, 'data/applications/files')
@@ -258,7 +246,7 @@ describe('data integrity', () => {
       'handleApplicationsRequest', 'isAppId', 'isStoreBackupEntry', 'knownContactIdentity', 'loadSettings', 'loadStore', 'localDay',
       'mergeFromBackup', 'migrateApplications', 'moveApplication', 'norm', 'normalizeUrl', 'planMigration',
       'postingKeyFor', 'previewMigration', 'previewShaOf', 'readSettings', 'snapshotSha', 'stageCounts',
-      'storePaths', 'verifyMigration', 'withApplicationLock', 'writeFileAtomic',
+      'storePaths', 'trackerIsEmpty', 'verifyMigration', 'withApplicationLock', 'writeFileAtomic',
     ])
     expect(names.filter((n) => /^(update|delete|set)/i.test(n))).toEqual([])
     expect([...new Set(store.APPLICATION_ROUTES.map((r) => r.method))].sort()).toEqual(['GET', 'POST'])
@@ -647,12 +635,12 @@ describe('backup', () => {
     const backupStore = { ...older, applications: { [x]: older.applications[x], [y.id]: y } }
     const before = storeBytes()
     clock = new Date('2026-11-04T12:00:00.000Z')
-    const result = await importBackupZip(root, zipOf({
+    const result = await mergeZip({
       'data/applications/applications.json': JSON.stringify(backupStore),
       [`data/applications/files/${x}/Nikola_CV.pdf`]: 'tampered bytes',
       [`data/applications/files/${y.id}/Y.pdf`]: PDF_B,
       'data/applications/files/app-00000000000000aa/not-recorded.pdf': 'x',
-    }), { now })
+    })
     const after = store.loadStore(root)
     expect(after.applications[x].events).toHaveLength(5)
     expect(after.applications[y.id]).toEqual(y)
@@ -661,13 +649,13 @@ describe('backup', () => {
     expect(result.applications.filesAdded).toEqual([`${y.id}/Y.pdf`])
     expect(fs.readFileSync(path.join(root, `data/applications/files/${x}/Nikola_CV.pdf`))).toEqual(PDF_A)
     expect(result.applications.backupPath).toBe('data/backups/applications-20261104-120000')
-    expect(fs.readFileSync(path.join(root, result.applications.backupPath, 'applications.json'))).toEqual(before)
+    expect(JSON.parse(fs.readFileSync(path.join(root, result.applications.backupPath, 'applications.json')))).toEqual(JSON.parse(before))
 
     // a backup whose event 2 differs: X unchanged, conflict reported
     const altered = structuredClone(older)
     altered.applications[x].events[1].data.text = 'rewritten'
     const kept = storeBytes()
-    const conflict = await importBackupZip(root, zipOf({ 'data/applications/applications.json': JSON.stringify(altered) }), { now })
+    const conflict = await mergeZip({ 'data/applications/applications.json': JSON.stringify(altered) })
     expect(conflict.applications.conflicts.map((c) => c.appId)).toEqual([x])
     expect(storeBytes()).toEqual(kept)
     expect(conflict.applications.backupPath).toBe('data/backups/applications-20261104-120000-2')
@@ -679,8 +667,10 @@ describe('backup', () => {
     const longer = structuredClone(await getStore())
     const shorter = structuredClone(longer)
     shorter.applications[x].events.pop()
-    fs.writeFileSync(storeFile(), JSON.stringify(shorter))
-    const result = await importBackupZip(root, zipOf({ 'data/applications/applications.json': JSON.stringify(longer) }))
+    writeApplications(root, shorter)
+    const refused = await importBackupZip(root, zipOf({ 'data/applications/applications.json': JSON.stringify(longer) }))
+    expect(refused.refused).toEqual(['data/applications/applications.json (this store is in the database: restore a database snapshot)'])
+    const result = await mergeZip({ 'data/applications/applications.json': JSON.stringify(longer) })
     expect(result.applications.extended).toEqual([x])
     expect(store.loadStore(root).applications[x]).toEqual(longer.applications[x])
   })
@@ -696,6 +686,17 @@ function writeSettings(content) {
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
   fs.writeFileSync(settingsFile(), content)
   cutOver(root)
+}
+const mergeZip = async (files) => ({ applications: await store.mergeFromBackup(root, Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data) })), { now }) })
+function withDb(sql) {
+  const db = connect(path.join(root, 'data/db/holojob.db'))
+  try { db.exec(sql) } finally { db.close() }
+}
+const failWrites = (table) => withDb(`CREATE TRIGGER test_fail BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+const allowWrites = () => withDb('DROP TRIGGER test_fail')
+function resetTracker() {
+  closeStoreDbs()
+  for (const dir of ['data/db', 'data/applications']) fs.rmSync(path.join(root, dir), { recursive: true, force: true })
 }
 const mergeSettings = async (data) => ({ applications: await store.mergeFromBackup(root, [{ name: 'data/applications/settings.json', data: Buffer.from(data) }], { now }) })
 const stageOp = (body) => call('POST', '/api/applications/settings/stages', body)
@@ -1032,7 +1033,7 @@ describe('tracking switch', () => {
     const names = new AdmZip(zip).getEntries().map((e) => e.entryName)
     expect(names).toContain('data/applications/settings.json')
     const result = await importBackupZip(root, zip, { now })
-    expect(result.applications.unchanged).toEqual([app.id])
+    expect(result.applications.added).toEqual([]) // only the attachment files go through the merge; the tracker itself is refused
     expect(result.refused).toContain('data/applications/settings.json (this store is in the database: restore a database snapshot)')
     expect((await getSettings()).settings.trackingEnabled).toBe(false)
   })
@@ -1044,8 +1045,7 @@ describe('tracking switch', () => {
     expect((await move(id, { toStage: 'onsite' })).status).toBe(200)
     const after = dataTree()
     expect(Object.keys(after)).toEqual(Object.keys(before))
-    const changed = Object.keys(after).filter((name) => after[name] !== before[name])
-    expect(changed).toEqual(['data/applications/applications.json'])
+    expect(after).toEqual(before) // no file moved: the events are in the database
     expect(fs.existsSync(path.join(root, 'data/calendar'))).toBe(false)
     expect(fs.existsSync(path.join(root, 'data/interviews'))).toBe(false)
     expect((await eventTypes(id))).toEqual(['applied', 'stage_changed', 'stage_changed'])
@@ -1244,9 +1244,10 @@ describe('move', () => {
   it('a failed save writes nothing, so the card can go back', async () => {
     const id = (await create()).json.application.id
     const before = storeBytes()
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('disk full') })
+    failWrites('application_events')
     expect((await move(id, { toStage: 'tech' })).status).toBe(500)
     expect(storeBytes()).toEqual(before)
+    allowWrites()
     expect((await move(id, { toStage: 'tech' })).status).toBe(200)
   })
 
@@ -1277,7 +1278,7 @@ describe('create obeys the competing-attempt invariant', () => {
 
   it('an earlier CV that is unknown or external is not a verified difference', async () => {
     for (const cv of [{ kind: 'unknown' }, { kind: 'external', label: 'PDF' }]) {
-      fs.rmSync(path.join(root, 'data/applications'), { recursive: true, force: true })
+      resetTracker()
       const a = (await create({ attempt: { cv } })).json.application.id
       const before = storeBytes()
       const res = await create({
@@ -1595,7 +1596,7 @@ describe('CV corrections', () => {
     expect(storeBytes()).toEqual(before)
     expect(fs.existsSync(path.join(root, `data/applications/files/${app.id}`))).toBe(false)
 
-    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('disk full') })
+    failWrites('application_events')
     const failed = await addEvent(app.id, { type: 'cv_recorded', data: { kind: 'tailored', fileName: 'Acme_Resume.pdf' } })
     expect(failed.status).toBe(500)
     expect(fs.readdirSync(path.join(root, `data/applications/files/${app.id}`))).toEqual([])

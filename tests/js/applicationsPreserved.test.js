@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import * as store from '../../scripts/application-store.js'
 import { exportApplicationsSnapshot } from '../../scripts/export-applications-snapshot.js'
 import { snapshotSha } from '../../scripts/application-store.js'
+import { applicationsBytes } from './db/cutOver.js'
 
 // The owner's four real records are server-side already (origin manual, snapshot taken at apply time). No Wave 6 path may change them.
 
@@ -27,7 +28,6 @@ async function world() {
   }
   return root
 }
-const file = (root) => path.join(root, 'data/applications/applications.json')
 
 describe('existing applications survive every Wave 6 path unchanged', () => {
   it('a migration of browser rows (applied_manually, other jobs) adds records and never rewrites an existing one', async () => {
@@ -54,9 +54,9 @@ describe('existing applications survive every Wave 6 path unchanged', () => {
 
   it('a preview, and a snapshot export leave the store bytes alone', async () => {
     const root = await world()
-    const bytes = sha(fs.readFileSync(file(root)))
+    const bytes = sha(applicationsBytes(root))
     exportApplicationsSnapshot(root)
     await store.previewMigration(root, { jobs: ids.map((jobId) => ({ ...job(jobId), status: 'applied_manually' })) }, { now: () => new Date() })
-    expect(sha(fs.readFileSync(file(root)))).toBe(bytes)
+    expect(sha(applicationsBytes(root))).toBe(bytes)
   })
 })

@@ -10,6 +10,7 @@ import older_key_retention as retention
 import view_guard
 from dedupe_jobs import posting_key
 from providers.base_provider import build_canonical_job
+from seed_store import cut_over
 
 NOW = datetime(2027, 6, 1, 12, 0, tzinfo=timezone.utc)
 
@@ -194,6 +195,7 @@ def _store(root, text='{"version":1,"applications":{}}'):
     file = root / "data/applications/applications.json"
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text)
+    cut_over(root / "data", "applications")
     return file
 
 
@@ -201,7 +203,7 @@ def test_apply_refuses_when_the_export_hash_differs_from_the_live_store(world):
     root, _ = world
     _store(root)
     exported = retention.live_store_sha(root)
-    _store(root, '{"version":1,"applications":{"app-x":{}}}')  # an application was added after the export
+    _store(root, '{"version":1,"applications":{"app-x":{"id":"app-x","events":[]}}}')  # an application was added after the export
     ledger_before = (root / "data/jobs/job_history.json").read_bytes()
     with pytest.raises(SystemExit, match="different applications.json"):
         run_prune(root, apply=True, store_sha=exported)
@@ -216,7 +218,7 @@ def test_apply_refuses_a_missing_header_a_store_that_appeared_and_one_that_vanis
     with pytest.raises(SystemExit, match="different applications.json"):
         run_prune(root, apply=True, store_sha="none")  # exported when there was no store
     exported = retention.live_store_sha(root)
-    (root / "data/applications/applications.json").unlink()
+    _store(root, '{"version":1,"applications":{"app-y":{"id":"app-y","events":[]}}}')  # the tracker changed since the export
     with pytest.raises(SystemExit, match="different applications.json"):
         run_prune(root, apply=True, store_sha=exported)
 

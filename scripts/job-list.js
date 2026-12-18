@@ -37,7 +37,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readAiUsage } from './ai-gate.js'
-import { loadSettings as loadApplicationSettings, loadStore, storePaths } from './application-store.js'
+import { loadSettings as loadApplicationSettings, loadStore } from './application-store.js'
 import { readAll } from './job-all-read.js'
 import { loadState, stateStamp } from './job-state-store.js'
 import { ownerStamp } from './ad-owner-store.js'
@@ -185,8 +185,7 @@ function heavyFiles(root) {
   return [jobs('scored_jobs.json'), jobs('job_history.json'), jobs('discovered_jobs.json'), jobs('filtered_ads.json'), path.join(root, 'data/ai/settings.json')]
 }
 function lightFiles(root) {
-  const apps = storePaths(root)
-  return [apps.store, apps.settings, mutesFile(root)] // a master tracker's change shows in masterStamps below, not in the frozen files // the owner's statuses are named by stateStamp (file or table)
+  return [mutesFile(root)] // the tracker's change shows in masterStamps below // the owner's statuses are named by stateStamp (file or table)
 }
 
 /** A name for these files as they stand now. Reads no file: only the size and the modification time of each. */
@@ -214,12 +213,11 @@ export const revisionOf = (root) => nameOf([...heavyFiles(root), ...lightFiles(r
  * and Keep), `applications` (the tracker and its settings), `owner` (the owner's per-ad data: notes, links, outreach, AI answers), `profile` and `intelligence` (the candidate documents, scripts/candidate-store.js). A note changes `owner` and no other name.
  */
 export function domainRevisions(root) {
-  const apps = storePaths(root)
   const stamps = (names) => names.map((n) => `${n}=${masterStamp(root, n)}`)
   return {
     list: nameOf([...heavyFiles(root), mutesFile(root)], stamps(['filtered_ads', 'job_history', 'scored_jobs', 'manual_jobs'])),
     state: nameOf([], [`state=${stateStamp(root)}`]),
-    applications: nameOf([apps.store, apps.settings], stamps(['applications', 'application_settings'])),
+    applications: nameOf([], stamps(['applications', 'application_settings'])),
     owner: ownerStamp(root),
     ...candidateStamps(root), // profile, intelligence: each moves with its own writes only
   }

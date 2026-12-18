@@ -24,6 +24,8 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 for sub in ("cv_analysis", "llm", "job_scoring"):
@@ -248,7 +250,7 @@ def cmd_labels(args) -> int:
             if len(cells) >= 8 and re.fullmatch(r"[0-9a-f]{16}", cells[1]) and cells[1] in ids and cells[5].lower() in m.VERDICT_GAIN:
                 elig_only = cells[5].lower() == "skip" and cells[7].lower() == "barrier stated"
                 labels[cells[1]] = {"gain": None if elig_only else m.VERDICT_GAIN[cells[5].lower()], "source": "v2-verdict", "eligibilitySkip": elig_only}
-    apps = json.loads(APPLICATIONS.read_text(encoding="utf-8"))["applications"]
+    apps = read_store(APPLICATIONS)["applications"]
     applied = {a["posting"].get("jobId") for a in apps.values() if a.get("posting", {}).get("jobId")}
     for i in ids & applied:
         base = labels.get(i, {}).get("gain")

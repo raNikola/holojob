@@ -6,6 +6,7 @@ import path from 'node:path'
 import * as store from '../../scripts/application-store.js'
 import { atApplyOf } from '../../src/modules/applications/atApply.js'
 import { CHANNELS } from '../../src/modules/applications/applicationEnums.js'
+import { applicationsDoc } from './db/cutOver.js'
 
 // What the owner saw on the ad is frozen on the attempt (brief 2026-12-14); the store must keep it and refuse a malformed one.
 let root
@@ -24,7 +25,7 @@ describe('attempt.atApply', () => {
     const atApply = { fit: 77, fitCurrent: false, match: 84, matchLabel: 'Good match', matchBand: 'main' }
     const { application } = await store.createApplication(root, body({ atApply }), { now })
     expect(application.attempt.atApply).toEqual({ ...atApply, capturedAt: '2026-12-14T09:00:00.000Z' })
-    const reread = JSON.parse(fs.readFileSync(path.join(root, 'data/applications/applications.json'), 'utf8'))
+    const reread = applicationsDoc(root)
     expect(reread.applications[application.id].attempt.atApply.match).toBe(84)
     await expect(store.createApplication(root, body({ atApply: { ...atApply, capturedAt: '2020-01-01' } }), { now })).rejects.toThrow(/capturedAt/)
   })

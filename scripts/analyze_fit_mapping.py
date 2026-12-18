@@ -23,6 +23,8 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 for sub in ("cv_analysis", "llm", "job_scoring"):
@@ -121,7 +123,7 @@ def controls() -> dict[str, set[str]]:
     """Owner signals (applied, saved, kept, rejected) and the existing labels; ids only."""
     import kept_ads
     groups: dict[str, set[str]] = defaultdict(set)
-    apps = load_json(REAL_DATA / "applications" / "applications.json")["applications"]
+    apps = read_store(REAL_DATA / "applications" / "applications.json")["applications"]
     for a in apps.values():
         job = (a.get("posting") or {}).get("jobId")
         if not job:

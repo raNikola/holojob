@@ -25,6 +25,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -101,7 +103,10 @@ def _index(rows) -> tuple[dict[str, list], dict[str, list]]:
 def check(root: Path) -> dict:
     ledger = _store(root, "job_history", "job_history.json")
     filtered = _store(root, "filtered_ads", "filtered_ads.json")
-    store = _json(root / "data" / "applications" / "applications.json")
+    try:
+        store = read_store(root / "data" / "applications" / "applications.json")
+    except (OSError, ValueError):
+        store = {}
 
     kept_rows = [
         (ident, entry["job"], entry["job"].get("provider") or "?")

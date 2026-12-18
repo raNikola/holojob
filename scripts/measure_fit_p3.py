@@ -33,6 +33,8 @@ from datetime import datetime, timezone
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 for sub in ("cv_analysis", "llm", "job_scoring"):
@@ -125,7 +127,7 @@ def labelled_ids() -> set[str]:
         if p.exists():
             data = json.loads(p.read_text(encoding="utf-8"))
             out |= set(data.get("ids") if isinstance(data, dict) and "ids" in data else data)
-    apps = json.loads((REAL_DATA / "applications" / "applications.json").read_text(encoding="utf-8"))["applications"]
+    apps = read_store(REAL_DATA / "applications" / "applications.json")["applications"]
     out |= {(a.get("posting") or {}).get("jobId") for a in apps.values()} - {None}
     state = _job_state(REAL_DATA)["jobs"]
     out |= {v.get("jobId") for v in state.values() if v.get("status") != "new" or v.get("keep")}
@@ -508,7 +510,7 @@ def label_set() -> dict[str, dict]:
     with open(EVAL_DIR / "holdout-v2-owner-confirmed-2026-11-21.csv", encoding="utf-8", newline="") as fh:
         v2 = {r["id"]: (r["fit verdict"].strip().lower(), r["eligibility"].strip().lower()) for r in csv.DictReader(fh)
               if re.fullmatch(r"[0-9a-f]{16}", r.get("id") or "")}
-    apps = json.loads((REAL_DATA / "applications" / "applications.json").read_text(encoding="utf-8"))["applications"]
+    apps = read_store(REAL_DATA / "applications" / "applications.json")["applications"]
     applied, early = set(), set()
     for a in apps.values():
         job = (a.get("posting") or {}).get("jobId")

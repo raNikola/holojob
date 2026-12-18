@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_fit3_bars as bars  # noqa: E402
 import measure_common as mc  # noqa: E402
 import measure_fit3 as m3  # noqa: E402
+from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 EVAL = Path(mc.EVAL_DIR)
@@ -79,7 +80,7 @@ def read_ratings(path: Path = RATINGS) -> dict[str, dict]:
 
 def read_applied(path: Path = APPLICATIONS) -> dict[str, dict]:
     """{ad id: public posting} of the applications the owner actually sent (an applied date on the attempt)."""
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc = read_store(path)
     out = {}
     for app in (doc.get("applications") or {}).values():
         if (app.get("attempt") or {}).get("appliedDate"):

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as store from '../../scripts/application-store.js'
 import { GATE_VERSION, verdictPath } from '../../scripts/document-verdicts.js'
 import { writeVerdict } from './helpers/documentVerdict.js'
+import { applicationsDoc } from './db/cutOver.js'
 
 const JOB = {
   jobId: 'a1b2c3d4e5f60718', provider: 'greenhouse', source: 'greenhouse', title: 'Senior Product Manager', company: 'Acme',
@@ -146,7 +147,7 @@ describe('refusing a document leaves every application record alone, voided ones
     await withExistingApplications()
     put('Acme_Resume.pdf', 'changed after the check')
     const before = tree()
-    expect(Object.keys(before).some((p) => p.endsWith('applications.json'))).toBe(true)
+    expect(applicationsDoc(root)).not.toBeNull()
     expect((await refusal(() => create()))?.status).toBe(409)
     expect(tree()).toEqual(before)
   })

@@ -26,17 +26,27 @@ function makeRoot() {
   return root
 }
 
+/** A root whose tracker is still in its file (as before the cutover): the document is made in a scratch root and written to the file. */
+async function fileRoot(...events) {
+  const scratch = makeRoot()
+  const { application } = await store.createApplication(scratch, body(), { now })
+  for (const text of events) await store.appendEvent(scratch, application.id, { type: 'note_added', data: { text } }, { now })
+  const root = makeRoot()
+  const before = store.loadStore(scratch)
+  fs.mkdirSync(path.join(root, 'data/applications'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'data/applications/applications.json'), JSON.stringify(before))
+  closeStoreDbs()
+  return { root, id: application.id, before }
+}
+
 const cutoverScript = 'import os, sys\nfrom pathlib import Path\nfrom storage import cutover\n'
   + 'data = Path(sys.argv[1])\nos.environ["HOLOJOB_PIPELINE_LOCK"] = str(data / "jobs" / ".pipeline.lock")\n'
   + 'for flag in sys.argv[2:]:\n    cutover.cutover(data, flag, allow_missing=(flag == "application_settings"))\n'
 
 describe('the tracker in the database', () => {
   it('is the same store after the cutover, takes new writes only in the database, and keeps the append-only guard', async () => {
-    const root = makeRoot()
-    const created = await store.createApplication(root, body(), { now })
-    const id = created.application.id
-    await store.appendEvent(root, id, { type: 'note_added', data: { text: 'one' } }, { now })
-    const before = store.loadStore(root)
+    const { root, id, before } = await fileRoot('one')
+    expect(() => store.loadStore(root)).toThrow(/cutover applications/) // never read from the file
     const storeFile = path.join(root, 'data/applications/applications.json')
     const frozenBytes = fs.readFileSync(storeFile)
 
@@ -67,8 +77,7 @@ describe('the tracker in the database', () => {
   })
 
   it('a second application survives a fresh read from the database', async () => {
-    const root = makeRoot()
-    await store.createApplication(root, body(), { now })
+    const { root } = await fileRoot()
     const done = await runPython(cutoverScript, [path.join(root, 'data'), 'applications', 'application_settings'])
     expect(done.code, done.stderr).toBe(0)
     closeStoreDbs()

@@ -11,6 +11,7 @@ import board_harvest as bh
 from providers.ashby_provider import AshbyProvider
 from providers.greenhouse_provider import GreenhouseProvider
 from providers.lever_provider import LeverProvider
+from seed_store import cut_over
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -78,7 +79,8 @@ def test_the_harvest_adds_only_verified_new_boards_and_writes_a_private_file(tmp
     (tmp_path / "data" / "jobs" / "job_history.json").write_text(json.dumps(ledger), encoding="utf-8")
     (tmp_path / "data" / "applications").mkdir(parents=True)
     (tmp_path / "data" / "applications" / "applications.json").write_text(json.dumps({"applications": {
-        "app-1": {"posting": {"url": "https://boards.greenhouse.io/acme/jobs/9"}, "notes": "private"}}}), encoding="utf-8")
+        "app-1": {"id": "app-1", "events": [], "posting": {"url": "https://boards.greenhouse.io/acme/jobs/9"}, "notes": "private"}}}), encoding="utf-8")
+    cut_over(tmp_path / "data", "applications")
 
     measured = script.measure(tmp_path, out=lambda *_: None)
     assert measured["platforms"]["ashby"]["alreadyCurated"] == 1 and measured["platforms"]["ashby"]["newCandidates"] == 1
@@ -132,11 +134,12 @@ def test_the_coverage_report_names_no_company_title_or_url(tmp_path):
     apps = tmp_path / "data" / "applications"
     apps.mkdir(parents=True)
     (apps / "applications.json").write_text(json.dumps({"applications": {
-        "app-1": {"posting": {"url": "https://www.linkedin.com/jobs/view/4488167831?trackingId=x", "company": "Other", "title": "Other"}, "notes": "PRIVATE-NOTE"},
-        "app-2": {"posting": {"url": "", "company": "GLOBEX!", "title": "product  lead"}},
-        "app-3": {"posting": {"url": "https://x.example/3?utm=1", "company": "Initech", "title": "Product Owner"}},
-        "app-4": {"posting": {"url": "https://x.example/none", "company": "Nobody", "title": "Nothing"}},
+        "app-1": {"id": "app-1", "events": [], "posting": {"url": "https://www.linkedin.com/jobs/view/4488167831?trackingId=x", "company": "Other", "title": "Other"}, "notes": "PRIVATE-NOTE"},
+        "app-2": {"id": "app-2", "events": [], "posting": {"url": "", "company": "GLOBEX!", "title": "product  lead"}},
+        "app-3": {"id": "app-3", "events": [], "posting": {"url": "https://x.example/3?utm=1", "company": "Initech", "title": "Product Owner"}},
+        "app-4": {"id": "app-4", "events": [], "posting": {"url": "https://x.example/none", "company": "Nobody", "title": "Nothing"}},
     }}), encoding="utf-8")
+    cut_over(tmp_path / "data", "applications")
     report = script.check(tmp_path)
     by_app = {row["application"]: row for row in report["rows"]}
     assert by_app["app-1"]["result"] == "returned_kept" and by_app["app-1"]["method"] == "url_or_id"

@@ -8,6 +8,7 @@ import { getStoredJob, invalidateJobs } from '../../src/modules/jobs/jobsStore.j
 import { rescoreKeptAd, syncKeptIds, tailoringBlocked } from '../../src/modules/jobs/keptRescore.js'
 import { emptyStore } from '../../scripts/application-store.js'
 import { applicationJobIds, pruneKeptRescored, runKeptRescore } from '../../scripts/run-kept-rescore.js'
+import { writeApplications } from './db/cutOver.js'
 
 const KEPT = { jobId: 'kept1', title: 'PM', company: 'Gone', status: 'saved', keptByUser: true, keptAt: '2026-11-01T00:00:00Z', notes: 'my note', applicationTracking: { stage: 'applied' }, tailoredAssets: { cv: 'x' } }
 const SCORED = { jobId: 'kept1', title: 'PM', company: 'Gone', status: 'new', matchScore: 66, matchLabel: 'Good', priority: 'P2', notes: '', tailoredAssets: null }
@@ -105,7 +106,7 @@ describe('server side', () => {
   it('prunes with the kept ids plus the ads that have an application', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-'))
     fs.mkdirSync(path.join(root, 'data/applications'), { recursive: true })
-    fs.writeFileSync(path.join(root, 'data/applications/applications.json'), JSON.stringify({ ...emptyStore(), applications: { a: { posting: { jobId: 'app1' } }, b: { posting: {} } } }))
+    writeApplications(root, { ...emptyStore(), applications: { a: { id: 'a', posting: { jobId: 'app1' }, events: [] }, b: { id: 'b', posting: {}, events: [] } } })
     expect([...applicationJobIds(root)]).toEqual(['app1'])
     const spawnFn = fakeSpawn('{"ok":true,"dropped":["old"]}')
     const result = await pruneKeptRescored(['kept1'], { spawnFn, root })

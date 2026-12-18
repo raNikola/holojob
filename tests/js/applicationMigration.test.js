@@ -8,6 +8,8 @@ import * as store from '../../scripts/application-store.js'
 import { foldApplication, isActive } from '../../src/modules/applications/foldApplication.js'
 import { INTERVIEW_STAGES } from '../../src/modules/jobs/applicationTracking.js'
 import { cutOver } from './db/cutOver.js'
+import { applicationsBytes } from './db/cutOver.js'
+import { closeStoreDbs } from '../../scripts/db/storage.js'
 
 const NOW = new Date('2026-11-03T10:00:00.000Z')
 const id16 = (n) => crypto.createHash('sha256').update(`job-${n}`).digest('hex').slice(0, 16)
@@ -35,7 +37,7 @@ let root
 let clock
 const now = () => clock
 const storeFile = () => path.join(root, 'data/applications/applications.json')
-const storeBytes = () => (fs.existsSync(storeFile()) ? fs.readFileSync(storeFile()) : null)
+const storeBytes = () => applicationsBytes(root)
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const tree = (dir) => (fs.existsSync(dir)
@@ -150,7 +152,8 @@ describe('plan and dry run', () => {
       expect(res.verified).toBe(true)
       const app = getStore().applications[`mig-${id}`]
       expect(app.legacy.notes).toBe('first')
-      fs.rmSync(path.join(root, 'data/applications'), { recursive: true, force: true })
+      closeStoreDbs()
+      for (const dir of ['data/db', 'data/applications']) fs.rmSync(path.join(root, dir), { recursive: true, force: true })
     }
   })
 

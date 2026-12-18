@@ -7,6 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clearListIndex, handleJobsListRequest } from '../../scripts/job-list.js'
 import { seedJobState } from './db/seedState.js'
+import { writeApplications, applicationsBytes } from './db/cutOver.js'
 
 const NOW = Date.parse('2026-11-20T12:00:00Z')
 const DAY = 86400000
@@ -105,7 +106,7 @@ describe('Recommended through the list route', () => {
 // A voided application protects nothing (owner decision 2026-12-11): only Saved and Keep stand outside the window; an Applied ad (a non-voided application) is in History only.
 // Written over the real route's own store file, with the real fold deciding what is voided.
 function applications(apps) {
-  write('data/applications/applications.json', {
+  writeApplications(root, {
     version: 1,
     requests: {},
     applications: Object.fromEntries(apps.map(({ id, jobId, voided }) => [id, {
@@ -135,10 +136,9 @@ describe('a voided application in Recommended', () => {
 
   it('leaves the voided record untouched and the ad in History', async () => {
     applications([{ id: 'app1', jobId: 'f', voided: true }])
-    const file = path.join(root, 'data/applications/applications.json')
-    const before = fs.readFileSync(file, 'utf-8')
+    const before = applicationsBytes(root)
     await recommended()
-    expect(fs.readFileSync(file, 'utf-8')).toBe(before)
+    expect(applicationsBytes(root)).toEqual(before)
     const history = await ask({ mode: 'all', ids: '1', filters: '{}' })
     expect(history.ids).toContain('f')
   })

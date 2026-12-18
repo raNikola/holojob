@@ -20,7 +20,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { loadStore, postingKeyFor, storePaths } from './application-store.js'
+import { loadStore, postingKeyFor } from './application-store.js'
 import { applicationsSha, isMaster, ledgerStamp, readLedgerDocument } from './master-store.js'
 
 const LEDGER_FILE = ['data', 'jobs', 'job_history.json']
@@ -85,9 +85,8 @@ export function applicationIdCoverage(root) {
 
 /** Hash of the store file's bytes, `none` when there is no file: the header Python compares with the live file before any prune. */
 export function storeSha256(root) {
-  if (isMaster(root, 'applications')) return applicationsSha(root) // the database's revision, the file is frozen
-  const file = storePaths(root).store
-  return fs.existsSync(file) ? crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') : 'none'
+  isMaster(root, 'applications')
+  return applicationsSha(root) // the database's revision
 }
 
 export function exportApplicationJobIds(root, outFile) {

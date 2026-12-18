@@ -8,7 +8,7 @@ import os from 'node:os'
 import { createHash } from 'node:crypto'
 import { PassThrough } from 'node:stream'
 import { createRequire } from 'node:module'
-import { isStoreBackupEntry, mergeFromBackup, storePaths } from './application-store.js'
+import { isStoreBackupEntry, mergeFromBackup, storePaths, trackerIsEmpty } from './application-store.js'
 import { isJobStateBackupEntry, loadState, mergeStateFromBackup } from './job-state-store.js'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
@@ -218,7 +218,9 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
   let jobState = null
   const storeEntries = []
   const dataRoot = path.resolve(root, 'data') + path.sep
-  const inDatabase = new Set(masterStoresOf(root).filter((name) => !isJobStateBackupEntry(name))) // job state is merged into the database, never refused
+  // job state is merged into the database, never refused; so is the tracker while it holds no application (a restore into a new or emptied install), else it is refused like every store
+  const restorable = trackerIsEmpty(root)
+  const inDatabase = new Set(masterStoresOf(root).filter((name) => !isJobStateBackupEntry(name) && !(restorable && isStoreBackupEntry(name))))
 
   for (const entry of entries) {
     if (safeRelativePath(entry.entryName) === null) {
