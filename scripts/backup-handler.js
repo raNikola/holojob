@@ -13,7 +13,7 @@ import { isJobStateBackupEntry, loadState, mergeStateFromBackup } from './job-st
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { backupBeforeWrite } from './auto-backup.js'
 import { isSecretPath, safeRelativePath } from './secret-paths.js'
-import { candidateEnabled, readDoc } from './candidate-store.js'
+import { candidateEnabled, readDoc, restoreDocuments } from './candidate-store.js'
 import { isMaster, readFilteredDocument, readLedgerDocument, readApplicationSettingsDocument, readApplicationsDocument, readManualDocument, readPaidDocument, readScoredDocument } from './master-store.js'
 import { databasePath, storageBackend } from './db/storage.js'
 
@@ -239,6 +239,10 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
     throw new Error(`Backup refused: it does not match its manifest, nothing was restored: ${first}`)
   }
 
+  // An install that holds no profile yet (and was never a file install) takes the backup's profile into the database, not into bare files.
+  const takesDocuments = candidateEnabled(root) && storageBackend(path.join(root, 'data'), 'candidate_data') !== 'sqlite'
+  const documents = {}
+
   for (const entry of entries) {
     if (entry.isDirectory) continue
     const name = safeRelativePath(entry.entryName)
@@ -250,6 +254,15 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
     if (RUN_STATE_FILES.has(name) || isStagingPath(name)) continue
     if (storageBackend(path.join(root, 'data'), 'candidate_data') === 'sqlite' && (name === 'data/profile/candidate-profile.json' || name === 'data/intelligence/candidate-intelligence.json')) { // a derived projection: the database is the store
       refused.push(`${name} (the server holds this document: it is not restored from a file)`)
+      continue
+    }
+    const domain = takesDocuments && { 'data/profile/candidate-profile.json': 'profile', 'data/intelligence/candidate-intelligence.json': 'intelligence' }[name]
+    if (domain) {
+      const text = entry.getData().toString('utf8')
+      let doc = null
+      try { doc = JSON.parse(text) } catch { /* refused below */ }
+      if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) refused.push(`${name} (not a JSON document)`)
+      else documents[domain] = text
       continue
     }
     if (inDatabase.has(name)) { // never over the frozen file: the database is the store here
@@ -283,6 +296,10 @@ export async function importBackupZip(root, zipBuffer, options = {}) {
     restored.push(name)
   }
 
+  if (Object.keys(documents).length) {
+    await restoreDocuments(root, documents)
+    restored.push(...Object.keys(documents).map((domain) => (domain === 'profile' ? 'data/profile/candidate-profile.json' : 'data/intelligence/candidate-intelligence.json')))
+  }
   const applications = storeEntries.length ? await mergeFromBackup(root, storeEntries, options) : null
   return { ok: true, restored, count: restored.length, refused, applications, ...(jobState ? { jobState } : {}), verified: verification.hashed }
 }

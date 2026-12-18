@@ -143,3 +143,18 @@ def test_cutover_retired_brings_the_profile_and_the_owner_data_to_the_database_o
     assert storage_config.backend(data, "candidate_data") == storage_config.backend(data, "ad_owner_data") == "sqlite"
     assert candidate_repo.rows(data)["profile"]["body"] == profile.read_text() == '{"name": "Fictional"}'
     assert cutover.cutover_retired(data)["stores"]["candidate_data"] == "already master"
+
+
+def test_the_deploy_step_does_not_copy_the_profile_while_a_run_holds_the_lock(tmp_path):
+    from storage import candidate_repo
+    import pipeline_lock
+    data = tmp_path / "data"
+    (data / "profile").mkdir(parents=True)
+    (data / "profile/candidate-profile.json").write_text('{"name": "Fictional"}')
+    held = pipeline_lock.acquire(path=cutover.lock_file(data))
+    try:
+        with pytest.raises(cutover.CutoverRefused):
+            cutover.cutover_retired(data)
+    finally:
+        held.release()
+    assert storage_config.backend(data, "candidate_data") != "sqlite" and candidate_repo.rows(data) == {}

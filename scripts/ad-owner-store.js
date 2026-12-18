@@ -52,7 +52,7 @@ export const OWNER_FIELDS = Object.keys(FIELDS)
 
 const dataDirOf = (root) => `${root}/data`
 export const ownerDataEnabled = (root) => serverStoreOn(dataDirOf(root), 'ad_owner_data') // off in the demo only
-const writeDb = (root) => { claimServerStore(dataDirOf(root), 'ad_owner_data'); return openServerStore(dataDirOf(root), 'ad_owner_data') }
+const writeDb = (root) => { const db = openServerStore(dataDirOf(root), 'ad_owner_data'); claimServerStore(dataDirOf(root), 'ad_owner_data'); return db } // open (which creates it), then claim
 const readDb = (root) => openServerStoreRead(dataDirOf(root), 'ad_owner_data')
 
 function canonicalJson(value) {

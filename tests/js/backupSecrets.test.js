@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBackupStream, importBackupZip } from '../../scripts/backup-handler.js'
+import { loadCandidate } from '../../scripts/candidate-store.js'
 import { isSecretPath, safeRelativePath } from '../../scripts/secret-paths.js'
 import { setAiSecret, setSecretsRoot } from '../../scripts/secret-store.js'
 
@@ -103,6 +104,9 @@ describe('backup restore', () => {
   it('restores ordinary data entries', async () => {
     const result = await importBackupZip(root, zipOf({ 'backup-manifest.json': '{}', 'data/profile/candidate-profile.json': '{"a":1}' }))
     expect(result.restored).toEqual(['data/profile/candidate-profile.json'])
+    // an install with no profile yet takes it into the database, and serves it
+    expect(loadCandidate(root)).toMatchObject({ enabled: true, profile: { rev: 1, doc: { a: 1 } } })
+    expect(fs.statSync(path.join(root, 'data/profile/candidate-profile.json')).mode & 0o777).toBe(0o600)
     expect(result.refused).toEqual([])
     expect(fs.readFileSync(path.join(root, 'data/profile/candidate-profile.json'), 'utf-8')).toBe('{"a":1}')
   })

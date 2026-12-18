@@ -73,6 +73,7 @@ describe('per-ad writes', () => {
 
   it('is on without any flag: a fresh install writes to its database from the start', async () => {
     const root = makeRoot({ enabled: false })
+    fs.rmSync(path.join(root, 'data/db'), { recursive: true, force: true }) // nothing at all yet
     await patchOwnerData(root, { key: K1, jobId: 'j1', patch: { notes: 'a' }, baseRev: null }, { now })
     expect(loadOwnerData(root)).toMatchObject({ enabled: true, count: 1 })
   })

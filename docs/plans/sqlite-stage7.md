@@ -71,5 +71,5 @@ The job-state process-local lock and the ledger's `.ledger.lock` use are gone. T
 
 - A fresh install uses the database for all thirteen. The first write of the profile or the owner data records the flag in `storage.json`, so the profile's projection file does not later read as "never copied in".
 - A browser that holds no owner data of its own follows the server without an import.
-- A zip restore into an install whose flag is not yet set writes the two profile files; `cutover-retired` then copies them in.
+- A restore (zip or competency backup) into an install that holds no profile yet puts it into the database and records the flag. On an install with profile files that were never copied in, a zip restore still writes the files.
 - The competency backup exports the ledger, the profile and the intelligence from the database and restores each store in one transaction.

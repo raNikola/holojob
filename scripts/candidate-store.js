@@ -38,7 +38,7 @@ const FILES = { profile: 'data/profile/candidate-profile.json', intelligence: 'd
 const MAX_DOC_BYTES = 20 * 1024 * 1024
 const dataDirOf = (root) => `${root}/data`
 export const candidateEnabled = (root) => serverStoreOn(dataDirOf(root), 'candidate_data') // false in the demo, and on an install never cut over from its files
-const writeDb = (root) => { claimServerStore(dataDirOf(root), 'candidate_data'); return openServerStore(dataDirOf(root), 'candidate_data') }
+const writeDb = (root) => { const db = openServerStore(dataDirOf(root), 'candidate_data'); claimServerStore(dataDirOf(root), 'candidate_data'); return db } // open (which creates it), then claim
 const readDb = (root) => openServerStoreRead(dataDirOf(root), 'candidate_data')
 /**
  * The browser's own copy of the profile or the intelligence is taken by the server in DEMO MODE only (the demo mirrors its example profile through the whole-file routes and the run
@@ -265,6 +265,19 @@ export function writeIntelligence(root, body, { now = () => new Date() } = {}) {
  * The reset (Settings; called by scripts/profile-reset.js, synchronous like it): both documents become "none" at a higher revision, so another browser holding the old revision is refused, never merged back. The files the reset moved
  * away stay away (the projection of a "none" row is no file).
  */
+/** A backup's profile and intelligence put into an install that holds neither yet (backup-handler.js): the exact text, one transaction, then the files. */
+export function restoreDocuments(root, documents) {
+  return write(root, (db) => {
+    const at = new Date().toISOString()
+    for (const domain of DOMAINS) { // the profile first: the intelligence names its revision
+      if (documents[domain] === undefined) continue
+      const row = getRow(db, domain)
+      const profileRev = domain === 'intelligence' ? (getRow(db, 'profile')?.rev ?? 0) : null
+      putRow(db, domain, { body: documents[domain], rev: (row ? row.rev : 0) + 1, profileRev, at })
+    }
+  }).then(() => { for (const [domain, body] of Object.entries(documents)) afterCommit(root, domain, body) })
+}
+
 export function resetCandidate(root, { now = () => new Date() } = {}) {
   if (!candidateEnabled(root)) return { reset: false }
   const db = readDb(root)

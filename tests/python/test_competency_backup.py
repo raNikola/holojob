@@ -13,7 +13,7 @@ from conftest import fail_replacing
 from match_engine import competency_backup as cb
 from requirement_frames import frame_key
 from requirement_ids import provisional_id
-from storage import candidate_repo, cutover, master, porting
+from storage import candidate_repo, cutover, master, porting, storage_config
 
 JOB = {"jobId": "j1", "title": "Clown", "company": "Circus", "description": "Plays the kazoo.",
        "llmFacts": {"requirements": [{"id": "kazoo", "text": "Kazoo"}, {"id": provisional_id("Juggling"), "text": "Juggling"}]}}
@@ -205,6 +205,32 @@ def test_restore_refuses_a_damaged_profile_export_and_the_database_does_not_move
     with pytest.raises(SystemExit, match="damaged"):
         cb.restore(target, tree)
     assert profile_row(tree) == before
+
+
+def test_a_restore_into_an_empty_install_leaves_a_profile_the_app_serves(tree, tmp_path):
+    target = cb.backup(tree, "t1")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    cb.restore(target, empty)
+    data = empty / "data"
+    assert storage_config.backend(data, "candidate_data") == "sqlite" and candidate_repo.enabled(data)
+    assert candidate_repo.rows(data)["profile"]["body"] == profile_row(tree)["body"]
+    written = data / "profile/candidate-profile.json"
+    assert written.stat().st_mode & 0o777 == 0o600 and written.parent.stat().st_mode & 0o777 == 0o700
+    assert storage_config.config_path(data).stat().st_mode & 0o777 == 0o600
+
+
+def test_a_restore_while_a_run_holds_the_lock_leaves_the_database_rows(tree):
+    target = cb.backup(tree, "t1")
+    candidate_repo.restore(tree / "data", {"profile": {"body": '{"name": "later"}'}})
+    before, at = profile_row(tree), revision(tree)
+    held = pipeline_lock.acquire(path=tree / "data/jobs/.pipeline.lock")
+    try:
+        with pytest.raises(SystemExit):
+            cb.restore(target, tree)
+    finally:
+        held.release()
+    assert profile_row(tree) == before and revision(tree) == at
 
 
 def test_the_cli_restores_to_the_given_root_only(tree, capsys):

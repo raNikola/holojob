@@ -53,6 +53,8 @@ def restore(data_dir, documents: dict) -> None:
     """Puts backed-up documents back in one transaction, each with a new revision. `documents` = {domain: {"body": exact text, or None to reset,
     "stale": 0|1}}. The intelligence stays "built for this profile" when `stale` is 0. The projection files follow."""
     data_dir = Path(data_dir)
+    if storage_config.backend(data_dir, "candidate_data") != "sqlite":
+        storage_config.set_backend(data_dir, "candidate_data", "sqlite")  # before the write: the projection file must never read as "never copied in"
     conn = _open(data_dir)
     try:
         with tx(conn, "write"):

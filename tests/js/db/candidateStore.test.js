@@ -59,8 +59,11 @@ describe('when the server does not hold the documents', () => {
 describe('a fresh install', () => {
   it('writes to its database without any cutover, and stays there once the projection file exists', async () => {
     const root = makeRoot({ enabled: false })
+    fs.rmSync(path.join(root, 'data/db'), { recursive: true, force: true }) // nothing at all yet
     await writeProfile(root, { doc: profile(), baseRev: 0 }, { now })
     expect(fs.existsSync(projectionPath(root, 'profile'))).toBe(true)
+    const mode = (file) => fs.statSync(file).mode & 0o777
+    expect([mode(projectionPath(root, 'profile')), mode(path.dirname(projectionPath(root, 'profile'))), mode(path.join(root, 'data/config/storage.json'))]).toEqual([0o600, 0o700, 0o600])
     expect(loadCandidate(root)).toMatchObject({ enabled: true, profile: { rev: 1 } })
   })
 })
