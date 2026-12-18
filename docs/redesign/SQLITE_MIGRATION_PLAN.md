@@ -718,5 +718,5 @@ Built, not deployed. The two stores recorded as master on the real data lose the
 
 ## 38. Stage 7, second part (owner brief 2026-12-18; plan `docs/plans/sqlite-stage7.md`)
 
-Ten stores are database-only. `job_history`, `ad_owner_data` and `candidate_data` are stopped; `discovered_jobs` and `runs` stay in shadow and `paid_journal.py` stays (owner, 2026-12-15).
+All thirteen stores are database-only (the last three after the owner approved removing tests of removed code and set the porting rules); `discovered_jobs` and `runs` stay in shadow and `paid_journal.py` stays (owner, 2026-12-15).
 

@@ -3900,7 +3900,12 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 
 ## SQLite stage 7, second part (owner brief 2026-12-18; branch `feature/sqlite-stage7`, not deployed)
 
-- **Scope:** the owner confirmed thirteen stores as `sqlite`. Ten are retired; `job_history`, `ad_owner_data` and `candidate_data` are stopped (reasons: `docs/plans/sqlite-stage7.md`).
+- **Scope:** the owner confirmed thirteen stores as `sqlite`. Ten were retired first; `job_history`, `ad_owner_data` and `candidate_data` followed (below).
 - **Decided by Code:** a read on a fresh instance answers from an empty in-memory database; a "data folder" is one named `data`, or `HOLOJOB_DATA_DIR`, or one with `config/storage.json` or `db/holojob.db` (scratch copies stay plain files); a zip restore merges the tracker only while it is empty; a Recalculate takes its snapshot on a fresh instance too; an ad title with half a surrogate pair is stored escaped instead of failing the write; `shadow` can no longer be written for a retired store.
 - **Tests removed** were tests of the removed modes (file, shadow, both-modes comparisons); each commit message names them.
+
+## SQLite stage 7, last three stores (owner decision 2026-12-18)
+
+- **Owner:** finish `job_history`, `ad_owner_data`, `candidate_data`. A test is deleted only when the path it exercises is gone, in its own commit; a guard that must still hold is ported; a fresh install starts on the database.
+- **Decided by Code:** `json` means nothing for the two server stores outside `DEMO_MODE`; profile files without the flag are refused (never overwritten); a browser with no owner data follows the server without an import; the competency backup reads the database; the privacy test that keeps Python away from the candidate store names that backup tool as its one exception; a database that cannot be read answers `view_unrecoverable`; a rolled-back ledger keeps `generation` first.
 
