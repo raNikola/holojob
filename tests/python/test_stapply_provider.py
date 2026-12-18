@@ -9,6 +9,7 @@ import pytest
 import search_state
 from providers import stapply_provider
 from providers.stapply_provider import StapplyProvider, ad_moment, scope_countries, uuid7_moment
+from ledger_io import cut_over_ledger
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
 NEWEST_ENTRY = NOW - timedelta(hours=7)
@@ -40,6 +41,7 @@ def write_ledger(tmp_path, jobs: dict):
     folder = tmp_path / "data" / "jobs"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "job_history.json").write_text(json.dumps({"version": 1, "jobs": jobs}), encoding="utf-8")
+    cut_over_ledger(folder / "job_history.json")
 
 
 def provider_with(tmp_path, rows, calls=None):

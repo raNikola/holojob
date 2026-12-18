@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from ledger_io import read_json  # noqa: E402
 
 # A paid step of Re-scrape that does nothing and says so (one summary line); every paid step is stubbed so that no test reads or writes real data.
 # With no run limit the paid steps only count: the reading walks; engine fill is not started.
@@ -422,7 +423,7 @@ def proven(root):
 
 
 def ledger_of(root):
-    return json.loads((root / "data/jobs/job_history.json").read_text())
+    return read_json(root / "data/jobs/job_history.json")
 
 
 def test_a_request_that_arrives_while_the_source_is_read_saves_what_was_collected_and_nothing_else(managed, tmp_path):
@@ -680,7 +681,7 @@ def leftover(repo):
 def test_the_real_run_cancelled_mid_scrape_commit_point_and_hard_kill(scratch):
     repo = scratch.repo
     jobs = repo / "data/jobs"
-    ledger = lambda: json.loads((jobs / "job_history.json").read_text())  # noqa: E731
+    ledger = lambda: read_json(jobs / "job_history.json")  # noqa: E731
     counted_runs = lambda: [r["runId"] for b in (ledger().get("sourceRuns", {}).get("slowtest") or {}).values() for r in b]  # noqa: E731
     applied_runs = lambda: master.read(repo / "data", "filtered_ads")["appliedRuns"]  # noqa: E731
 

@@ -82,10 +82,6 @@ FILTER_REASONS = {
 }
 
 
-class LedgerUnreadable(Exception):
-    pass
-
-
 def current_key(ledger: dict) -> str | None:
     """The search of the last import: the one key on the rows it found. None when that cannot be said."""
     run_id = (ledger.get("lastImport") or {}).get("runId")
@@ -258,19 +254,6 @@ def build(ledger: dict | None, store: dict | None, filtered_state: str = "ok", r
     }
 
 
-def read_ledger(path: Path) -> dict | None:
-    """None when there is no file: an empty state. Raises LedgerUnreadable when it is there and cannot be used."""
-    try:
-        ledger = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as exc:
-        raise LedgerUnreadable(f"The job history {path.name} cannot be read ({type(exc).__name__}), so the list of all ads was not made.") from exc
-    if not isinstance(ledger, dict) or not isinstance(ledger.get("jobs"), dict):
-        raise LedgerUnreadable(f"The job history {path.name} holds no job list, so the list of all ads was not made.")
-    return ledger
-
-
 def filtered_state(store: dict) -> tuple[dict | None, str]:
     """The stored document and what it is: `ok`, `missing` (no backfill or import yet) or `unreadable`. The ledger's rows do not depend on it."""
     if not store.get("ads") and "version" not in store:
@@ -280,26 +263,13 @@ def filtered_state(store: dict) -> tuple[dict | None, str]:
     return store, "ok"
 
 
-def _shadow(root: Path, flag: str, slim: bool = False):
-    """The database's copy of a store when its flag is `shadow` and it was refreshed from the file as it is now (python/storage/shadow.py); else None and the file is read as before."""
-    try:
-        python_dir = str(Path(__file__).resolve().parents[1])
-        if python_dir not in sys.path:
-            sys.path.append(python_dir)
-        from storage import shadow  # noqa: PLC0415
-        return shadow.read_if_fresh(root / "data", flag, slim=slim)
-    except Exception:  # noqa: BLE001 - any trouble: read the file
-        return None
-
-
-def _master(root: Path, flag: str, slim: bool = False):
-    """The store from the database when its flag is `sqlite` (it is master there: the file is frozen), else None. Unlike `_shadow` nothing falls back to the
-    file on a database trouble: the error is the answer (the caller reports it)."""
+def stored(root: Path, flag: str, slim: bool = False):
+    """A store's document from the database, or None when it holds nothing yet. A database trouble is raised: it is the answer (the caller reports it)."""
     python_dir = str(Path(__file__).resolve().parents[1])
     if python_dir not in sys.path:
         sys.path.append(python_dir)
     from storage import master  # noqa: PLC0415
-    if not master.is_master(root / "data", flag):
+    if flag == "job_history" and not master.ledger_state(root / "data")[0]:
         return None
     return master.read(root / "data", flag, slim=slim)
 
@@ -308,28 +278,20 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--root", type=Path, required=True)
     args = parser.parse_args(argv)
-    jobs = args.root / "data" / "jobs"
     try:
-        mastered_store = _master(args.root, "filtered_ads")
-    except Exception as exc:  # noqa: BLE001 - master mode never reads the frozen file instead
+        filtered = stored(args.root, "filtered_ads")
+    except Exception as exc:  # noqa: BLE001
         print(json.dumps({"ok": False, "message": f"the filtered ads cannot be read from the database: {type(exc).__name__}"}))
         return EXIT_UNREADABLE
     try:
-        mastered_ledger = _master(args.root, "job_history", slim=True)
-    except Exception as exc:  # noqa: BLE001 - master mode never reads the frozen file instead
+        ledger = stored(args.root, "job_history", slim=True)  # no ad text: copyGroup comes from the stored posting key
+    except Exception as exc:  # noqa: BLE001
         print(json.dumps({"ok": False, "message": f"the job history cannot be read from the database: {type(exc).__name__}"}))
         return EXIT_UNREADABLE
-    ledger = mastered_ledger if mastered_ledger is not None else _shadow(args.root, "job_history", slim=True)  # no ad text: copyGroup comes from the stored posting key
-    if mastered_ledger is not None and not isinstance(ledger.get("jobs"), dict):
+    if ledger is not None and not isinstance(ledger.get("jobs"), dict):
         print(json.dumps({"ok": False, "message": "the job history in the database holds no jobs"}))
         return EXIT_UNREADABLE
-    if ledger is None or not isinstance(ledger.get("jobs"), dict):
-        try:
-            ledger = read_ledger(jobs / "job_history.json")
-        except LedgerUnreadable as exc:
-            print(json.dumps({"ok": False, "message": str(exc)}))
-            return EXIT_UNREADABLE
-    store, state = filtered_state(mastered_store)
+    store, state = filtered_state(filtered)
     print(json.dumps(build(ledger, store, state, job_derived.repost_window_days(args.root))))
     return 0
 

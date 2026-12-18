@@ -132,7 +132,7 @@ def cmd_steps(_args) -> int:
 
 
 def _ledger_ads() -> dict[str, dict]:
-    doc = json.loads((REAL_DATA / "jobs" / "job_history.json").read_text(encoding="utf-8"))
+    doc = read_store(REAL_DATA / "jobs" / "job_history.json")
     return doc.get("jobs") or {}
 
 

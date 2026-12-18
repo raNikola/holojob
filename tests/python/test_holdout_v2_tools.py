@@ -16,6 +16,7 @@ sys.path.insert(0, str(SCRIPTS))
 import measure_extraction_variance as mv  # noqa: E402
 import measure_requirement_stability as ms  # noqa: E402
 import select_holdout_v2 as sel  # noqa: E402
+from ledger_io import cut_over_ledger
 
 
 # --- selection --------------------------------------------------------------------------------------------------------
@@ -127,6 +128,7 @@ def test_matcher_prepare_reads_facts_from_the_scratch_ledger(tmp_path):
         "c": {"job": job("c")},
     }}
     (scratch / "jobs" / "job_history.json").write_text(json.dumps(ledger))
+    cut_over_ledger(scratch / "jobs" / "job_history.json")
     items, facts, counts = hm.facts_from_scratch(scratch, ["a", "b", "c", "missing"])
     assert [i["jobId"] for i in items] == ["a"] and list(facts) == ["a"] and "llmFacts" not in items[0]
     assert counts == {"ids": 4, "found": 3, "noFacts": 1, "noRequirements": 1, "prepared": 1}

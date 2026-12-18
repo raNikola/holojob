@@ -21,6 +21,7 @@ import measure_common as mc  # noqa: E402
 import measure_extraction_variance as mv  # noqa: E402
 import measure_gate_confusion as mg  # noqa: E402
 import measure_rescore_impact as mi  # noqa: E402
+from ledger_io import cut_over_ledger
 
 
 # --- fixtures -------------------------------------------------------------------------------------------------------
@@ -88,6 +89,7 @@ def test_a_rescore_of_the_same_tree_changes_nothing(data_dir):
 
 def test_rescore_refuses_a_stale_view(data_dir):
     (data_dir / "jobs" / "job_history.json").write_text('{"generation": 5, "jobs": {}}')
+    cut_over_ledger(data_dir / "jobs" / "job_history.json")
     (data_dir / "jobs" / "discovered_jobs.json").write_text('{"meta": {"generation": 4}, "jobs": []}')
     with pytest.raises(mc.StaleViewError):
         mc.rescore(data_dir)

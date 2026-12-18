@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 
 import job_derived as jd  # noqa: E402
+from ledger_io import read_json, cut_over_ledger
 
 SCRAPED = "Product Manager. Full-time. Fluent German required."
 PASTED = "Product Manager. At least 6 years of experience. No visa sponsorship."
@@ -29,6 +30,7 @@ def stage(tmp_path, jobs, overlay=None, sources=None):
     (data / "config").mkdir()
     ledger = {"jobs": {i: {"firstSeen": j.get("datePosted", "2026-01-01"), "job": {**j, "jobId": i}} for i, j in jobs.items()}}
     (data / "jobs" / "job_history.json").write_text(json.dumps(ledger))
+    cut_over_ledger(data / "jobs" / "job_history.json")
     if overlay:
         (data / "jobs" / "pasted_descriptions.json").write_text(json.dumps({"ads": overlay}))
     if sources is not None:
@@ -45,7 +47,7 @@ def test_labels_come_from_the_owners_text_when_there_is_one(tmp_path):
     root = stage(tmp_path, {"a1": job}, overlay={"a1": {"text": PASTED, "pastedAt": "2026-11-20"}})
     answer = jd.derived(root, "a1")
     assert names(answer) == {"years:6", "visa:no_sponsorship"} and answer["labelsFrom"] == "pasted"
-    assert json.loads((root / "data/jobs/job_history.json").read_text())["jobs"]["a1"]["job"]["description"] == SCRAPED  # nothing written back
+    assert read_json(root / "data/jobs/job_history.json")["jobs"]["a1"]["job"]["description"] == SCRAPED  # nothing written back
 
 
 def test_without_an_overlay_the_scraped_text_is_read(tmp_path):

@@ -14,7 +14,7 @@ import { boardColumn, defaultSettings, labelFor, mergeBackupSettings } from '../
 import { describeEvent } from '../../src/modules/applications/trackerController.js'
 import { writeVerdict } from './helpers/documentVerdict.js'
 import { readApplicationSettingsDocument } from '../../scripts/master-store.js'
-import { applicationsBytes, cutOver, writeApplications } from './db/cutOver.js'
+import { applicationsBytes, cutOver, writeApplications, writeLedger } from './db/cutOver.js'
 import { connect } from '../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../scripts/db/storage.js'
 
@@ -569,7 +569,7 @@ describe('frozen CV copies', () => {
   it('falls back to the ledger, then to the browser record', async () => {
     fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ jobs: [] }))
     cutOver(root, 'scored_jobs')
-    fs.writeFileSync(path.join(root, 'data/jobs/job_history.json'), JSON.stringify({ jobs: { [JOB.jobId]: { job: JOB } } }))
+    writeLedger(root, { jobs: { [JOB.jobId]: { job: JOB } } })
     const fromLedger = (await create()).json.application
     expect(fromLedger.posting.capturedFrom).toBe('job_history')
     const fromBrowser = await create({ jobId: 'b'.repeat(16), posting: { title: 'T', company: 'C' } })

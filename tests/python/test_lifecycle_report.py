@@ -12,6 +12,7 @@ import staging
 from dedupe_jobs import posting_key
 from test_import import canon, snapshot
 from seed_store import cut_over
+from ledger_io import cut_over_ledger
 
 BASE = datetime(2026, 11, 1, 10, tzinfo=timezone.utc)
 
@@ -326,6 +327,7 @@ def on_disk(root, clock, jobs):
     jobs_dir.mkdir(parents=True, exist_ok=True)
     start = ledger(*[entry(j) for j in jobs])
     (jobs_dir / "job_history.json").write_text(json.dumps(start))
+    cut_over_ledger(jobs_dir / "job_history.json")
     (jobs_dir / "discovered_jobs.json").write_text(json.dumps({"meta": {}, "jobs": [{"jobId": j["jobId"]} for j in jobs]}))
     (jobs_dir / "scored_jobs.json").write_text(json.dumps({"meta": {}, "jobs": [{"jobId": j["jobId"]} for j in jobs]}))
     cut_over(root / "data", "scored_jobs")

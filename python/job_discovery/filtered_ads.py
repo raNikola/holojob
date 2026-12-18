@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -243,8 +244,11 @@ def backfill(root: Path, time_of, *, dry_run: bool = False) -> dict:
     """Count every staged run's dropped ads, oldest first, imported or not. Writes this one file and nothing else; never imports,
     scores or marks a run. A second pass changes nothing. Counts only in the answer. `time_of(run)` gives a run's time."""
     root = Path(root)
-    store = load(root)
-    ledger_ids = _ledger_ids(root)
+    try:
+        store = load(root)
+        ledger_ids = _ledger_ids(root)
+    except sqlite3.Error as exc:
+        raise FilteredAdsError(f"the database cannot be read: {type(exc).__name__}") from exc
     before = set(store["ads"])
     report = {"dryRun": dry_run, "runs": [], "applied": 0, "alreadyApplied": 0, "noDiscards": 0, "noTime": 0}
     base = staging.staging_dir(root)

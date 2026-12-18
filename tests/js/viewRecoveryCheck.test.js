@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runCheck } from '../../scripts/check-view-recovery.js'
 
 const REPO = path.resolve(import.meta.dirname, '../..')
@@ -14,7 +14,7 @@ const python = [path.join(REPO, '.venv/bin/python'), '/usr/bin/python3'].find(
 
 function syntheticRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'holojob-recovery-src-'))
-  for (const name of ['scripts', 'python', 'src', 'node_modules', 'package.json']) fs.symlinkSync(path.join(REPO, name), path.join(root, name))
+  for (const name of ['scripts', 'python', 'db', 'src', 'node_modules', 'package.json']) fs.symlinkSync(path.join(REPO, name), path.join(root, name))
   const jobs = path.join(root, 'data/jobs')
   fs.mkdirSync(jobs, { recursive: true })
   const ledger = {
@@ -33,10 +33,17 @@ s = importlib.util.spec_from_file_location('vg', '${REPO}/python/job_scoring/vie
 l = json.load(open('${jobs}/job_history.json'))
 open('${jobs}/discovered_jobs.json', 'w').write(m.serialize_view(m.derive_view(l)))`])
   expect(made.status).toBe(0)
+  const seeded = spawnSync(python, [path.join(REPO, 'tests/python/seed_store.py'), path.join(root, 'data'), 'job_history'], { cwd: REPO })
+  expect(seeded.status).toBe(0)
   return root
 }
 
 describe.skipIf(!python)('check-view-recovery', () => {
+  // The check copies a database into its own temp root and opens it there. The isolation guard would call that copy's `data/` the real one,
+  // so it is off for these runs: the source root is synthetic and every path is under the temp folder.
+  beforeEach(() => { for (const name of ['VITEST', 'PYTEST_CURRENT_TEST', 'HOLOJOB_DB_ISOLATION']) vi.stubEnv(name, '') })
+  afterEach(() => vi.unstubAllEnvs())
+
   it('regenerates a stale view, then refuses with 503 when the ledger is unreadable, with the production host guard configured', async () => {
     const root = syntheticRoot()
     const saved = process.env.HOLOJOB_ALLOWED_ORIGINS

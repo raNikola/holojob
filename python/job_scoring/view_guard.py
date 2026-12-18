@@ -260,7 +260,10 @@ def ensure(jobs_file: Path, ledger_file: Path, *, wait: float = LOCK_WAIT_SECOND
     """Before a reader uses the view: if it does not match the ledger, rebuild it. Returns {"regenerated", ...state};
     raises ViewRecoveryError when it cannot, and then the view on disk must not be used."""
     jobs_file, ledger_file = Path(jobs_file), Path(ledger_file)
-    now = state(jobs_file, ledger_file)
+    try:
+        now = state(jobs_file, ledger_file)
+    except Exception as exc:  # the database itself cannot be read: the same refusal as for an unreadable ledger, never a traceback
+        raise ViewRecoveryError(f"the ledger cannot be read ({type(exc).__name__}: {exc}); {jobs_file.name} was not used") from exc
     if now["consistent"]:
         return {**now, "regenerated": False}
     with view_lock(jobs_file.parent, wait):
@@ -269,7 +272,7 @@ def ensure(jobs_file: Path, ledger_file: Path, *, wait: float = LOCK_WAIT_SECOND
             return {**now, "regenerated": False}
         try:
             ledger = job_history.read_raw(ledger_file)
-        except (OSError, ValueError) as exc:
+        except Exception as exc:  # a missing or damaged file, or a database that cannot be read
             raise ViewRecoveryError(
                 f"{now['reason']}, and the ledger {ledger_file.name} cannot be read ({type(exc).__name__}: {exc}); "
                 f"{jobs_file.name} is out of date and was not used"

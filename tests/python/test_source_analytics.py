@@ -12,6 +12,8 @@ def put(root, rel, data):
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
+    if path.name == "job_history.json":
+        cut_over(root / "data", "job_history")
 
 
 def ago(days):

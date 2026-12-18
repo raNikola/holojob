@@ -15,6 +15,7 @@ from dedupe_jobs import posting_key
 from providers import ashby_provider, greenhouse_provider, lever_provider
 from providers.base_provider import board_read, build_canonical_job
 from view_guard import derive_view, state as view_state
+from ledger_io import read_json, ledger_text, cut_over_ledger
 
 KEY = "k"
 
@@ -384,7 +385,7 @@ def run_real(root, monkeypatch, name, provider, loader, boards, get):
     monkeypatch.setattr(provider, loader, lambda: boards)
     monkeypatch.setattr(requests, "get", get)
     assert discover(root, monkeypatch, {name: provider}) == 0
-    return json.loads((root / "data/jobs/job_history.json").read_text())
+    return read_json(root / "data/jobs/job_history.json")
 
 
 ASHBY_POST = lambda i: {"id": str(i), "title": f"Product Manager {i}", "location": "Remote", "jobUrl": f"https://a.example/{i}", "descriptionPlain": "Own the roadmap. " * 30}  # noqa: E731
@@ -453,7 +454,7 @@ def test_the_replay_a_snapshot_ad_goes_absent_closes_and_reopens_through_the_rea
         provider = greenhouse_provider.GreenhouseProvider()
         monkeypatch.setattr(provider, "_load_boards", lambda: [{"company": "Acme", "board": "acme"}])
         assert discover(root, monkeypatch, {"greenhouse": provider}) == expect
-        ledger = json.loads((jobs_dir / "job_history.json").read_text())
+        ledger = read_json(jobs_dir / "job_history.json")
         view = json.loads((jobs_dir / "discovered_jobs.json").read_text())
         state = view_state(jobs_dir / "discovered_jobs.json", jobs_dir / "job_history.json")
         assert state["consistent"] and state["ledgerGeneration"] == view["meta"]["ledgerGeneration"] == ledger["generation"]
@@ -474,6 +475,7 @@ def test_the_replay_a_snapshot_ad_goes_absent_closes_and_reopens_through_the_rea
     # facts a run of enrichment left, which must come back with the ad
     ledger["jobs"][job_id]["llmFacts"] = {"_fingerprint": jh.job_fingerprint(ledger["jobs"][job_id]["job"]), "workMode": "remote"}
     (jobs_dir / "job_history.json").write_text(json.dumps(ledger, indent=2))
+    cut_over_ledger(jobs_dir / "job_history.json")
     (jobs_dir / "discovered_jobs.json").write_text(json.dumps(derive_view(ledger), indent=2))
     # 2. the board drops ad A: absent, shown, marked
     board.jobs = [posting(1)]
@@ -486,11 +488,11 @@ def test_the_replay_a_snapshot_ad_goes_absent_closes_and_reopens_through_the_rea
     absent_since = entry["absentSince"]
     # 3. the board fails: no change
     board.fail = True
-    before = ((jobs_dir / "job_history.json").read_bytes(), (jobs_dir / "discovered_jobs.json").read_bytes())
+    before = (ledger_text(jobs_dir / "job_history.json"), (jobs_dir / "discovered_jobs.json").read_bytes())
     # S8b: the board is the run's only source and it failed, so nothing is imported (exit 1): not even the generation moves, and the
     # ledger and the view are the bytes step 2 left. (Before S8b this run held the entries and moved the generation to 3.)
     ledger, view = step(expect=1)
-    assert ((jobs_dir / "job_history.json").read_bytes(), (jobs_dir / "discovered_jobs.json").read_bytes()) == before
+    assert (ledger_text(jobs_dir / "job_history.json"), (jobs_dir / "discovered_jobs.json").read_bytes()) == before
     entry = ledger["jobs"][job_id]
     assert ledger["generation"] == 2 and entry["absentRuns"] == 1 and entry["absentSince"] == absent_since and entry["closedAt"] is None
     assert by_title(view, title_a)["isAbsent"] is True

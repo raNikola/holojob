@@ -13,6 +13,7 @@ sys.path.insert(0, str(SCRIPTS))
 import measure_common as mc  # noqa: E402
 import measure_holdout_compare as hc  # noqa: E402
 import measure_holdout_extract as he  # noqa: E402
+from ledger_io import read_json, cut_over_ledger
 
 IDS = [f"{n:016x}" for n in range(1, 21)]
 
@@ -31,6 +32,7 @@ def data_dir(tmp_path):
     (d / "jobs").mkdir(parents=True)
     (d / "jobs" / "discovered_jobs.json").write_text(json.dumps({"generation": 1, "jobs": []}))
     (d / "jobs" / "job_history.json").write_text(json.dumps(ledger_doc(["Run delivery. " * 20] * 20)))
+    cut_over_ledger(d / "jobs" / "job_history.json")
     return d
 
 
@@ -69,6 +71,7 @@ def test_extract_requires_max_usd(data_dir, ids_file, tmp_path):
 
 def test_extract_refuses_when_an_ad_has_no_text(data_dir, ids_file, tmp_path, monkeypatch, capsys):
     (data_dir / "jobs" / "job_history.json").write_text(json.dumps(ledger_doc(["text " * 20] * 19 + [""])))
+    cut_over_ledger(data_dir / "jobs" / "job_history.json")
     monkeypatch.setattr(he.mv, "estimate", lambda *a, **k: pytest.fail("priced although a text is missing"))
     code = he.main(["--ids", str(ids_file), "--scratch", str(tmp_path / "s"), "--data-dir", str(data_dir), "--max-usd", "0.15", "--confirm"])
     assert code == 1
@@ -104,7 +107,7 @@ def test_store_facts_writes_only_in_the_scratch_ledger(data_dir, tmp_path):
     assert (scratch.stat().st_mode & 0o777) == 0o700
     real = snapshot(data_dir)
     assert he.store_facts(scratch, {IDS[0]: [{"_fingerprint": "x", "workMode": "remote"}], IDS[1]: []}) == 1
-    led = json.loads((scratch / "jobs" / "job_history.json").read_text())
+    led = read_json(scratch / "jobs" / "job_history.json")
     assert led["jobs"][IDS[0]]["llmFacts"]["workMode"] == "remote"
     assert led["jobs"][IDS[0]]["job"]["llmFacts"]["workMode"] == "remote"
     assert "llmFacts" not in led["jobs"][IDS[1]]

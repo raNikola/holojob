@@ -12,7 +12,7 @@ import { signedIn } from './helpers/signedIn.js'
 
 const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 import { ViewUnrecoverable } from '../../scripts/view-guard.js'
-import { cutOver } from './db/cutOver.js'
+import { cutOver, writeLedger } from './db/cutOver.js'
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..')
 const hasPython = (() => {
@@ -156,7 +156,7 @@ const VIEW = { meta: { ledgerGeneration: 4, generatedAt: 'x' }, jobs: [job(1)] }
 
 function place({ ledger = JSON.stringify(LEDGER, null, 1), view = JSON.stringify(VIEW, null, 1), filtered = JSON.stringify(FILTERED) } = {}) {
   const dir = path.join(root, 'data/jobs')
-  fs.writeFileSync(path.join(dir, 'job_history.json'), ledger)
+  writeLedger(root, ledger)
   fs.writeFileSync(path.join(dir, 'discovered_jobs.json'), view)
   if (filtered !== null) {
     fs.writeFileSync(path.join(dir, 'filtered_ads.json'), filtered)
@@ -195,7 +195,8 @@ describe.skipIf(!hasPython)('the real script through the route', () => {
   })
 
   it('an unreadable ledger with the generation still readable passes the view check and is still 503 with no list', async () => {
-    place({ ledger: '{ "generation": 4, "jobs": { "cut' })
+    place()
+    execFileSync('python3', ['-c', 'import sqlite3, sys\nc = sqlite3.connect(sys.argv[1]); c.execute("UPDATE job_history SET entry_json = \'{ cut\'"); c.commit()', path.join(root, 'data/db/holojob.db')])
     const before = everyFile()
     const answer = await call(real)
     expect(answer.status).toBe(503)

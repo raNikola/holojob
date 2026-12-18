@@ -11,6 +11,7 @@ from providers import infostud_client, infostud_provider
 from providers.infostud_provider import completeness
 from test_discards import infostud_row
 from test_staging import discover
+from ledger_io import read_json
 
 
 # --- fetch_raw: how the read ends -------------------------------------------------------------------------------------------
@@ -98,7 +99,7 @@ def serve(monkeypatch, ids, *, total=None, complete=True, titles=None):
 
 
 def last_meta(root):
-    return json.loads((root / "data/jobs/job_history.json").read_text())["lastImport"]["meta"]
+    return read_json(root / "data/jobs/job_history.json")["lastImport"]["meta"]
 
 
 def test_a_whole_read_is_recorded_as_a_complete_read_in_the_meta(tmp_path, monkeypatch):
@@ -125,7 +126,7 @@ def test_the_switch_is_off_and_infostud_closes_nothing(tmp_path, monkeypatch):
     for _ in range(3):  # three complete reads that no longer list ads 1 and 2
         serve(monkeypatch, [3, 99])
         discover(tmp_path, monkeypatch, {"infostud": infostud_provider.InfostudProvider()})
-    jobs = json.loads((tmp_path / "data/jobs/job_history.json").read_text())["jobs"]
+    jobs = read_json(tmp_path / "data/jobs/job_history.json")["jobs"]
     assert jobs and all(entry.get("closedAt") is None for entry in jobs.values())
 
 
@@ -139,11 +140,11 @@ def test_with_the_switch_on_two_complete_misses_close_and_an_incomplete_read_clo
     discover(tmp_path, monkeypatch, {"infostud": infostud_provider.InfostudProvider()})
     serve(monkeypatch, [2, 99])
     discover(tmp_path, monkeypatch, {"infostud": infostud_provider.InfostudProvider()})
-    jobs = json.loads((tmp_path / "data/jobs/job_history.json").read_text())["jobs"]
+    jobs = read_json(tmp_path / "data/jobs/job_history.json")["jobs"]
     absent = [e for e in jobs.values() if e.get("absentRuns")]
     assert len(absent) == 1 and absent[0]["absentRuns"] == 1 and absent[0].get("closedAt") is None, "one complete miss, the capped read did not count"
     serve(monkeypatch, [2, 99])
     discover(tmp_path, monkeypatch, {"infostud": infostud_provider.InfostudProvider()})
-    jobs = json.loads((tmp_path / "data/jobs/job_history.json").read_text())["jobs"]
+    jobs = read_json(tmp_path / "data/jobs/job_history.json")["jobs"]
     assert sum(1 for e in jobs.values() if e.get("closedAt")) == 1, "the second complete miss closes it"
 

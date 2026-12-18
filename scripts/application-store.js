@@ -352,7 +352,7 @@ function findPostingSource(root, jobId, browserPosting) {
   const scored = readJson(paths.scored)
   const fromScored = Array.isArray(scored?.jobs) ? scored.jobs.find((j) => j?.jobId === jobId) : null
   if (fromScored) return { job: fromScored, capturedFrom: 'scored_jobs' }
-  const fromLedger = isMaster(root, 'job_history') ? readLedgerJob(root, jobId) : readJson(paths.ledger)?.jobs?.[jobId]?.job
+  const fromLedger = readLedgerJob(root, jobId)
   if (fromLedger) return { job: fromLedger, capturedFrom: 'job_history' }
   if (browserPosting && typeof browserPosting === 'object') return { job: browserPosting, capturedFrom: 'browser' }
   return null
@@ -1419,7 +1419,7 @@ async function loadMigrationInput(root, body) {
     store: loadStore(root),
     settings: loadSettings(root),
     scored: readJson(paths.scored),
-    ledger: isMaster(root, 'job_history') ? readLedgerDocument(root) : readJson(paths.ledger),
+    ledger: readLedgerDocument(root),
   }
 }
 

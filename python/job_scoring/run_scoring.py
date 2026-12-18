@@ -260,7 +260,7 @@ def _score(args: argparse.Namespace) -> int:
     # not found: free, outside term rarity and every paid step. Added before the hand-entered jobs, so one of those wins over such an ad with the
     # same id or URL.
     ledger_file = job_history.ledger_path(args.jobs)
-    if ledger_file.exists():
+    if job_history.exists(ledger_file):
         ledger = job_history.load(ledger_file, read_only=True)
         jobs = [*jobs, *job_history.open_search_rows(ledger, {j.get("jobId") for j in jobs}, wanted=all_ads.absent_test(ledger))]
     discovered_rows = len(jobs)

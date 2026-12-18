@@ -16,6 +16,7 @@ import discovery_config
 import jobdrop_adapter
 from providers import jobspy_provider
 from providers.jobspy_provider import JobSpyProvider
+from ledger_io import cut_over_ledger
 
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=timezone.utc)
 TERMS = ["Senior Product Manager"]
@@ -51,6 +52,7 @@ def write_ledger(tmp_path, jobs: dict):
     folder = tmp_path / "data" / "jobs"
     folder.mkdir(parents=True)
     (folder / "job_history.json").write_text(json.dumps({"version": 1, "jobs": jobs}), encoding="utf-8")
+    cut_over_ledger(folder / "job_history.json")
 
 
 class Engine:

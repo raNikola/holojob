@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import employer_refresh as er
 import pasted_descriptions as pd
+from ledger_io import ledger_text, cut_over_ledger
 
 ORIGINAL = "Great product role.\nWe offer a team."
 PAGE_TEXT = "Great product role.\nOwn the roadmap and the delivery of the platform for customers.\nWe offer a team."
@@ -16,6 +17,7 @@ HTML = f'<html><script type="application/ld+json">{json.dumps({"@type": "JobPost
 def ledger(tmp_path, job):
     jobs = tmp_path / "discovered_jobs.json"
     (tmp_path / "job_history.json").write_text(json.dumps({"version": 1, "jobs": {"j1": {"job": job}}}))
+    cut_over_ledger(tmp_path / "job_history.json")
     return jobs
 
 
@@ -25,14 +27,14 @@ def page(url="https://employer.example/jobs/1", html=HTML):
 
 def test_proposal_is_private_diffed_and_leaves_the_ledger_alone(tmp_path):
     jobs = ledger(tmp_path, {"jobId": "j1", "description": ORIGINAL})
-    before = (tmp_path / "job_history.json").read_text()
+    before = ledger_text(tmp_path / "job_history.json")
     path = tmp_path / "employer_refresh.json"
     code, body = er.propose("j1", "https://employer.example/jobs/1", jobs=jobs, path=path, fetch_page=page())
     assert code == 0 and body["ok"] and not body["identical"]
     ops = [d["op"] for d in body["diff"]]
     assert ops.count("add") == 1 and ops.count("del") == 0 and ops.count("same") == 2
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    assert (tmp_path / "job_history.json").read_text() == before  # the original is kept
+    assert ledger_text(tmp_path / "job_history.json") == before  # the original is kept
     assert er.proposal_text("j1", path) == PAGE_TEXT
 
 

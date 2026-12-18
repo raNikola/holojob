@@ -18,6 +18,7 @@ from providers.base_provider import board_read, dropped_ad
 from test_filtered_ads import ad
 from test_import import canon
 from test_readers_not_found import VIEW_META
+from ledger_io import read_json, ledger_text, cut_over_ledger
 
 START = datetime(2026, 10, 1, 10, 0, tzinfo=timezone.utc)
 SEEN = START.isoformat()
@@ -156,7 +157,7 @@ def imported(root, run_id):
 
 
 def ledger_at(root):
-    return json.loads((root / "data/jobs/job_history.json").read_text())
+    return read_json(root / "data/jobs/job_history.json")
 
 
 def counted(root, provider="jobspy", bucket=KEY):
@@ -224,9 +225,9 @@ def test_runs_are_counted_under_their_own_key(tmp_path, monkeypatch):
 
 def test_the_same_run_imported_again_counts_once(tmp_path, monkeypatch):
     good_run(tmp_path, monkeypatch, "a", day(0))
-    before = (tmp_path / "data/jobs/job_history.json").read_bytes()
+    before = ledger_text(tmp_path / "data/jobs/job_history.json")
     assert imported(tmp_path, "a").committed is False
-    assert (tmp_path / "data/jobs/job_history.json").read_bytes() == before
+    assert ledger_text(tmp_path / "data/jobs/job_history.json") == before
 
 
 def test_a_dry_run_of_a_run_imported_before_this_slice_still_compares_clean(tmp_path, monkeypatch):
@@ -244,9 +245,9 @@ def test_a_dry_run_of_a_run_imported_before_this_slice_still_compares_clean(tmp_
 def test_a_dry_run_writes_no_record(tmp_path, monkeypatch):
     good_run(tmp_path, monkeypatch, "a", day(0))
     staged(tmp_path, monkeypatch, "b", day(1), {"jobspy": ([JOB], GOOD, [])})
-    before = (tmp_path / "data/jobs/job_history.json").read_bytes()
+    before = ledger_text(tmp_path / "data/jobs/job_history.json")
     importer.dry_run(tmp_path, "b")
-    assert (tmp_path / "data/jobs/job_history.json").read_bytes() == before
+    assert ledger_text(tmp_path / "data/jobs/job_history.json") == before
 
 
 def test_the_report_says_what_was_counted(tmp_path, monkeypatch):
@@ -371,9 +372,10 @@ def test_a_last_listed_already_on_an_entry_is_kept_and_still_counts(tmp_path, mo
     """Nothing is deleted: an older `lastListedAt` stays on disk and stale_rule still reads it."""
     good_run(tmp_path, monkeypatch, "start", day(0), ads=(JOB, OTHER))
     path = tmp_path / "data/jobs/job_history.json"
-    ledger = json.loads(path.read_text())
+    ledger = read_json(path)
     ledger["jobs"][JOB["jobId"]]["lastListedAt"] = day(25)
     path.write_text(json.dumps(ledger))
+    cut_over_ledger(path)
     for n, at in enumerate((day(10), day(20), day(30))):
         imported(tmp_path, staged(tmp_path, monkeypatch, f"r{n}", at, {"jobspy": ([OTHER], GOOD, [])}))
     assert ledger_at(tmp_path)["jobs"][JOB["jobId"]]["lastListedAt"] == day(25)

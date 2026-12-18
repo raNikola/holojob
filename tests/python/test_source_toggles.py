@@ -11,6 +11,7 @@ import run_log
 import source_settings
 from providers import ashby_provider, lever_provider
 from source_definitions import PROVIDER_GROUPS, SOURCE_DEFINITIONS
+from ledger_io import read_json, ledger_text
 
 SERBIA = PROVIDER_GROUPS["serbia"]
 T1 = "2026-11-09T10:00:00+00:00"
@@ -109,7 +110,7 @@ def run(root, monkeypatch, *extra):
     before = set(run_log.runs_dir().iterdir()) if run_log.runs_dir().exists() else set()
     code = run_discovery.main()
     (new,) = [p for p in run_log.runs_dir().iterdir() if run_log.is_record_name(p.name) and p not in before]  # this run's record
-    return code, json.loads(new.read_text()), json.loads((root / "data/jobs/job_history.json").read_text())
+    return code, json.loads(new.read_text()), read_json(root / "data/jobs/job_history.json")
 
 
 @pytest.mark.parametrize("how", ["switch", "one-off"])
@@ -140,11 +141,11 @@ def test_every_source_switched_off_stops_with_a_clear_message_and_changes_nothin
     root = tmp_path / "root"
     root.mkdir()
     run(root, monkeypatch)
-    before = (root / "data/jobs/job_history.json").read_text()
+    before = ledger_text(root / "data/jobs/job_history.json")
     source_settings.save({"ashby": {"active": False}, "lever": {"active": False}}, now=T1)
     code, record, _ = run(root, monkeypatch)
     assert code == 1 and "switched off" in json.dumps(record["issues"])
-    assert (root / "data/jobs/job_history.json").read_text() == before
+    assert ledger_text(root / "data/jobs/job_history.json") == before
 
 
 # --- files saved by older code: nothing the owner saved is reset, a missing key is on for that source only ----------

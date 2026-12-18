@@ -19,6 +19,7 @@ import view_guard
 from test_filtered_ads import T, ad, imported, stage_run
 from test_import import OK, canon, hand_run
 from test_readers_not_found import INTEL, enrich
+from ledger_io import ledger_text, cut_over_ledger
 
 
 KEY = "current-key"
@@ -153,9 +154,8 @@ def real_import(root, monkeypatch, keys=("k", "k")):
 
 
 def answer_at(root):
-    jobs = root / "data/jobs"
     store, state = all_ads.filtered_state(master.read(root / "data", "filtered_ads"))
-    return all_ads.build(all_ads.read_ledger(jobs / "job_history.json"), store, state)
+    return all_ads.build(all_ads.stored(root, "job_history"), store, state)
 
 
 def test_a_real_import_gives_the_classes_and_the_rows_the_view_holds_are_found_held_or_proven(tmp_path, monkeypatch):
@@ -390,6 +390,7 @@ def test_a_filtered_store_that_cannot_be_used_is_reported_and_the_ledger_rows_st
     jobs = tmp_path / "data/jobs"
     jobs.mkdir(parents=True)
     (jobs / "job_history.json").write_text(json.dumps(ledger_of(FOUND)))
+    cut_over_ledger(jobs / "job_history.json")
     if body is not None:
         master.write(tmp_path / "data", "filtered_ads", body)
     assert all_ads.main(["--root", str(tmp_path)]) == 0
@@ -441,17 +442,17 @@ def test_an_entry_with_no_ad_is_left_out_and_counted():
     assert classes(answer) == {"j1": "found"} and answer["meta"]["diagnostics"]["ledgerEntriesWithoutAd"] == 2
 
 
-@pytest.mark.parametrize("body", ["{ broken", "[]", '{"jobs": []}', '{"generation": 4, "jobs": {"cut'])
-def test_an_unreadable_ledger_gives_exit_3_a_reason_and_no_list(tmp_path, capsys, body):
+def test_a_job_history_that_cannot_be_read_gives_exit_3_a_reason_and_no_list(tmp_path, capsys):
     jobs = tmp_path / "data/jobs"
     jobs.mkdir(parents=True)
-    (jobs / "job_history.json").write_text(body)
-    (jobs / "filtered_ads.json").write_text(json.dumps(store_of(a=record(1))))
+    (jobs / "job_history.json").write_text(json.dumps(ledger_of(FOUND)))
+    cut_over_ledger(jobs / "job_history.json")
+    (tmp_path / "data/db/holojob.db").write_bytes(b"not a database")
     assert all_ads.main(["--root", str(tmp_path)]) == 3
     answer = json.loads(capsys.readouterr().out)
     assert answer["ok"] is False and answer["message"] and "rows" not in answer and "meta" not in answer
-    assert (jobs / "job_history.json").read_text() == body, "and it is left where it is"
-    assert [p.name for p in jobs.iterdir() if "corrupt" in p.name] == []
+    assert (tmp_path / "data/db/holojob.db").read_bytes() == b"not a database", "and it is left where it is"
+    assert [p.name for p in (tmp_path / "data").rglob("*corrupt*")] == []
 
 
 def fingerprints(root):

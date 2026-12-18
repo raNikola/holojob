@@ -17,6 +17,7 @@ from match_engine import shadow as engine_shadow
 from storage import cutover, master, porting, storage_config as sc
 from storage.connect import connect
 from test_eligibility import ad, prefs
+from ledger_io import cut_over_ledger
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +32,7 @@ def _data(tmp_path, monkeypatch):
     (tmp_path / "intel.json").write_text(json.dumps({"jobFitPreferences": prefs(), "roleFamily": "product", "skillsMap": {"p": ["roadmap"]}}))
     (data / "jobs" / "discovered_jobs.json").write_text(json.dumps({"meta": {"sourceRunId": "run"}, "jobs": [ad(), {**ad("Berlin, Germany"), "jobId": "second", "title": "Other PM", "jobUrl": "https://x.example/2"}]}))
     (data / "jobs" / "job_history.json").write_text(json.dumps({"version": 1, "updatedAt": None, "jobs": {}}))
+    cut_over_ledger(data / "jobs" / "job_history.json")
     (tmp_path / "profile.json").write_text(json.dumps({}))
     monkeypatch.setattr(run_scoring, "PROFILE_PATH", tmp_path / "profile.json")
     monkeypatch.setattr(run_scoring, "FIT_CACHE_PATH", tmp_path / "llm_fit.json")
@@ -108,7 +110,7 @@ def test_cutover_imports_afresh_and_rollback_gives_back_a_verified_file(tmp_path
     file = data / "jobs" / "scored_jobs.json"
     original = {"meta": {"generatedAt": "2026-12-01T00:00:00Z", "jobCount": 2}, "jobs": [{"jobId": "a", "title": "A", "description": "text a", "llmFacts": {"workMode": "remote", "_fingerprint": "f"}}, {"jobId": "b", "title": "B"}]}
     file.write_text(json.dumps(original))
-    (data / "config").mkdir()
+    (data / "config").mkdir(exist_ok=True)
     file.write_text(json.dumps({**original, "jobs": original["jobs"][:1], "meta": {**original["meta"], "jobCount": 1}}))
     cutover.cutover(data, "scored_jobs")
     assert [j["jobId"] for j in scored_store.read(file)["jobs"]] == ["a"], "the cutover imports the file as it is"

@@ -19,6 +19,7 @@ import run_log  # noqa: E402
 import staging  # noqa: E402
 from providers import infostud_client, infostud_provider, joberty_provider  # noqa: E402
 from providers.base_provider import JobProvider, ProviderOutcome  # noqa: E402
+from ledger_io import read_json, ledger_text, cut_over_ledger
 
 SEARCH = dict(search_key="abc123", terms=["pm"], locations=["Remote"], country="Serbia", remote_filters=["remote"],
               providers=["greenhouse"])
@@ -173,20 +174,20 @@ def test_the_ledger_as_it_was_survives_the_atomic_replace_of_the_ledger(tmp_path
     ledger = tmp_path / "data/jobs/job_history.json"
     ledger.parent.mkdir(parents=True)
     job_history.save(ledger, {"version": 1, "updatedAt": None, "jobs": {"old": {"firstSeen": "x"}}})
-    before = ledger.read_bytes()
+    before = ledger_text(ledger)
     run = begin(tmp_path, ledger=ledger)
 
     new = job_history.load(ledger)
     new["jobs"]["new"] = {"firstSeen": "y"}
     job_history.save(ledger, new)  # what the run's own commit does
-    assert ledger.read_bytes() != before
+    assert ledger_text(ledger) != before
 
     kept = tmp_path / "data/jobs/staging/run1.ledger-before.json"
-    assert kept.read_bytes() == before
+    assert json.loads(kept.read_bytes())["jobs"] == json.loads(before)["jobs"]
     info = staging.read_run(tmp_path, "run1").manifest["ledgerBefore"]
-    assert info["file"] == kept.name and info["linked"] is True and info["bytes"] == len(before)
+    assert info["file"] == kept.name and info["bytes"] == len(kept.read_bytes())
     import hashlib
-    assert info["sha256"] == hashlib.sha256(before).hexdigest()
+    assert info["sha256"] == hashlib.sha256(kept.read_bytes()).hexdigest()
     assert staging.read_run(tmp_path, "run1").ledger_before == kept
     assert not run.warnings
 
@@ -200,6 +201,7 @@ def test_where_a_hard_link_is_not_possible_the_ledger_is_copied_private(tmp_path
     ledger = tmp_path / "data/jobs/job_history.json"
     ledger.parent.mkdir(parents=True)
     ledger.write_text('{"version":1,"jobs":{}}')
+    cut_over_ledger(ledger)
     os.chmod(ledger, 0o644)
 
     def refuse(*args, **kwargs):
@@ -208,7 +210,7 @@ def test_where_a_hard_link_is_not_possible_the_ledger_is_copied_private(tmp_path
     monkeypatch.setattr(staging.os, "link", refuse)
     begin(tmp_path, ledger=ledger)
     kept = tmp_path / "data/jobs/staging/run1.ledger-before.json"
-    assert kept.read_bytes() == ledger.read_bytes() and mode(kept) == 0o600
+    assert json.loads(kept.read_bytes())["jobs"] == read_json(ledger)["jobs"] and mode(kept) == 0o600
     assert staging.read_run(tmp_path, "run1").manifest["ledgerBefore"]["linked"] is False
     assert mode(ledger) == 0o644, "the live ledger's mode is not touched"
 
@@ -218,6 +220,7 @@ def test_no_staging_run_is_removed_and_usage_counts_a_hard_linked_file_once(tmp_
     ledger = tmp_path / "data/jobs/job_history.json"
     ledger.parent.mkdir(parents=True)
     ledger.write_text('{"version":1,"jobs":{}}')
+    cut_over_ledger(ledger)
     stamps = iter(f"2026-11-0{n}T10:00:00+00:00" for n in range(1, 8))
     monkeypatch.setattr(staging, "_now", lambda: next(stamps))
     for n in range(1, 6):
@@ -358,6 +361,7 @@ def test_with_staging_off_nothing_is_committed_and_the_run_says_so(tmp_path, mon
     root = tmp_path / "root"
     (root / "data/jobs").mkdir(parents=True)
     (root / "data/jobs/job_history.json").write_text('{"version":1,"updatedAt":null,"jobs":{}}')
+    cut_over_ledger(root / "data/jobs/job_history.json")
     (root / "data/jobs/discovered_jobs.json").write_text('{"meta":{},"jobs":[]}')
     before = {p.name: p.read_bytes() for p in (root / "data/jobs").iterdir()}
     assert discover(root, monkeypatch, {"greenhouse": Fake([ad("a")])}, staging_on=False) == 1
@@ -422,12 +426,12 @@ def test_a_run_whose_staging_cannot_start_commits_nothing_and_says_so_in_its_rec
 
 def test_the_run_keeps_the_ledger_it_started_from(tmp_path, monkeypatch):
     discover(tmp_path, monkeypatch, {"greenhouse": Fake([whole_ad("a")])})
-    first = (tmp_path / "data/jobs/job_history.json").read_bytes()
+    first = ledger_text(tmp_path / "data/jobs/job_history.json")
     discover(tmp_path, monkeypatch, {"greenhouse": Fake([whole_ad("a"), whole_ad("b")])})
     second_run = staging.list_runs(tmp_path)[0]
     kept = staging.read_run(tmp_path, second_run).ledger_before
-    assert kept is not None and kept.read_bytes() == first
-    assert (tmp_path / "data/jobs/job_history.json").read_bytes() != first
+    assert kept is not None and json.loads(kept.read_bytes())["jobs"] == json.loads(first)["jobs"]
+    assert ledger_text(tmp_path / "data/jobs/job_history.json") != first
 
 
 # --- Infostud's reported total, and a scrape that reads the ledger only ---------------------------------------------
@@ -446,6 +450,14 @@ def test_infostud_reports_its_total_to_the_footer(tmp_path, monkeypatch):
     assert footer["total"] == 250 and footer["read"] == 1
 
 
+def test_joberty_still_skips_the_detail_of_an_ad_the_ledger_already_holds(tmp_path):
+    ledger = tmp_path / "job_history.json"
+    job_history.save(ledger, {"version": 1, "updatedAt": None, "jobs": {
+        "j1": {"job": {"description": "x" * 400}}, "j2": {"job": {"description": "short"}},
+    }})
+    assert joberty_provider.known_ids(ledger) == {"j1"}
+
+
 def test_a_scrape_never_renames_a_ledger_it_cannot_read(tmp_path):
     ledger = tmp_path / "job_history.json"
     ledger.write_text("{not json")
@@ -461,11 +473,3 @@ def test_joberty_reads_a_corrupt_ledger_without_touching_it(tmp_path):
     assert joberty_provider.known_ids(ledger) == set()
     assert sorted(p.name for p in tmp_path.iterdir()) == ["job_history.json"]
     assert ledger.read_bytes() == b"\x00\x01 not a ledger"
-
-
-def test_joberty_still_skips_the_detail_of_an_ad_the_ledger_already_holds(tmp_path):
-    ledger = tmp_path / "job_history.json"
-    job_history.save(ledger, {"version": 1, "updatedAt": None, "jobs": {
-        "j1": {"job": {"description": "x" * 400}}, "j2": {"job": {"description": "short"}},
-    }})
-    assert joberty_provider.known_ids(ledger) == {"j1"}

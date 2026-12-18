@@ -18,6 +18,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 import staging  # noqa: E402
+from ledger_io import ledger_text  # noqa: E402
+from storage import master  # noqa: E402
 from providers import (  # noqa: E402
     ashby_provider,
     greenhouse_provider,
@@ -339,9 +341,11 @@ def test_remoteok_and_yc_are_one_response_so_they_are_staged_whole_when_it_retur
 def test_sigkill_during_a_jobspy_run_keeps_every_finished_search_and_touches_no_live_file(tmp_path):
     jobs_dir = tmp_path / "data/jobs"
     jobs_dir.mkdir(parents=True)
-    live = {name: f"live {name}".encode() for name in ("job_history.json", "discovered_jobs.json", "normalized_jobs.json", "raw_jobs.csv")}
+    live = {name: f"live {name}".encode() for name in ("discovered_jobs.json", "normalized_jobs.json", "raw_jobs.csv")}
     for name, data in live.items():
         (jobs_dir / name).write_bytes(data)
+    master.write(tmp_path / "data", "job_history", {"version": 1, "updatedAt": None, "jobs": {"live": {"firstSeen": "x"}}})
+    history_before = ledger_text(jobs_dir / "job_history.json")
     intelligence = tmp_path / "intel.json"
     intelligence.write_text(json.dumps({"searchStrategy": {
         "country": "Serbia", "jobSpySearchTerms": ["Product Manager", "Product Lead", "Product Owner"],
@@ -393,4 +397,5 @@ def test_sigkill_during_a_jobspy_run_keeps_every_finished_search_and_touches_no_
     for name, data in live.items():
         assert (jobs_dir / name).read_bytes() == data, name
     assert sorted(p.name for p in jobs_dir.iterdir()) == sorted([*live, "staging"])
-    assert staging.read_run(tmp_path, run_id).ledger_before.read_bytes() == live["job_history.json"]
+    assert ledger_text(jobs_dir / "job_history.json") == history_before, "the job history is as it was"
+    assert json.loads(staging.read_run(tmp_path, run_id).ledger_before.read_bytes())["jobs"] == {"live": {"firstSeen": "x"}}

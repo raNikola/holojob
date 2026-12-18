@@ -13,10 +13,21 @@ from conftest import fail_replacing
 from match_engine import competency_backup as cb
 from requirement_frames import frame_key
 from requirement_ids import provisional_id
+from storage import master, porting
 
 JOB = {"jobId": "j1", "title": "Clown", "company": "Circus", "description": "Plays the kazoo.",
        "llmFacts": {"requirements": [{"id": "kazoo", "text": "Kazoo"}, {"id": provisional_id("Juggling"), "text": "Juggling"}]}}
 BARE = {"jobId": "j2", "title": "Cook", "company": "Pot", "description": "Cooks."}
+LEDGER = {"version": 1, "updatedAt": None, "jobs": {"j1": {"firstSeen": "x", "job": JOB}}}
+CHANGED = {"version": 1, "updatedAt": None, "jobs": {}}
+
+
+def ledger(root):
+    return master.read(root / "data", "job_history")
+
+
+def revision(root):
+    return master.ledger_sha(root / "data" / "jobs" / "job_history.json")
 
 
 @pytest.fixture
@@ -24,7 +35,6 @@ def tree(tmp_path):
     root = tmp_path / "tree"
     contents = {
         "data/jobs/discovered_jobs.json": json.dumps({"jobs": [JOB, BARE]}),
-        "data/jobs/job_history.json": "{}",
         "data/cache/requirement-frames.json": '{"k": []}',
         "data/cache/llm_fit.json": '{"fit": 1}',
         "data/profile/candidate-profile.json": '{"name": "Fictional"}',
@@ -33,14 +43,16 @@ def tree(tmp_path):
     for rel, text in contents.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
+    master.write(root / "data", "job_history", LEDGER)  # the job history lives in the database
     (root / ".gitignore").write_text("data/backups/\n")
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     return root
 
 
 def snapshot(root):
-    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
-            if p.is_file() and ".git" not in p.parts and "backups" not in p.parts and p.name != ".pipeline.lock"}
+    files = {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
+             if p.is_file() and ".git" not in p.parts and "backups" not in p.parts and "db" not in p.parts and p.name != ".pipeline.lock"}
+    return {**files, "the database's job history": ledger(root)}
 
 
 def test_old_ids_maps_each_ad_and_text_to_its_id_and_counts_provisional():
@@ -58,7 +70,11 @@ def test_backup_copies_files_with_checksums_and_notes_the_absent_ones(tree):
         "data/cache/llm_fit.json", "data/profile/candidate-profile.json", "data/profile/confirmed-facts.json"}
     assert "data/requirement-remap.json" in manifest["absent"] and "data/competency-aliases.json" in manifest["absent"]
     for rel, meta in manifest["files"].items():
-        assert cb.sha256(target / rel) == cb.sha256(tree / rel) == meta["sha256"]
+        assert cb.sha256(target / rel) == meta["sha256"]
+        if rel != cb.LEDGER_REL:
+            assert cb.sha256(tree / rel) == meta["sha256"]
+    assert manifest["files"][cb.LEDGER_REL]["fromDatabase"] and json.loads((target / cb.LEDGER_REL).read_text()) == ledger(tree)
+    assert stat.S_IMODE((target / cb.LEDGER_REL).stat().st_mode) == 0o600
     assert json.loads((target / "old-ids.json").read_text())["counts"]["provisional"] == 1
 
 
@@ -83,6 +99,7 @@ def test_restore_puts_every_file_back_and_removes_what_the_run_created(tree):
     (tree / "data/profile/candidate-profile.json").write_text("{}")
     (tree / "data/requirement-remap.json").write_text('{"prov:1": "x"}')
     (tree / "data/competency-aliases.json").write_text("{}")
+    master.write(tree / "data", "job_history", CHANGED)
     assert snapshot(tree) != before
     restored = cb.restore(target, tree)
     assert "data/jobs/discovered_jobs.json" in restored
@@ -131,6 +148,38 @@ def test_restore_refuses_a_damaged_backup_and_changes_nothing(tree):
     with pytest.raises(SystemExit, match="damaged"):
         cb.restore(target, tree)
     assert snapshot(tree) == after
+
+
+def test_restore_refuses_a_damaged_job_history_export_and_the_database_does_not_move(tree):
+    target = cb.backup(tree, "t1")
+    master.write(tree / "data", "job_history", CHANGED)
+    at = revision(tree)
+    (target / cb.LEDGER_REL).write_text("tampered")
+    with pytest.raises(SystemExit, match="damaged"):
+        cb.restore(target, tree)
+    assert revision(tree) == at and ledger(tree) == CHANGED
+
+
+def test_a_job_history_write_that_fails_keeps_the_document_the_database_held(tree, monkeypatch):
+    target = cb.backup(tree, "t1")
+    master.write(tree / "data", "job_history", CHANGED)
+
+    def full(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(porting.BY_NAME[master.FLAG_STORE["job_history"]], "insert", full)
+    with pytest.raises(OSError, match="disk full"):
+        cb.restore(target, tree)
+    assert ledger(tree) == CHANGED and cb.verify(target)
+
+
+def test_a_job_history_the_run_created_is_emptied_by_the_restore(tree, tmp_path):
+    fresh = tmp_path / "fresh"
+    (fresh / "data/jobs").mkdir(parents=True)
+    target = cb.backup(fresh, "t1")
+    master.write(fresh / "data", "job_history", LEDGER)
+    cb.restore(target, fresh)
+    assert ledger(fresh)["jobs"] == {}
 
 
 def test_the_cli_restores_to_the_given_root_only(tree, capsys):

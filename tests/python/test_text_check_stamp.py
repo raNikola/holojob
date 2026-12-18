@@ -18,6 +18,7 @@ from dedupe_jobs import posting_key  # noqa: E402
 from job_fingerprint import job_fingerprint  # noqa: E402
 from match_engine import fit3  # noqa: E402
 from providers import role_filter  # noqa: E402
+from ledger_io import cut_over_ledger
 
 PHRASE = "You will act as the Product Owner of our platform."
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc).isoformat()
@@ -93,6 +94,7 @@ def test_a_pasted_or_employer_text_clears_the_stamp_everywhere_it_is_read(tmp_pa
     data = tmp_path / "data" / "jobs"
     data.mkdir(parents=True)
     (data / "job_history.json").write_text(json.dumps({"jobs": {"a1": {"firstSeen": "2026-11-01", "job": {**ad("Implementation Lead", PHRASE), "textCheck": "keptByText"}}}}))
+    cut_over_ledger(data / "job_history.json")
     assert job_derived.derived(tmp_path, "a1")["textCheck"] == "keptByText"
     (data / "pasted_descriptions.json").write_text(json.dumps({"ads": {"a1": {"text": "Mine.", "pastedAt": "2026-11-27"}}}))
     assert job_derived.derived(tmp_path, "a1")["textCheck"] is None

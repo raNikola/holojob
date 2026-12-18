@@ -11,6 +11,7 @@ import pytest
 from dedupe_jobs import posting_key, dedupe_jobs
 from providers import joberty_client, joberty_provider
 from providers.provider_registry import PROVIDER_CLASSES, PROVIDER_GROUPS, resolve_providers
+from ledger_io import cut_over_ledger
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "joberty"
 LOCATIONS = ["Niš, Serbia", "Serbia"]
@@ -183,6 +184,7 @@ def test_an_ad_the_ledger_already_holds_is_not_fetched_again(board, tmp_path):
     known = joberty_provider.to_canonical(FIVETRAN)["jobId"]
     ledger = {"version": 1, "jobs": {known: {"job": {"description": "x" * 400}}}}
     (tmp_path / "job_history.json").write_text(json.dumps(ledger))
+    cut_over_ledger(tmp_path / "job_history.json")
     [job] = run(board)
     assert board.calls["details"] == [83311]  # only the title miss is read, for its text check; the known ad is not
     assert job["jobId"] == known and job["description"] == ""  # the ledger restores its own
@@ -191,6 +193,7 @@ def test_an_ad_the_ledger_already_holds_is_not_fetched_again(board, tmp_path):
 def test_a_known_ad_with_only_a_thin_description_is_read_again(board, tmp_path):
     known = joberty_provider.to_canonical(FIVETRAN)["jobId"]
     (tmp_path / "job_history.json").write_text(json.dumps({"version": 1, "jobs": {known: {"job": {"description": "short"}}}}))
+    cut_over_ledger(tmp_path / "job_history.json")
     run(board)
     assert board.calls["details"] == [83188, 83311]  # the thin known ad is read again, then the title miss for its text
 
@@ -326,6 +329,7 @@ def test_a_title_miss_the_ledger_restores_is_not_examined_and_not_counted(board,
     board.state["items"] = [product_ad(1, title="Implementation Lead")]
     known = joberty_provider.to_canonical(board.state["items"][0])["jobId"]
     (tmp_path / "job_history.json").write_text(json.dumps({"version": 1, "jobs": {known: {"job": {"description": "x" * 400}}}}))
+    cut_over_ledger(tmp_path / "job_history.json")
     jobs, counts = _counted(board, run)
     assert [j["jobId"] for j in jobs] == [known] and board.calls["details"] == []
     assert counts == {"examined": 0, "keptByText": 0, "keptNoText": 0}

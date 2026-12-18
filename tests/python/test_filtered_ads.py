@@ -36,6 +36,7 @@ from providers.base_provider import dropped_ad
 from test_discards import COUNTRY, PLACE, TERMS, board_postings, frame, gather, infostud_row, jobspy_row, workable_row
 from test_import import canon, snapshot
 from test_staging_streaming import SERBIA
+from ledger_io import read_json, ledger_text, cut_over_ledger
 
 DISCOVERY = Path(__file__).resolve().parents[2] / "python" / "job_discovery"
 T = [f"2026-11-0{day}T10:00:00+00:00" for day in range(1, 9)]
@@ -369,7 +370,7 @@ def test_an_ad_kept_later_keeps_its_record_marked_so_readers_show_it_once(tmp_pa
     assert record_of(tmp_path, job)["inLedger"] is False
     stage_run(tmp_path, monkeypatch, "b", T[1], kept=[canon(1, title="Product Manager"), canon(9)])
     imported(tmp_path, "b")
-    ledger = json.loads((tmp_path / "data/jobs/job_history.json").read_text())
+    ledger = read_json(tmp_path / "data/jobs/job_history.json")
     assert job["jobId"] in ledger["jobs"], "the same address: the same id"
     record = record_of(tmp_path, job)
     assert record["inLedger"] is True and (record["lastRunId"], record["timesSeen"]) == ("a", 1), "not deleted, and being kept is no sighting"
@@ -444,9 +445,11 @@ def test_a_backfill_twice_gives_the_same_store_and_does_not_rewrite_it(tmp_path,
 def test_a_backfill_changes_nothing_but_its_own_file(tmp_path, monkeypatch):
     five_runs(tmp_path, monkeypatch)
     before = everything_else(tmp_path)
-    assert {"data/jobs/job_history.json", "data/jobs/discovered_jobs.json"} <= set(before)
+    assert "data/jobs/discovered_jobs.json" in before
+    history = ledger_text(tmp_path / "data/jobs/job_history.json")
     assert backfill(tmp_path) == 0
-    assert everything_else(tmp_path) == before, "ledger, view, staging, markers: same bytes, same times"
+    assert everything_else(tmp_path) == before, "view, staging, markers: same bytes, same times"
+    assert ledger_text(tmp_path / "data/jobs/job_history.json") == history
     assert not staging.is_imported(tmp_path, "r2") and stored(tmp_path)
 
 
@@ -495,15 +498,6 @@ def test_a_backfill_waits_for_a_run_that_is_active(tmp_path, monkeypatch, capsys
     assert not stored(tmp_path)
 
 
-def test_a_backfill_with_a_ledger_it_cannot_read_stops_and_leaves_it_where_it_is(tmp_path, monkeypatch, capsys):
-    five_runs(tmp_path, monkeypatch)
-    ledger = tmp_path / "data/jobs/job_history.json"
-    ledger.write_text("{ broken")
-    assert backfill(tmp_path) == 2
-    assert ledger.read_text() == "{ broken" and not stored(tmp_path)
-    assert list(ledger.parent.glob("job_history*corrupt*")) == [], "never set aside by a backfill"
-
-
 def test_a_backfill_with_no_ledger_and_no_runs_is_fine(tmp_path):
     assert backfill(tmp_path, "--dry-run") == 0
 
@@ -548,11 +542,11 @@ def test_killed_between_the_store_and_the_marker_then_imported_again(tmp_path, m
     killed_import(tmp_path, "a", "before the marker")
     assert not staging.is_imported(tmp_path, "a"), "the stop came before the marker"
     assert record_of(tmp_path, job)["timesSeen"] == 1, "and after the store"
-    generation = json.loads((tmp_path / "data/jobs/job_history.json").read_text())["generation"]
+    generation = read_json(tmp_path / "data/jobs/job_history.json")["generation"]
 
     again = imported(tmp_path, "a")
     assert again.committed is False and staging.is_imported(tmp_path, "a"), "the repeat finishes the job"
-    assert json.loads((tmp_path / "data/jobs/job_history.json").read_text())["generation"] == generation
+    assert read_json(tmp_path / "data/jobs/job_history.json")["generation"] == generation
     store = filtered_ads.load(tmp_path)
     assert store["ads"][job["jobId"]]["timesSeen"] == 1 and store["appliedRuns"] == ["a"], "no counter moved"
 
@@ -561,7 +555,7 @@ def test_killed_between_the_ledger_and_the_store_then_imported_again(tmp_path, m
     job = ad(1)
     stage_run(tmp_path, monkeypatch, "a", T[0], kept=[canon(9)], dropped=[job])
     killed_import(tmp_path, "a", "before the store")
-    assert (tmp_path / "data/jobs/job_history.json").exists() and not stored(tmp_path)
+    assert read_json(tmp_path / "data/jobs/job_history.json")["jobs"] and not stored(tmp_path)
     assert filtered_ads.unrecorded(tmp_path) == {"a"}, "so nothing can prune it meanwhile"
     imported(tmp_path, "a")
     assert record_of(tmp_path, job)["timesSeen"] == 1 and staging.is_imported(tmp_path, "a")
@@ -809,3 +803,14 @@ def test_the_protection_of_staged_runs_stays(tmp_path, monkeypatch):
     assert filtered_ads.unrecorded(tmp_path) == set()
     stage_run(tmp_path, monkeypatch, "b", T[1], kept=[canon(9)], dropped=[ad(2)])
     assert filtered_ads.unrecorded(tmp_path) == {"b"}
+
+
+def test_a_backfill_with_a_ledger_it_cannot_read_stops_and_leaves_it_where_it_is(tmp_path, monkeypatch, capsys):
+    five_runs(tmp_path, monkeypatch)
+    database = tmp_path / "data/db/holojob.db"  # the job history lives here: damaged, it cannot be read
+    for extra in ("-wal", "-shm"):
+        Path(f"{database}{extra}").unlink(missing_ok=True)
+    database.write_bytes(b"not a database " * 400)
+    assert backfill(tmp_path) == 2
+    assert database.read_bytes() == b"not a database " * 400, "left where it is"
+    assert list(database.parent.glob("*corrupt*")) == [], "never set aside by a backfill"

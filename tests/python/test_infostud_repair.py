@@ -10,6 +10,7 @@ import pytest
 import infostud_repair as rep
 import job_history as jh
 from test_infostud_description import AD, TEASER, page
+from ledger_io import read_json
 
 SCRIPT_ARGS = ["--limit", "5"]
 
@@ -59,7 +60,7 @@ def test_apply_stores_full_text_backs_up_and_resets_facts_only_where_text_change
     fetch, calls = served({"legacy": page(text_ad=AD), "teaser": page(text_ad=AD), "failed": page(body="")})
     sleeps = []
     result = rep.repair(root, apply=True, fetch=fetch, sleep=sleeps.append, delay=2)
-    ledger = json.loads((root / "data" / "jobs" / jh.LEDGER_FILE).read_text())
+    ledger = read_json(root / "data" / "jobs" / jh.LEDGER_FILE)
     assert result["complete"] == 2 and result["sourceTruncated"] == 1 and result["factsReset"] == 2 and len(calls) == 3
     assert ledger["jobs"]["legacy"]["job"]["descriptionStatus"] == "complete" and ledger["jobs"]["legacy"]["llmFacts"] is None
     assert ledger["jobs"]["failed"]["job"]["descriptionStatus"] == "source_truncated" and ledger["jobs"]["failed"]["llmFacts"]

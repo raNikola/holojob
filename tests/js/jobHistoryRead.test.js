@@ -6,6 +6,9 @@ import path from 'node:path'
 import { handleJobHistoryRequest, resetJobHistoryCache } from '../../scripts/job-history-read.js'
 import { handleApiRoutes as rawApiRoutes } from '../../scripts/api-handler.js'
 import { signedIn } from './helpers/signedIn.js'
+import { damageDatabase, writeLedger } from './db/cutOver.js'
+import { openStoreDb } from '../../scripts/db/storage.js'
+import { ledgerStamp } from '../../scripts/master-store.js'
 
 const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 
@@ -29,10 +32,7 @@ let root
 let file
 let server
 let base
-const write = (value) => {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value))
-}
+const write = (value) => writeLedger(root, value)
 const get = async (id, init) => {
   const res = await fetch(`${base}/api/jobs/history/${id}`, init)
   return { status: res.status, body: await res.json() }
@@ -104,9 +104,8 @@ describe('GET /api/jobs/history/<jobId>', () => {
     ['an extra segment', `${A}/more`],
   ])('refuses %s, without reading the ledger', async (_name, id) => {
     write(ledger())
-    const read = vi.spyOn(fs.promises, 'readFile')
+    damageDatabase(root) // a read would answer 503
     expect((await get(id)).status).toBe(400)
-    expect(read).not.toHaveBeenCalled()
   })
 
   it('no ledger file is not found and creates nothing', async () => {
@@ -114,13 +113,15 @@ describe('GET /api/jobs/history/<jobId>', () => {
     expect(fs.existsSync(path.dirname(file))).toBe(false)
   })
 
-  it.each(['{ not json', '[]', '{"jobs": []}'])('an unreadable ledger answers 503 and is left where it is: %s', async (content) => {
-    write(content)
+  it('an unreadable ledger answers 503 and is left where it is', async () => {
+    write(ledger())
+    damageDatabase(root)
+    const content = fs.readFileSync(path.join(root, 'data/db/holojob.db'))
     const { status, body } = await get(A)
     expect(status).toBe(503)
     expect(body.found).toBe(false)
-    expect(fs.readFileSync(file, 'utf-8')).toBe(content)
-    expect(fs.readdirSync(path.dirname(file))).toEqual(['job_history.json'])
+    expect(fs.readFileSync(path.join(root, 'data/db/holojob.db'))).toEqual(content)
+    expect(fs.readdirSync(path.join(root, 'data/db')).filter((name) => name.includes('corrupt'))).toEqual([])
   })
 
   it('refuses every method but GET', async () => {
@@ -128,35 +129,31 @@ describe('GET /api/jobs/history/<jobId>', () => {
     for (const method of ['POST', 'PUT', 'DELETE']) expect((await get(A, { method })).status).toBe(405)
   })
 
-  it('does not touch the file', async () => {
+  it('does not write the ledger', async () => {
     write(ledger())
-    const before = fs.statSync(file)
-    const bytes = fs.readFileSync(file, 'utf-8')
+    const before = ledgerStamp(root)
     await get(A)
-    expect(fs.readFileSync(file, 'utf-8')).toBe(bytes)
-    expect(fs.statSync(file).mtimeMs).toBe(before.mtimeMs)
+    expect(ledgerStamp(root)).toBe(before)
   })
 
-  it('parses the file once while it is unchanged, and again after a run replaces it', async () => {
+  it('reads the ledger once while its revision is unchanged, and again after a run writes it', async () => {
     write(ledger())
-    const read = vi.spyOn(fs.promises, 'readFile')
     await Promise.all([get(A), get(B)])
-    await get(A)
-    expect(read).toHaveBeenCalledTimes(1)
+    // a change behind the revision's back is not seen: the index is served from memory
+    openStoreDb(path.join(root, 'data')).prepare("UPDATE job_history SET entry_json = '{}' WHERE job_id = ?").run(A)
+    expect((await get(A)).status).toBe(200)
 
     const next = ledger()
     next.jobs[A].lastSeen = '2026-11-01T10:00:00+00:00'
     write(next)
-    fs.utimesSync(file, new Date(), new Date(Date.now() + 5000))
     expect((await get(A)).body.lastSeen).toBe('2026-11-01T10:00:00+00:00')
-    expect(read).toHaveBeenCalledTimes(2)
   })
 
-  it('a failed parse is not cached: a repaired file is read', async () => {
-    write('{ not json')
+  it('a failed read is not cached: a repaired ledger is read', async () => {
+    write(ledger())
+    openStoreDb(path.join(root, 'data')).prepare("UPDATE job_history SET entry_json = '{broken' WHERE job_id = ?").run(A)
     expect((await get(A)).status).toBe(503)
     write(ledger())
-    fs.utimesSync(file, new Date(), new Date(Date.now() + 5000))
     expect((await get(A)).status).toBe(200)
   })
 })

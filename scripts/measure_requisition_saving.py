@@ -20,12 +20,14 @@ for sub in ("python/job_scoring", "python/job_discovery"):
     sys.path.insert(0, str(CODE / sub))
 import dedupe_jobs  # noqa: E402
 import same_posting  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 PRICE_PER_AD = 0.0023  # reading 0.00154 + matching 0.00077, averages of the stored usage ledger (DECISIONS 2026-12-14); the Fin ads of the isolated run cost 0.0036 each
 
 
 def main() -> int:
-    ledger = json.loads((DATA / "jobs" / "job_history.json").read_text(encoding="utf-8"))["jobs"]
+    ledger = read_store(DATA / "jobs" / "job_history.json")["jobs"]
     open_gh = [(i, e) for i, e in ledger.items() if isinstance(e, dict) and isinstance(e.get("job"), dict) and e["job"].get("provider") == "greenhouse" and not e.get("closedAt")]
     with_id = [(i, e) for i, e in open_gh if e["job"].get("requisitionId")]
     by_req: dict[str, list] = defaultdict(list)

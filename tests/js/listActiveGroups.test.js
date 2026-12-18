@@ -20,7 +20,7 @@ describe('list-active-groups with the database as master', () => {
     const job = { jobId: 'a', title: 'T', company: 'C', location: 'L', jobUrl: 'https://x.example/a', provider: 'jobspy' }
     fs.writeFileSync(path.join(data, 'jobs', 'job_history.json'), JSON.stringify({ version: 1, generation: 1, lastImport: { runId: 'r1', meta: { providers: ['jobspy'] } }, jobs: { a: { job, provider: 'jobspy', firstSeen: seen, lastSeen: seen, seenUnder: 'k', lastRunId: 'r1' } } }))
     fs.writeFileSync(path.join(data, 'jobs', 'scored_jobs.json'), JSON.stringify({ meta: {}, jobs: [job] }))
-    cutOver(path.dirname(data), 'scored_jobs')
+    cutOver(path.dirname(data), 'scored_jobs', 'job_history')
     const run = (...mode) => JSON.parse(execFileSync(process.execPath, ['scripts/list-active-groups.js', '--root', root, ...mode], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }))
 
     expect(run('--detail').map((row) => row.id)).toEqual(['a'])

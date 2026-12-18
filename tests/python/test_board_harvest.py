@@ -12,6 +12,7 @@ from providers.ashby_provider import AshbyProvider
 from providers.greenhouse_provider import GreenhouseProvider
 from providers.lever_provider import LeverProvider
 from seed_store import cut_over
+from ledger_io import cut_over_ledger
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -77,6 +78,7 @@ def test_the_harvest_adds_only_verified_new_boards_and_writes_a_private_file(tmp
     }}
     (tmp_path / "data" / "jobs").mkdir(parents=True)
     (tmp_path / "data" / "jobs" / "job_history.json").write_text(json.dumps(ledger), encoding="utf-8")
+    cut_over_ledger(tmp_path / "data" / "jobs" / "job_history.json")
     (tmp_path / "data" / "applications").mkdir(parents=True)
     (tmp_path / "data" / "applications" / "applications.json").write_text(json.dumps({"applications": {
         "app-1": {"id": "app-1", "events": [], "posting": {"url": "https://boards.greenhouse.io/acme/jobs/9"}, "notes": "private"}}}), encoding="utf-8")
@@ -130,6 +132,7 @@ def test_the_coverage_report_names_no_company_title_or_url(tmp_path):
         "j1": {"job": {"jobUrl": "https://www.linkedin.com/jobs/view/senior-pm-at-acme-4488167831", "company": "Acme Secret", "title": "Head of Widgets", "provider": "jobspy"}},
         "j2": {"job": {"jobUrl": "https://x.example/2", "company": "Globex", "title": "Product Lead", "provider": "lever"}},
     }}), encoding="utf-8")
+    cut_over_ledger(jobs / "job_history.json")
     (jobs / "filtered_ads.json").write_text(json.dumps({"ads": {"f1": {"url": "https://x.example/3", "company": "Initech", "title": "Product Owner", "reason": "title_not_matched", "inLedger": False}}}), encoding="utf-8")
     cut_over(jobs.parent, "filtered_ads")
     apps = tmp_path / "data" / "applications"

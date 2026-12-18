@@ -19,7 +19,8 @@ DOCS["paid_qualification"] = {"entries": {}}
 DOCS["manual_jobs"] = {"jobs": []}
 DOCS["scored_jobs"] = {"jobs": []}
 DOCS["filtered_ads"] = {"ads": {}}
-SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification", "manual_jobs": "manual", "scored_jobs": "scored", "filtered_ads": "filtered"}  # flag name -> porting name of every retired store
+DOCS["job_history"] = {"version": 1, "jobs": {}}
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3", "paid_jobops": "paid_jobops", "paid_qualification": "paid_qualification", "manual_jobs": "manual", "scored_jobs": "scored", "filtered_ads": "filtered", "job_history": "history"}  # flag name -> porting name of every retired store
 
 
 @pytest.fixture(autouse=True)

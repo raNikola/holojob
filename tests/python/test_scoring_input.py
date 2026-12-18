@@ -11,6 +11,7 @@ import pytest
 
 import run_scoring
 from match_engine import shadow
+from ledger_io import cut_over_ledger
 
 
 def _job(job_id, **extra):
@@ -34,6 +35,7 @@ def scored(tmp_path, monkeypatch):
         "ledger-only": {"firstSeen": "2026-10-01", "lastSeen": "2026-10-01", "closedAt": None, "provider": "jobspy",
                         "seenUnder": "older", "roleKey": "tc:x", "llmFacts": None, "job": _job("ledger-only")},
     }}))
+    cut_over_ledger(tmp_path / "job_history.json")
     output = tmp_path / "scored_jobs.json"
     output.write_text(json.dumps({"meta": {}, "jobs": [_job("kept-row", offList=True, status="rejected")]}))
     (tmp_path / "profile.json").write_text(json.dumps({}))

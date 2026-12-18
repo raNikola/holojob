@@ -12,10 +12,11 @@ from providers import greenhouse_provider, jobspy_provider, lever_provider
 from providers.base_provider import ProviderOutcome, classify_read, parts_outcome
 from test_snapshot_closing import Answer, Board, discover, posting
 from view_guard import derive_view
+from ledger_io import read_json, ledger_text
 
 
 def ledger_of(root):
-    return json.loads((root / "data/jobs/job_history.json").read_text())
+    return read_json(root / "data/jobs/job_history.json")
 
 
 def greenhouse(monkeypatch, boards):
@@ -81,10 +82,10 @@ def test_the_only_source_throttled_changes_nothing(tmp_path, monkeypatch):
     boards = Boards()
     boards.state = {"acme": [posting(1)]}
     step(root, monkeypatch, boards, ["acme"])
-    before = (root / "data/jobs/job_history.json").read_bytes()
+    before = ledger_text(root / "data/jobs/job_history.json")
     boards.state = {"acme": 429}
     step(root, monkeypatch, boards, ["acme"], expect=1)
-    assert (root / "data/jobs/job_history.json").read_bytes() == before
+    assert ledger_text(root / "data/jobs/job_history.json") == before
 
 
 def test_a_confirmed_empty_board_is_classified_but_held_and_a_complete_board_still_closes(tmp_path, monkeypatch):

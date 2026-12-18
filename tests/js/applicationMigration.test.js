@@ -7,7 +7,7 @@ import path from 'node:path'
 import * as store from '../../scripts/application-store.js'
 import { foldApplication, isActive } from '../../src/modules/applications/foldApplication.js'
 import { INTERVIEW_STAGES } from '../../src/modules/jobs/applicationTracking.js'
-import { cutOver } from './db/cutOver.js'
+import { cutOver, writeLedger } from './db/cutOver.js'
 import { applicationsBytes } from './db/cutOver.js'
 import { closeStoreDbs } from '../../scripts/db/storage.js'
 
@@ -74,9 +74,9 @@ beforeEach(() => {
   fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
   fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: {}, jobs: [scoredJob(ID.full), scoredJob(ID.tracked)] }))
   cutOver(root, 'scored_jobs')
-  fs.writeFileSync(path.join(root, 'data/jobs/job_history.json'), JSON.stringify({
+  writeLedger(root, {
     jobs: { [ID.ledger]: { job: { ...scoredJob(ID.ledger), title: 'Ledger-only PM', description: 'From the ledger.' } } },
-  }))
+  })
 })
 
 afterEach(() => {

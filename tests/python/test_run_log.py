@@ -34,6 +34,7 @@ from providers import (
     yc_provider,
 )
 from providers.base_provider import JobProvider, ProviderOutcome
+from ledger_io import read_json, ledger_text
 
 TERMS = ["product manager"]
 REMOTE = ["Remote"]
@@ -259,7 +260,7 @@ def infostud_job(job_id="i1", title="Product Lead"):
 def ledger_entry(tmp_path, job_id):
     """An entry as the history sees it: without the importer's stamps (lastRunId, lastRunPos, heldRunId), which say how the
     latest run saw it and so change on every run."""
-    entry = json.loads((tmp_path / "data" / "jobs" / "job_history.json").read_text())["jobs"][job_id]
+    entry = read_json(tmp_path / "data" / "jobs" / "job_history.json")["jobs"][job_id]
     return {k: v for k, v in entry.items() if k not in ("lastRunId", "lastRunPos", "heldRunId")}
 
 
@@ -296,8 +297,8 @@ def test_the_real_infostud_skip_for_another_country_keeps_its_ads(discovery, tmp
 
 
 def job_files(tmp_path):
-    """The ledger and the view as bytes: what 'nothing changed' means."""
-    return tuple((tmp_path / "data" / "jobs" / name).read_bytes() for name in ("job_history.json", "discovered_jobs.json"))
+    """The ledger and the view: what 'nothing changed' means."""
+    return ledger_text(tmp_path / "data" / "jobs" / "job_history.json"), (tmp_path / "data" / "jobs" / "discovered_jobs.json").read_bytes()
 
 
 def test_a_failed_search_source_keeps_its_ads_in_the_file_with_nothing_changed(discovery, tmp_path):

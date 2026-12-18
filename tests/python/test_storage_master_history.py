@@ -39,10 +39,17 @@ def _runs(root, monkeypatch, which):
 
 
 def _master(root, monkeypatch):
+    """Make `root` an UPGRADED install: what a fresh one holds goes to the files an older version wrote, the database is dropped, and the owner's cutover
+    imports them. The files stay behind, frozen."""
     monkeypatch.setenv("HOLOJOB_PIPELINE_LOCK", str(root / "data" / "jobs" / ".pipeline.lock"))
-    cutover.cutover(root / "data", "job_history")
-    if (root / "data" / "jobs" / "filtered_ads.json").exists():  # a fresh instance holds the filtered ads in the database already
-        cutover.cutover(root / "data", "filtered_ads")
+    data = root / "data"
+    documents = {flag: master.read(data, flag) for flag in ("job_history", "filtered_ads")}
+    for extra in data.glob("db/holojob.db*"):
+        extra.unlink()
+    sc.config_path(data).unlink(missing_ok=True)
+    for flag, document in documents.items():
+        (data / "jobs" / f"{flag}.json").write_text(json.dumps(document, indent=2))
+        cutover.cutover(data, flag)
 
 
 def _state(root):
@@ -51,7 +58,7 @@ def _state(root):
     return ledger, json.loads(jobs_file.read_text()), filtered_ads.load(root)
 
 
-def test_real_imports_give_the_same_ledger_view_and_filtered_ads_in_both_modes(tmp_path, monkeypatch):
+def test_real_imports_give_the_same_ledger_view_and_filtered_ads_on_an_upgraded_and_on_a_fresh_install(tmp_path, monkeypatch):
     plain, mastered = tmp_path / "plain", tmp_path / "mastered"
     for root in (plain, mastered):
         monkeypatch.setenv("HOLOJOB_PIPELINE_LOCK", str(root / "data" / "jobs" / ".pipeline.lock"))
@@ -135,8 +142,6 @@ def test_the_ledger_before_a_run_is_kept_from_the_database(tmp_path, monkeypatch
 def test_the_ledger_sha_is_the_revision_in_master_mode_and_moves_with_every_write(tmp_path, monkeypatch):
     import older_key_retention
     _runs(tmp_path, monkeypatch, "a")
-    before_cutover = older_key_retention.live_ledger_sha(tmp_path)
-    assert len(before_cutover) == 64
     _master(tmp_path, monkeypatch)
     one = older_key_retention.live_ledger_sha(tmp_path)
     assert one.startswith("db:")
@@ -144,24 +149,23 @@ def test_the_ledger_sha_is_the_revision_in_master_mode_and_moves_with_every_writ
     assert older_key_retention.live_ledger_sha(tmp_path) != one
 
 
-def test_a_cutover_discards_a_stale_shadow_copy_and_a_refresh_never_touches_the_master(tmp_path, monkeypatch):
+def test_a_cutover_discards_stale_rows_and_a_shadow_refresh_never_touches_the_master(tmp_path, monkeypatch):
     _runs(tmp_path, monkeypatch, "a")
     data = tmp_path / "data"
-    sc.set_backend(data, "job_history", "shadow")
-    shadow.refresh(data)
+    _master(tmp_path, monkeypatch)
     conn = connect(sc.database_path(data))
-    with conn:
+    with conn:  # rows left behind by the older shadow mode, then the cutover's own import over them
         conn.execute("UPDATE job_history SET entry_json = '{}'")
         conn.execute("UPDATE history_text SET description = 'stale'")
     conn.close()
+    sc.config_path(data).write_text(json.dumps({"filtered_ads": "sqlite"}))
     from_file = json.loads(_paths(tmp_path)[1].read_text())
-    _master(tmp_path, monkeypatch)
+    cutover.cutover(data, "job_history")
     assert job_history.load(_paths(tmp_path)[1]) == from_file
     _runs(tmp_path, monkeypatch, "b")
     before = master.read(data, "job_history")
     _paths(tmp_path)[1].write_text(json.dumps({"version": 1, "jobs": {}}))  # the frozen file now says something else
-    with pytest.raises(sc.StorageConfigError):
-        shadow.refresh(data, ["job_history"])
+    assert shadow.refresh(data, ["job_history"]) == []  # it is not a store that can be shadowed any more
     shadow.refresh_quietly(data)
     assert master.read(data, "job_history") == before
 
@@ -177,10 +181,10 @@ def test_the_rollback_restores_a_verified_ledger_whose_generation_matches_the_vi
     assert cutover.rollback_check(data, "job_history")["verified"]["ok"]
     out = cutover.rollback(data, "job_history")
     assert out["flag"] == "json" and Path(str(ledger_file) + ".pre-cutover").read_bytes() == frozen
-    assert job_history.load(ledger_file) == before and json.loads(ledger_file.read_text()) == before
-    state = view_guard.state(jobs_file, ledger_file)
-    assert state["consistent"] and state["ledgerGeneration"] == 3
-    assert job_history.master_dir(ledger_file) is None
+    assert json.loads(ledger_file.read_text()) == before
+    assert view_guard.ledger_generation(ledger_file) == 3 == view_guard.view_generation(jobs_file)  # the pair the previous image will read
+    with pytest.raises(sc.StorageNotReady):  # the database is no longer its home: this version refuses the file, the previous image reads it
+        job_history.load(ledger_file)
 
 
 def test_a_cutover_of_a_ledger_with_no_file_is_refused_and_a_broken_one_does_not_fit(tmp_path, monkeypatch):

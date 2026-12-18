@@ -14,6 +14,7 @@ import run_scoring
 from match_engine import shadow
 from scorer import score_job
 from test_visa_refusal import NON_REFUSALS, REFUSALS
+from ledger_io import cut_over_ledger
 
 AUTH = {"holds": [{"jurisdiction": "PL", "basis": "citizen"}], "openToSponsorship": True}
 BODY = "Own the product roadmap and discovery for our platform. You will work with the team. "
@@ -172,6 +173,7 @@ def _harness(tmp_path, monkeypatch):
     jobs_file = tmp_path / "discovered_jobs.json"
     jobs_file.write_text(json.dumps({"meta": {"sourceRunId": "run"}, "jobs": [ad()]}))
     (tmp_path / "job_history.json").write_text(json.dumps({"version": 1, "updatedAt": None, "jobs": {}}))
+    cut_over_ledger(tmp_path / "job_history.json")
     (tmp_path / "manual_jobs.json").write_text(json.dumps({"jobs": []}))
     (tmp_path / "profile.json").write_text(json.dumps({}))
     monkeypatch.setattr(run_scoring, "PROFILE_PATH", tmp_path / "profile.json")

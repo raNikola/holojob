@@ -2,11 +2,10 @@
  * Read-only view of the job history ledger, one job at a time: GET /api/jobs/history/<jobId>.
  *
  * The ledger is about 18 MB and only the discovery run writes it (atomic rename, so a reader never sees half a file).
- * It is parsed once into an index of the fields served here and parsed again only when the file changes. This module
+ * It is read once into an index of the fields served here and read again only when the ledger's revision moves. This module
  * never writes, renames or creates anything: moving a corrupt ledger aside is the writer's job (`job_history.py`).
  */
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { storePaths } from './application-store.js'
 import { ledgerStamp, masterLedgerDir, readLedgerDocument } from './master-store.js'
@@ -16,12 +15,10 @@ const PREFIX = '/api/jobs/history/'
 const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 let cached = null
-let loading = null
 
 /** Forgets the index. For tests. */
 export function resetJobHistoryCache() {
   cached = null
-  loading = null
 }
 
 function buildIndex(text) {
@@ -37,41 +34,20 @@ function buildIndex(text) {
   return index
 }
 
-/** The index of the ledger at `file`, or null when there is no file. Throws when the file cannot be read as a ledger. */
+/** The index of the ledger whose path is `file`, or null when nothing was ever written. Throws when the database cannot be read. */
 async function ledgerIndex(file) {
-  if (masterLedgerDir(file)) { // master in the database: the file is frozen; the index is rebuilt when the ledger's revision moves
-    const root = path.dirname(path.dirname(path.dirname(file)))
-    const signature = ledgerStamp(root)
-    if (cached?.signature === signature) return cached.index
-    const doc = readLedgerDocument(root)
-    if (!doc) {
-      cached = null
-      return null
-    }
-    const index = buildIndex(JSON.stringify(doc))
-    cached = { signature, index }
-    return index
-  }
-  let stat
-  try {
-    stat = await fs.promises.stat(file)
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
+  if (!masterLedgerDir(file)) throw new Error('Not the job history ledger of a data folder')
+  const root = path.dirname(path.dirname(path.dirname(file)))
+  const signature = ledgerStamp(root) // the index is rebuilt when the ledger's revision moves
+  if (cached?.signature === signature) return cached.index
+  const doc = readLedgerDocument(root)
+  if (!doc) {
     cached = null
     return null
   }
-  const signature = `${file}:${stat.ino}:${stat.size}:${stat.mtimeMs}`
-  if (cached?.signature === signature) return cached.index
-  if (loading?.signature === signature) return loading.promise
-  const promise = fs.promises.readFile(file, 'utf-8').then((text) => {
-    const index = buildIndex(text)
-    cached = { signature, index }
-    return index
-  }).finally(() => {
-    if (loading?.promise === promise) loading = null
-  })
-  loading = { signature, promise }
-  return promise
+  const index = buildIndex(JSON.stringify(doc))
+  cached = { signature, index }
+  return index
 }
 
 function send(res, status, body) {

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import company_mutes as cm
 import run_budget
 import run_rescrape
+from ledger_io import cut_over_ledger
 
 
 def entry(company, **job):
@@ -94,6 +95,7 @@ def test_rescrape_writes_the_exclusion_list_without_a_protected_ad(tmp_path, mon
     ledger = tmp_path / "data" / "jobs" / "job_history.json"
     ledger.parent.mkdir(parents=True)
     ledger.write_text(json.dumps({"jobs": LEDGER}), encoding="utf-8")
+    cut_over_ledger(ledger)
     monkeypatch.setattr(run_rescrape, "ROOT", tmp_path)
     monkeypatch.setenv("HOLOJOB_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.delenv(run_budget.EXCLUDED_ENV, raising=False)

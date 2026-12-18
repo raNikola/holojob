@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from seed_store import seed
+from ledger_io import read_json
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
@@ -367,9 +368,18 @@ def test_the_commit_writes_no_marker_and_writes_the_ledger_before_the_view(disco
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(run_discovery.importer.view_guard._atomic, "write_text_atomic", write)
+    from storage import master
+    saved = master.write
+
+    def save(data_dir, flag, doc):
+        order.append(flag)
+        markers.append(run_log.read_commit_marker())
+        return saved(data_dir, flag, doc)
+
+    monkeypatch.setattr(master, "write", save)
     assert discovery() == 0
-    commit_writes = [name for name in order if name in ("job_history.json", "discovered_jobs.json")]
-    assert commit_writes == ["job_history.json", "discovered_jobs.json"]
+    commit_writes = [name for name in order if name in ("job_history", "discovered_jobs.json")]
+    assert commit_writes == ["job_history", "discovered_jobs.json"]
     assert markers == [None] * len(markers) and run_log.read_commit_marker() is None
 
 
@@ -442,7 +452,7 @@ def test_sigkill_between_the_ledger_and_the_view_is_recovered_by_the_next_reader
     assert done.returncode == -signal.SIGKILL, done.stderr.decode()[-800:]
     jobs = tmp_path / "data" / "jobs"
     assert run_log.read_commit_marker() is None, "there is no marker any more"
-    assert (jobs / "job_history.json").exists() and not (jobs / "discovered_jobs.json").exists()
+    assert read_json(jobs / "job_history.json")["generation"] == 1 and not (jobs / "discovered_jobs.json").exists()
 
     result = run_rescrape.reconcile()
     assert result["incompleteCommit"] is None

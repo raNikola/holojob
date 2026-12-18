@@ -16,14 +16,12 @@
  * The output file is private (mode 600) and lives under data/, which git ignores. Feed it to scripts/older-key-report.py and
  * scripts/prune-older-key.py with --application-job-ids.
  */
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadStore, postingKeyFor } from './application-store.js'
 import { applicationsSha, isMaster, ledgerStamp, readLedgerDocument } from './master-store.js'
 
-const LEDGER_FILE = ['data', 'jobs', 'job_history.json']
 const ID_OK = /^[^\s#]{1,200}$/
 
 /** The distinct job ids of the applications in `store`, sorted. Applications entered by hand have none. */
@@ -67,14 +65,9 @@ export function urlKeyCoverage(store, ledger) {
   return { applications: total, jobIdless, matchedApplications, matchedLedgerRows: matchedIds.length, matchedIds: matchedIds.sort() }
 }
 
+/** `db:<revision>` names the ledger read (python older_key_retention.live_ledger_sha says the same). */
 function readLedger(root) {
-  if (isMaster(root, 'job_history')) { // the frozen file is not the ledger; `db:<revision>` stands for its bytes (python older_key_retention.live_ledger_sha says the same)
-    return { ledger: readLedgerDocument(root), sha: ledgerStamp(root) }
-  }
-  const file = path.join(root, ...LEDGER_FILE)
-  if (!fs.existsSync(file)) return { ledger: null, sha: 'none' }
-  const bytes = fs.readFileSync(file)
-  return { ledger: JSON.parse(bytes.toString('utf-8')), sha: crypto.createHash('sha256').update(bytes).digest('hex') }
+  return { ledger: readLedgerDocument(root), sha: ledgerStamp(root) }
 }
 
 /** The read-only check: counts only, no file written, no id printed. */

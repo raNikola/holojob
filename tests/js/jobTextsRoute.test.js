@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { handleJobTextsRequest, resetJobHistoryCache, MAX_TEXT_IDS } from '../../scripts/job-history-read.js'
 import { readJsonBody } from '../../scripts/read-body.js'
+import { damageDatabase, writeLedger } from './db/cutOver.js'
 
 const A = 'aaaaaaaaaaaaaaaa'
 const B = 'bbbbbbbbbbbbbbbb'
@@ -21,8 +22,7 @@ const post = async (body) => {
 beforeEach(async () => {
   resetJobHistoryCache()
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'texts-'))
-  fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'data/jobs/job_history.json'), JSON.stringify(ledger))
+  writeLedger(root, ledger)
   server = http.createServer(async (req, res) => {
     if (!(await handleJobTextsRequest(req, res, req.url, { root, readBody: readJsonBody }))) { res.statusCode = 418; res.end('{}') }
   })
@@ -47,7 +47,7 @@ describe('POST /api/jobs/texts', () => {
     expect((await post('not json')).status).toBe(400)
   })
   it('answers 503 when the ledger cannot be read', async () => {
-    fs.writeFileSync(path.join(root, 'data/jobs/job_history.json'), '{broken')
+    damageDatabase(root)
     resetJobHistoryCache()
     expect((await post({ jobIds: [A] })).status).toBe(503)
   })

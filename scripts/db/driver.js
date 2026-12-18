@@ -4,7 +4,9 @@
 //
 // node:sqlite is a release candidate (stability 1.2). On Node 26.15.0 importing it prints no ExperimentalWarning (checked 2026-12-15);
 // nothing here filters or silences a warning, so if a Node line prints one, it stays visible.
-import { DatabaseSync } from 'node:sqlite'
+import fs from 'node:fs'
+import { backup, DatabaseSync } from 'node:sqlite'
+import { assertNotRealDatabase } from './isolation.js'
 
 const SQLITE_BUSY = 5
 const SQLITE_LOCKED = 6
@@ -86,4 +88,21 @@ export function openDriver(file, { readOnly = false } = {}) {
       return db.isTransaction
     },
   }
+}
+
+// --- for scripts/check-view-recovery.js, which runs the recovery against a throwaway copy of the database ---
+
+/** A consistent private copy of `from` at `to`, whatever the server is writing meanwhile. */
+export async function copyDatabase(from, to) {
+  assertNotRealDatabase(to)
+  const source = new DatabaseSync(from, { readOnly: true })
+  try { await backup(source, to) } finally { source.close() }
+  fs.chmodSync(to, 0o600)
+}
+
+/** Sets the job history's generation in a COPY, so that its view is behind. */
+export function setCopiedGeneration(file, generation) {
+  assertNotRealDatabase(file)
+  const writer = new DatabaseSync(file)
+  try { writer.prepare("INSERT OR REPLACE INTO history_meta (key, value_json) VALUES ('generation', ?)").run(JSON.stringify(generation)) } finally { writer.close() }
 }

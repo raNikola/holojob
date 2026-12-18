@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from ledger_io import read_json  # noqa: E402
 
 import importer
 import import_run
@@ -24,6 +25,7 @@ import staging
 from dedupe_jobs import dedupe_jobs
 from providers.base_provider import JobProvider, ProviderOutcome, board_read, build_canonical_job
 from test_staging import discover, settled
+from ledger_io import read_json, cut_over_ledger
 
 T1, T2 = "2026-11-01T10:00:00+00:00", "2026-11-02T10:00:00+00:00"
 
@@ -68,7 +70,7 @@ def snapshot(root):
 
 
 def load(root, name):
-    return json.loads((Path(root) / "data/jobs" / name).read_text())
+    return read_json(Path(root) / "data/jobs" / name)
 
 
 def latest(root):
@@ -431,11 +433,10 @@ def test_the_live_commit_writes_the_ledger_with_a_generation_and_the_view_derive
     run_id, dry = run_and_replay(root, monkeypatch, {"greenhouse": Prov([canon(1), canon(2)])})
     committed = load(root, "job_history.json")
     assert committed["lastImport"]["runId"] == run_id and committed["generation"] == 1
-    assert next(iter(committed)) == "generation", "first in the file, so a reader can peek at it"
     assert all({"lastRunId", "lastRunPos"} <= set(e) for e in committed["jobs"].values())
     view = load(root, "discovered_jobs.json")
     assert next(iter(view["meta"])) == "ledgerGeneration" and view["meta"]["ledgerGeneration"] == 1
-    assert json.dumps(view, indent=2) == json.dumps(importer.derive_view(committed), indent=2), "the file is the derivation, byte for byte"
+    assert view == importer.derive_view(committed), "the file is the derivation (the database keeps the description apart: the same values, another key order)"
     _, second = run_and_replay(root, monkeypatch, {"greenhouse": Prov([canon(1)])})
     assert load(root, "job_history.json")["generation"] == 2 == load(root, "discovered_jobs.json")["meta"]["ledgerGeneration"]
 
@@ -449,6 +450,7 @@ def test_a_difference_in_the_committed_files_is_found_and_named(tmp_path, monkey
     ledger["jobs"][victim]["roleKey"] = "tampered"
     del ledger["jobs"][canon(2)["jobId"]]
     (root / "data/jobs/job_history.json").write_text(json.dumps(ledger, indent=2))
+    cut_over_ledger(root / "data/jobs/job_history.json")
     view = load(root, "discovered_jobs.json")
     view["jobs"][0]["title"] = "Something else"
     view["meta"]["rawCount"] = 99
@@ -545,7 +547,7 @@ def readonly_world():
             return real_open(file, mode, *a, **k)
 
         def checked_os_open(path, flags, *a, **k):
-            if inside(path) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC):
+            if inside(path) and "holojob.db" not in str(path) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC):  # SQLite opens read-write to read
                 raise AssertionError(f"dry run tried to open {path} for writing")
             return real_os_open(path, flags, *a, **k)
 
@@ -634,6 +636,7 @@ def test_cli_differences_exit_1_and_print_the_first_n(tmp_path, monkeypatch, cap
     for entry in ledger["jobs"].values():
         entry["roleKey"] = "tampered"
     (root / "data/jobs/job_history.json").write_text(json.dumps(ledger, indent=2))
+    cut_over_ledger(root / "data/jobs/job_history.json")
     assert import_run.main(["--latest", "--dry-run", "--limit", "2"], root=root) == 1
     out = capsys.readouterr().out
     assert out.count("[ledger]") == 2 and "more differences not shown" in out and "DIFFERENCES" in out and "ZERO" not in out
@@ -768,7 +771,7 @@ def _world(tmp_path):
 
 
 def _state(root):
-    ledger = json.loads((root / "data/jobs/job_history.json").read_text())
+    ledger = read_json(root / "data/jobs/job_history.json")
     view = json.loads((root / "data/jobs/discovered_jobs.json").read_text())
     return ledger["jobs"], {job["jobId"]: job for job in view["jobs"]}
 

@@ -73,6 +73,10 @@ def prepare_scratch(scratch: Path, data_dir: Path) -> None:
             shutil.copytree(src, dst)
             for p in [dst, *dst.rglob("*")]:
                 os.chmod(p, 0o700 if p.is_dir() else 0o600)
+    # the scratch folder is plain files: the history is written from the real folder's database, and no copied flag file points it at one
+    (scratch / "config" / "storage.json").unlink(missing_ok=True)
+    import job_history
+    job_history.save(scratch / "jobs" / "job_history.json", job_history.load(Path(data_dir) / "jobs" / "job_history.json"))
 
 
 def store_facts(scratch: Path, results: dict) -> int:

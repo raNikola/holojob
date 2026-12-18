@@ -11,6 +11,7 @@ import view_guard
 from dedupe_jobs import posting_key
 from providers.base_provider import build_canonical_job
 from seed_store import cut_over
+from ledger_io import read_json, ledger_text
 
 NOW = datetime(2027, 6, 1, 12, 0, tzinfo=timezone.utc)
 
@@ -122,19 +123,19 @@ def run_prune(root, apply, days=180, app=frozenset(), protect=frozenset(), store
 
 def test_a_dry_run_changes_nothing(world):
     root, ids = world
-    before = (root / "data/jobs/job_history.json").read_bytes()
+    before = ledger_text(root / "data/jobs/job_history.json")
     out = run_prune(root, apply=False)
     assert len(out["candidates"]) == 3 and out["applied"] is False
-    assert (root / "data/jobs/job_history.json").read_bytes() == before and not (root / "data/backups").exists()
+    assert ledger_text(root / "data/jobs/job_history.json") == before and not (root / "data/backups").exists()
 
 
 def test_apply_refuses_without_both_id_lists(world):
     root, _ = world
-    before = (root / "data/jobs/job_history.json").read_bytes()
+    before = ledger_text(root / "data/jobs/job_history.json")
     for app, protect in ((None, set()), (set(), None), (None, None)):
         with pytest.raises(SystemExit, match="refusing --apply"):
             retention.prune(root, days=180, now=NOW, application_ids=app, protect_ids=protect, apply=True)
-    assert (root / "data/jobs/job_history.json").read_bytes() == before
+    assert ledger_text(root / "data/jobs/job_history.json") == before
 
 
 def test_apply_backs_up_first_removes_only_candidates_and_leaves_the_view_alone(world):
@@ -204,10 +205,10 @@ def test_apply_refuses_when_the_export_hash_differs_from_the_live_store(world):
     _store(root)
     exported = retention.live_store_sha(root)
     _store(root, '{"version":1,"applications":{"app-x":{"id":"app-x","events":[]}}}')  # an application was added after the export
-    ledger_before = (root / "data/jobs/job_history.json").read_bytes()
+    ledger_before = ledger_text(root / "data/jobs/job_history.json")
     with pytest.raises(SystemExit, match="different applications.json"):
         run_prune(root, apply=True, store_sha=exported)
-    assert (root / "data/jobs/job_history.json").read_bytes() == ledger_before and not (root / "data/backups").exists()
+    assert ledger_text(root / "data/jobs/job_history.json") == ledger_before and not (root / "data/backups").exists()
 
 
 def test_apply_refuses_a_missing_header_a_store_that_appeared_and_one_that_vanished(world):
@@ -256,19 +257,19 @@ def test_no_retention_code_writes_under_data_applications():
 
 def test_apply_refuses_when_the_export_does_not_say_how_many_applications_have_no_job_id(world):
     root, _ = world
-    ledger_before = (root / "data/jobs/job_history.json").read_bytes()
+    ledger_before = ledger_text(root / "data/jobs/job_history.json")
     with pytest.raises(SystemExit, match="jobid-less-applications"):
         run_prune(root, apply=True, jobless=None)
-    assert (root / "data/jobs/job_history.json").read_bytes() == ledger_before and not (root / "data/backups").exists()
+    assert ledger_text(root / "data/jobs/job_history.json") == ledger_before and not (root / "data/backups").exists()
 
 
 def test_apply_with_job_id_less_applications_needs_coverage_computed_against_the_live_ledger(world):
     root, _ = world
-    ledger_before = (root / "data/jobs/job_history.json").read_bytes()
+    ledger_before = ledger_text(root / "data/jobs/job_history.json")
     for stale in (None, "a" * 64):
         with pytest.raises(SystemExit, match="different job_history.json"):
             run_prune(root, apply=True, jobless=2, ledger_sha=stale)
-    assert (root / "data/jobs/job_history.json").read_bytes() == ledger_before and not (root / "data/backups").exists()
+    assert ledger_text(root / "data/jobs/job_history.json") == ledger_before and not (root / "data/backups").exists()
     out = run_prune(root, apply=True, jobless=2, ledger_sha=retention.live_ledger_sha(root))
     assert out["applied"] is True and out["jobIdlessApplications"] == 2
 

@@ -14,6 +14,8 @@ import paid_journal
 from dedupe_jobs import posting_key
 from job_fingerprint import job_fingerprint
 from providers import ashby_provider, greenhouse_provider, lever_provider
+from storage import master, porting
+from ledger_io import read_json, ledger_text, cut_over_ledger
 
 # These tests cover the work around a model call, not the AI budget gate (test_ai_gate.py).
 pytestmark = pytest.mark.usefixtures("open_ai_budget")
@@ -158,6 +160,7 @@ def test_isNew_covers_the_first_days_only():
 def test_a_corrupt_ledger_is_set_aside_not_overwritten(tmp_path):
     path = tmp_path / "job_history.json"
     path.write_text("{not json", encoding="utf-8")
+    cut_over_ledger(path)
     assert jh.load(path) == jh.empty_ledger()
     assert [p.name for p in tmp_path.glob("job_history.json.corrupt-*")] and not path.exists()
 
@@ -171,17 +174,21 @@ def test_save_then_load_round_trips(tmp_path):
 
 
 def test_a_failed_save_keeps_the_previous_ledger_and_leaves_no_temp_file(tmp_path, monkeypatch):
-    (tmp_path / "jobs").mkdir()
-    path = tmp_path / "jobs" / "job_history.json"
-    path.write_text('{"previous": true}', encoding="utf-8")
-    temps = fail_replacing(monkeypatch, path)
+    data = tmp_path / "data"
+    path = data / "jobs" / "job_history.json"
+    path.parent.mkdir(parents=True)
+    previous = {"version": 1, "updatedAt": None, "jobs": {"previous": {"firstSeen": "x"}}}
+    master.write(data, "job_history", previous)
 
+    def full(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(porting.BY_NAME[master.FLAG_STORE["job_history"]], "insert", full)  # after the store was cleared, inside the transaction
     with pytest.raises(OSError, match="disk full"):
         jh.save(path, jh.empty_ledger())
 
-    assert temps and temps[0].endswith(".tmp")
-    assert path.read_text(encoding="utf-8") == '{"previous": true}'
-    assert [p.name for p in path.parent.iterdir()] == ["job_history.json"]
+    assert read_json(path)["jobs"] == previous["jobs"], "one transaction: the previous document is whole"
+    assert list(path.parent.iterdir()) == [], "no file and no temp file"
 
 
 def test_a_failed_enrichment_write_keeps_the_previous_jobs_file_and_leaves_no_temp_file(tmp_path, monkeypatch):
@@ -211,6 +218,7 @@ def test_a_failed_enrichment_write_keeps_the_previous_jobs_file_and_leaves_no_te
 
 def write_jobs(path, jobs):
     path.write_text(json.dumps({"meta": {}, "jobs": jobs}), encoding="utf-8")
+    cut_over_ledger(path)
 
 
 def test_the_fingerprint_is_defined_once():

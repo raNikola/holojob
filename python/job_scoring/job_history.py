@@ -35,6 +35,7 @@ _atomic_spec = importlib.util.spec_from_file_location(
 _atomic_module = importlib.util.module_from_spec(_atomic_spec)
 _atomic_spec.loader.exec_module(_atomic_module)
 write_text_atomic = _atomic_module.write_text_atomic
+PRIVATE_FILE_MODE = _atomic_module.PRIVATE_FILE_MODE
 write_private_text = _atomic_module.write_private_text
 
 _overlay_spec = importlib.util.spec_from_file_location(
@@ -167,6 +168,20 @@ def load(path: Path, *, read_only: bool = False) -> dict:
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
     path.rename(path.with_name(f"{path.name}.corrupt-{stamp}"))
     return empty_ledger()
+
+
+def exists(path: Path) -> bool:
+    """Is there a job history at this path: in the database for a data folder, else the file."""
+    data_dir = master_dir(path)
+    return path.exists() if data_dir is None else _master().ledger_state(data_dir)[0]
+
+
+def export_copy(path: Path, target: Path) -> None:
+    """A private backup of the job history: a JSON export of the database's document for a data folder, else a copy of the file."""
+    data_dir = master_dir(path)
+    text = path.read_text(encoding="utf-8") if data_dir is None else json.dumps(read_raw(path), indent=2)
+    write_private_text(target, text)
+    target.chmod(PRIVATE_FILE_MODE)
 
 
 def save(path: Path, ledger: dict) -> None:

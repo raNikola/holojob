@@ -15,13 +15,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 import repost_counter as rc  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_read import read_store  # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default="/srv/holojob/data")
     args = parser.parse_args()
-    ledger = json.loads((Path(args.data) / "jobs" / "job_history.json").read_text(encoding="utf-8")).get("jobs") or {}
+    ledger = read_store(Path(args.data) / "jobs" / "job_history.json").get("jobs") or {}
     print("ledger ads:", len(ledger))
     for window in (30, 90, 180):
         result = rc.count_reposts(ledger, window_days=window)

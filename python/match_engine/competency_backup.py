@@ -82,14 +82,16 @@ def ignored_by_git(path: Path, root: Path) -> bool:
     return subprocess.run(["git", "-C", str(root), "check-ignore", "-q", str(path)], capture_output=True).returncode == 0
 
 
-def _refuse_when_in_database(root: Path, what: str) -> None:
-    """This tool copies the ledger FILE. Once the job history is master in the database that file is frozen and stale: a backup of it would pass for a current one."""
-    if job_history.master_dir(root / "data" / "jobs" / "job_history.json") is not None:
-        raise SystemExit(f"refusing to {what}: the job history is master in the database, so data/jobs/job_history.json is a frozen copy. Take a database snapshot instead.")
+LEDGER_REL = "data/jobs/job_history.json"
+
+
+def _history_in_database(root: Path):
+    """The data folder when the job history is in its database (every data folder: stage 7), else None. An install that was never cut over raises."""
+    return job_history.master_dir(root / LEDGER_REL)
 
 
 def backup(root: Path = ROOT, stamp: str | None = None) -> Path:
-    _refuse_when_in_database(root, "back up")
+    in_database = _history_in_database(root) is not None
     stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
     target = root / BACKUPS_DIR / f"competency-2c3-{stamp}"
     if (root / BACKUPS_DIR).resolve() not in target.resolve().parents:
@@ -102,6 +104,13 @@ def backup(root: Path = ROOT, stamp: str | None = None) -> Path:
     files = {}
     for rel in BACKUP_FILES:
         src = root / rel
+        if rel == LEDGER_REL and in_database:  # an export of the database's document; a file of this name beside it is an old, frozen copy
+            if job_history.exists(src):
+                dest = target / rel
+                make_private_dirs(dest.parent)
+                job_history.export_copy(src, dest)
+                files[rel] = {"sha256": sha256(dest), "bytes": dest.stat().st_size, "mode": PRIVATE_FILE_MODE, "fromDatabase": True}
+            continue
         if not src.exists():
             continue
         dest = target / rel
@@ -151,7 +160,6 @@ def restore(source: Path, root: Path = ROOT) -> list[str]:
     Holds the pipeline lock (data/jobs/.pipeline.lock under `root`) for the whole copy, like the web restore: while a
     discovery, scoring or Re-scrape run holds it, nothing is restored (no waiting), so a restore never overlaps a write."""
     manifest = verify(source)
-    _refuse_when_in_database(root, "restore")
     lock = pipeline_lock.acquire(path=root / "data" / "jobs" / ".pipeline.lock")
     if lock is None:
         raise SystemExit(pipeline_lock.BUSY_MESSAGE.replace("nothing started", "nothing restored"))
@@ -162,12 +170,26 @@ def restore(source: Path, root: Path = ROOT) -> list[str]:
 
 
 def _restore_files(source: Path, root: Path, manifest: dict) -> list[str]:
+    data_dir = _history_in_database(root)
+    document = None
+    if data_dir is not None and LEDGER_REL in manifest["files"]:  # read and checked before anything changes
+        document = json.loads((source / LEDGER_REL).read_text(encoding="utf-8"))
+        if not isinstance(document, dict) or not isinstance(document.get("jobs"), dict):
+            raise SystemExit("the job history in this backup has no jobs; nothing restored")
     for rel, meta in manifest["files"].items():
+        if rel == LEDGER_REL and data_dir is not None:
+            continue
         dest = root / rel
         make_private_dirs(dest.parent)
         _copy_atomic(source / rel, dest, meta.get("mode"))
     for rel in manifest["absent"]:
+        if rel == LEDGER_REL and data_dir is not None:
+            if job_history.exists(root / rel):  # the run created it
+                document = job_history.empty_ledger()
+            continue
         (root / rel).unlink(missing_ok=True)
+    if document is not None:  # one transaction: the whole document or the previous one
+        job_history._master().write(data_dir, "job_history", document)
     return sorted(manifest["files"])
 
 

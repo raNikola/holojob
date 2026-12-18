@@ -30,6 +30,8 @@ from export_jobs import discovered_payload
 from match_engine import shadow
 from test_import import Prov, canon, hand_run, latest, load, OK
 from test_staging import discover
+from ledger_io import read_json, ledger_text, cut_over_ledger
+from storage import master
 
 ROOT = Path(__file__).resolve().parents[2]
 GUARD = ROOT / "python" / "job_scoring" / "view_guard.py"
@@ -53,6 +55,19 @@ def world(tmp_path, monkeypatch, runs=2, ads=3):
     return root, first_view
 
 
+def put_ledger(root, doc):
+    """Replace the ledger the root's database holds, as a restore of an older one would."""
+    master.write(Path(root) / "data", "job_history", doc)
+
+
+def damage_database(root):
+    """The database cannot be read at all (the form an unreadable ledger takes)."""
+    db = Path(root) / "data/db/holojob.db"
+    for extra in ("-wal", "-shm"):
+        Path(f"{db}{extra}").unlink(missing_ok=True)
+    db.write_bytes(b"not a database " * 400)
+
+
 def make_stale(root, old_view):
     jobs, _ = paths(root)
     jobs.write_text(old_view)
@@ -64,7 +79,8 @@ def make_stale(root, old_view):
 
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_the_generation_cases_shared_with_the_node_side(tmp_path, case):
-    jobs, ledger = paths(tmp_path)
+    jobs = tmp_path / "scratch" / "jobs" / "discovered_jobs.json"  # not a data folder: the ledger beside it is a plain file
+    ledger = job_history.ledger_path(jobs)
     jobs.parent.mkdir(parents=True)
     if case["ledger"] is not None:
         ledger.write_text(case["ledger"] + " " * 10)
@@ -76,7 +92,7 @@ def test_the_generation_cases_shared_with_the_node_side(tmp_path, case):
 def test_the_ledger_is_written_with_its_generation_first_and_the_view_with_its_own_first(tmp_path, monkeypatch):
     root, _ = world(tmp_path, monkeypatch, runs=1)
     jobs, ledger = paths(root)
-    assert ledger.read_text().startswith('{\n  "generation": 1,')
+    assert read_json(ledger)["generation"] == 1
     assert jobs.read_text().startswith('{\n  "meta": {\n    "ledgerGeneration": 1,')
     assert view_guard.state(jobs, ledger) == {"consistent": True, "ledgerGeneration": 1, "viewGeneration": 1, "reason": "same generation"}
 
@@ -93,6 +109,7 @@ def test_the_pre_s4a_pair_is_consistent_until_the_first_import_and_is_not_touche
     jobs, ledger = paths(tmp_path)
     jobs.parent.mkdir(parents=True)
     ledger.write_text(json.dumps({"version": 1, "updatedAt": None, "jobs": {}}, indent=2))
+    cut_over_ledger(ledger)
     jobs.write_text(json.dumps({"meta": {"generatedAt": "x"}, "jobs": []}, indent=2))
     before = jobs.read_bytes()
     assert view_guard.ensure(jobs, ledger)["regenerated"] is False and jobs.read_bytes() == before
@@ -108,6 +125,7 @@ def test_the_real_18_mb_ledger_shape_migrates_without_a_manual_step(tmp_path, mo
     job_history.apply_run(legacy, [old_ad], now="2026-10-01T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k",
                           role_key=posting_key)
     ledger.write_text(json.dumps(legacy, indent=2))
+    cut_over_ledger(ledger)
     jobs.write_text(json.dumps({"meta": {"generatedAt": "2026-10-01T10:00:00+00:00"}, "jobs": [old_ad]}, indent=2))
     assert view_guard.ensure(jobs, ledger)["regenerated"] is False, "readable as it is"
     assert discover(root, monkeypatch, {"greenhouse": Prov([canon(1), canon(2)])}) == 0
@@ -127,7 +145,7 @@ def test_a_view_behind_the_ledger_is_rebuilt_and_is_the_derivation_byte_for_byte
     make_stale(root, old_view)
     assert view_guard.state(jobs, ledger)["consistent"] is False
     assert view_guard.ensure(jobs, ledger)["regenerated"] is True
-    assert jobs.read_bytes() == good
+    assert json.loads(jobs.read_bytes()) == json.loads(good)
 
 
 def test_a_missing_view_is_rebuilt(tmp_path, monkeypatch):
@@ -135,7 +153,7 @@ def test_a_missing_view_is_rebuilt(tmp_path, monkeypatch):
     jobs, ledger = paths(root)
     good = jobs.read_bytes()
     jobs.unlink()
-    assert view_guard.ensure(jobs, ledger)["regenerated"] is True and jobs.read_bytes() == good
+    assert view_guard.ensure(jobs, ledger)["regenerated"] is True and json.loads(jobs.read_bytes()) == json.loads(good)
 
 
 def test_the_command_line_checks_and_ensures(tmp_path, monkeypatch):
@@ -194,7 +212,7 @@ def test_the_view_lock_is_never_taken_before_the_pipeline_lock_and_a_commit_need
                 yield
 
         monkeypatch.setattr(view_guard, "view_lock", spy)
-        ledger_doc = json.loads(ledger.read_text())
+        ledger_doc = read_json(ledger)
         ledger_doc["generation"] += 1
         view_guard.commit(ledger_doc, jobs, ledger, wait=5)
         assert taken == [jobs.parent]
@@ -253,7 +271,7 @@ def test_parallel_processes_hitting_a_mismatch_at_once_one_rebuilds_the_others_w
         watcher.join()
     assert sum(1 for a in answers if a["regenerated"]) == 1, "exactly one rebuilt it"
     assert all(a["consistent"] for a in answers)
-    assert jobs.read_bytes() == good and not seen_bad
+    assert json.loads(jobs.read_bytes()) == json.loads(good) and not seen_bad
 
 
 def test_parallel_threads_in_one_process_rebuild_once(tmp_path, monkeypatch):
@@ -276,17 +294,19 @@ def test_parallel_threads_in_one_process_rebuild_once(tmp_path, monkeypatch):
 # --- (c) a recovery that fails ---------------------------------------------------------------------------------------------------------
 
 
-def stale_with_ledger(tmp_path, monkeypatch, ledger_text=None):
+def stale_with_ledger(tmp_path, monkeypatch, replacement=None, damaged=False):
     root, old_view = world(tmp_path, monkeypatch)
     jobs, ledger = paths(root)
     stale = make_stale(root, old_view)
-    if ledger_text is not None:
-        ledger.write_text(ledger_text)
+    if replacement is not None:
+        put_ledger(root, replacement)
+    if damaged:
+        damage_database(root)
     return jobs, ledger, stale
 
 
 def test_an_unreadable_ledger_gives_an_explicit_error_and_the_stale_view_is_never_served(tmp_path, monkeypatch):
-    jobs, ledger, stale = stale_with_ledger(tmp_path, monkeypatch, '{\n  "generation": 9,\n  "jobs": {"torn')
+    jobs, ledger, stale = stale_with_ledger(tmp_path, monkeypatch, damaged=True)
     with pytest.raises(view_guard.ViewRecoveryError, match="cannot be read"):
         view_guard.ensure(jobs, ledger)
     assert jobs.read_bytes() == stale
@@ -308,23 +328,23 @@ def test_a_disk_error_gives_an_explicit_error_and_leaves_the_view_as_it_was(tmp_
 
 
 def test_a_ledger_no_import_produced_cannot_give_a_view(tmp_path, monkeypatch):
-    jobs, ledger, stale = stale_with_ledger(tmp_path, monkeypatch, json.dumps({"generation": 7, "version": 1, "jobs": {}}, indent=2))
+    jobs, ledger, stale = stale_with_ledger(tmp_path, monkeypatch, {"generation": 7, "version": 1, "jobs": {}})
     with pytest.raises(view_guard.ViewRecoveryError, match="no import produced"):
         view_guard.ensure(jobs, ledger)
     assert jobs.read_bytes() == stale
 
 
 def test_a_restored_old_ledger_beside_a_newer_view_is_an_explicit_error(tmp_path, monkeypatch):
-    """The owner restores job_history.json from a backup made before S4a: the view is ahead of it, and that is not served."""
+    """The owner brings back a job history from before S4a: the view is ahead of it, and that is not served."""
     root, _ = world(tmp_path, monkeypatch)
     jobs, ledger = paths(root)
-    ledger.write_text(json.dumps({"version": 1, "updatedAt": None, "jobs": {}}, indent=2))
+    put_ledger(root, {"version": 1, "updatedAt": None, "jobs": {}})
     with pytest.raises(view_guard.ViewRecoveryError, match="the view is generation 2 but the ledger has none"):
         view_guard.ensure(jobs, ledger)
 
 
 def test_a_script_that_cannot_rebuild_the_view_stops_with_the_reason(tmp_path, monkeypatch, capsys):
-    jobs, ledger, _ = stale_with_ledger(tmp_path, monkeypatch, '{\n  "generation": 9,\n  "jobs": {"torn')
+    jobs, ledger, _ = stale_with_ledger(tmp_path, monkeypatch, damaged=True)
     with pytest.raises(SystemExit) as stop:
         view_guard.ensure_or_exit(jobs, ledger)
     assert stop.value.code == 1 and "could not be rebuilt" in capsys.readouterr().err
@@ -365,7 +385,7 @@ def test_scoring_rebuilds_a_stale_view_before_it_reads_it(tmp_path, monkeypatch,
 
 
 def test_scoring_stops_with_the_reason_when_the_view_cannot_be_rebuilt_and_scores_nothing(tmp_path, monkeypatch, scoring):
-    jobs, ledger, stale = stale_with_ledger(tmp_path, monkeypatch, '{\n  "generation": 9,\n  "jobs": {"torn')
+    jobs, ledger, stale = stale_with_ledger(tmp_path, monkeypatch, damaged=True)
     with pytest.raises(SystemExit) as stop:
         scoring(jobs)
     assert stop.value.code == 1
@@ -400,7 +420,7 @@ def test_readers_recovering_while_commits_go_on_never_see_a_half_file_and_end_co
     errors, stop = [], threading.Event()
 
     def committer():
-        doc = json.loads(ledger.read_text())
+        doc = read_json(ledger)
         for _ in range(25):
             doc["generation"] += 1
             view_guard.commit(doc, jobs, ledger, wait=20)
@@ -431,7 +451,7 @@ def test_readers_recovering_while_commits_go_on_never_see_a_half_file_and_end_co
 def test_a_crash_between_the_ledger_write_and_the_view_write_of_a_commit_is_recovered_by_the_next_reader(tmp_path, monkeypatch):
     root, _ = world(tmp_path, monkeypatch, runs=1)
     jobs, ledger = paths(root)
-    doc = json.loads(ledger.read_text())
+    doc = read_json(ledger)
     doc["generation"] += 1
     real = view_guard._atomic.write_text_atomic
 
@@ -444,7 +464,7 @@ def test_a_crash_between_the_ledger_write_and_the_view_write_of_a_commit_is_reco
         patch.setattr(view_guard._atomic, "write_text_atomic", crash_on_view)
         with pytest.raises(RuntimeError, match="power cut"):
             view_guard.commit(doc, jobs, ledger)
-    assert json.loads(ledger.read_text())["generation"] == 2 and view_guard.view_generation(jobs) == 1
+    assert read_json(ledger)["generation"] == 2 and view_guard.view_generation(jobs) == 1
     assert view_guard.state(jobs, ledger)["consistent"] is False
     assert view_guard.ensure(jobs, ledger)["regenerated"] is True and view_guard.view_generation(jobs) == 2
 
@@ -468,24 +488,31 @@ def test_enrichment_writes_the_ledger_first_and_the_view_after_it(enrichment, mo
     jobs, ledger = enrichment
     order = []
     real = enrich_jobs.view_guard._atomic.write_text_atomic
+    store = enrich_jobs.view_guard.job_history._master()
+    real_write = store.write
 
     def spy(path, *args, **kwargs):
         order.append(Path(path).name)
         return real(path, *args, **kwargs)
 
+    def spy_write(data_dir, flag, doc):
+        order.append(flag)
+        return real_write(data_dir, flag, doc)
+
     monkeypatch.setattr(enrich_jobs.view_guard._atomic, "write_text_atomic", spy)
+    monkeypatch.setattr(store, "write", spy_write)
     assert enrich_jobs.main() == 0
-    assert [name for name in order if name in ("job_history.json", "discovered_jobs.json")] == ["job_history.json", "discovered_jobs.json"]
-    assert json.loads(ledger.read_text())["generation"] == 2 and view_guard.view_generation(jobs) == 2
+    assert [name for name in order if name in ("job_history", "discovered_jobs.json")] == ["job_history", "discovered_jobs.json"]
+    assert read_json(ledger)["generation"] == 2 and view_guard.view_generation(jobs) == 2
     assert all(j["llmFacts"]["workMode"] == "remote" for j in json.loads(jobs.read_text())["jobs"])
 
 
 def test_enrichment_that_finds_nothing_new_writes_nothing(enrichment, monkeypatch):
     jobs, ledger = enrichment
     assert enrich_jobs.main() == 0
-    before = (jobs.stat().st_mtime_ns, ledger.stat().st_mtime_ns, ledger.read_bytes())
+    before = (jobs.stat().st_mtime_ns, ledger_text(ledger))
     assert enrich_jobs.main() == 0
-    assert (jobs.stat().st_mtime_ns, ledger.stat().st_mtime_ns, ledger.read_bytes()) == before
+    assert (jobs.stat().st_mtime_ns, ledger_text(ledger)) == before
 
 
 def test_a_crash_between_enrichments_ledger_write_and_view_write_is_recovered_by_the_next_reader(enrichment, monkeypatch):
@@ -501,7 +528,7 @@ def test_a_crash_between_enrichments_ledger_write_and_view_write_is_recovered_by
         patch.setattr(enrich_jobs.view_guard._atomic, "write_text_atomic", crash_on_view)
         with pytest.raises(RuntimeError, match="power cut"):
             enrich_jobs.main()
-    doc = json.loads(ledger.read_text())
+    doc = read_json(ledger)
     assert doc["generation"] == 2 and all(e["llmFacts"] for e in doc["jobs"].values()), "the ledger got the facts first"
     assert view_guard.view_generation(jobs) == 1 and not any("llmFacts" in j for j in json.loads(jobs.read_text())["jobs"])
     assert view_guard.ensure(jobs, ledger)["regenerated"] is True
@@ -511,9 +538,9 @@ def test_a_crash_between_enrichments_ledger_write_and_view_write_is_recovered_by
 
 def test_enrichment_rebuilds_a_stale_view_before_it_reads_it(enrichment, monkeypatch, tmp_path):
     jobs, ledger = enrichment
-    doc = json.loads(ledger.read_text())
+    doc = read_json(ledger)
     doc["generation"] += 1
-    view_guard._atomic.write_text_atomic(ledger, view_guard.serialize_ledger(doc))  # a commit that stopped after the ledger
+    job_history.save(ledger, doc)  # a commit that stopped after the ledger
     assert view_guard.state(jobs, ledger)["consistent"] is False
     assert enrich_jobs.main() == 0
     assert view_guard.state(jobs, ledger)["consistent"] is True
@@ -527,6 +554,7 @@ def test_a_pre_s4a_ledger_is_enriched_the_old_way_but_ledger_first(tmp_path, mon
     legacy = job_history.empty_ledger()
     job_history.apply_run(legacy, [ad], now="2026-10-01T10:00:00+00:00", providers_returned={"greenhouse": 1}, key="k", role_key=posting_key)
     ledger.write_text(json.dumps(legacy, indent=2))
+    cut_over_ledger(ledger)
     intel = tmp_path / "intel.json"
     intel.write_text(json.dumps({}))
     monkeypatch.setattr(enrich_jobs, "extract", lambda j, model, provider, previous=None: {**FACTS, "_fingerprint": enrich_jobs._fingerprint(j)})
@@ -539,7 +567,7 @@ def test_a_pre_s4a_ledger_is_enriched_the_old_way_but_ledger_first(tmp_path, mon
     monkeypatch.setattr(enrich_jobs.job_history, "save", lambda path, doc: (order.append(Path(path).name), real_save(path, doc))[1])
     assert enrich_jobs.main() == 0
     assert order == ["job_history.json", "discovered_jobs.json"]
-    assert "generation" not in json.loads(ledger.read_text()), "nothing converts a ledger no import has produced"
+    assert "generation" not in read_json(ledger), "nothing converts a ledger no import has produced"
 
 
 # --- the live path is the old path's result ----------------------------------------------------------------------------------------------------
@@ -615,14 +643,14 @@ def test_import_is_final_a_failed_scoring_does_not_undo_it_and_re_score_needs_ne
     assert discover(root, monkeypatch, {"greenhouse": Prov([canon(1), canon(2)])}) == 0
     jobs, ledger = paths(root)
     run_id = latest(root)
-    committed = (jobs.read_bytes(), ledger.read_bytes())
+    committed = (jobs.read_bytes(), ledger_text(ledger))
     assert staging.is_imported(root, run_id)
 
     # scoring fails (no intelligence file): the imported data is exactly as it was
     monkeypatch.setattr(sys, "argv", ["run_scoring.py", "--intelligence", str(tmp_path / "missing.json"), "--jobs", str(jobs),
                                       "--output", str(tmp_path / "out" / "scored_jobs.json")])
     assert run_scoring.main() == 1
-    assert (jobs.read_bytes(), ledger.read_bytes()) == committed and staging.is_imported(root, run_id)
+    assert (jobs.read_bytes(), ledger_text(ledger)) == committed and staging.is_imported(root, run_id)
 
     # Re-score alone: no provider is asked, no import is made, no staging is read
     monkeypatch.setattr(run_discovery_module(), "get_provider", lambda name: pytest.fail("a scrape was started"))
@@ -630,7 +658,7 @@ def test_import_is_final_a_failed_scoring_does_not_undo_it_and_re_score_needs_ne
     monkeypatch.setattr(staging, "read_run", lambda *a, **k: pytest.fail("staging was read"))
     assert scoring(jobs) == 0
     assert len(json.loads((tmp_path / "out" / "scored_jobs.json").read_text())["jobs"]) == 2
-    assert (jobs.read_bytes(), ledger.read_bytes()) == committed
+    assert (jobs.read_bytes(), ledger_text(ledger)) == committed
 
 
 def run_discovery_module():
@@ -742,13 +770,13 @@ def test_the_order_guard_refuses_an_older_run_with_a_message_and_the_override_is
     assert discover(root, monkeypatch, {"greenhouse": Prov([canon(1), canon(2)])}) == 0
     assert discover(root, monkeypatch, {"greenhouse": Prov([canon(1), canon(3)])}) == 0
     older = staging.list_runs(root)[1]
-    ledger_before = (root / "data/jobs/job_history.json").read_bytes()
+    ledger_before = ledger_text(root / "data/jobs/job_history.json")
     view_before = (root / "data/jobs/discovered_jobs.json").read_bytes()
     (root / "data/jobs/staging" / older / "imported.json").unlink()  # as if it had never been imported
 
     outcome = importer.import_staged_run(root, older)
     assert not outcome.ok and outcome.refused[0].startswith("older_run")
-    assert (root / "data/jobs/job_history.json").read_bytes() == ledger_before
+    assert ledger_text(root / "data/jobs/job_history.json") == ledger_before
     assert (root / "data/jobs/discovered_jobs.json").read_bytes() == view_before, "nothing was written, nothing went backwards"
     assert not staging.is_imported(root, older)
 
@@ -760,7 +788,7 @@ def test_the_order_guard_refuses_an_older_run_with_a_message_and_the_override_is
     assert import_run.main(["--run", older, "--import", "--allow-older"], root=root) == 2
     err = capsys.readouterr().err
     assert "may overwrite newer ledger data with older data" in err and "Refused: no confirmation" in err
-    assert (root / "data/jobs/job_history.json").read_bytes() == ledger_before and not staging.is_imported(root, older)
+    assert ledger_text(root / "data/jobs/job_history.json") == ledger_before and not staging.is_imported(root, older)
     assert import_run.main(["--run", older, "--import", "--confirm-overwrite-newer"], root=root) == 2, "the flag alone is not the override"
     capsys.readouterr()
 
@@ -778,7 +806,7 @@ def test_the_order_guard_refuses_an_older_run_with_a_message_and_the_override_is
     assert staging.is_imported(root, older)
     # again with the flag, from the state before
     (root / "data/jobs/staging" / older / "imported.json").unlink()
-    (root / "data/jobs/job_history.json").write_bytes(ledger_before)
+    put_ledger(root, json.loads(ledger_before))
     (root / "data/jobs/discovered_jobs.json").write_bytes(view_before)
     assert import_run.main(["--run", older, "--import", "--allow-older", "--confirm-overwrite-newer"], root=root) == 0
     assert "Imported run" in capsys.readouterr().out and staging.is_imported(root, older)

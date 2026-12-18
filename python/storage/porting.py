@@ -419,6 +419,7 @@ class History(_MapStore):
         import os  # noqa: PLC0415
         from job_scoring.atomic_write import make_private_dirs  # noqa: PLC0415
         meta = {k: json.loads(v) for k, v in conn.execute("SELECT key, value_json FROM history_meta ORDER BY rowid")}
+        meta = dict(sorted(meta.items(), key=lambda item: item[0] != "generation"))  # generation first: the view guard of the previous image reads it from the head of the file
         rows = conn.execute("SELECT COUNT(*) FROM job_history").fetchone()[0]
         if not rows and not any(meta.get(k) for k in meta if k != "jobs"):
             return None

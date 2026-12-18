@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applicationIdCoverage, applicationJobIds, exportApplicationJobIds, urlKeyCoverage } from '../../scripts/export-application-job-ids.js'
-import { writeApplications } from './db/cutOver.js'
+import { writeApplications, writeLedger } from './db/cutOver.js'
 
 describe('export of application job ids', () => {
   it('lists distinct job ids only, sorted, and skips applications with none', () => {
@@ -18,7 +18,7 @@ describe('export of application job ids', () => {
     writeApplications(root, ({ version: 1, requests: {}, applications: { x: { id: 'x', events: [], posting: { jobId: 'job-1', title: 'Secret Title' } } } }))
     const out = path.join(root, 'out/ids.txt')
     expect(exportApplicationJobIds(root, out)).toBe(1)
-    expect(fs.readFileSync(out, 'utf-8')).toMatch(/^# store-sha256 [0-9a-f]{64}\n# jobid-less-applications 0\n# ledger-sha256 none\njob-1\n$/)
+    expect(fs.readFileSync(out, 'utf-8')).toMatch(/^# store-sha256 [0-9a-f]{64}\n# jobid-less-applications 0\n# ledger-sha256 db:0\njob-1\n$/)
     expect(fs.statSync(out).mode & 0o777).toBe(0o600)
   })
 
@@ -26,7 +26,7 @@ describe('export of application job ids', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'appids-'))
     const out = path.join(root, 'ids.txt')
     expect(exportApplicationJobIds(root, out)).toBe(0)
-    expect(fs.readFileSync(out, 'utf-8')).toMatch((/^# store-sha256 [0-9a-f]{64}\n# jobid-less-applications 0\n# ledger-sha256 none\n$/))
+    expect(fs.readFileSync(out, 'utf-8')).toMatch((/^# store-sha256 [0-9a-f]{64}\n# jobid-less-applications 0\n# ledger-sha256 db:0\n$/))
   })
 
   describe('applications without a job id', () => {
@@ -42,12 +42,12 @@ describe('export of application job ids', () => {
         c: { id: 'c', events: [], posting: { company: 'Acme d.o.o.', title: 'Product Manager', location: 'Niš' }, voided: true },
         d: { id: 'd', ...posting({ jobId: null, url: 'https://nowhere.example/none' }) },
       } }))
-      fs.writeFileSync(path.join(root, 'data/jobs/job_history.json'), JSON.stringify({ jobs: {
+      writeLedger(root, { jobs: {
         'led-1': ledgerRow('https://x.example/a'),
         'led-2': ledgerRow('https://x.example/b'),
         'led-3': ledgerRow('', 'product manager', 'ACME', 'nis'),
         'led-4': ledgerRow('https://x.example/other'),
-      } }))
+      } })
       return root
     }
 
@@ -71,7 +71,7 @@ describe('export of application job ids', () => {
       const out = path.join(root, 'out/ids.txt')
       expect(exportApplicationJobIds(root, out)).toBe(3)
       const text = fs.readFileSync(out, 'utf-8')
-      expect(text).toMatch(/^# store-sha256 [0-9a-f]{64}\n# jobid-less-applications 3\n# ledger-sha256 [0-9a-f]{64}\n/)
+      expect(text).toMatch(/^# store-sha256 [0-9a-f]{64}\n# jobid-less-applications 3\n# ledger-sha256 db:\d+\n/)
       expect(text.split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['led-1', 'led-2', 'led-3'])
       expect(text).not.toContain('Secret')
     })

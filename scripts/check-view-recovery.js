@@ -6,7 +6,7 @@
  *
  * The server has no setting that points it at another data folder (every module derives ROOT from its own location), and adding
  * one would put a switch into production code. So this script builds a throwaway root in the temp folder that holds a COPY of
- * the code (scripts/, python/, package.json; src/ and node_modules are linked, read-only use) and a COPY of data/jobs/job_history.json and discovered_jobs.json, then
+ * the code (scripts/, python/, db/, package.json; src/ and node_modules are linked, read-only use) and a COPY of the database and of data/jobs/discovered_jobs.json, then
  * runs the real request handler (`handleApiRoutes`) from that copy on a local port. The handler, the view guard and the Python
  * rebuild are the production files; only where they look for data differs. The live files are only read, and their hashes are
  * printed before and after.
@@ -28,13 +28,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { allowedOriginsSetting } from './request-guard.js'
-import { isMaster, readLedgerDocument } from './master-store.js'
+import { copyDatabase, setCopiedGeneration } from './db/storage.js'
+import { ledgerStateAt, readLedgerDocument } from './master-store.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SOURCE_ROOT = path.resolve(HERE, '..')
-const LEDGER = 'job_history.json'
 const VIEW = 'discovered_jobs.json'
-const GENERATION_PATTERN = /^\s*\{\s*"generation"\s*:\s*(\d+)/
 const VIEW_PATTERN = /^\s*\{\s*"meta"\s*:\s*\{\s*"ledgerGeneration"\s*:\s*(\d+)/
 
 class EnvironmentStop extends Error {}
@@ -56,7 +55,7 @@ function peek(file, pattern) {
 }
 
 function copyRoot({ sourceRoot, tempRoot, python }) {
-  for (const entry of ['scripts', 'python']) {
+  for (const entry of ['scripts', 'python', 'db']) {
     fs.cpSync(path.join(sourceRoot, entry), path.join(tempRoot, entry), {
       recursive: true,
       dereference: true, // a linked source folder must still become a real copy, or the handler would find the real data
@@ -104,12 +103,14 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
   }
   python ??= path.join(sourceRoot, '.venv/bin/python')
   const liveDir = path.join(sourceRoot, 'data/jobs')
-  const liveFiles = [LEDGER, VIEW].map((name) => path.join(liveDir, name)).filter((file) => fs.existsSync(file))
-  if (liveFiles.length < 2) {
-    log(`Nothing to copy: ${LEDGER} and ${VIEW} must both exist in ${liveDir}.`)
+  const liveView = path.join(liveDir, VIEW)
+  const liveDatabase = path.join(sourceRoot, 'data/db/holojob.db')
+  if (!fs.existsSync(liveDatabase) || !fs.existsSync(liveView)) {
+    log(`Nothing to copy: the database and ${VIEW} must both exist under ${path.join(sourceRoot, 'data')}.`)
     return { ok: false, steps, liveUnchanged: true }
   }
-  const liveBefore = Object.fromEntries(liveFiles.map((file) => [file, sha(file)]))
+  const fingerprint = () => `${sha(liveView)} ${crypto.createHash('sha256').update(JSON.stringify(readLedgerDocument(sourceRoot))).digest('hex')}`
+  const liveBefore = fingerprint()
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'holojob-view-recovery-'))
   let server
   // The copy's handler must find its data under the copy; an injected data folder (tests) would point it elsewhere. Production never sets it.
@@ -120,15 +121,19 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
     copyRoot({ sourceRoot, tempRoot, python })
     const jobsDir = path.join(tempRoot, 'data/jobs')
     fs.mkdirSync(jobsDir, { recursive: true })
-    for (const name of [LEDGER, VIEW]) fs.copyFileSync(path.join(liveDir, name), path.join(jobsDir, name))
-    if (isMaster(sourceRoot, 'job_history')) { // the frozen file is not the ledger: the copy gets the database's ledger (generation first, as the file held it)
-      const { generation, ...rest } = readLedgerDocument(sourceRoot)
-      fs.writeFileSync(path.join(jobsDir, LEDGER), JSON.stringify({ ...(generation === undefined ? {} : { generation }), ...rest }, null, 1))
+    fs.mkdirSync(path.join(tempRoot, 'data/db'), { recursive: true, mode: 0o700 })
+    fs.copyFileSync(liveView, path.join(jobsDir, VIEW))
+    const flags = path.join(sourceRoot, 'data/config/storage.json')
+    if (fs.existsSync(flags)) {
+      fs.mkdirSync(path.join(tempRoot, 'data/config'), { recursive: true })
+      fs.copyFileSync(flags, path.join(tempRoot, 'data/config/storage.json'))
     }
-    const ledgerCopy = path.join(jobsDir, LEDGER)
+    const databaseCopy = path.join(tempRoot, 'data/db/holojob.db')
+    await copyDatabase(liveDatabase, databaseCopy)
+    const ledgerGenerationOfCopy = () => ledgerStateAt(path.join(tempRoot, 'data')).generation
     const viewCopy = path.join(jobsDir, VIEW)
 
-    const startLedger = peek(ledgerCopy, GENERATION_PATTERN)
+    const startLedger = ledgerGenerationOfCopy()
     const startView = peek(viewCopy, VIEW_PATTERN)
     log(`Copy as it is: ledger generation ${startLedger ?? 'none'}, view generation ${startView ?? 'none'}`)
 
@@ -143,12 +148,10 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
 
     // a) make the view differ from the ledger: the ledger moves ahead by 7 generations, the view stays
     const target = (startLedger ?? startView ?? 0) + 7
-    const ledger = JSON.parse(fs.readFileSync(ledgerCopy, 'utf-8'))
-    delete ledger.generation
-    fs.writeFileSync(ledgerCopy, JSON.stringify({ generation: target, ...ledger }, null, 1))
+    setCopiedGeneration(databaseCopy, target)
     const viewBytes = sha(viewCopy)
-    step('setup: the copy is stale (view generation differs from the ledger)', peek(viewCopy, VIEW_PATTERN) !== peek(ledgerCopy, GENERATION_PATTERN),
-      `ledger ${peek(ledgerCopy, GENERATION_PATTERN)}, view ${peek(viewCopy, VIEW_PATTERN) ?? 'none'}`)
+    step('setup: the copy is stale (view generation differs from the ledger)', peek(viewCopy, VIEW_PATTERN) !== ledgerGenerationOfCopy(),
+      `ledger ${ledgerGenerationOfCopy()}, view ${peek(viewCopy, VIEW_PATTERN) ?? 'none'}`)
 
     log(`Requests are sent with Host: ${host ?? '(none configured: the guard takes the local address)'}`)
     const first = await get(port, '/api/discovery/jobs', host)
@@ -160,13 +163,14 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
     }
     step('(a) the route answers 200 and the view was regenerated automatically', first.status === 200 && sha(viewCopy) !== viewBytes,
       `HTTP ${first.status}`)
-    const afterLedger = peek(ledgerCopy, GENERATION_PATTERN)
+    const afterLedger = ledgerGenerationOfCopy()
     const afterView = peek(viewCopy, VIEW_PATTERN)
     step('(b) the generations match afterwards', afterLedger === target && afterView === target && first.json?.meta?.ledgerGeneration === target,
       `ledger ${afterLedger}, view ${afterView}, answer ${first.json?.meta?.ledgerGeneration}`)
 
-    // c) ledger unreadable, view behind: the generation can still be read from the head, the rest is cut
-    fs.writeFileSync(ledgerCopy, `{ "generation": ${target + 1}, "jobs": { "broken`)
+    // c) ledger unreadable: the copy's database is damaged
+    for (const extra of ['-wal', '-shm']) fs.rmSync(`${databaseCopy}${extra}`, { force: true })
+    fs.writeFileSync(databaseCopy, 'not a database '.repeat(400))
     const before503 = sha(viewCopy)
     const second = await get(port, '/api/discovery/jobs', host)
     if (second.status === 403) {
@@ -190,8 +194,8 @@ export async function runCheck({ sourceRoot = SOURCE_ROOT, python, log = console
     process.chdir(sourceRoot)
     if (!keep) fs.rmSync(tempRoot, { recursive: true, force: true })
   }
-  const liveUnchanged = Object.entries(liveBefore).every(([file, hash]) => fs.existsSync(file) && sha(file) === hash)
-  step('live data/jobs/job_history.json and discovered_jobs.json unchanged (sha256 before = after)', liveUnchanged)
+  const liveUnchanged = fs.existsSync(liveView) && fingerprint() === liveBefore
+  step('the live job history and discovered_jobs.json unchanged (sha256 before = after)', liveUnchanged)
   const ok = steps.every((s) => s.ok)
   log(ok ? 'RESULT: ALL PASS' : environmentFailure ? 'RESULT: ENVIRONMENT FAILURE (not a recovery failure)' : 'RESULT: FAILED')
   return { ok, steps, liveUnchanged, environmentFailure }

@@ -16,7 +16,6 @@ from __future__ import annotations
 import os
 import argparse
 import json
-import shutil
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -72,8 +71,7 @@ def backup(ledger_file: Path) -> Path:
     while target.exists():
         n += 1
         target = BACKUP_DIR / f"{ledger_file.name}.pre-extract-ledger-ads-{n}"
-    shutil.copyfile(ledger_file, target)
-    target.chmod(PRIVATE_FILE_MODE)
+    job_history.export_copy(ledger_file, target)
     return target
 
 

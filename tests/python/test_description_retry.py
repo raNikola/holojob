@@ -9,6 +9,7 @@ import job_history as jh
 import source_settings
 from dedupe_jobs import posting_key
 from providers import joberty_provider
+from ledger_io import cut_over_ledger
 
 T0 = datetime(2026, 11, 1, 12, 0, tzinfo=timezone.utc)
 FULL = "Own the roadmap and the delivery of the platform. " * 8
@@ -71,6 +72,7 @@ def test_joberty_does_not_ask_again_for_an_ad_that_gave_up(tmp_path):
     ledger["jobs"]["j2"] = {"job": {"description": ""}}  # still has retries left
     path = tmp_path / "job_history.json"
     path.write_text(json.dumps(ledger), encoding="utf-8")
+    cut_over_ledger(path)
     assert joberty_provider.known_ids(path) == {"j1"}
 
 

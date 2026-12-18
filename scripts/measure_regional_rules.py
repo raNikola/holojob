@@ -71,7 +71,7 @@ def main() -> int:
     snap_before = snapshot(data)
     before = fingerprint(snap_before)
 
-    ledger = load_json(data / "jobs" / "job_history.json").get("jobs") or {}
+    ledger = read_store(data / "jobs" / "job_history.json").get("jobs") or {}
     intelligence = load_json(data / "intelligence" / "candidate-intelligence.json")
     prefs = intelligence.get("jobFitPreferences") or {}
     rules, problems = rr.load_rules()

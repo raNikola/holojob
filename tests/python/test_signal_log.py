@@ -9,6 +9,7 @@ from pathlib import Path
 
 import signal_log
 from seed_store import cut_over
+from ledger_io import cut_over_ledger
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("report_user_signals", ROOT / "scripts" / "report_user_signals.py")
@@ -23,6 +24,7 @@ def seed(root: Path):
         "adA": {"job": {"company": "Acme", "title": "Senior Product Manager", "provider": "ashby", "site": "ashby", "location": "Berlin, Germany"}},
         "adB": {"job": {"company": "Beta", "title": "Sales Engineer", "provider": "jobspy", "site": "linkedin", "location": "Austin, TX"}},
     }}), encoding="utf-8")
+    cut_over_ledger(jobs / "job_history.json")
     cache = root / "data" / "cache"
     cache.mkdir(parents=True)
     (cache / "jobops-fit.json").write_text(json.dumps({"version": 1, "entries": {

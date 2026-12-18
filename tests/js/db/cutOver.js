@@ -23,3 +23,16 @@ export function writeApplications(root, content) {
 /** The tracker as the database holds it: the document, its bytes (for "nothing changed" checks), or null when there is none. */
 export const applicationsDoc = (root) => readApplicationsDocument(root)
 export const applicationsBytes = (root) => (applicationsDoc(root) === null ? null : Buffer.from(JSON.stringify(applicationsDoc(root))))
+
+const LEDGER = 'data/jobs/job_history.json'
+/** Put `content` (a document or its text) in the job history's file and import it. */
+export function writeLedger(root, content) {
+  fs.mkdirSync(path.dirname(path.join(root, LEDGER)), { recursive: true })
+  fs.writeFileSync(path.join(root, LEDGER), typeof content === 'string' ? content : JSON.stringify(content))
+  cutOver(root, 'job_history')
+}
+/** The database cannot be read at all. */
+export function damageDatabase(root) {
+  for (const extra of ['-wal', '-shm']) fs.rmSync(path.join(root, `data/db/holojob.db${extra}`), { force: true })
+  fs.writeFileSync(path.join(root, 'data/db/holojob.db'), 'not a database '.repeat(400))
+}

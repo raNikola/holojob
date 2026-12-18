@@ -16,7 +16,6 @@ from __future__ import annotations
 import os
 import argparse
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -77,7 +76,7 @@ def main(argv=None) -> int:
         print(pipeline_lock.BUSY_MESSAGE, file=sys.stderr)
         return pipeline_lock.EXIT_LOCKED
     try:
-        ledger = json.loads(ledger_file.read_text(encoding="utf-8"))
+        ledger = job_history.read_raw(ledger_file)
         before = len(view_guard.derive_view(ledger)["jobs"])
         ids = restore(ledger, args.provider, args.from_run, apply=args.apply)
         after = len(view_guard.derive_view(ledger if args.apply else _applied_copy(ledger, args))["jobs"])
@@ -91,8 +90,7 @@ def main(argv=None) -> int:
         while target.exists():
             n += 1
             target = BACKUP_DIR / f"{ledger_file.name}.pre-restore-dropped-rows-{n}"
-        shutil.copyfile(ledger_file, target)
-        target.chmod(PRIVATE_FILE_MODE)
+        job_history.export_copy(ledger_file, target)
         view = view_guard.commit(ledger, args.jobs, ledger_file)
         print(f"written; list rows now {len(view['jobs'])}; ledger backup: {target.name}")
         return 0

@@ -76,7 +76,11 @@ export function viewPaths(root = ROOT) {
  */
 export function ensureViewCurrent({ root = ROOT, python = VENV_PYTHON, script = SCRIPT, spawnFn = spawn } = {}) {
   const paths = viewPaths(root)
-  if (viewState(paths).consistent) return Promise.resolve({ regenerated: false })
+  try {
+    if (viewState(paths).consistent) return Promise.resolve({ regenerated: false })
+  } catch (error) { // the database itself cannot be read: the same refusal as for an unreadable ledger
+    return Promise.reject(new ViewUnrecoverable(`The ledger cannot be read, so the job list was not used: ${error.message}`))
+  }
   return new Promise((resolve, reject) => {
     let out = ''
     let child

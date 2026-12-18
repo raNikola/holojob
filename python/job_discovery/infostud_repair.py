@@ -91,8 +91,7 @@ def repair(root: Path, *, limit: int = DEFAULT_LIMIT, delay: float = DEFAULT_DEL
         if base.exists():
             raise SystemExit(f"backup already exists: {base}")
         make_private_dirs(backup)
-        (backup / ledger_file.name).write_bytes(ledger_file.read_bytes())
-        (backup / ledger_file.name).chmod(0o600)
+        job_history.export_copy(ledger_file, backup / ledger_file.name)
         after = copy.deepcopy(ledger)
         tally = {"fetched": 0, "complete": 0, "sourceTruncated": 0, "gone": 0, "failed": 0, "factsReset": 0, "stoppedEarly": None}
         streak = 0
