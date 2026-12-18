@@ -27,6 +27,7 @@ As of 2026-12-14. **Deployed:** the repository cannot say what the running image
 
 ## Open items
 
+- **Dependency update and clean-up (built on `chore/dependency-update`, not deployed, 2026-12-18):** all pins latest, `six` and `pyee` removed, Claude Code CLI and pip pinned. Open: deploy; the first live LinkedIn run under pandas 3 and jobspy 1.5; one `claude -p` call on CLI 2.1.352; 3 moderate `npm audit` findings through `archiver` (not reachable).
 - **Authentication (owner 2026-12-16): built on branch `auth`, not deployed.** One account, default-deny gate, sessions, owner script, SPA sign-in, Settings > Sign-in and devices (`docs/plans/auth.md`). Deploy order: migration 0009, then `create-account`; deploy it **before** a Cloudflare Tunnel exposes the app. Open: the HTTPS, Caddy and tunnel layer (not built here; what it must give the app is in the plan section 12.1); no second factor (owner decision).
 
 - **Order of work (owner, 2026-12-15):** (1) Applications corrections, (2) Eligibility & Relevance, (3) technical debt and refactor (start with a read-only inventory ordered by risk and payoff; first check `docs/` and earlier reports for an existing analysis), (4) last, Notifications and Web Push (low priority).
