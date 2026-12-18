@@ -271,15 +271,11 @@ def read_ledger(path: Path) -> dict | None:
     return ledger
 
 
-def read_filtered(path: Path) -> tuple[dict | None, str]:
-    """The store and what happened: `ok`, `missing` (no backfill or import yet) or `unreadable`. The ledger's rows do not depend on it."""
-    try:
-        store = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
+def filtered_state(store: dict) -> tuple[dict | None, str]:
+    """The stored document and what it is: `ok`, `missing` (no backfill or import yet) or `unreadable`. The ledger's rows do not depend on it."""
+    if not store.get("ads") and "version" not in store:
         return None, "missing"
-    except (OSError, ValueError):
-        return None, "unreadable"
-    if not isinstance(store, dict) or store.get("version") != 1 or not isinstance(store.get("ads"), dict):
+    if store.get("version") != 1 or not isinstance(store.get("ads"), dict):
         return None, "unreadable"
     return store, "ok"
 
@@ -333,15 +329,7 @@ def main(argv=None) -> int:
         except LedgerUnreadable as exc:
             print(json.dumps({"ok": False, "message": str(exc)}))
             return EXIT_UNREADABLE
-    store = mastered_store if mastered_store is not None else _shadow(args.root, "filtered_ads")
-    if mastered_store is not None and not store.get("ads") and "version" not in store:
-        store, state = None, "missing"
-    elif mastered_store is not None and not (store.get("version") == 1 and isinstance(store.get("ads"), dict)):
-        store, state = None, "unreadable"  # master mode: never the frozen file instead
-    elif store is not None and store.get("version") == 1 and isinstance(store.get("ads"), dict):
-        state = "ok"
-    else:
-        store, state = read_filtered(jobs / "filtered_ads.json")
+    store, state = filtered_state(mastered_store)
     print(json.dumps(build(ledger, store, state, job_derived.repost_window_days(args.root))))
     return 0
 

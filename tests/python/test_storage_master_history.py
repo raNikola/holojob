@@ -41,7 +41,8 @@ def _runs(root, monkeypatch, which):
 def _master(root, monkeypatch):
     monkeypatch.setenv("HOLOJOB_PIPELINE_LOCK", str(root / "data" / "jobs" / ".pipeline.lock"))
     cutover.cutover(root / "data", "job_history")
-    cutover.cutover(root / "data", "filtered_ads")
+    if (root / "data" / "jobs" / "filtered_ads.json").exists():  # a fresh instance holds the filtered ads in the database already
+        cutover.cutover(root / "data", "filtered_ads")
 
 
 def _state(root):

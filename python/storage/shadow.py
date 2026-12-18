@@ -22,7 +22,7 @@ from .tx import tx
 FORMAT = 2  # the layout of the shadow rows (2: history ad text in history_text, posting_key); part of the recorded fingerprint, so a layout change refreshes every store once
 
 # flag name -> porting store
-FLAGS = {"job_history": "history", "discovered_jobs": "discovered", "filtered_ads": "filtered", "runs": "runs", "scored_jobs": "scored", "manual_jobs": "manual"}
+FLAGS = {"job_history": "history", "discovered_jobs": "discovered", "runs": "runs"}
 
 
 def fingerprint(store: porting.Store, data_dir: Path) -> str | None:

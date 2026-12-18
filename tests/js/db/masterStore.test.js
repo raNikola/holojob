@@ -33,9 +33,9 @@ describe('the storage flags, as Python writes them', () => {
 })
 
 describe('the revision of a master store', () => {
-  it('is empty while the store is a file, and moves with every Python write once it is master', async () => {
+  it('is zero on a fresh instance, and moves with every Python write', async () => {
     const root = dataRoot({})
-    expect(masterStamp(root, 'filtered_ads')).toBe('')
+    expect(masterStamp(root, 'filtered_ads')).toBe('db:0') // a fresh instance: already the database, nothing written
     const script = 'import sys, json, os\nfrom pathlib import Path\n'
       + 'python_dir = Path(os.environ["PYTHONPATH"])\nfor sub in ("job_discovery", "job_scoring"):\n    sys.path.insert(0, str(python_dir / sub))\n'
       + 'from storage import cutover, storage_config as sc\nimport filtered_ads\n'

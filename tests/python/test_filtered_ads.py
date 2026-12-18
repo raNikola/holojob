@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 import filtered_ads
+from storage import master, storage_config
 import import_run
 import importer
 import staging
@@ -63,6 +64,25 @@ def record_of(root, job):
     return filtered_ads.load(root)["ads"][job["jobId"]]
 
 
+def stored(root):
+    """Whether anything was ever written to the store."""
+    return filtered_ads.load(root) != filtered_ads.empty()
+
+
+def revision(root):
+    """Moves only when the store is written."""
+    conn = storage_config.open_read_db(root / "data", "filtered_ads")
+    try:
+        return master.revision(conn, "filtered_ads")
+    finally:
+        conn.close()
+
+
+def forget(root):
+    """The store as if it had never been written."""
+    master.write(root / "data", "filtered_ads", {"ads": {}})
+
+
 def imported(root, run_id):
     outcome = importer.import_staged_run(root, run_id)
     assert outcome.ok, outcome.refused
@@ -85,7 +105,7 @@ def test_the_file_has_the_agreed_shape_and_never_a_description(tmp_path, monkeyp
     job = ad(1)
     stage_run(tmp_path, monkeypatch, "a", T[0], kept=[canon(9)], dropped=[job])
     imported(tmp_path, "a")
-    store = json.loads((tmp_path / "data/jobs/filtered_ads.json").read_text())
+    store = filtered_ads.load(tmp_path)
     assert list(store) == ["version", "appliedRuns", "ads"] and store["version"] == 1 and store["appliedRuns"] == ["a"]
     assert store["ads"] == {job["jobId"]: {
         "source": "greenhouse", "title": "Chef", "company": "Acme", "location": "Remote", "url": job["jobUrl"],
@@ -213,25 +233,25 @@ def test_importing_the_same_run_again_counts_it_once(tmp_path, monkeypatch):
     job = ad(1)
     stage_run(tmp_path, monkeypatch, "a", T[0], kept=[canon(9)], dropped=[job])
     imported(tmp_path, "a")
-    first = (tmp_path / "data/jobs/filtered_ads.json").read_bytes()
+    first = filtered_ads.load(tmp_path)
     again = imported(tmp_path, "a")
-    assert again.committed is False and (tmp_path / "data/jobs/filtered_ads.json").read_bytes() == first
+    assert again.committed is False and filtered_ads.load(tmp_path) == first
 
 
 def test_a_dry_run_of_the_import_writes_no_store(tmp_path, monkeypatch):
     stage_run(tmp_path, monkeypatch, "a", T[0], kept=[canon(9)], dropped=[ad(1)])
     importer.dry_run(tmp_path, "a")
     import_run.main(["--run", "a", "--dry-run"], root=tmp_path)
-    assert not (tmp_path / "data/jobs/filtered_ads.json").exists()
+    assert not stored(tmp_path)
 
 
 def test_a_refused_import_writes_no_store(tmp_path, monkeypatch):
     stage_run(tmp_path, monkeypatch, "new", T[3], kept=[canon(9)])
     imported(tmp_path, "new")
-    before = (tmp_path / "data/jobs/filtered_ads.json").read_bytes()
+    before = filtered_ads.load(tmp_path)
     stage_run(tmp_path, monkeypatch, "old", T[0], kept=[canon(9)], dropped=[ad(1)])
     assert not importer.import_staged_run(tmp_path, "old").ok, "the order guard refuses an older run"
-    assert (tmp_path / "data/jobs/filtered_ads.json").read_bytes() == before
+    assert filtered_ads.load(tmp_path) == before
 
 
 def test_an_older_run_forced_through_the_import_does_not_move_last_seen_back(tmp_path, monkeypatch):
@@ -322,20 +342,19 @@ def test_a_backfill_recovers_the_failed_run_and_pruning_then_goes_on(tmp_path, m
 def test_a_store_that_cannot_be_read_is_left_alone_and_blocks_all_pruning(tmp_path, monkeypatch):
     stage_run(tmp_path, monkeypatch, "a", T[0], kept=[canon(9)], dropped=[ad(1)])
     imported(tmp_path, "a")
-    path = tmp_path / "data/jobs/filtered_ads.json"
-    path.write_text("{ broken")
+    broken = {"version": 2, "appliedRuns": [], "ads": {}}
+    master.write(tmp_path / "data", "filtered_ads", broken)
     outcomes = []
     for n, run_id in enumerate(("b", "c", "d"), start=1):
         stage_run(tmp_path, monkeypatch, run_id, T[n], kept=[canon(9)])
         outcomes.append(imported(tmp_path, run_id))
-    assert path.read_text() == "{ broken" and outcomes[-1].pruned == [] and outcomes[-1].warnings
-    assert backfill(tmp_path) == 2 and path.read_text() == "{ broken"
+    assert master.read(tmp_path / "data", "filtered_ads") == broken and outcomes[-1].pruned == [] and outcomes[-1].warnings
+    assert backfill(tmp_path) == 2 and master.read(tmp_path / "data", "filtered_ads") == broken
 
 
-@pytest.mark.parametrize("body", [[], {"version": 2, "appliedRuns": [], "ads": {}}, {"version": 1, "appliedRuns": {}, "ads": {}}, {"version": 1, "appliedRuns": []}])
+@pytest.mark.parametrize("body", [{"version": 2, "appliedRuns": [], "ads": {}}, {"version": 1, "appliedRuns": {}, "ads": {}}])
 def test_a_store_of_another_shape_is_refused(tmp_path, body):
-    staging.jobs_dir(tmp_path).mkdir(parents=True)
-    filtered_ads.file_path(tmp_path).write_text(json.dumps(body))
+    master.write(tmp_path / "data", "filtered_ads", body)
     with pytest.raises(filtered_ads.FilteredAdsError):
         filtered_ads.load(tmp_path)
 
@@ -380,13 +399,13 @@ def five_runs(tmp_path, monkeypatch):
     stage_run(tmp_path, monkeypatch, "r3", T[2], kept=[canon(9)], dropped=[jobs[3]], reason="location_not_matched")
     stage_run(tmp_path, monkeypatch, "r4", T[3], kept=[canon(9)], dropped=[jobs[1], jobs[4]], finish=False)
     # r1's record starts over for the test: as the live files will be, with no store at all
-    filtered_ads.file_path(tmp_path).unlink()
+    forget(tmp_path)
     return jobs
 
 
 def everything_else(root):
     found = snapshot(root)
-    found.pop("data/jobs/filtered_ads.json", None)
+    found = {k: v for k, v in found.items() if not k.startswith(("data/db/", "data/config/"))}  # where the store itself is kept
     found.pop("pipeline.lock", None)  # the empty lock file every command takes, moved to tmp_path by conftest
     return found
 
@@ -414,13 +433,12 @@ def test_the_result_does_not_depend_on_the_order_the_runs_are_applied_in(tmp_pat
     assert jobs
 
 
-def test_a_backfill_twice_gives_the_same_file_and_does_not_rewrite_it(tmp_path, monkeypatch):
+def test_a_backfill_twice_gives_the_same_store_and_does_not_rewrite_it(tmp_path, monkeypatch):
     five_runs(tmp_path, monkeypatch)
     assert backfill(tmp_path) == 0
-    path = tmp_path / "data/jobs/filtered_ads.json"
-    first, stamp = path.read_bytes(), path.stat().st_mtime_ns
+    first, stamp = filtered_ads.load(tmp_path), revision(tmp_path)
     assert backfill(tmp_path) == 0
-    assert path.read_bytes() == first and path.stat().st_mtime_ns == stamp
+    assert filtered_ads.load(tmp_path) == first and revision(tmp_path) == stamp
 
 
 def test_a_backfill_changes_nothing_but_its_own_file(tmp_path, monkeypatch):
@@ -429,7 +447,7 @@ def test_a_backfill_changes_nothing_but_its_own_file(tmp_path, monkeypatch):
     assert {"data/jobs/job_history.json", "data/jobs/discovered_jobs.json"} <= set(before)
     assert backfill(tmp_path) == 0
     assert everything_else(tmp_path) == before, "ledger, view, staging, markers: same bytes, same times"
-    assert not staging.is_imported(tmp_path, "r2") and (tmp_path / "data/jobs/filtered_ads.json").exists()
+    assert not staging.is_imported(tmp_path, "r2") and stored(tmp_path)
 
 
 def test_a_backfill_starts_no_import_and_no_scoring(tmp_path, monkeypatch):
@@ -447,7 +465,7 @@ def test_a_dry_run_backfill_writes_nothing_and_prints_the_same_counts(tmp_path, 
     before = everything_else(tmp_path)
     assert backfill(tmp_path, "--dry-run") == 0
     dry = capsys.readouterr().out
-    assert everything_else(tmp_path) == before and not (tmp_path / "data/jobs/filtered_ads.json").exists()
+    assert everything_else(tmp_path) == before and not stored(tmp_path)
     assert "dry run" in dry and "4 ads (4 new)" in dry and "would be written" in dry
     assert backfill(tmp_path) == 0
     real = capsys.readouterr().out
@@ -474,7 +492,7 @@ def test_a_backfill_waits_for_a_run_that_is_active(tmp_path, monkeypatch, capsys
     five_runs(tmp_path, monkeypatch)
     monkeypatch.setattr(import_run.pipeline_lock, "acquire", lambda: None)
     assert backfill(tmp_path) == 2
-    assert not (tmp_path / "data/jobs/filtered_ads.json").exists()
+    assert not stored(tmp_path)
 
 
 def test_a_backfill_with_a_ledger_it_cannot_read_stops_and_leaves_it_where_it_is(tmp_path, monkeypatch, capsys):
@@ -482,7 +500,7 @@ def test_a_backfill_with_a_ledger_it_cannot_read_stops_and_leaves_it_where_it_is
     ledger = tmp_path / "data/jobs/job_history.json"
     ledger.write_text("{ broken")
     assert backfill(tmp_path) == 2
-    assert ledger.read_text() == "{ broken" and not (tmp_path / "data/jobs/filtered_ads.json").exists()
+    assert ledger.read_text() == "{ broken" and not stored(tmp_path)
     assert list(ledger.parent.glob("job_history*corrupt*")) == [], "never set aside by a backfill"
 
 
@@ -496,7 +514,7 @@ def test_the_backfill_goes_only_with_dry_run(tmp_path, extra, capsys):
     staging.jobs_dir(tmp_path).mkdir(parents=True)  # or it would stop for another reason
     assert backfill(tmp_path, *extra) == 2
     assert "goes only with --dry-run" in capsys.readouterr().err
-    assert not (tmp_path / "data/jobs/filtered_ads.json").exists()
+    assert not stored(tmp_path)
 
 
 @pytest.mark.parametrize("argv", [["--dry-run"], ["--run", "a"], []])
@@ -514,12 +532,10 @@ def killed_import(root, run_id, stop_at):
     points = {
         "before the marker": "staging.mark_imported = lambda *a, **k: os._exit(9)",
         "before the store": "filtered_ads.record_run = lambda *a, **k: os._exit(9)",
-        "inside the store's rename": textwrap.dedent("""\
-            real = os.replace
-            os.replace = lambda src, dst: os._exit(9) if str(dst).endswith("filtered_ads.json") else real(src, dst)"""),
+        "inside the store's write": "porting.BY_NAME['filtered'].insert = lambda *a, **k: os._exit(9)",
     }
     script = "\n".join([
-        "import os, sys", "from pathlib import Path", f"sys.path.insert(0, {str(DISCOVERY)!r})", "import filtered_ads, importer, staging",
+        "import os, sys", "from pathlib import Path", f"sys.path.insert(0, {str(DISCOVERY)!r})", f"sys.path.append({str(DISCOVERY.parent)!r})", "import filtered_ads, importer, staging", "from storage import porting",
         points[stop_at], f"importer.import_staged_run(Path({str(root)!r}), {run_id!r})", "os._exit(0)",
     ])
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
@@ -545,20 +561,20 @@ def test_killed_between_the_ledger_and_the_store_then_imported_again(tmp_path, m
     job = ad(1)
     stage_run(tmp_path, monkeypatch, "a", T[0], kept=[canon(9)], dropped=[job])
     killed_import(tmp_path, "a", "before the store")
-    assert (tmp_path / "data/jobs/job_history.json").exists() and not filtered_ads.file_path(tmp_path).exists()
+    assert (tmp_path / "data/jobs/job_history.json").exists() and not stored(tmp_path)
     assert filtered_ads.unrecorded(tmp_path) == {"a"}, "so nothing can prune it meanwhile"
     imported(tmp_path, "a")
     assert record_of(tmp_path, job)["timesSeen"] == 1 and staging.is_imported(tmp_path, "a")
 
 
-def test_killed_while_the_store_is_being_replaced_leaves_the_old_file_whole(tmp_path, monkeypatch):
+def test_killed_while_the_store_is_being_replaced_leaves_the_old_store_whole(tmp_path, monkeypatch):
     job = ad(1)
     stage_run(tmp_path, monkeypatch, "a", T[0], kept=[canon(9)], dropped=[job])
     imported(tmp_path, "a")
-    before = filtered_ads.file_path(tmp_path).read_bytes()
+    before = filtered_ads.load(tmp_path)
     stage_run(tmp_path, monkeypatch, "b", T[1], kept=[canon(9)], dropped=[job])
-    killed_import(tmp_path, "b", "inside the store's rename")
-    assert filtered_ads.file_path(tmp_path).read_bytes() == before, "the old file or the new one, never half of one"
+    killed_import(tmp_path, "b", "inside the store's write")
+    assert filtered_ads.load(tmp_path) == before, "the old store or the new one, never half of one"
     imported(tmp_path, "b")
     record = record_of(tmp_path, job)
     assert (record["timesSeen"], record["lastRunId"]) == (2, "b")
@@ -703,7 +719,7 @@ def test_an_odd_character_in_a_title_cannot_stop_the_write(tmp_path):
     store = filtered_ads.empty()
     filtered_ads.apply_run(store, "a", T[0], "k", [{**discard_line(ad(1)), "title": "Chef \ud83d lone half of a pair, and Šef"}])
     assert filtered_ads.save(tmp_path, store) is True
-    assert filtered_ads.load(tmp_path) == store and filtered_ads.file_path(tmp_path).read_bytes().isascii()
+    assert filtered_ads.load(tmp_path) == store
 
 
 def test_a_run_with_no_usable_time_is_reported_and_left_uncounted_by_the_backfill(tmp_path, monkeypatch):

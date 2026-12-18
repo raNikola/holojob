@@ -31,6 +31,7 @@ FAKE_PAID_STEP = (
 ROOT = Path(__file__).resolve().parents[2]
 
 import filtered_ads  # noqa: E402
+from storage import master  # noqa: E402
 import row_state  # noqa: E402
 import pipeline_lock  # noqa: E402
 import run_discovery  # noqa: E402
@@ -602,6 +603,7 @@ def scratch(tmp_path):
     provider that is slow on demand, and a delay inside the commit."""
     repo = tmp_path / "repo"
     shutil.copytree(PY, repo / "python", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(PY.parent / "db" / "migrations", repo / "db" / "migrations")
     (repo / "python/job_discovery/providers/slowtest_provider.py").write_text(SLOW_PROVIDER)
     registry = repo / "python/job_discovery/providers/provider_registry.py"
     registry.write_text(registry.read_text() + "\nfrom providers.slowtest_provider import SlowTestProvider  # noqa: E402\nPROVIDER_CLASSES['slowtest'] = SlowTestProvider\n")
@@ -617,20 +619,24 @@ def scratch(tmp_path):
     marks.mkdir()
     procs = []
 
+    def own_env():
+        # the copy's own data/ counts as "real" to the copy's isolation guard, and its run creates its database there
+        return {k: v for k, v in os.environ.items() if k not in ("PYTEST_CURRENT_TEST", "HOLOJOB_DB_ISOLATION")}
+
     def start(run_id, **env):
         for name in marks.iterdir():
             name.unlink()
         proc = subprocess.Popen(
             [sys.executable, str(tmp_path / "driver.py"), "start", "--run-id", run_id, "--providers", "slowtest"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-            env={**os.environ, "SLOW_MARKS": str(marks), "HOLOJOB_CANCEL_GRACE_SECONDS": "1", "HOLOJOB_DATA_DIR": str(repo / "data"), **env},
+            env={**own_env(), "SLOW_MARKS": str(marks), "HOLOJOB_CANCEL_GRACE_SECONDS": "1", "HOLOJOB_DATA_DIR": str(repo / "data"), **env},
         )
         procs.append(proc)
         return proc
 
     def cancel_cli(run_id):
         done = subprocess.run([sys.executable, str(repo / "python/run_rescrape.py"), "cancel", "--run-id", run_id], capture_output=True, text=True, timeout=30,
-                              env={**os.environ, "HOLOJOB_DATA_DIR": str(repo / "data")})
+                              env={**own_env(), "HOLOJOB_DATA_DIR": str(repo / "data")})
         assert done.returncode == 0, done.stderr
         return json.loads(done.stdout)
 
@@ -676,7 +682,7 @@ def test_the_real_run_cancelled_mid_scrape_commit_point_and_hard_kill(scratch):
     jobs = repo / "data/jobs"
     ledger = lambda: json.loads((jobs / "job_history.json").read_text())  # noqa: E731
     counted_runs = lambda: [r["runId"] for b in (ledger().get("sourceRuns", {}).get("slowtest") or {}).values() for r in b]  # noqa: E731
-    applied_runs = lambda: json.loads((jobs / "filtered_ads.json").read_text())["appliedRuns"]  # noqa: E731
+    applied_runs = lambda: master.read(repo / "data", "filtered_ads")["appliedRuns"]  # noqa: E731
 
     # A: an ordinary run. Two ads, and it counts.
     assert scratch.start("runA00000001").wait(60) == 0

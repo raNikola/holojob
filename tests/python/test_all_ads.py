@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 import all_ads
+from storage import master
 import job_history as jh
 import run_scoring
 import view_guard
@@ -153,7 +154,7 @@ def real_import(root, monkeypatch, keys=("k", "k")):
 
 def answer_at(root):
     jobs = root / "data/jobs"
-    store, state = all_ads.read_filtered(jobs / "filtered_ads.json")
+    store, state = all_ads.filtered_state(master.read(root / "data", "filtered_ads"))
     return all_ads.build(all_ads.read_ledger(jobs / "job_history.json"), store, state)
 
 
@@ -384,13 +385,13 @@ def test_no_ledger_is_an_empty_state_and_filtered_rows_still_show():
     assert classes(answer) == {"a": "filtered"} and answer["meta"]["ledgerGeneration"] is None
 
 
-@pytest.mark.parametrize("body, state", [("{ broken", "unreadable"), ("[]", "unreadable"), ('{"version": 2, "ads": {}}', "unreadable"), (None, "missing")])
-def test_a_filtered_file_that_cannot_be_used_is_reported_and_the_ledger_rows_stay(tmp_path, capsys, body, state):
+@pytest.mark.parametrize("body, state", [({"version": 2, "ads": {}}, "unreadable"), (None, "missing")])
+def test_a_filtered_store_that_cannot_be_used_is_reported_and_the_ledger_rows_stay(tmp_path, capsys, body, state):
     jobs = tmp_path / "data/jobs"
     jobs.mkdir(parents=True)
     (jobs / "job_history.json").write_text(json.dumps(ledger_of(FOUND)))
     if body is not None:
-        (jobs / "filtered_ads.json").write_text(body)
+        master.write(tmp_path / "data", "filtered_ads", body)
     assert all_ads.main(["--root", str(tmp_path)]) == 0
     answer = json.loads(capsys.readouterr().out)
     assert answer["meta"]["filteredFile"] == state and classes(answer) == {"j1": "found"}

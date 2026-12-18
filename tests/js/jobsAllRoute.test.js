@@ -12,6 +12,7 @@ import { signedIn } from './helpers/signedIn.js'
 
 const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 import { ViewUnrecoverable } from '../../scripts/view-guard.js'
+import { cutOver } from './db/cutOver.js'
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..')
 const hasPython = (() => {
@@ -157,7 +158,10 @@ function place({ ledger = JSON.stringify(LEDGER, null, 1), view = JSON.stringify
   const dir = path.join(root, 'data/jobs')
   fs.writeFileSync(path.join(dir, 'job_history.json'), ledger)
   fs.writeFileSync(path.join(dir, 'discovered_jobs.json'), view)
-  if (filtered !== null) fs.writeFileSync(path.join(dir, 'filtered_ads.json'), filtered)
+  if (filtered !== null) {
+    fs.writeFileSync(path.join(dir, 'filtered_ads.json'), filtered)
+    cutOver(root, 'filtered_ads')
+  }
 }
 
 function everyFile() {
@@ -165,7 +169,10 @@ function everyFile() {
   for (const name of fs.readdirSync(root, { recursive: true })) {
     const file = path.join(root, String(name))
     const info = fs.lstatSync(file)
-    if (info.isFile()) found[String(name)] = [fs.readFileSync(file).toString('base64'), info.mtimeMs]
+    if (!info.isFile() || /holojob\.db-(wal|shm)$/.test(String(name))) continue
+    // the database by its rows, not its bytes: closing a connection may checkpoint the log into the file without anything having been written
+    if (String(name).endsWith('holojob.db')) found[String(name)] = execFileSync('python3', ['-c', 'import sqlite3, sys\nprint("\\n".join(l for l in sqlite3.connect(sys.argv[1]).iterdump() if "db_writers" not in l))', file], { encoding: 'utf-8' })
+    else found[String(name)] = [fs.readFileSync(file).toString('base64'), info.mtimeMs]
   }
   return found
 }

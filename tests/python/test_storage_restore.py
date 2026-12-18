@@ -1,6 +1,6 @@
 """The database snapshot as the regular backup: taken before a Recalculate while a store is master in the database, restored by a command that verifies first.
 
-Invariants: nothing is snapshotted while every store is a file; with a master store a verified `recalculate` snapshot is made (last 3 kept) and a failure stops
+Invariants: with a store in the database a verified `recalculate` snapshot is made (last 3 kept) and a failure stops
 the Recalculate; a restore never moves anything before the snapshot verifies, keeps the old database, and gives back exactly the snapshot's rows."""
 
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import filtered_ads
-from storage import cutover, master, restore, snapshot, storage_config as sc
+from storage import master, restore, snapshot, storage_config as sc
 from storage.connect import connect
 from storage.snapshot import list_snapshots
 
@@ -26,13 +26,7 @@ def data(tmp_path, monkeypatch):
     return tmp_path / "data"
 
 
-def test_nothing_is_snapshotted_while_every_store_is_a_file(data):
-    assert restore.snapshot_before_recalculate(data) is None
-    assert not (data / "db").exists()
-
-
 def test_a_master_store_gets_a_verified_snapshot_before_a_recalculate_and_the_last_three_are_kept(data):
-    cutover.cutover(data, "filtered_ads")
     for _ in range(5):
         out = restore.snapshot_before_recalculate(data)
         assert out and out["path"].name.startswith("recalculate-")
@@ -41,7 +35,6 @@ def test_a_master_store_gets_a_verified_snapshot_before_a_recalculate_and_the_la
 
 def test_a_snapshot_that_cannot_be_made_stops_the_recalculate(data, monkeypatch):
     import run_scoring
-    cutover.cutover(data, "filtered_ads")
 
     class Args:
         output = data / "jobs" / "scored_jobs.json"
@@ -52,7 +45,6 @@ def test_a_snapshot_that_cannot_be_made_stops_the_recalculate(data, monkeypatch)
 
 
 def test_a_restore_gives_back_exactly_the_snapshot_and_keeps_the_old_database(data):
-    cutover.cutover(data, "filtered_ads")
     snap = restore.snapshot_before_recalculate(data)["path"]
     before = master.read(data, "filtered_ads")
     store = filtered_ads.load(data.parent)
@@ -71,7 +63,6 @@ def test_a_restore_gives_back_exactly_the_snapshot_and_keeps_the_old_database(da
 
 
 def test_a_snapshot_that_does_not_verify_moves_nothing(data, tmp_path):
-    cutover.cutover(data, "filtered_ads")
     live = sc.database_path(data)
     before = live.read_bytes()
     bad = tmp_path / "bad.db"
@@ -104,7 +95,6 @@ def _rows(data, sql):
 
 
 def test_a_restore_keeps_the_live_account_and_ends_every_session(data):
-    cutover.cutover(data, "filtered_ads")
     _auth_db(data, password_hash="OLD-HASH-AT-SNAPSHOT-TIME", sessions=("old-session",))
     snap = restore.snapshot_before_recalculate(data)["path"]
     _auth_db(data, password_hash="NEW-HASH-AFTER-A-PASSWORD-CHANGE", sessions=("live-1", "live-2"))  # the password changed and two devices signed in after the snapshot
@@ -118,7 +108,6 @@ def test_a_restore_keeps_the_live_account_and_ends_every_session(data):
 
 
 def test_a_snapshot_from_before_the_auth_tables_is_migrated_and_still_gets_the_live_account(data):
-    cutover.cutover(data, "filtered_ads")
     snap = restore.snapshot_before_recalculate(data)["path"]
     old = sqlite3.connect(snap)
     old.executescript("DROP TABLE sessions; DROP TABLE accounts; DROP TABLE auth_events; DELETE FROM schema_migrations WHERE version = 9;")
@@ -131,7 +120,6 @@ def test_a_snapshot_from_before_the_auth_tables_is_migrated_and_still_gets_the_l
 
 
 def test_with_no_live_account_the_restored_database_has_none_either(data):
-    cutover.cutover(data, "filtered_ads")
     _auth_db(data)
     snap = restore.snapshot_before_recalculate(data)["path"]
     conn = connect(sc.database_path(data))

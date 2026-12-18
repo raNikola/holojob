@@ -35,7 +35,12 @@ def digest(value) -> str:
 
 
 def _dumps(value) -> str:
-    return json.dumps(value, ensure_ascii=False)
+    text = json.dumps(value, ensure_ascii=False)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:  # half of a surrogate pair in an ad's title must never stop a write: escaped, it is stored and read back as it was
+        return json.dumps(value)
+    return text
 
 
 def _int(v):

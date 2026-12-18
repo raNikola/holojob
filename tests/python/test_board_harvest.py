@@ -131,6 +131,7 @@ def test_the_coverage_report_names_no_company_title_or_url(tmp_path):
         "j2": {"job": {"jobUrl": "https://x.example/2", "company": "Globex", "title": "Product Lead", "provider": "lever"}},
     }}), encoding="utf-8")
     (jobs / "filtered_ads.json").write_text(json.dumps({"ads": {"f1": {"url": "https://x.example/3", "company": "Initech", "title": "Product Owner", "reason": "title_not_matched", "inLedger": False}}}), encoding="utf-8")
+    cut_over(jobs.parent, "filtered_ads")
     apps = tmp_path / "data" / "applications"
     apps.mkdir(parents=True)
     (apps / "applications.json").write_text(json.dumps({"applications": {

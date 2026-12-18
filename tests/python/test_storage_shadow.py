@@ -15,6 +15,7 @@ import pytest
 from job_scoring import pipeline_lock
 from storage import porting, shadow, storage_config as sc
 from storage.connect import connect
+from seed_store import cut_over
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,6 +42,7 @@ def data(tmp_path, monkeypatch):
     _write(tmp_path / "analytics" / "runs" / "2026-12-01-r1.json", {"runId": "r1", "status": "ok", "startedAt": "2026-12-01T00:00:00Z", "trigger": "manual"})
     for flag in shadow.FLAGS:
         sc.set_backend(tmp_path, flag, "shadow")
+    cut_over(tmp_path, "filtered_ads")
     return tmp_path
 
 
@@ -139,7 +141,7 @@ def test_the_all_ads_answer_is_the_same_with_and_without_the_shadow(data, monkey
     real = shadow.read_if_fresh
     monkeypatch.setattr(shadow, "read_if_fresh", lambda d, f, **kw: used.append((f, kw.get("slim", False))) or real(d, f, **kw))
     assert answer() == from_files and from_files["rows"]
-    assert used == [("job_history", True), ("filtered_ads", False)]
+    assert used == [("job_history", True)]
 
 
 def test_the_slim_read_has_no_ad_text_and_the_stored_posting_key_of_every_entry(data):
@@ -160,26 +162,3 @@ def test_the_slim_read_has_no_ad_text_and_the_stored_posting_key_of_every_entry(
     finally:
         conn.close()
     assert report["ok"], report  # the split and the rebuild round-trip exactly
-
-
-def test_the_scored_and_manual_jobs_are_shadowed_with_their_text_and_facts_split_and_rebuilt_exactly(tmp_path):
-    scored = {"meta": {"generatedAt": "2026-12-15T10:00:00+00:00", "jobCount": 2}, "jobs": [
-        {"jobId": "a", "title": "Product Manager", "company": "Acme", "jobUrl": "https://x/a", "description": "the ad text", "matchScore": 71.5,
-         "llmFacts": {"_fingerprint": "f1", "requirements": [{"text": "r", "id": 1}]}},
-        {"jobId": "b", "title": "Other", "company": "Beta", "jobUrl": "https://x/b", "description": "", "matchScore": 40}]}
-    manual = {"version": 1, "jobs": [{"jobId": "m1", "title": "Mine", "company": "Me", "manualEntry": True, "notes": "owner only"}]}
-    _write(tmp_path / "jobs" / "scored_jobs.json", scored)
-    _write(tmp_path / "jobs" / "manual_jobs.json", manual)
-    for flag in ("scored_jobs", "manual_jobs"):
-        sc.set_backend(tmp_path, flag, "shadow")
-    assert {r["store"]: r["result"] for r in shadow.refresh(tmp_path)} == {"scored_jobs": "refreshed", "manual_jobs": "refreshed"}
-    assert shadow.read_if_fresh(tmp_path, "scored_jobs") == scored and shadow.read_if_fresh(tmp_path, "manual_jobs") == manual
-    conn = connect(sc.database_path(tmp_path), read_only=True)
-    try:
-        assert porting.verify(conn, tmp_path, ["scored", "manual"])["ok"]
-        assert conn.execute("SELECT count(*) FROM job_text").fetchone()[0] == 2 and conn.execute("SELECT count(*) FROM job_facts").fetchone()[0] == 1
-    finally:
-        conn.close()
-    assert {r["result"] for r in shadow.refresh(tmp_path)} == {"unchanged"}
-    _write(tmp_path / "jobs" / "scored_jobs.json", {**scored, "meta": {**scored["meta"], "jobCount": 3}})  # the file moved: the copy is not served
-    assert shadow.read_if_fresh(tmp_path, "scored_jobs") is None and shadow.read_if_fresh(tmp_path, "manual_jobs") == manual

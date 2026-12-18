@@ -14,7 +14,7 @@ import manual_jobs
 import run_scoring
 import scored_store
 from match_engine import shadow as engine_shadow
-from storage import cutover, master, porting, shadow, storage_config as sc
+from storage import cutover, master, porting, storage_config as sc
 from storage.connect import connect
 from test_eligibility import ad, prefs
 
@@ -103,19 +103,15 @@ def test_an_unreadable_database_raises_and_is_never_taken_for_no_file(tmp_path, 
     assert not isinstance(caught.value, FileNotFoundError)
 
 
-def test_cutover_imports_afresh_and_rollback_gives_back_a_verified_file_and_a_shadow_refresh_refuses_a_master(tmp_path, monkeypatch):
+def test_cutover_imports_afresh_and_rollback_gives_back_a_verified_file(tmp_path, monkeypatch):
     data = _data(tmp_path, monkeypatch)
     file = data / "jobs" / "scored_jobs.json"
     original = {"meta": {"generatedAt": "2026-12-01T00:00:00Z", "jobCount": 2}, "jobs": [{"jobId": "a", "title": "A", "description": "text a", "llmFacts": {"workMode": "remote", "_fingerprint": "f"}}, {"jobId": "b", "title": "B"}]}
     file.write_text(json.dumps(original))
     (data / "config").mkdir()
-    (data / "config" / "storage.json").write_text(json.dumps({"scored_jobs": "shadow"}))
-    shadow.refresh(data)
-    file.write_text(json.dumps({**original, "jobs": original["jobs"][:1], "meta": {**original["meta"], "jobCount": 1}}))  # the file moved after the shadow was filled
+    file.write_text(json.dumps({**original, "jobs": original["jobs"][:1], "meta": {**original["meta"], "jobCount": 1}}))
     cutover.cutover(data, "scored_jobs")
-    assert [j["jobId"] for j in scored_store.read(file)["jobs"]] == ["a"], "the cutover never reuses the shadow copy"
-    with pytest.raises(sc.StorageConfigError):
-        shadow.refresh(data, ["scored_jobs"])
+    assert [j["jobId"] for j in scored_store.read(file)["jobs"]] == ["a"], "the cutover imports the file as it is"
     scored_store.write(file, {**original})
     check = cutover.rollback_check(data, "scored_jobs")
     assert check["verified"]["ok"] is True

@@ -115,7 +115,7 @@ def main() -> int:
         rows[r["id"]] = row
     in_window = {i for i, r in rows.items() if r["inRecommended"] and not r["protectedAd"]}
     ledger = json.loads((DATA / "jobs" / "job_history.json").read_text(encoding="utf-8"))["jobs"]
-    filtered = json.loads((DATA / "jobs" / "filtered_ads.json").read_text(encoding="utf-8"))["ads"]
+    filtered = read_store(DATA / "jobs" / "filtered_ads.json")["ads"]
     scored = {j["jobId"]: j.get("jobopsScore") for j in read_store(DATA / "jobs" / "scored_jobs.json")["jobs"]}
 
     key_of = {i: company_key.key_of({**e["job"], "companyKey": e.get("companyKey")}) for i, e in ledger.items()}

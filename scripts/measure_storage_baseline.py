@@ -193,7 +193,7 @@ def case_history_filter(root: Path, scale: int) -> dict:
     with clock("read_ledger_ms"):  # read + parse, as the route's reader does
         ledger = all_ads.read_ledger(jobs / "job_history.json")
     with clock("read_filtered_ms"):
-        store, state = all_ads.read_filtered(jobs / "filtered_ads.json")
+        store, state = all_ads.filtered_state(read_store(jobs / "filtered_ads.json"))
     ledger = scale_ledger(ledger, scale)
     out["entries"] = len(ledger["jobs"])
     with clock("build_rows_ms"):  # classify + row per entry

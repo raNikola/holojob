@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from measure_tmp import harden, private_tempdir  # noqa: E402
+from store_read import read_store  # noqa: E402
 
 REAL_DATA = Path("/srv/holojob/data")
 # What a scoring pass reads or writes. Secrets, backups, staging, resumes and applications are never copied.
@@ -155,7 +156,7 @@ def cmd_negative(_args) -> int:
     import role_filter as rf
 
     ledger = _ledger_ads()
-    filtered = json.loads((REAL_DATA / "jobs" / "filtered_ads.json").read_text(encoding="utf-8")).get("ads") or {}
+    filtered = read_store(REAL_DATA / "jobs" / "filtered_ads.json").get("ads") or {}
     titles: list[tuple[str, str, str]] = []  # (id, title, where)
     for jid, row in ledger.items():
         titles.append((jid, (row.get("job") or {}).get("title") or "", "ledger"))

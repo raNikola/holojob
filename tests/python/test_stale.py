@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import all_ads
+import filtered_ads
 import importer
 import job_history as jh
 import row_state
@@ -362,7 +363,7 @@ def test_a_filter_dropped_listing_does_not_refresh_last_listed_and_changes_no_hi
     one = ledger_at(tmp_path)["jobs"][JOB["jobId"]]
     assert "lastListedAt" not in one and one["lastSeen"] == day(0)
     assert classes(tmp_path)[JOB["jobId"]] == "stale"
-    assert json.loads((tmp_path / "data/jobs/filtered_ads.json").read_text())["ads"][JOB["jobId"]]["lastSeen"] == day(30), \
+    assert filtered_ads.load(tmp_path)["ads"][JOB["jobId"]]["lastSeen"] == day(30), \
         "the sighting is still kept, in the filtered store"
 
 
