@@ -32,6 +32,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'security', category: 'privacy-security', title: 'Sign-in and devices', keywords: ['sign in', 'login', 'log in', 'password', 'sign out', 'logout', 'devices', 'sessions', 'security', 'lost phone', 'account'] },
   { id: 'secrets', category: 'privacy-security', title: 'Secrets and keys', risky: 'egress', keywords: ['secrets', 'keys', 'api key', 'linkedin', 'li_at', 'cookie', 'privacy', 'security'] },
   { id: 'backup-restore', category: 'data-backups', title: 'Backup / restore', risky: 'delete', keywords: ['backup', 'restore', 'zip', 'import', 'export', 'jobs json'] },
+  { id: 'backup-retention', category: 'data-backups', title: 'Old backups', risky: 'delete', keywords: ['backup', 'retention', 'keep', 'newest', 'delete', 'old', 'snapshot', 'disk', 'space'] },
   { id: 'demo-data', category: 'data-backups', title: 'Try with demo data', keywords: ['demo', 'sample', 'fictional'] },
   { id: 'data-migration', category: 'data-backups', title: 'Data migration', keywords: ['migration', 'migrate', 'import', 'export', 'tracking', 'old format', 'status', 'statuses', 'keep', 'saved', 'rejected', 'browser', 'server'] },
   { id: 'scheduled-runs', category: 'scheduling', title: 'Scheduled runs', risky: 'spend', keywords: ['schedule', 'scheduled', 'timer', 'repeat', 'daily', 'weekly', 'monthly', 'recurrence', 'time zone', 'automatic', 'run', 'pipeline', 'pending', 'expired', 'recalculate', 'budget', 'cost'] },

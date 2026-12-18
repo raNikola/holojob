@@ -11,6 +11,7 @@ import ResetProfilePanel from './ResetProfilePanel'
 import ScoringWeightsPanel from './ScoringWeightsPanel'
 import TitleFilterPanel from './TitleFilterPanel'
 import ListOrderPanel from './ListOrderPanel'
+import BackupRetentionPanel from './BackupRetentionPanel'
 import DataMigrationPanel from './DataMigrationPanel'
 import UpdatesPanel from './UpdatesPanel'
 import ScheduledRunsPanel from './ScheduledRunsPanel'
@@ -243,6 +244,7 @@ const RENDERERS = {
   'source-numbers': () => <SourceNumbersPanel />,
   'discovery-options': () => <DiscoveryOptionsPanel />,
   'application-tracking': () => <ApplicationSettingsPanel />,
+  'backup-retention': () => <BackupRetentionPanel />,
   'data-migration': () => <DataMigrationPanel />,
   'scheduled-runs': () => <ScheduledRunsPanel />,
   'updates': () => <UpdatesPanel />,

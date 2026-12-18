@@ -12,6 +12,11 @@ import { MAX_LARGE_BODY_BYTES, readJsonBody, readRawBody } from '../../read-body
 import { sendJson } from '../http.js'
 import { ROOT } from '../paths.js'
 
+function retentionFailure(res, e) {
+  if (e.status) sendJson(res, e.status, { ok: false, error: e.code, message: e.message })
+  else sendJson(res, 500, { ok: false, error: 'retention_failed', message: 'The backups could not be read or removed.' })
+}
+
 function commitIncompleteAnswer(commit) {
   const files = commit.unreadable ? '' : ` Written: ${commit.written.join(', ') || 'none'}. Not written: ${commit.pending.join(', ') || 'none'}.`
   return {
@@ -23,6 +28,37 @@ function commitIncompleteAnswer(commit) {
 
 /** Backup export and restore (both hold the run lock). */
 export const backupRoutes = [
+  {
+    id: 'backup.retention',
+    access: 'private',
+    methods: ['GET', 'PUT'],
+    path: '/api/backups/retention',
+    async handle(req, res) {
+      try {
+        const retention = await import('../../backup-retention.js')
+        if (req.method === 'PUT') retention.writeKeep(ROOT, (await readJsonBody(req, res)).keep)
+        sendJson(res, 200, retention.retentionPlan(ROOT))
+      } catch (e) {
+        retentionFailure(res, e)
+      }
+      return true
+    },
+  },
+  {
+    id: 'backup.retention-apply',
+    access: 'private',
+    methods: ['POST'],
+    path: '/api/backups/retention/apply',
+    async handle(req, res) {
+      try {
+        const retention = await import('../../backup-retention.js')
+        sendJson(res, 200, retention.applyRetention(ROOT, await readJsonBody(req, res)))
+      } catch (e) {
+        retentionFailure(res, e)
+      }
+      return true
+    },
+  },
   {
     id: 'backup.export',
     access: 'private',
