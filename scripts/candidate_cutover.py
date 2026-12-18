@@ -27,12 +27,16 @@ def main(argv=None) -> int:
     p.add_argument("--data-dir", type=Path, default=Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data"))
     p.add_argument("--confirm", action="store_true")
     p.add_argument("--rollback", action="store_true")
+    p.add_argument("--if-needed", action="store_true", help="exit 0 without doing anything when the server already holds them (for a deploy block)")
     a = p.parse_args(argv)
     print(f"data dir: {a.data_dir.resolve()}", file=sys.stderr)
     flag = storage_config.backend(a.data_dir, "candidate_data")
     if not a.confirm:
         files = {d: candidate_repo.projection_path(a.data_dir, d).exists() for d in candidate_repo.DOMAINS}
         print(json.dumps({"would": "rollback to json" if a.rollback else "copy the profile and intelligence files into the database and set the flag", "flag_now": flag, "files": files, "needs": "--confirm, server stopped, no run in progress"}))
+        return 0
+    if flag == "sqlite" and a.if_needed and not a.rollback:  # already done: the server's documents are the master and the files are not copied over them again
+        print(json.dumps({"flag": flag, "already_done": True}))
         return 0
     lock = pipeline_lock.acquire(path=cutover.lock_file(a.data_dir))
     if lock is None:
