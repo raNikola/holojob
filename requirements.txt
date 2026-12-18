@@ -9,7 +9,7 @@ numpy==2.5.5
 requests==2.34.2
 beautifulsoup4==4.15.0
 soupsieve==2.9.2
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
 
 # Browser automation (PDF export, outreach scraper)
 playwright==1.64.0
@@ -27,7 +27,6 @@ certifi==2026.10.19
 charset-normalizer==3.5.2
 idna==3.20
 urllib3==2.8.0
-six==1.17.0
 tzdata==2026.5
 
 # Testing (dev)
