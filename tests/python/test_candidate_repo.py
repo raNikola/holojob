@@ -64,6 +64,13 @@ def test_a_second_cutover_changes_nothing_and_a_differing_row_refuses(data):
     assert _cli().main(["--data-dir", str(data), "--confirm"]) == 1  # the file is not what the database holds: nothing is overwritten
 
 
+def test_if_needed_leaves_a_server_that_already_holds_them_alone(data):
+    assert _cli().main(["--data-dir", str(data), "--confirm", "--if-needed"]) == 0
+    repo.projection_path(data, "profile").write_text(json.dumps({**PROFILE, "x": 1}), encoding="utf-8")
+    assert _cli().main(["--data-dir", str(data), "--confirm", "--if-needed"]) == 0
+    assert repo.read(data, "profile") == (PROFILE, 1)
+
+
 def test_rollback_only_moves_the_flag(data):
     assert _cli().main(["--data-dir", str(data), "--confirm"]) == 0
     assert _cli().main(["--data-dir", str(data), "--confirm", "--rollback"]) == 0
