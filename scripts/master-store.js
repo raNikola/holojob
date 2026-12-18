@@ -3,7 +3,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { holdsStore, openDb, openReadDb, RETIRED } from './db/storage.js'
+import { holdsStore, isDataDir, openDb, openReadDb } from './db/storage.js'
 import { tx } from './db/tx.js'
 
 export { BusyError } from './db/driver.js' // re-exported: a store module outside scripts/db never imports the driver itself
@@ -18,7 +18,7 @@ export const isMaster = (root, flag) => isMasterAt(dataDirOf(root), flag)
 export function masterLedgerDir(file) {
   if (path.basename(file) !== 'job_history.json' || path.basename(path.dirname(file)) !== 'jobs') return null
   const dataDir = path.dirname(path.dirname(file))
-  if (!('job_history' in RETIRED) && !fs.existsSync(path.join(dataDir, 'config', 'storage.json'))) return null
+  if (!isDataDir(dataDir)) return null
   return isMasterAt(dataDir, 'job_history') ? dataDir : null
 }
 
@@ -95,7 +95,7 @@ const JOBS_FILES = { scored_jobs: 'scored_jobs.json', manual_jobs: 'manual_jobs.
 export function masterJobsDir(file, flag) {
   if (path.basename(file) !== JOBS_FILES[flag] || path.basename(path.dirname(file)) !== 'jobs') return null
   const dataDir = path.dirname(path.dirname(file))
-  if (!(flag in RETIRED) && !fs.existsSync(path.join(dataDir, 'config', 'storage.json'))) return null
+  if (!isDataDir(dataDir)) return null
   return isMasterAt(dataDir, flag) ? dataDir : null
 }
 

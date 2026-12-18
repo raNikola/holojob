@@ -12,7 +12,9 @@ from storage import cutover, job_state_repo, ledger_repo, porting_cli, storage_c
 ROOT = Path(__file__).resolve().parents[2]
 
 STATE = {"version": 1, "updatedAt": "2026-12-01T00:00:00Z", "jobs": {"url:https://x/1": {"jobId": "j1", "status": "saved", "statusAt": None, "keep": True}}}
-SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications"}  # flag name -> porting name of every retired store
+DOCS = {}  # flag name -> a small document of that store
+DOCS["paid_fit3"] = {"entries": {}}
+SOURCES = {"job_state": "job_state", "ai_ledger": "ledger", "application_settings": "application_settings", "applications": "applications", "paid_fit3": "paid_fit3"}  # flag name -> porting name of every retired store
 
 
 @pytest.fixture(autouse=True)
@@ -102,11 +104,11 @@ def test_the_deploy_step_brings_every_retired_store_to_sqlite_whatever_its_state
     monkeypatch.setattr(wal_guard, "check", lambda *a, **k: None)
     for name, value in flags.items():
         if value == "sqlite":
-            seed(tmp_path, SOURCES[name], {"job_state": STATE, "ai_ledger": {"lines": LEDGER}}.get(name, {"version": 1, "applications": {}}))
+            seed(tmp_path, SOURCES[name], {"job_state": STATE, "ai_ledger": {"lines": LEDGER}}.get(name, DOCS.get(name, {"version": 1, "applications": {}})))
         else:
             file = tmp_path / storage_config.RETIRED[name]
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text("".join(json.dumps(r) + "\n" for r in LEDGER) if name == "ai_ledger" else json.dumps(STATE if name == "job_state" else {"version": 1, "applications": {}}))
+            file.write_text("".join(json.dumps(r) + "\n" for r in LEDGER) if name == "ai_ledger" else json.dumps(STATE if name == "job_state" else DOCS.get(name, {"version": 1, "applications": {}})))
         storage_config.set_backend(tmp_path, name, value)
     cutover.cutover_retired(tmp_path)
     assert {storage_config.backend(tmp_path, name) for name in storage_config.RETIRED} == {"sqlite"}

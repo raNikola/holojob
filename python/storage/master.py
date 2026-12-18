@@ -88,7 +88,7 @@ def ledger_dir(path) -> Path | None:
     if p.name != LEDGER_NAME or p.parent.name != "jobs":
         return None
     data_dir = p.parent.parent
-    if "job_history" not in storage_config.RETIRED and not storage_config.config_path(data_dir).exists():
+    if not storage_config.is_data_dir(data_dir):
         return None
     return data_dir if is_master(data_dir, "job_history") else None
 
@@ -148,7 +148,7 @@ def jobs_dir(path, flag: str) -> Path | None:
     if p.name != JOBS_FILES[flag] or p.parent.name != "jobs":
         return None
     data_dir = p.parent.parent
-    if flag not in storage_config.RETIRED and not storage_config.config_path(data_dir).exists():
+    if not storage_config.is_data_dir(data_dir):
         return None
     return data_dir if is_master(data_dir, flag) else None
 
@@ -219,7 +219,7 @@ def answers_flag(path) -> str | None:
     flag = ANSWER_FILES.get(p.name)
     if flag is None or p.parent.name != "cache":
         return None
-    if flag not in storage_config.RETIRED and not storage_config.config_path(p.parent.parent).exists():
+    if not storage_config.is_data_dir(p.parent.parent):
         return None
     return flag if is_master(p.parent.parent, flag) else None
 
@@ -283,9 +283,9 @@ def read_json(path) -> dict:
     that holds nothing."""
     p = Path(path)
     flag = _DB_FILES.get((p.parent.name, p.name))
-    if flag not in storage_config.RETIRED:
-        return json.loads(p.read_text(encoding="utf-8"))
     data_dir = p.parent.parent
+    if flag not in storage_config.RETIRED or not storage_config.is_data_dir(data_dir):
+        return json.loads(p.read_text(encoding="utf-8"))
     if flag == "job_history":
         return read_ledger_raw(p)
     if flag in ("scored_jobs", "manual_jobs"):

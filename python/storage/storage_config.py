@@ -8,6 +8,7 @@ Twin of scripts/db/storage-config.js.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from job_scoring.atomic_write import write_private_text
@@ -72,7 +73,7 @@ def set_backend(data_dir: Path, store: str, value: str) -> None:
 
 
 # Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. The file named here is only what `porting` reads and writes.
-RETIRED = {"job_state": "jobs/job-state.json", "ai_ledger": "ai/usage-ledger.jsonl", "application_settings": "applications/settings.json", "applications": "applications/applications.json"}
+RETIRED = {"job_state": "jobs/job-state.json", "ai_ledger": "ai/usage-ledger.jsonl", "application_settings": "applications/settings.json", "applications": "applications/applications.json", "paid_fit3": "cache/fit3.json"}
 
 
 def is_master(data_dir: Path, store: str) -> bool:
@@ -85,6 +86,13 @@ def is_master(data_dir: Path, store: str) -> bool:
 def unwritten(data_dir: Path, store: str) -> bool:
     """A fresh instance that has written nothing: a read finds the store empty without creating the database."""
     return backend(data_dir, store) != "sqlite" and is_master(data_dir, store) and not database_path(data_dir).exists()
+
+
+def is_data_dir(folder: Path) -> bool:
+    """Is `folder` a data folder, as opposed to a scratch copy with the same sub-folder names? For the readers that are handed a file path."""
+    folder = Path(folder)
+    own = os.environ.get("HOLOJOB_DATA_DIR")
+    return folder.name == "data" or bool(own) and folder == Path(own) or config_path(folder).exists() or database_path(folder).exists()
 
 
 def not_cut_over(store: str) -> str:

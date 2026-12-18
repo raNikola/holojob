@@ -30,6 +30,8 @@ export class StorageNotReady extends Error {
 
 export const configPath = (dataDir) => path.join(dataDir, 'config', 'storage.json')
 export const databasePath = (dataDir) => path.join(dataDir, 'db', 'holojob.db')
+/** Is `folder` a data folder, as opposed to a scratch copy with the same sub-folder names? For the readers that are handed a file path. */
+export const isDataDir = (folder) => path.basename(folder) === 'data' || folder === process.env.HOLOJOB_DATA_DIR || fs.existsSync(configPath(folder)) || fs.existsSync(databasePath(folder))
 
 export function readConfig(dataDir) {
   let text
@@ -63,7 +65,7 @@ export const NODE_BUSY_TIMEOUT_MS = 100
 const open = new Map()
 
 // Stage 7 (docs/plans/sqlite-stage7.md): these stores have no JSON read or write path left. Twin of python/storage/storage_config.py RETIRED.
-export const RETIRED = { job_state: 'jobs/job-state.json', ai_ledger: 'ai/usage-ledger.jsonl', application_settings: 'applications/settings.json', applications: 'applications/applications.json' }
+export const RETIRED = { job_state: 'jobs/job-state.json', ai_ledger: 'ai/usage-ledger.jsonl', application_settings: 'applications/settings.json', applications: 'applications/applications.json', paid_fit3: 'cache/fit3.json' }
 
 /** The flag says sqlite, or the store is retired and has no JSON file to move (a fresh instance). */
 export const isMasterStore = (dataDir, store) => storageBackend(dataDir, store) === 'sqlite' || (store in RETIRED && !fs.existsSync(path.join(dataDir, RETIRED[store])))
