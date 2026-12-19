@@ -315,24 +315,33 @@ export function clearListIndex() {
 }
 
 /**
- * The ids in the Recommended window right now, by the list's own code (owner brief 2026-12-14, Source performance "In the Recommended window"): the window the route holds
- * (`windowFor`), without the Saved and Keep ads, which are always shown and take no place. `null` when the list cannot be read: a caller says so and counts nothing.
+ * The Recommended view as the list itself works it out (`queryJobList`), as rows: { settings, rows: the window plus the Saved and Keep ads, active: every Active row or
+ * null when not asked for }. `null` when the list cannot be read. For the figures that count the window (Source performance, scripts/audit-top-list.js).
  */
-export async function recommendedWindowMembers({
-  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readSettings = null, now = Date.now,
+export async function recommendedListRows({
+  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readSettings = null, now = Date.now, withActive = false,
 } = {}) {
   try {
     const settings = readSettings ? await readSettings() : await gateSettings()
     const index = await indexFor({ root, python, spawnFn, ensureView })
-    const result = queryJobList({
+    const view = (fitView) => queryJobList({
       stored: index.stored, server: index.server, applications: index.applications, jobStateDoc: index.jobStateDoc, mutedKeys: index.mutedKeys ?? null,
-      reference: now(), mode: 'active', filters: { fitView: 'recommended' }, recent: false, sort: null, offset: 0, limit: 100000, withIds: false, withCounts: false,
+      reference: now(), mode: 'active', filters: { fitView }, recent: false, sort: null, offset: 0, limit: 100000, withIds: false, withCounts: false,
       activeWindowDays: windowDaysOf(settings), minFitScore: minFitScoreOf(settings), ranking: rankingConfigOf(settings),
-    })
-    return result.rows.filter((row) => row.protectedAd !== true).map((row) => row.jobId)
+    }).rows
+    return { settings, rows: view('recommended'), active: withActive ? view('all') : null }
   } catch {
     return null
   }
+}
+
+/**
+ * The ids in the Recommended window right now, by the list's own code (owner brief 2026-12-14, Source performance "In the Recommended window"): the window the route holds
+ * (`windowFor`), without the Saved and Keep ads, which are always shown and take no place. `null` when the list cannot be read: a caller says so and counts nothing.
+ */
+export async function recommendedWindowMembers(options = {}) {
+  const found = await recommendedListRows(options)
+  return found && found.rows.filter((row) => row.protectedAd !== true).map((row) => row.jobId)
 }
 
 /**
