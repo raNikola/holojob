@@ -91,7 +91,7 @@ export function createNotifyEngine({
     const seen = new Set(held.announced)
     // An interrupted run has no finish time: its start stands in. Times are compared as instants (Python writes +00:00, this process Z).
     const endedAt = (r) => Date.parse(r.finishedAt ?? (r.status === 'interrupted' ? r.startedAt : '') ?? '')
-    const fresh = records.filter((r) => r.runId && r.status !== 'running' && endedAt(r) > Date.parse(held.since) && !seen.has(r.runId))
+    const fresh = records.filter((r) => r?.runId && r.status !== 'running' && endedAt(r) > Date.parse(held.since) && !seen.has(r.runId))
       .sort((a, b) => endedAt(a) - endedAt(b))
     // Written only when there is something to claim: the look comes twice a minute.
     if (fresh.length) updateState((state) => { state.announced = [...state.announced, ...fresh.map((r) => r.runId)].slice(-KEPT_RUNS) })

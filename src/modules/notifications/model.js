@@ -56,6 +56,46 @@ export const followUpWhen = (due) => ({ startDate: '2026-01-01', time: due?.time
 
 const whole = (value) => (Number.isInteger(value) && value >= 0 ? value : null)
 
+// ---- reading what is stored or answered: a missing, null or unexpected field never throws ----
+
+const plain = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {})
+const list = (value) => (Array.isArray(value) ? value : [])
+const string = (value) => (typeof value === 'string' && value ? value : null)
+const instant = (value) => (typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null)
+const strings = (value) => list(value).filter((v) => typeof v === 'string')
+
+/** { <channel>: [{ at, kind, id, outcome, reason }] }, newest first. `at` is an ISO 8601 string or null; every other field a string or null. */
+export function readDeliveries(raw) {
+  return Object.fromEntries(Object.entries(plain(raw)).map(([channel, entries]) => [channel, list(entries)
+    .filter((d) => Object.keys(plain(d)).length)
+    .map((d) => ({ at: instant(d.at), kind: string(d.kind), id: string(d.id), outcome: string(d.outcome), reason: string(d.reason) }))]))
+}
+
+/** The engine's state file, in shape. A part that cannot be read is empty, so the next write repairs the file. */
+export function readNotificationState(raw) {
+  const state = plain(raw)
+  return {
+    version: 1,
+    since: instant(state.since),
+    announced: strings(state.announced),
+    timers: Object.fromEntries(Object.entries(plain(state.timers)).filter(([, entry]) => Object.keys(plain(entry)).length)),
+    sets: Object.fromEntries(Object.entries(plain(state.sets)).filter(([, set]) => string(set?.filterKey)).map(([key, set]) => [key, { filterKey: set.filterKey, ids: strings(set.ids) }])),
+    deliveries: readDeliveries(state.deliveries),
+  }
+}
+
+/**
+ * The answer of GET and PUT /api/notifications as the screen reads it, or null when it holds no configuration: the screen must not offer to save an empty
+ * one over what it could not read.
+ */
+export function readNotificationsAnswer(data) {
+  if (!Array.isArray(data?.notifications) || !data.fixed || typeof data.fixed !== 'object') return null
+  const { runEvents, followUpDue } = data.fixed
+  const fixed = { runEvents: { ...DEFAULT_FIXED.runEvents, ...plain(runEvents) }, followUpDue: { ...DEFAULT_FIXED.followUpDue, ...plain(followUpDue) } }
+  const notifications = data.notifications.filter((n) => string(n?.id) && Object.keys(notificationErrors(n)).length === 0)
+  return { notifications, fixed, deliveries: readDeliveries(data.deliveries), ready: plain(data.ready) }
+}
+
 function durationText(run) {
   const seconds = Math.round((Date.parse(run?.finishedAt ?? '') - Date.parse(run?.startedAt ?? '')) / 1000)
   if (!Number.isFinite(seconds) || seconds < 0) return null

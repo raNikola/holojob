@@ -3,6 +3,10 @@
  *   data/config/notifications.json          what the owner set: the notifications and the two fixed types
  *   data/analytics/notification-state.json  what the engine did: comparison sets per notification and channel, announced runs, timer claims, last deliveries
  * Both private (600 in 700). A comparison set holds ad ids only.
+ *
+ * The state file: { version: 1, since: ISO|null, announced: [runId], timers: { <id>: {...} }, sets: { <id>:<channel>: { filterKey, ids: [jobId] } },
+ * deliveries: { <channel>: [{ at: ISO 8601 string, kind: 'notification'|'run_event'|'follow_up'|'test', id: string|null,
+ * outcome: 'sent'|'failed'|'nothing_new', reason: string|null }] } }, newest first. It is read through model.js `readNotificationState`.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -11,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, replaceFileAtomic } from './atomic-file.js'
 import { parseListBody } from './job-list.js'
-import { CHANNELS, DEFAULT_FIXED, MAX_NOTIFICATIONS, contentFields, fixedErrors, notificationErrors } from '../src/modules/notifications/model.js'
+import { CHANNELS, DEFAULT_FIXED, MAX_NOTIFICATIONS, contentFields, fixedErrors, notificationErrors, readNotificationState } from '../src/modules/notifications/model.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ID = /^[0-9A-Za-z_-]{1,40}$/
@@ -88,8 +92,7 @@ export function saveConfig({ notifications, fixed } = {}) {
 }
 
 export function readState() {
-  const raw = readJson(statePath()) ?? {}
-  return { version: 1, since: raw.since ?? null, announced: raw.announced ?? [], timers: raw.timers ?? {}, sets: raw.sets ?? {}, deliveries: raw.deliveries ?? {} }
+  return readNotificationState(readJson(statePath()))
 }
 
 /** Read, change, write in one synchronous step: the one process has one writer at a time. */

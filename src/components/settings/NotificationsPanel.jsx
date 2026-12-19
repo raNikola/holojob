@@ -13,7 +13,7 @@ import { CLEAR_ALL_FILTERS } from '../../modules/jobs/jobFilters'
 import { pickFilters } from '../../modules/jobs/listFilters'
 import { blankSchedule, formatInZone } from '../../modules/schedule/scheduleDraft'
 import { DEFAULT_ZONE, summarizeRecurrence, validateSchedule } from '../../modules/schedule/recurrence'
-import { CHANNELS, CHANNEL_LABELS, FIELD_LABELS, MAX_NAME, asSchedule, contentFields, notificationErrors } from '../../modules/notifications/model'
+import { CHANNELS, CHANNEL_LABELS, FIELD_LABELS, MAX_NAME, asSchedule, contentFields, notificationErrors, readDeliveries, readNotificationsAnswer } from '../../modules/notifications/model'
 import { clearHandedOver, fetchFacets, fetchNotifications, handedOverQuery, previewMatches, saveNotifications, sendTest } from '../../modules/notifications/client'
 
 const INPUT = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm dark:border-stone-700 dark:bg-stone-950 dark:text-stone-50'
@@ -23,6 +23,17 @@ const ERROR = 'mt-1 text-xs text-red-700 dark:text-red-300'
 const VIEWS = [['all', 'All active'], ['recommended', 'Recommended'], ['high', 'Match high'], ['main', 'Match middle'], ['unclear', 'Unclear'], ['low', 'Match low']]
 const OUTCOMES = { sent: 'Sent', failed: 'Failed', nothing_new: 'Not sent: nothing new' }
 const KINDS = { notification: 'Notification', run_event: 'Run event', follow_up: 'Follow-up due', test: 'Test' }
+
+const UNREADABLE = 'The notification settings could not be read: the server answered in an unexpected shape.'
+/** The words of a stored code; the code itself when it is not known. */
+const wordsOf = (words, code, fallback) => (Object.hasOwn(words, code) ? words[code] : code ?? fallback)
+
+/** One line of "last deliveries". */
+function deliveryLine(delivery, notifications) {
+  const when = delivery.at ? formatInZone(Date.parse(delivery.at), DEFAULT_ZONE) : 'Time unknown'
+  const what = notifications.find((n) => n.id === delivery.id)?.name ?? wordsOf(KINDS, delivery.kind, 'Message')
+  return `${when} · ${what} · ${wordsOf(OUTCOMES, delivery.outcome, 'Outcome unknown')}${delivery.reason ? ` (${delivery.reason})` : ''}`
+}
 
 const timingOf = (schedule) => ({ startDate: schedule.startDate, time: schedule.time, zone: schedule.zone, repeat: schedule.repeat, ends: schedule.ends })
 
@@ -170,8 +181,13 @@ export default function NotificationsPanel() {
   const [message, setMessage] = useState(null)
 
   const apply = useCallback((data) => {
-    setServer(data)
-    setDraft({ notifications: data.notifications, fixed: data.fixed })
+    const read = readNotificationsAnswer(data)
+    if (!read) {
+      setError(UNREADABLE)
+      return
+    }
+    setServer(read)
+    setDraft({ notifications: read.notifications, fixed: read.fixed })
     setError(null)
   }, [])
 
@@ -208,7 +224,7 @@ export default function NotificationsPanel() {
       setError(r.data.error || 'The test could not be sent.')
       return
     }
-    setServer((old) => ({ ...old, deliveries: r.data.deliveries }))
+    setServer((old) => ({ ...old, deliveries: readDeliveries(r.data.deliveries) }))
     setError(null)
   }
 
@@ -270,11 +286,7 @@ export default function NotificationsPanel() {
               </div>
               {(server.deliveries[channel] ?? []).length === 0 ? <p className={HINT}>Nothing sent yet.</p> : (
                 <ul className="space-y-1 text-xs text-stone-600 dark:text-stone-400">
-                  {server.deliveries[channel].slice(0, 8).map((d, i) => (
-                    <li key={`${d.at}-${i}`}>
-                      {formatInZone(d.at, DEFAULT_ZONE)} · {draft.notifications.find((n) => n.id === d.id)?.name ?? KINDS[d.kind]} · {OUTCOMES[d.outcome] ?? d.outcome}{d.reason ? ` (${d.reason})` : ''}
-                    </li>
-                  ))}
+                  {server.deliveries[channel].slice(0, 8).map((d, i) => <li key={`${d.at}-${i}`}>{deliveryLine(d, draft.notifications)}</li>)}
                 </ul>
               )}
             </div>
