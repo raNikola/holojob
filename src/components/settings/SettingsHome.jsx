@@ -15,6 +15,7 @@ import BackupRetentionPanel from './BackupRetentionPanel'
 import DataMigrationPanel from './DataMigrationPanel'
 import UpdatesPanel from './UpdatesPanel'
 import ScheduledRunsPanel from './ScheduledRunsPanel'
+import NotificationsPanel from './NotificationsPanel'
 import AboutPanel from './AboutPanel'
 import ApplicationSettingsPanel from './ApplicationSettingsPanel'
 import Button from '../ui/Button'
@@ -231,6 +232,7 @@ const RENDERERS = {
   'backup-retention': () => <BackupRetentionPanel />,
   'data-migration': () => <DataMigrationPanel />,
   'scheduled-runs': () => <ScheduledRunsPanel />,
+  'notifications': () => <NotificationsPanel />,
   'updates': () => <UpdatesPanel />,
   'about-source': () => <AboutPanel />,
   'ai-budget': () => <AISettingsPanel />,

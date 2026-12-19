@@ -8,6 +8,8 @@ import JobTable from './JobTable'
 import { ALL_SEARCH_NOTE } from '../../modules/jobs/jobListView'
 import { shownCountText } from '../../modules/jobs/fitTabs'
 import { CLEAR_ALL_FILTERS, normalizeTerms, userFiltersDiffer } from '../../modules/jobs/jobFilters'
+import { createFromFilters } from '../../modules/notifications/client'
+import { pickFilters } from '../../modules/jobs/listFilters'
 import { PENDING_NOTICE } from '../../modules/jobs/jobStateClient'
 import { BusyArea, LoadingState } from '../ui/Loading'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag'
@@ -70,6 +72,11 @@ export default function JobsListTab({ list, wait, actions, state, profile, pipel
             />
           )}
           clear={{ enabled: canClear, onClear: onClearAll }} sites={sites} providers={providers} jobs={baseRows} facets={facets} applicationStore={applicationStore} activeList={listMode === 'active'} basicProfile={profile?.basicProfile} onChange={onFilterChange}
+          action={serverOn && (
+            <button type="button" className="text-stone-600 hover:text-teal-700 hover:underline dark:text-stone-400" onClick={() => createFromFilters({ mode: listMode, filters: pickFilters(filtersShown), recent: listMode === 'all' && seenRecentlyOnly })}>
+              Create notification
+            </button>
+          )}
         />
         <BulkActionsBar
           selectedCount={selectedJobIds.size}

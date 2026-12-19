@@ -10,10 +10,12 @@ import {
   KEYED_AI_PROVIDERS,
   deleteAiSecret,
   deleteLinkedInSecret,
+  deleteTelegramSecret,
   fetchSecretsStatus,
   moveLegacyKeyToServer,
   putAiSecret,
   putLinkedInSecret,
+  putTelegramSecret,
 } from '../../modules/ai/secretsClient'
 import { fetchAiSelection } from '../../modules/ai/aiSelectionClient'
 import { linkedInRiskConfirmed } from '../../modules/outreach/linkedinConsent'
@@ -46,6 +48,8 @@ export default function SecretsPanel() {
   const [legacy, setLegacy] = useState(() => readLegacyAiKey())
   const [selectedProvider, setSelectedProvider] = useState(null) // the server's AI provider selection, for display and as the move's default
   const [linkedin, setLinkedin] = useState(null)
+  const [telegram, setTelegram] = useState(null)
+  const [editingTelegram, setEditingTelegram] = useState(null) // { botToken, chatId } as typed, or null when the form is closed
   const [editingLinkedIn, setEditingLinkedIn] = useState(null) // the typed cookie, or null when the form is closed
   const [riskAccepted, setRiskAccepted] = useState(false)
   const [riskTyped, setRiskTyped] = useState('')
@@ -57,6 +61,7 @@ export default function SecretsPanel() {
     if (result.ok) {
       setStatus(result.data.ai)
       setLinkedin(result.data.linkedin || { set: false })
+      setTelegram(result.data.telegram || { set: false })
       setLoadError(result.data.unreadable ? 'The secret store file cannot be read. Nothing was changed.' : null)
     } else {
       setLoadError(result.error)
@@ -78,6 +83,30 @@ export default function SecretsPanel() {
     setMessage(null)
     setError(null)
     setEditing({ provider, key: '', baseUrl: status?.[provider]?.baseUrl || '' })
+  }
+
+  const handleSaveTelegram = async () => {
+    setBusy(true)
+    setError(null)
+    const result = await putTelegramSecret(editingTelegram)
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setEditingTelegram(null) // the typed values are dropped with the form state
+    setMessage('Telegram: saved on the server. Send a test from Settings, Notifications.')
+    refresh()
+  }
+
+  const handleRemoveTelegram = async () => {
+    if (!window.confirm('Remove the stored Telegram bot token and chat id from the server?')) return
+    setBusy(true)
+    const result = await deleteTelegramSecret()
+    setBusy(false)
+    if (!result.ok) setError(result.error)
+    else setMessage('Telegram: removed.')
+    refresh()
   }
 
   const handleSave = async () => {
@@ -205,7 +234,7 @@ export default function SecretsPanel() {
   return (
     <Card
       title="Privacy: secrets and keys"
-      description="AI provider keys and the LinkedIn cookie live on the server only (data/secrets/). This screen shows whether a key is set and its last 4 characters; it can never show the key."
+      description="AI provider keys, the LinkedIn cookie and the Telegram bot token live on the server only (data/secrets/). This screen shows whether a key is set and its last 4 characters; it can never show the key."
     >
       <div className="space-y-4">
         <Notify when={message} token={message} kind="activated" title="Secret store">{message}</Notify>
@@ -314,6 +343,30 @@ export default function SecretsPanel() {
             <div className="flex gap-2">
               <Button type="submit" disabled={busy || !editing.key}>Save on server</Button>
               <Button type="button" variant="ghost" onClick={() => setEditing(null)} disabled={busy}>Cancel</Button>
+            </div>
+          </form>
+        )}
+
+        {status && telegram && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 py-3 dark:border-stone-800">
+            <div>
+              <p className="text-sm font-medium text-stone-800 dark:text-stone-100">Telegram <span className="font-normal text-stone-500">(notifications)</span></p>
+              <p className="text-xs text-stone-500">{telegram.set ? `set: token …${telegram.tokenLast4} · chat …${telegram.chatLast4}` : 'not set'}</p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => { setMessage(null); setError(null); setEditingTelegram({ botToken: '', chatId: '' }) }} disabled={busy}>{telegram.set ? 'Replace' : 'Set up'}</Button>
+              {telegram.set && <Button variant="ghost" onClick={handleRemoveTelegram} disabled={busy}>Remove</Button>}
+            </div>
+          </div>
+        )}
+
+        {editingTelegram && (
+          <form className="space-y-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800" autoComplete="off" onSubmit={(e) => { e.preventDefault(); handleSaveTelegram() }}>
+            <Input label="Bot token (from BotFather)" type="password" value={editingTelegram.botToken} onChange={(e) => setEditingTelegram({ ...editingTelegram, botToken: e.target.value })} autoComplete="off" spellCheck={false} />
+            <Input label="Chat id" value={editingTelegram.chatId} onChange={(e) => setEditingTelegram({ ...editingTelegram, chatId: e.target.value })} autoComplete="off" spellCheck={false} />
+            <div className="flex gap-2">
+              <Button type="submit" disabled={busy || !editingTelegram.botToken || !editingTelegram.chatId}>Save on server</Button>
+              <Button type="button" variant="ghost" onClick={() => setEditingTelegram(null)} disabled={busy}>Cancel</Button>
             </div>
           </form>
         )}

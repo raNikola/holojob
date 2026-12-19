@@ -73,7 +73,7 @@ function IconAction({ label, icon: Icon, onClick }) {
 }
 
 /** The form of one schedule (Google Calendar's "Custom recurrence"). No fetching: it renders the same in tests. */
-export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, costHistory = null, now, disabled = false }) {
+export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, costHistory = null, now, disabled = false, timingOnly = false }) {
   const zones = ZONES
   const repeating = draft.repeat.type === 'repeat'
   const preset = presetOf(draft)
@@ -95,11 +95,11 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
   const cost = ready ? scheduleCost(draft, costHistory, now, runtime?.seriesKey ? runtime.evaluated : 0) : null
   return (
     <div className="space-y-4" data-testid="schedule-form">
-      <div>
+      {!timingOnly && <div>
         <label htmlFor="sched-name" className={LABEL}>Name (optional)</label>
         <input id="sched-name" className={`${INPUT} w-full max-w-sm`} value={draft.name} maxLength={80} disabled={disabled} onChange={(e) => set({ name: e.target.value })} />
         {errors.name && <p className={ERROR}>{errors.name}</p>}
-      </div>
+      </div>}
 
       <div className="flex flex-wrap gap-4">
         <div>
@@ -215,7 +215,7 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
         )}
       </fieldset>
 
-      <fieldset className="space-y-2">
+      {!timingOnly && <fieldset className="space-y-2">
         <legend className={LABEL}>What to run</legend>
         {ACTIONS.map((action) => (
           <label key={action} className={`flex items-center gap-2 text-sm ${isIncluded(draft, action) ? 'text-stone-400 dark:text-stone-500' : ''}`}>
@@ -232,12 +232,12 @@ export function ScheduleForm({ draft, onChange, errors = {}, runtime = null, cos
             <span className={`block ${HINT}`}>On: a used-up daily or monthly budget skips the paid steps and the run goes on with discovery, the free filters, the expiry check and the scores. Process pending jobs is all paid, so it is skipped. Off: the whole run is skipped. Activity says which.</span>
           </span>
         </label>
-      </fieldset>
+      </fieldset>}
 
-      <div className="space-y-1 text-sm" aria-live="polite">
+      {!timingOnly && <div className="space-y-1 text-sm" aria-live="polite">
         <p data-testid="next-run">{ready ? nextRunLine(draft, runtime, now) : 'Next run: fix the fields marked above to see it.'}</p>
         {cost && <p className="text-stone-600 dark:text-stone-400" data-testid="cost-line">{costWords(cost)}</p>}
-      </div>
+      </div>}
     </div>
   )
 }

@@ -79,7 +79,7 @@ function FilterChip({ chip, onRemove }) {
 
 // `facets` is the server list's answer (`counts.facets` of /api/jobs/list): the filter panel's option lists and counts, worked out where the whole list is. Without it
 // they are worked out from `jobs`, as ever (the local list: demo data, no API).
-export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, top = null, clear = null }) {
+export default function JobFilters({ filters, sites, providers, jobs, facets = null, applicationStore = null, activeList = false, basicProfile = null, onChange, top = null, clear = null, action = null }) {
   const showScoreFilters = facets ? facets.hasScores : hasMatchScores(jobs)
   const [moreOpen, setMoreOpen] = useState(false)
   // Until the open animation ends the extras clip their content; afterwards dropdowns may extend past the box.
@@ -146,6 +146,7 @@ export default function JobFilters({ filters, sites, providers, jobs, facets = n
           onChange={(v) => onChange({ remoteOnly: v })}
         />
         <div className="ml-auto flex items-center gap-4 text-sm">
+          {action}
           <button
             type="button"
             aria-expanded={moreOpen}
