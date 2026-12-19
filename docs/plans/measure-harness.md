@@ -15,10 +15,13 @@ Synthetic data (`~/holojob-eval/td18`: 25,350 scored rows, database 572 MB; the 
 | 1x | passes, peak RSS 719 MB, first request 5.9 s |
 | 5x | passes, peak RSS 2,332 MB, first request 29.8 s, slowest warm request 617 ms |
 | 7x (3.99 GB, more data than real 5x) | fails: `FATAL ERROR: Ineffective mark-compacts near heap limit`, at about 2,046 MB of heap, while reading rows from SQLite |
+| Code from before TD-18, 5x | passes, peak RSS 4,763 MB |
+| Code from before TD-18, 7x | fails with the same heap error |
 
 - **What is established:** the child gets Node's default heap (about 2 GB here), not the parent's `--max-old-space-size=12000`, and the list route can exhaust it at large sizes. The live server has the default heap too.
 - **What is not established:** that this is what happened on the real data. A heap failure ends in native stack frames; the owner's run kept `Node.js v26.15.1`, which is how an uncaught JavaScript error ends.
-- Nothing in the TD-18 code was found to be defective, so it is unchanged.
+- The code from before TD-18 runs out of heap at the same synthetic size, so the limit is not new, and nothing in the TD-18 code was found to be defective. It is unchanged. This does not rule out a fault that only the real data triggers.
+- The server sets no heap option (`docker-compose.yml`, `Dockerfile`), so the child's default is the server's condition.
 
 ## What the real-data run needs
 
