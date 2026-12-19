@@ -18,7 +18,7 @@ describe('no AI payload builder can reach the auth data', () => {
     const builders = [
       ...files('src/modules/ai', (n) => n.endsWith('.js')),
       ...files('scripts', (n) => /^(ai-|run-ai|run-tailor)/.test(n) && n.endsWith('.js')),
-      ...files('python', (n) => n.endsWith('.py')).filter((f) => !f.includes(`${path.sep}storage${path.sep}`)),
+      ...files('python', (n) => n.endsWith('.py')).filter((f) => !path.relative(ROOT, f).split(path.sep).includes('storage')),
       path.join(ROOT, 'scripts/api/routes/ai.js'),
     ]
     expect(builders.length).toBeGreaterThan(20)

@@ -84,7 +84,7 @@ describe('AI Memory privacy', () => {
     const files = (dir, test) => fs.readdirSync(path.join(REPO, dir), { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && test(e.name)).map((e) => path.join(e.parentPath ?? e.path, e.name))
     const builders = [
       ...files('scripts', (n) => /^(ai-gate|ai-redact|ai-draft|run-ai|run-tailor)/.test(n)),
-      ...files('python', (n) => n.endsWith('.py')).filter((f) => !f.includes(`${path.sep}storage${path.sep}`)),
+      ...files('python', (n) => n.endsWith('.py')).filter((f) => !path.relative(REPO, f).split(path.sep).includes('storage')),
       path.join(REPO, 'scripts/api/routes/ai.js'),
     ]
     expect(builders.length).toBeGreaterThan(20)

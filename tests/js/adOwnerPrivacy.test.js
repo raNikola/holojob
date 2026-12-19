@@ -18,7 +18,7 @@ describe('no AI payload builder can reach the owner data', () => {
     const builders = [
       ...files('src/modules/ai', (n) => n.endsWith('.js')),
       ...files('scripts', (n) => /^(ai-|run-ai|run-tailor)/.test(n) && n.endsWith('.js')),
-      ...files('python', (n) => n.endsWith('.py')).filter((f) => !f.includes(`${path.sep}storage${path.sep}`) && !f.includes(`${path.sep}tests${path.sep}`)),
+      ...files('python', (n) => n.endsWith('.py')).filter((f) => !path.relative(ROOT, f).split(path.sep).includes('storage') && !f.includes(`${path.sep}tests${path.sep}`)),
       path.join(ROOT, 'scripts/api/routes/ai.js'),
     ]
     expect(builders.length).toBeGreaterThan(20)

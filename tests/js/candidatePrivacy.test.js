@@ -19,7 +19,7 @@ describe('no AI payload builder can reach the candidate store', () => {
       ...files('src/modules/ai', (n) => n.endsWith('.js')),
       ...files('scripts', (n) => /^(ai-|run-ai|run-tailor)/.test(n) && n.endsWith('.js')),
       // competency_backup.py is the Python backup tool: it copies the stored documents into data/backups and back (held to that by the next test)
-      ...files('python', (n) => n.endsWith('.py')).filter((f) => !f.includes(`${path.sep}storage${path.sep}`) && !f.includes(`${path.sep}project_intelligence${path.sep}`) && !f.endsWith(`${path.sep}competency_backup.py`)),
+      ...files('python', (n) => n.endsWith('.py')).filter((f) => !path.relative(ROOT, f).split(path.sep).includes('storage') && !f.includes(`${path.sep}project_intelligence${path.sep}`) && !f.endsWith(`${path.sep}competency_backup.py`)),
       path.join(ROOT, 'scripts/api/routes/ai.js'),
     ]
     expect(builders.length).toBeGreaterThan(20)
