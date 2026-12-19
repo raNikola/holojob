@@ -1,0 +1,3226 @@
+{
+ "cli": {
+  "finish": [
+   [
+    0,
+    {
+     "ok": true
+    },
+    ""
+   ],
+   [
+    1,
+    {
+     "error": "call already finished",
+     "ok": false
+    },
+    ""
+   ],
+   [
+    1,
+    {
+     "error": "unknown call id",
+     "ok": false
+    },
+    ""
+   ]
+  ],
+  "ledger": [
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "jobAnalysis",
+    "id": "<id0>",
+    "inputTokens": 100,
+    "jobId": "j",
+    "model": "tiered",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "flex",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cost": 6e-05,
+    "costIsEstimate": true,
+    "costTier": "flex",
+    "currency": "USD",
+    "error": null,
+    "id": "<id0>",
+    "inputTokens": 10,
+    "ok": true,
+    "outputTokens": 5,
+    "serviceTierActual": "flex",
+    "tokensAreEstimate": false,
+    "type": "result",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": null,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id1>",
+    "inputTokens": 1,
+    "jobId": null,
+    "model": "noprice",
+    "outputTokens": 100,
+    "priceKnown": false,
+    "provider": "openai",
+    "reason": "paid call openai/noprice refused: price unknown; add it to src/data/aiPricing.json with its source",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "hit",
+    "class": "free",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "cache-hit",
+    "feature": "f",
+    "id": "<id2>",
+    "inputTokens": 0,
+    "jobId": null,
+    "model": "m",
+    "outputTokens": 0,
+    "provider": "groq",
+    "reason": null,
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id3>",
+    "inputTokens": 0,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 0,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "refused before the call",
+    "skipped": 1,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "type": "call",
+    "v": 1
+   }
+  ],
+  "refused": [
+   0,
+   {
+    "allowed": false,
+    "id": "<id1>",
+    "reason": "paid call openai/noprice refused: price unknown; add it to src/data/aiPricing.json with its source"
+   },
+   "AI gate: paid call openai/noprice refused: price unknown; add it to src/data/aiPricing.json with its source"
+  ],
+  "reserve": [
+   0,
+   {
+    "allowed": true,
+    "class": "paid",
+    "id": "<id0>"
+   },
+   ""
+  ],
+  "rest": [
+   [
+    0,
+    {
+     "ok": true
+    },
+    ""
+   ],
+   [
+    0,
+    {
+     "ok": true
+    },
+    ""
+   ],
+   [
+    0,
+    {
+     "increases": [
+      "daily limit up: 5 -> 99 USD"
+     ],
+     "needsConfirm": true,
+     "ok": false
+    },
+    ""
+   ],
+   0,
+   0,
+   [
+    2,
+    null,
+    "usage: ai_gate.py reserve|finish|cache-hit|usage|refuse|settings-put|pricing-put|selection-get|selection-put  (JSON on stdin)"
+   ]
+  ],
+  "usage": [
+   "byFeature",
+   "byProvider",
+   "costsAreEstimates",
+   "day",
+   "ledgerFile",
+   "month",
+   "pricing",
+   "pricingFile",
+   "pricingOverridesFile",
+   "recent",
+   "settings",
+   "settingsFile",
+   "settingsFileExists",
+   "thisMonth",
+   "today",
+   "todayByFeature"
+  ]
+ },
+ "library": {
+  "after3": {
+   "byFeature": {
+    "enrichment": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00056,
+     "inputTokens": 100,
+     "outputTokens": 10,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "jobops-fit": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00085,
+     "inputTokens": 300,
+     "outputTokens": 50,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "unspecified": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    }
+   },
+   "byProvider": {
+    "openai/paid-m": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00085,
+     "inputTokens": 300,
+     "outputTokens": 50,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "openai/tiered": {
+     "cacheHits": 0,
+     "calls": 2,
+     "cost": 0.00056,
+     "inputTokens": 100,
+     "outputTokens": 10,
+     "paidCalls": 2,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    }
+   },
+   "day": "2026-10-15",
+   "month": "2026-10",
+   "thisMonth": {
+    "cacheHits": 0,
+    "calls": 3,
+    "cost": 0.00141,
+    "inputTokens": 400,
+    "outputTokens": 60,
+    "paidCalls": 3,
+    "refused": 0,
+    "subscriptionCalls": 0,
+    "unpricedPaidCalls": 0
+   },
+   "today": {
+    "cacheHits": 0,
+    "calls": 3,
+    "cost": 0.00141,
+    "inputTokens": 400,
+    "outputTokens": 60,
+    "paidCalls": 3,
+    "refused": 0,
+    "subscriptionCalls": 0,
+    "unpricedPaidCalls": 0
+   },
+   "todayByFeature": {
+    "enrichment": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00056,
+     "inputTokens": 100,
+     "outputTokens": 10,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "jobops-fit": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00085,
+     "inputTokens": 300,
+     "outputTokens": 50,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "unspecified": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    }
+   }
+  },
+  "broken-file": [
+   "settings.json unreadable: Expe",
+   "paid call openai/paid-m refused: settings.json unreadable: E"
+  ],
+  "budget-used-up": [
+   "daily",
+   "monthly",
+   null
+  ],
+  "budget0": [
+   {
+    "allowed": false,
+    "reason": "paid call openai/paid-m refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": 0.01824,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id0>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "paid-m",
+     "outputTokens": 2255,
+     "priceKnown": true,
+     "provider": "openai",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": true,
+    "reason": null,
+    "row": {
+     "cache": "miss",
+     "class": "local",
+     "cost": 0.0,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id1>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "x",
+     "outputTokens": 2255,
+     "priceKnown": true,
+     "provider": "ollama",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": true,
+    "reason": null,
+    "row": {
+     "cache": "miss",
+     "class": "free",
+     "cost": 0.0,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id2>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "x",
+     "outputTokens": 2255,
+     "priceKnown": true,
+     "provider": "groq",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "paid call nobody/x refused: AI budget is 0 (daily 0, monthly 0 USD; class unknown)",
+    "row": {
+     "cache": "miss",
+     "class": "unknown",
+     "cost": null,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id3>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "x",
+     "outputTokens": 2255,
+     "priceKnown": false,
+     "provider": "nobody",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "paid call odd/x refused: AI budget is 0 (daily 0, monthly 0 USD; class unknown)",
+    "row": {
+     "cache": "miss",
+     "class": "unknown",
+     "cost": 0.002355,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id4>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "x",
+     "outputTokens": 2255,
+     "priceKnown": true,
+     "provider": "odd",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "paid call claude-code/default refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": null,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id5>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": null,
+     "outputTokens": 2255,
+     "priceKnown": false,
+     "provider": "claude-code",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   }
+  ],
+  "calls": [
+   {
+    "cache": "miss",
+    "cachedInputTokens": 100,
+    "class": "paid",
+    "cost": 0.00085,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "error": null,
+    "feature": "jobops-fit",
+    "httpStatuses": [
+     200
+    ],
+    "id": "<id13>",
+    "inputTokens": 300,
+    "jobId": "j1",
+    "model": "paid-m",
+    "ok": true,
+    "outputTokens": 50,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.00056,
+    "costIsEstimate": true,
+    "costTier": "standard",
+    "currency": "USD",
+    "decision": "allowed",
+    "error": null,
+    "feature": "enrichment",
+    "id": "<id14>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "ok": true,
+    "outputTokens": 10,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierActual": "default",
+    "serviceTierRequested": "flex",
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "costTier": "flex",
+    "currency": "USD",
+    "decision": "allowed",
+    "error": "boom [key] for [email] line",
+    "feature": "unspecified",
+    "flexUnavailable": true,
+    "httpErrors": [
+     {
+      "message": "key=abc [key] [email]",
+      "status": 429
+     }
+    ],
+    "httpStatuses": [
+     429,
+     429
+    ],
+    "id": "<id15>",
+    "inputTokens": 0,
+    "jobId": null,
+    "model": "tiered",
+    "notBilled": true,
+    "ok": false,
+    "outputTokens": 0,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "flex",
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id16>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "daily paid call limit reached (3)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id17>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "daily paid call limit reached (3)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id18>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-16T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "hit",
+    "class": "paid",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "cache-hit",
+    "feature": "enrichment",
+    "id": "<id25>",
+    "inputTokens": 0,
+    "jobId": "j2",
+    "model": "paid-m",
+    "outputTokens": 0,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "jobAnalysis",
+    "id": "<id26>",
+    "inputTokens": 0,
+    "jobId": "j3",
+    "model": "paid-m",
+    "outputTokens": 0,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "skipped": 1,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "<ts>",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id27>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "daily paid call limit reached (3)",
+    "skipped": 4,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0018,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id19>",
+    "inputTokens": 500,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "error": null,
+    "feature": "unspecified",
+    "id": "<id20>",
+    "inputTokens": 5000,
+    "jobId": null,
+    "longContextUnpriced": true,
+    "model": "paid-m",
+    "ok": true,
+    "outputTokens": 10,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.002,
+    "costIsEstimate": true,
+    "costUnpriced": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "error": null,
+    "feature": "unspecified",
+    "id": "<id21>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "ok": true,
+    "outputTokens": 10,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierActual": "priority",
+    "serviceTierRequested": "standard",
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "subscription",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "jobAnalysis",
+    "id": "<id22>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": true,
+    "provider": "claude-code",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "subscription",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "jobAnalysis",
+    "id": "<id23>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": true,
+    "provider": "claude-code",
+    "reason": "daily Claude subscription call limit reached (1)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": null,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "tailoring",
+    "id": "<id24>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": false,
+    "provider": "claude-code",
+    "reason": "paid call claude-code/default refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  ],
+  "checks": [
+   {
+    "allowed": false,
+    "reason": "paid call openai/noprice refused: price unknown; add it to src/data/aiPricing.json with its source",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": null,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id7>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "noprice",
+     "outputTokens": 100,
+     "priceKnown": false,
+     "provider": "openai",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "paid call openai/tiered (service tier priority) refused: price unknown; add it to src/data/aiPricing.json with its source",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": null,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id8>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "tiered",
+     "outputTokens": 100,
+     "priceKnown": false,
+     "provider": "openai",
+     "serviceTierRequested": "priority",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "paid call openai/paid-m refused: about 2000 input tokens is over 1000, the context size the recorded prices cover; long-context prices are not in src/data/aiPricing.json",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": null,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id9>",
+     "inputTokens": 2000,
+     "jobId": null,
+     "model": "paid-m",
+     "outputTokens": 100,
+     "priceKnown": true,
+     "provider": "openai",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "daily AI budget reached (0.0000 + 0.8002 > 0.01 USD)",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": 0.8002,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id10>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "paid-m",
+     "outputTokens": 100000,
+     "priceKnown": true,
+     "provider": "openai",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "automatic AI tasks are off (data/ai/settings.json automation.enabled is false)",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": 0.001,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id11>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "paid-m",
+     "outputTokens": 100,
+     "priceKnown": true,
+     "provider": "openai",
+     "tokensAreEstimate": true,
+     "trigger": "automation",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "allowed": false,
+    "reason": "automatic AI tasks are off (data/ai/settings.json automation.enabled is false)",
+    "row": {
+     "cache": "miss",
+     "class": "free",
+     "cost": 0.0,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "feature": "unspecified",
+     "id": "<id12>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "x",
+     "outputTokens": 100,
+     "priceKnown": true,
+     "provider": "groq",
+     "tokensAreEstimate": true,
+     "trigger": "automation",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   }
+  ],
+  "classify": [
+   {
+    "cachedInputPerMTok": 0.5,
+    "checkedAt": "2026-01-01",
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 1000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": "s",
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 4.0,
+    "maxInputTokens": 100000,
+    "outputPerMTok": 16.0,
+    "priceKnown": true,
+    "source": null,
+    "tier": "standard"
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 100000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": null,
+    "tier": "flex"
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "maxInputTokens": 100000,
+    "outputPerMTok": null,
+    "priceKnown": false,
+    "source": null,
+    "tier": "priority"
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "maxInputTokens": null,
+    "outputPerMTok": null,
+    "priceKnown": false,
+    "source": null,
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 100.0,
+    "maxInputTokens": null,
+    "outputPerMTok": 100.0,
+    "priceKnown": true,
+    "source": null,
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "local",
+    "currency": "USD",
+    "inputPerMTok": 0,
+    "maxInputTokens": null,
+    "outputPerMTok": 0,
+    "priceKnown": true,
+    "source": null,
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "local",
+    "currency": "USD",
+    "inputPerMTok": 0,
+    "maxInputTokens": null,
+    "outputPerMTok": 0,
+    "priceKnown": true,
+    "source": null,
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "unknown",
+    "currency": "USD",
+    "inputPerMTok": 0,
+    "maxInputTokens": null,
+    "outputPerMTok": 0,
+    "priceKnown": true,
+    "source": null,
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "unknown",
+    "currency": "USD",
+    "inputPerMTok": 0,
+    "maxInputTokens": null,
+    "outputPerMTok": 0,
+    "priceKnown": true,
+    "source": null,
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "local",
+    "currency": "USD",
+    "inputPerMTok": 0,
+    "maxInputTokens": null,
+    "outputPerMTok": 0,
+    "priceKnown": true,
+    "source": null,
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": 0.5,
+    "checkedAt": "2026-01-01",
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 1000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": "s",
+    "tier": null
+   },
+   {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "unknown",
+    "currency": "USD",
+    "inputPerMTok": null,
+    "maxInputTokens": null,
+    "outputPerMTok": null,
+    "priceKnown": false,
+    "source": null,
+    "tier": null
+   }
+  ],
+  "context": [
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "feature": "enrichment",
+    "id": "<id6>",
+    "inputTokens": 100,
+    "jobId": "7",
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   "flex"
+  ],
+  "defaults": [
+   {},
+   null,
+   1,
+   70,
+   [
+    90,
+    65
+   ],
+   200,
+   false,
+   false,
+   false,
+   false,
+   "flex",
+   false,
+   "daily",
+   null
+  ],
+  "ledger": [
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0013,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "jobops-fit",
+    "id": "<id13>",
+    "inputTokens": 250,
+    "jobId": "j1",
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "attempts": 2,
+    "cachedInputTokens": 100,
+    "cost": 0.00085,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "error": null,
+    "httpStatuses": [
+     200
+    ],
+    "id": "<id13>",
+    "inputTokens": 300,
+    "ok": true,
+    "outputTokens": 50,
+    "providerReportedCostUsd": 0.5,
+    "tokensAreEstimate": false,
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "result",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "enrichment",
+    "id": "<id14>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "flex",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cost": 0.00056,
+    "costIsEstimate": true,
+    "costTier": "standard",
+    "currency": "USD",
+    "error": null,
+    "id": "<id14>",
+    "inputTokens": 100,
+    "ok": true,
+    "outputTokens": 10,
+    "serviceTierActual": "default",
+    "tokensAreEstimate": false,
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "result",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id15>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "flex",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "costTier": "flex",
+    "currency": "USD",
+    "error": "boom [key] for [email] line",
+    "flexUnavailable": true,
+    "httpErrors": [
+     {
+      "message": "key=abc [key] [email]",
+      "status": 429
+     }
+    ],
+    "httpStatuses": [
+     429,
+     429
+    ],
+    "id": "<id15>",
+    "inputTokens": 0,
+    "notBilled": true,
+    "ok": false,
+    "outputTokens": 0,
+    "serviceTierActual": null,
+    "tokensAreEstimate": false,
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "result",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id16>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "daily paid call limit reached (3)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id17>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "daily paid call limit reached (3)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id18>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-16T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "hit",
+    "class": "paid",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "cache-hit",
+    "feature": "enrichment",
+    "id": "<id25>",
+    "inputTokens": 0,
+    "jobId": "j2",
+    "model": "paid-m",
+    "outputTokens": 0,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": false,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "jobAnalysis",
+    "id": "<id26>",
+    "inputTokens": 0,
+    "jobId": "j3",
+    "model": "paid-m",
+    "outputTokens": 0,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "skipped": 1,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "<ts>",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id27>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "daily paid call limit reached (3)",
+    "skipped": 4,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0018,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id19>",
+    "inputTokens": 500,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id20>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cost": null,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "error": null,
+    "id": "<id20>",
+    "inputTokens": 5000,
+    "longContextUnpriced": true,
+    "ok": true,
+    "outputTokens": 10,
+    "tokensAreEstimate": false,
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "result",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.002,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id21>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "standard",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cost": null,
+    "costIsEstimate": true,
+    "costTier": null,
+    "currency": "USD",
+    "error": null,
+    "id": "<id21>",
+    "inputTokens": 100,
+    "ok": true,
+    "outputTokens": 10,
+    "serviceTierActual": "priority",
+    "tokensAreEstimate": false,
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "result",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "subscription",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "jobAnalysis",
+    "id": "<id22>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": true,
+    "provider": "claude-code",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "subscription",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "jobAnalysis",
+    "id": "<id23>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": true,
+    "provider": "claude-code",
+    "reason": "daily Claude subscription call limit reached (1)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": null,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "tailoring",
+    "id": "<id24>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": false,
+    "provider": "claude-code",
+    "reason": "paid call claude-code/default refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  ],
+  "mode": "0o600",
+  "over-caps": [
+   {
+    "message": "AI call refused: daily paid call limit reached (3)",
+    "refused": "daily paid call limit reached (3)",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": 0.001,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "decision": "refused",
+     "feature": "unspecified",
+     "id": "<id17>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "paid-m",
+     "outputTokens": 100,
+     "priceKnown": true,
+     "provider": "openai",
+     "reason": "daily paid call limit reached (3)",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "id": "<id18>",
+    "price": {
+     "cachedInputPerMTok": 0.5,
+     "checkedAt": "2026-01-01",
+     "class": "paid",
+     "currency": "USD",
+     "inputPerMTok": 2.0,
+     "maxInputTokens": 1000,
+     "outputPerMTok": 8.0,
+     "priceKnown": true,
+     "source": "s",
+     "tier": null
+    },
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": 0.001,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "decision": "allowed",
+     "feature": "unspecified",
+     "id": "<id18>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": "paid-m",
+     "outputTokens": 100,
+     "priceKnown": true,
+     "provider": "openai",
+     "reason": null,
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-16T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   }
+  ],
+  "overrides": [
+   [
+    "each price entry must be an object"
+   ],
+   [
+    "unknown price field: extra",
+    "provider must be a short lowercase name",
+    "model must be a model name or \"*\"",
+    "class must be one of free, local, paid, unknown"
+   ],
+   [
+    "set both prices or neither"
+   ],
+   [
+    "a local model has price 0"
+   ],
+   [
+    "an unknown model has no price"
+   ],
+   [
+    "a source note is required to set * to free"
+   ],
+   [
+    "prices must be numbers from 0 to 1000000",
+    "source note is too long (500 characters)"
+   ]
+  ],
+  "pricing-file": {
+   "entries": []
+  },
+  "pricing-put": [
+   {
+    "increases": [
+     "openai/noprice: paid, price unknown -> free, price unknown",
+     "openai/paid-m: paid, 2 in / 8 out per 1M tokens -> paid, 1 in / 1 out per 1M tokens"
+    ],
+    "needsConfirm": true,
+    "ok": false
+   },
+   {
+    "increases": [
+     "openai/noprice: paid, price unknown -> free, price unknown",
+     "openai/paid-m: paid, 2 in / 8 out per 1M tokens -> paid, 1 in / 1 out per 1M tokens"
+    ],
+    "ok": true,
+    "pricing": {
+     "currency": "USD",
+     "entries": [
+      {
+       "class": "paid",
+       "inputPerMTok": 1,
+       "model": "paid-m",
+       "origin": "override",
+       "outputPerMTok": 1,
+       "provider": "openai",
+       "source": "s"
+      },
+      {
+       "class": "paid",
+       "maxInputTokens": 100000,
+       "model": "tiered",
+       "origin": "default",
+       "provider": "openai",
+       "tiers": {
+        "flex": {
+         "inputPerMTok": 2.0,
+         "outputPerMTok": 8.0
+        },
+        "standard": {
+         "inputPerMTok": 4.0,
+         "outputPerMTok": 16.0
+        }
+       }
+      },
+      {
+       "class": "free",
+       "inputPerMTok": null,
+       "model": "noprice",
+       "origin": "override",
+       "outputPerMTok": null,
+       "provider": "openai",
+       "source": "s"
+      },
+      {
+       "class": "paid",
+       "inputPerMTok": 100.0,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 100.0,
+       "provider": "openai"
+      },
+      {
+       "class": "local",
+       "inputPerMTok": 0,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 0,
+       "provider": "ollama"
+      },
+      {
+       "class": "free",
+       "inputPerMTok": 0,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 0,
+       "provider": "groq"
+      },
+      {
+       "class": "weird",
+       "inputPerMTok": 1,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 1,
+       "provider": "odd"
+      },
+      {
+       "class": "paid",
+       "model": "*",
+       "origin": "default",
+       "provider": "claude-code"
+      }
+     ]
+    }
+   },
+   {
+    "errors": [
+     "openai/paid-m appears twice"
+    ],
+    "ok": false
+   },
+   {
+    "errors": [
+     "entries must be a list of at most 200 price entries"
+    ],
+    "ok": false
+   },
+   {
+    "increases": [],
+    "ok": true,
+    "pricing": {
+     "currency": "USD",
+     "entries": [
+      {
+       "cachedInputPerMTok": 0.5,
+       "checkedAt": "2026-01-01",
+       "class": "paid",
+       "inputPerMTok": 2.0,
+       "maxInputTokens": 1000,
+       "model": "paid-m",
+       "origin": "default",
+       "outputPerMTok": 8.0,
+       "provider": "openai",
+       "source": "s"
+      },
+      {
+       "class": "paid",
+       "maxInputTokens": 100000,
+       "model": "tiered",
+       "origin": "default",
+       "provider": "openai",
+       "tiers": {
+        "flex": {
+         "inputPerMTok": 2.0,
+         "outputPerMTok": 8.0
+        },
+        "standard": {
+         "inputPerMTok": 4.0,
+         "outputPerMTok": 16.0
+        }
+       }
+      },
+      {
+       "class": "paid",
+       "model": "noprice",
+       "origin": "default",
+       "provider": "openai"
+      },
+      {
+       "class": "paid",
+       "inputPerMTok": 100.0,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 100.0,
+       "provider": "openai"
+      },
+      {
+       "class": "local",
+       "inputPerMTok": 0,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 0,
+       "provider": "ollama"
+      },
+      {
+       "class": "free",
+       "inputPerMTok": 0,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 0,
+       "provider": "groq"
+      },
+      {
+       "class": "weird",
+       "inputPerMTok": 1,
+       "model": "*",
+       "origin": "default",
+       "outputPerMTok": 1,
+       "provider": "odd"
+      },
+      {
+       "class": "paid",
+       "model": "*",
+       "origin": "default",
+       "provider": "claude-code"
+      }
+     ]
+    }
+   }
+  ],
+  "r1": {
+   "id": "<id13>",
+   "price": {
+    "cachedInputPerMTok": 0.5,
+    "checkedAt": "2026-01-01",
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 1000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": "s",
+    "tier": null
+   },
+   "row": {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0013,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "jobops-fit",
+    "id": "<id13>",
+    "inputTokens": 250,
+    "jobId": "j1",
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  },
+  "r2": {
+   "id": "<id14>",
+   "price": {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 100000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": null,
+    "tier": "flex"
+   },
+   "row": {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "enrichment",
+    "id": "<id14>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "flex",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  },
+  "r3": {
+   "id": "<id15>",
+   "price": {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 100000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": null,
+    "tier": "flex"
+   },
+   "row": {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id15>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "flex",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  },
+  "r4": {
+   "message": "AI call refused: daily paid call limit reached (3)",
+   "refused": "daily paid call limit reached (3)",
+   "row": {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "unspecified",
+    "id": "<id16>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": "daily paid call limit reached (3)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  },
+  "r5": {
+   "id": "<id19>",
+   "price": {
+    "cachedInputPerMTok": 0.5,
+    "checkedAt": "2026-01-01",
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 1000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": "s",
+    "tier": null
+   },
+   "row": {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.0018,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id19>",
+    "inputTokens": 500,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  },
+  "r5-long": [
+   null
+  ],
+  "r6": {
+   "id": "<id20>",
+   "price": {
+    "cachedInputPerMTok": 0.5,
+    "checkedAt": "2026-01-01",
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 2.0,
+    "maxInputTokens": 1000,
+    "outputPerMTok": 8.0,
+    "priceKnown": true,
+    "source": "s",
+    "tier": null
+   },
+   "row": {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.001,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id20>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "paid-m",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  },
+  "r7": {
+   "id": "<id21>",
+   "price": {
+    "cachedInputPerMTok": null,
+    "checkedAt": null,
+    "class": "paid",
+    "currency": "USD",
+    "inputPerMTok": 4.0,
+    "maxInputTokens": 100000,
+    "outputPerMTok": 16.0,
+    "priceKnown": true,
+    "source": null,
+    "tier": "standard"
+   },
+   "row": {
+    "cache": "miss",
+    "class": "paid",
+    "cost": 0.002,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "unspecified",
+    "id": "<id21>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": "tiered",
+    "outputTokens": 100,
+    "priceKnown": true,
+    "provider": "openai",
+    "reason": null,
+    "serviceTierRequested": "standard",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  },
+  "recent": [
+   {
+    "cache": "miss",
+    "class": "paid",
+    "cost": null,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "tailoring",
+    "id": "<id24>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": false,
+    "provider": "claude-code",
+    "reason": "paid call claude-code/default refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "subscription",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "refused",
+    "feature": "jobAnalysis",
+    "id": "<id23>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": true,
+    "provider": "claude-code",
+    "reason": "daily Claude subscription call limit reached (1)",
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   },
+   {
+    "cache": "miss",
+    "class": "subscription",
+    "cost": 0.0,
+    "costIsEstimate": true,
+    "currency": "USD",
+    "decision": "allowed",
+    "feature": "jobAnalysis",
+    "id": "<id22>",
+    "inputTokens": 100,
+    "jobId": null,
+    "model": null,
+    "outputTokens": 2255,
+    "priceKnown": true,
+    "provider": "claude-code",
+    "reason": null,
+    "tokensAreEstimate": true,
+    "trigger": "manual",
+    "ts": "2026-10-15T12:00:00+00:00",
+    "type": "call",
+    "v": 1
+   }
+  ],
+  "save": [
+   {
+    "increases": [
+     "daily limit up: 0 -> 3 EUR",
+     "monthly limit up: 0 -> 20 EUR",
+     "Re-scrape run limit up: 0 -> 2 EUR per run",
+     "Re-scrape ads per run up: 0 -> 50",
+     "target of matched ads up: 200 -> 300 (reading walks further down the list)",
+     "matching allowed: it sends an ad's requirements and a minimal record of your profile (no name, contacts, links, salary or location) to the AI provider",
+     "classification retries up: 1 -> 3 (an unusable class answer is asked for again that many times)",
+     "Re-scrape engine fill allowed: it sends the ad and a redacted evidence index built from your profile to the AI provider",
+     "job-ops fit score allowed: it sends the ad and your CV summary (incl. location, relocation and work mode; no name, contacts or links) to the AI provider",
+     "job-ops fit score: a call flex cannot serve is asked once more at the standard tier (about twice the price), inside the run limit",
+     "estimated output tokens down: 2255 -> 10 (each call reserves less budget)",
+     "timezone changes where the day and month limits start: UTC -> Europe/Belgrade",
+     "currency changes: USD -> EUR",
+     "automatic AI tasks turned on",
+     "Claude Code calls for: jobAnalysis will count as part of your flat Claude subscription, not against the AI budget (recorded with cost 0). Limit: 2 calls per day. These calls use your Claude plan's usage allowance, which is shared with your own Claude Code use, and send the redacted job ad and a profile summary to Anthropic. Per-token paid providers stay blocked at budget 0."
+    ],
+    "needsConfirm": true,
+    "ok": false
+   },
+   {
+    "increases": [
+     "daily limit up: 0 -> 3 EUR",
+     "monthly limit up: 0 -> 20 EUR",
+     "Re-scrape run limit up: 0 -> 2 EUR per run",
+     "Re-scrape ads per run up: 0 -> 50",
+     "target of matched ads up: 200 -> 300 (reading walks further down the list)",
+     "matching allowed: it sends an ad's requirements and a minimal record of your profile (no name, contacts, links, salary or location) to the AI provider",
+     "classification retries up: 1 -> 3 (an unusable class answer is asked for again that many times)",
+     "Re-scrape engine fill allowed: it sends the ad and a redacted evidence index built from your profile to the AI provider",
+     "job-ops fit score allowed: it sends the ad and your CV summary (incl. location, relocation and work mode; no name, contacts or links) to the AI provider",
+     "job-ops fit score: a call flex cannot serve is asked once more at the standard tier (about twice the price), inside the run limit",
+     "estimated output tokens down: 2255 -> 10 (each call reserves less budget)",
+     "timezone changes where the day and month limits start: UTC -> Europe/Belgrade",
+     "currency changes: USD -> EUR",
+     "automatic AI tasks turned on",
+     "Claude Code calls for: jobAnalysis will count as part of your flat Claude subscription, not against the AI budget (recorded with cost 0). Limit: 2 calls per day. These calls use your Claude plan's usage allowance, which is shared with your own Claude Code use, and send the redacted job ad and a profile summary to Anthropic. Per-token paid providers stay blocked at budget 0."
+    ],
+    "ok": true,
+    "settings": {
+     "allowEngineFill": true,
+     "allowJobopsFit": true,
+     "allowQualification": true,
+     "automation": {
+      "enabled": true
+     },
+     "classifyRetries": 3,
+     "claudeCodeSubscription": {
+      "enabled": true,
+      "features": [
+       "jobAnalysis"
+      ],
+      "maxCallsDaily": 2
+     },
+     "currency": "EUR",
+     "dailyLimit": 3,
+     "estimatedOutputTokens": 10,
+     "fitStandardReask": true,
+     "matchTarget": 300,
+     "monthlyLimit": 20,
+     "runLimitAds": 50,
+     "runLimitUsd": 2,
+     "timezone": "Europe/Belgrade"
+    },
+    "warnings": [
+     "prices are in USD: every paid call is refused while the budget is in EUR"
+    ]
+   },
+   {
+    "increases": [
+     "Claude subscription daily call limit up: 2 -> 9",
+     "Claude subscription now also covers: coverLetter (no budget check, daily call limit only)"
+    ],
+    "needsConfirm": true,
+    "ok": false
+   },
+   {
+    "increases": [],
+    "ok": true,
+    "settings": {
+     "allowEngineFill": true,
+     "allowJobopsFit": true,
+     "allowQualification": true,
+     "automation": {
+      "enabled": true
+     },
+     "classifyRetries": 3,
+     "claudeCodeSubscription": {
+      "enabled": true,
+      "features": [
+       "jobAnalysis"
+      ],
+      "maxCallsDaily": 2
+     },
+     "currency": "EUR",
+     "dailyLimit": 3,
+     "estimatedOutputTokens": 10,
+     "fitStandardReask": true,
+     "matchTarget": 300,
+     "maxCallsDaily": 10,
+     "monthlyLimit": 20,
+     "runLimitAds": 50,
+     "runLimitUsd": 2,
+     "timezone": "Europe/Belgrade"
+    },
+    "warnings": [
+     "prices are in USD: every paid call is refused while the budget is in EUR"
+    ]
+   },
+   {
+    "increases": [
+     "daily call limit removed (was 10)"
+    ],
+    "needsConfirm": true,
+    "ok": false
+   },
+   {
+    "increases": [
+     "daily call limit up: 10 -> 20"
+    ],
+    "ok": true,
+    "settings": {
+     "allowEngineFill": true,
+     "allowJobopsFit": true,
+     "allowQualification": true,
+     "automation": {
+      "enabled": true
+     },
+     "classifyRetries": 3,
+     "claudeCodeSubscription": {
+      "enabled": true,
+      "features": [
+       "jobAnalysis"
+      ],
+      "maxCallsDaily": 2
+     },
+     "currency": "EUR",
+     "dailyLimit": 3,
+     "estimatedOutputTokens": 10,
+     "fitStandardReask": true,
+     "matchTarget": 300,
+     "maxCallsDaily": 20,
+     "monthlyLimit": 20,
+     "runLimitAds": 50,
+     "runLimitUsd": 2,
+     "timezone": "Europe/Belgrade"
+    },
+    "warnings": [
+     "prices are in USD: every paid call is refused while the budget is in EUR"
+    ]
+   },
+   {
+    "errors": [
+     "the higher match threshold must not be under the lower one"
+    ],
+    "ok": false
+   },
+   {
+    "increases": [],
+    "ok": true,
+    "settings": {
+     "allowEngineFill": true,
+     "allowJobopsFit": true,
+     "allowQualification": true,
+     "automation": {
+      "enabled": true
+     },
+     "classifyRetries": 3,
+     "claudeCodeSubscription": {
+      "enabled": true,
+      "features": [
+       "jobAnalysis"
+      ],
+      "maxCallsDaily": 2
+     },
+     "currency": "EUR",
+     "dailyLimit": 3,
+     "estimatedOutputTokens": 10,
+     "featureServiceTiers": {
+      "enrichment": "flex"
+     },
+     "fitStandardReask": true,
+     "matchTarget": 300,
+     "maxCallsDaily": 20,
+     "monthlyLimit": 20,
+     "roleFilter": {
+      "exclude": [
+       "account manager",
+       "sales manager",
+       "area sales",
+       "brand manager",
+       "category manager",
+       "product technologist"
+      ],
+      "include": [
+       "product manager",
+       "product owner",
+       "product lead",
+       "head of product",
+       "group product manager",
+       "platform product",
+       "technical product"
+      ],
+      "near": [
+       "x"
+      ],
+      "positionWhitelist": [
+       "product manager",
+       "product owner"
+      ]
+     },
+     "runLimitAds": 50,
+     "runLimitUsd": 2,
+     "timezone": "Europe/Belgrade"
+    },
+    "warnings": [
+     "prices are in USD: every paid call is refused while the budget is in EUR"
+    ]
+   },
+   {
+    "increases": [],
+    "ok": true,
+    "settings": {
+     "allowEngineFill": true,
+     "allowJobopsFit": true,
+     "allowQualification": true,
+     "automation": {
+      "enabled": true
+     },
+     "classifyRetries": 3,
+     "claudeCodeSubscription": {
+      "enabled": true,
+      "features": [
+       "jobAnalysis"
+      ],
+      "maxCallsDaily": 2
+     },
+     "currency": "EUR",
+     "dailyLimit": 3,
+     "estimatedOutputTokens": 10,
+     "fitStandardReask": true,
+     "matchTarget": 300,
+     "maxCallsDaily": 20,
+     "monthlyLimit": 20,
+     "roleFilter": {
+      "exclude": [
+       "account manager",
+       "sales manager",
+       "area sales",
+       "brand manager",
+       "category manager",
+       "product technologist"
+      ],
+      "include": [
+       "product manager",
+       "product owner",
+       "product lead",
+       "head of product",
+       "group product manager",
+       "platform product",
+       "technical product"
+      ],
+      "near": [
+       "x"
+      ],
+      "positionWhitelist": [
+       "product manager",
+       "product owner"
+      ]
+     },
+     "runLimitAds": 50,
+     "runLimitUsd": 2,
+     "timezone": "Europe/Belgrade"
+    },
+    "warnings": [
+     "prices are in USD: every paid call is refused while the budget is in EUR"
+    ]
+   },
+   {
+    "increases": [],
+    "ok": true,
+    "settings": {
+     "allowEngineFill": true,
+     "allowJobopsFit": true,
+     "allowQualification": true,
+     "automation": {
+      "enabled": true
+     },
+     "classifyRetries": 3,
+     "claudeCodeSubscription": {
+      "enabled": true,
+      "features": [
+       "jobAnalysis"
+      ],
+      "maxCallsDaily": 2
+     },
+     "currency": "EUR",
+     "dailyLimit": 1,
+     "estimatedOutputTokens": 10,
+     "fitStandardReask": true,
+     "matchTarget": 300,
+     "maxCallsDaily": 20,
+     "monthlyLimit": 20,
+     "roleFilter": {
+      "exclude": [
+       "account manager",
+       "sales manager",
+       "area sales",
+       "brand manager",
+       "category manager",
+       "product technologist"
+      ],
+      "include": [
+       "product manager",
+       "product owner",
+       "product lead",
+       "head of product",
+       "group product manager",
+       "platform product",
+       "technical product"
+      ],
+      "near": [
+       "x"
+      ],
+      "positionWhitelist": [
+       "product manager",
+       "product owner"
+      ]
+     },
+     "runLimitAds": 50,
+     "runLimitUsd": 2,
+     "timezone": "Europe/Belgrade"
+    },
+    "warnings": [
+     "prices are in USD: every paid call is refused while the budget is in EUR"
+    ]
+   },
+   {
+    "errors": [
+     "dailyLimit must be a number from 0 to 1000000"
+    ],
+    "ok": false
+   }
+  ],
+  "settings": [
+   [
+    1.5,
+    7
+   ],
+   1,
+   70,
+   [
+    90,
+    65
+   ],
+   200,
+   "flex",
+   "flex",
+   null,
+   [
+    {
+     "exclude": [
+      "account manager",
+      "sales manager",
+      "area sales",
+      "brand manager",
+      "category manager",
+      "product technologist"
+     ],
+     "include": [
+      "product manager",
+      "product owner",
+      "product lead",
+      "head of product",
+      "group product manager",
+      "platform product",
+      "technical product"
+     ],
+     "near": [
+      "a b"
+     ],
+     "positionWhitelist": [
+      "product manager",
+      "product owner"
+     ]
+    },
+    "unusable, the default list is used: roleFilter.include, roleFilter.exclude"
+   ],
+   {
+    "classifyRetries": 9,
+    "dailyLimit": 0.01,
+    "estimatedOutputTokens": 100,
+    "featureServiceTiers": {
+     "enrichment": "flex",
+     "nope": "flex"
+    },
+    "fitServiceTier": "x",
+    "matchHighPercent": 50,
+    "matchMainPercent": 60,
+    "matchTarget": -1,
+    "maxCallsDaily": 3,
+    "maxCallsMonthly": 5,
+    "minFitScore": 101,
+    "monthlyLimit": 0.02,
+    "roleFilter": {
+     "exclude": [
+      "account manager",
+      "sales manager",
+      "area sales",
+      "brand manager",
+      "category manager",
+      "product technologist"
+     ],
+     "include": [
+      "product manager",
+      "product owner",
+      "product lead",
+      "head of product",
+      "group product manager",
+      "platform product",
+      "technical product"
+     ],
+     "near": [
+      "a b"
+     ],
+     "positionWhitelist": [
+      "product manager",
+      "product owner"
+     ]
+    },
+    "runLimitAds": 7,
+    "runLimitUsd": 1.5
+   }
+  ],
+  "subscription": [
+   [
+    true,
+    1,
+    [
+     "jobAnalysis"
+    ]
+   ],
+   {
+    "id": "<id22>",
+    "price": {
+     "cachedInputPerMTok": null,
+     "checkedAt": null,
+     "class": "subscription",
+     "currency": "USD",
+     "inputPerMTok": 0,
+     "maxInputTokens": null,
+     "outputPerMTok": 0,
+     "priceKnown": true,
+     "source": "Flat Claude subscription; no per-call charge, plan rate limits apply",
+     "tier": null
+    },
+    "row": {
+     "cache": "miss",
+     "class": "subscription",
+     "cost": 0.0,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "decision": "allowed",
+     "feature": "jobAnalysis",
+     "id": "<id22>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": null,
+     "outputTokens": 2255,
+     "priceKnown": true,
+     "provider": "claude-code",
+     "reason": null,
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "message": "AI call refused: daily Claude subscription call limit reached (1)",
+    "refused": "daily Claude subscription call limit reached (1)",
+    "row": {
+     "cache": "miss",
+     "class": "subscription",
+     "cost": 0.0,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "decision": "refused",
+     "feature": "jobAnalysis",
+     "id": "<id23>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": null,
+     "outputTokens": 2255,
+     "priceKnown": true,
+     "provider": "claude-code",
+     "reason": "daily Claude subscription call limit reached (1)",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "message": "AI call refused: paid call claude-code/default refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+    "refused": "paid call claude-code/default refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+    "row": {
+     "cache": "miss",
+     "class": "paid",
+     "cost": null,
+     "costIsEstimate": true,
+     "currency": "USD",
+     "decision": "refused",
+     "feature": "tailoring",
+     "id": "<id24>",
+     "inputTokens": 100,
+     "jobId": null,
+     "model": null,
+     "outputTokens": 2255,
+     "priceKnown": false,
+     "provider": "claude-code",
+     "reason": "paid call claude-code/default refused: AI budget is 0 (daily 0, monthly 0 USD; class paid)",
+     "tokensAreEstimate": true,
+     "trigger": "manual",
+     "ts": "2026-10-15T12:00:00+00:00",
+     "type": "call",
+     "v": 1
+    }
+   },
+   {
+    "claudeCodeSubscription": {
+     "enabled": true,
+     "features": [
+      "jobAnalysis"
+     ],
+     "maxCallsDaily": 1
+    }
+   }
+  ],
+  "summary": {
+   "byFeature": {
+    "enrichment": {
+     "cacheHits": 1,
+     "calls": 1,
+     "cost": 0.00056,
+     "inputTokens": 100,
+     "outputTokens": 10,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "jobAnalysis": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 100,
+     "outputTokens": 2255,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 1,
+     "unpricedPaidCalls": 0
+    },
+    "jobops-fit": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00085,
+     "inputTokens": 300,
+     "outputTokens": 50,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "tailoring": {
+     "cacheHits": 0,
+     "calls": 0,
+     "cost": 0.0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "unspecified": {
+     "cacheHits": 0,
+     "calls": 5,
+     "cost": 0.0058,
+     "inputTokens": 5700,
+     "outputTokens": 220,
+     "paidCalls": 5,
+     "refused": 3,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 1
+    }
+   },
+   "byProvider": {
+    "claude-code/-": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 100,
+     "outputTokens": 2255,
+     "paidCalls": 0,
+     "refused": 2,
+     "subscriptionCalls": 1,
+     "unpricedPaidCalls": 0
+    },
+    "openai/paid-m": {
+     "cacheHits": 1,
+     "calls": 4,
+     "cost": 0.00465,
+     "inputTokens": 5900,
+     "outputTokens": 260,
+     "paidCalls": 4,
+     "refused": 3,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "openai/tiered": {
+     "cacheHits": 0,
+     "calls": 3,
+     "cost": 0.00256,
+     "inputTokens": 200,
+     "outputTokens": 20,
+     "paidCalls": 3,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 1
+    }
+   },
+   "costsAreEstimates": true,
+   "day": "2026-10-15",
+   "keys": [
+    "byFeature",
+    "byProvider",
+    "costsAreEstimates",
+    "day",
+    "ledgerFile",
+    "month",
+    "pricing",
+    "pricingFile",
+    "pricingOverridesFile",
+    "recent",
+    "settings",
+    "settingsFile",
+    "settingsFileExists",
+    "thisMonth",
+    "today",
+    "todayByFeature"
+   ],
+   "ledgerFile": "<tmp>/db/holojob.db",
+   "month": "2026-10",
+   "pricingFile": "<tmp>/pricing.json",
+   "pricingOverridesFile": "<tmp>/ai/pricing-overrides.json",
+   "settings": {
+    "claudeCodeSubscription": {
+     "enabled": true,
+     "features": [
+      "jobAnalysis"
+     ],
+     "maxCallsDaily": 1
+    }
+   },
+   "settingsFile": "<tmp>/ai/settings.json",
+   "settingsFileExists": true,
+   "thisMonth": {
+    "cacheHits": 1,
+    "calls": 8,
+    "cost": 0.00721,
+    "inputTokens": 6200,
+    "outputTokens": 2535,
+    "paidCalls": 7,
+    "refused": 5,
+    "subscriptionCalls": 1,
+    "unpricedPaidCalls": 1
+   },
+   "today": {
+    "cacheHits": 1,
+    "calls": 7,
+    "cost": 0.00621,
+    "inputTokens": 6100,
+    "outputTokens": 2435,
+    "paidCalls": 6,
+    "refused": 5,
+    "subscriptionCalls": 1,
+    "unpricedPaidCalls": 1
+   },
+   "todayByFeature": {
+    "enrichment": {
+     "cacheHits": 1,
+     "calls": 1,
+     "cost": 0.00056,
+     "inputTokens": 100,
+     "outputTokens": 10,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "jobAnalysis": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 100,
+     "outputTokens": 2255,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 1,
+     "unpricedPaidCalls": 0
+    },
+    "jobops-fit": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00085,
+     "inputTokens": 300,
+     "outputTokens": 50,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "tailoring": {
+     "cacheHits": 0,
+     "calls": 0,
+     "cost": 0.0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "unspecified": {
+     "cacheHits": 0,
+     "calls": 4,
+     "cost": 0.0048,
+     "inputTokens": 5600,
+     "outputTokens": 120,
+     "paidCalls": 4,
+     "refused": 3,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 1
+    }
+   }
+  },
+  "totals": {
+   "byFeature": {
+    "enrichment": {
+     "cacheHits": 1,
+     "calls": 1,
+     "cost": 0.00056,
+     "inputTokens": 100,
+     "outputTokens": 10,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "jobAnalysis": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 100,
+     "outputTokens": 2255,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 1,
+     "unpricedPaidCalls": 0
+    },
+    "jobops-fit": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00085,
+     "inputTokens": 300,
+     "outputTokens": 50,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "tailoring": {
+     "cacheHits": 0,
+     "calls": 0,
+     "cost": 0.0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "unspecified": {
+     "cacheHits": 0,
+     "calls": 5,
+     "cost": 0.0058,
+     "inputTokens": 5700,
+     "outputTokens": 220,
+     "paidCalls": 5,
+     "refused": 3,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 1
+    }
+   },
+   "byProvider": {
+    "claude-code/-": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 100,
+     "outputTokens": 2255,
+     "paidCalls": 0,
+     "refused": 2,
+     "subscriptionCalls": 1,
+     "unpricedPaidCalls": 0
+    },
+    "openai/paid-m": {
+     "cacheHits": 1,
+     "calls": 4,
+     "cost": 0.00465,
+     "inputTokens": 5900,
+     "outputTokens": 260,
+     "paidCalls": 4,
+     "refused": 3,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "openai/tiered": {
+     "cacheHits": 0,
+     "calls": 3,
+     "cost": 0.00256,
+     "inputTokens": 200,
+     "outputTokens": 20,
+     "paidCalls": 3,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 1
+    }
+   },
+   "day": "2026-10-15",
+   "month": "2026-10",
+   "thisMonth": {
+    "cacheHits": 1,
+    "calls": 8,
+    "cost": 0.00721,
+    "inputTokens": 6200,
+    "outputTokens": 2535,
+    "paidCalls": 7,
+    "refused": 5,
+    "subscriptionCalls": 1,
+    "unpricedPaidCalls": 1
+   },
+   "today": {
+    "cacheHits": 1,
+    "calls": 7,
+    "cost": 0.00621,
+    "inputTokens": 6100,
+    "outputTokens": 2435,
+    "paidCalls": 6,
+    "refused": 5,
+    "subscriptionCalls": 1,
+    "unpricedPaidCalls": 1
+   },
+   "todayByFeature": {
+    "enrichment": {
+     "cacheHits": 1,
+     "calls": 1,
+     "cost": 0.00056,
+     "inputTokens": 100,
+     "outputTokens": 10,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "jobAnalysis": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.0,
+     "inputTokens": 100,
+     "outputTokens": 2255,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 1,
+     "unpricedPaidCalls": 0
+    },
+    "jobops-fit": {
+     "cacheHits": 0,
+     "calls": 1,
+     "cost": 0.00085,
+     "inputTokens": 300,
+     "outputTokens": 50,
+     "paidCalls": 1,
+     "refused": 0,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "tailoring": {
+     "cacheHits": 0,
+     "calls": 0,
+     "cost": 0.0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "paidCalls": 0,
+     "refused": 1,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 0
+    },
+    "unspecified": {
+     "cacheHits": 0,
+     "calls": 4,
+     "cost": 0.0048,
+     "inputTokens": 5600,
+     "outputTokens": 120,
+     "paidCalls": 4,
+     "refused": 3,
+     "subscriptionCalls": 0,
+     "unpricedPaidCalls": 1
+    }
+   }
+  },
+  "validate": [
+   [
+    "settings must be a JSON object"
+   ],
+   [
+    "unknown setting: nope"
+   ],
+   [
+    "automation must be an object"
+   ],
+   [
+    "unknown setting: automation.x",
+    "automation.enabled must be true or false"
+   ],
+   [
+    "unknown setting: claudeCodeSubscription.q",
+    "claudeCodeSubscription.enabled must be true or false",
+    "claudeCodeSubscription.maxCallsDaily must be a whole number from 1 to 10000000",
+    "unknown feature: claudeCodeSubscription.features.zzz"
+   ],
+   [
+    "claudeCodeSubscription.features must be a non-empty list of feature names"
+   ],
+   [
+    "claudeCodeSubscription must be an object"
+   ],
+   [
+    "unknown setting: roleFilter.zz",
+    "roleFilter.include must name at least one phrase: with none, every title would be dropped",
+    "roleFilter.near must be a list of at most 200 phrases, each 1 to 80 characters"
+   ],
+   [
+    "roleFilter must be an object"
+   ],
+   [
+    "dailyLimit must be a number from 0 to 1000000",
+    "monthlyLimit must be a number from 0 to 1000000",
+    "maxCallsDaily must be a whole number from 0 to 10000000, or empty for no limit",
+    "maxCallsMonthly must be a whole number from 0 to 10000000, or empty for no limit",
+    "runLimitUsd must be a number from 0 to 1000000, or empty for not set",
+    "runLimitAds must be a whole number from 0 to 10000000, or empty for not set",
+    "jobsPageSize must be a whole number of ads from 1 to 1000",
+    "activeWindowDays must be a whole number of days from 1 to 365"
+   ],
+   [
+    "classifyRetries must be a whole number from 0 to 5",
+    "allowEngineFill must be true or false",
+    "allowFitAssessment must be true or false",
+    "fitStandardReask must be true or false",
+    "allowJobopsFit must be true or false",
+    "allowQualification must be true or false",
+    "featureServiceTiers maps one of enrichment, qualification, fit3-classify, evidence-matcher to one of standard, flex, or null to remove it"
+   ],
+   [
+    "minFitScore must be a whole number from 0 to 100",
+    "matchHighPercent must be a whole number from 0 to 100",
+    "matchMainPercent must be a whole number from 0 to 100",
+    "matchTarget must be a whole number from 0 to 10000000",
+    "rankWeightAdAge must be a number from 0 to 100 (points taken off the score)",
+    "rankExcludeClosed must be true or false",
+    "hideForeignLanguageAds must be true or false",
+    "recommendedPercentile must be empty or a whole number from 1 to 100",
+    "fitServiceTier must be one of standard, flex",
+    "estimatedOutputTokens must be a whole number from 0 to 10000000",
+    "currency must be a three-letter code such as USD",
+    "timezone must be an IANA name known to this server, such as Europe/Belgrade"
+   ],
+   []
+  ]
+ }
+}
