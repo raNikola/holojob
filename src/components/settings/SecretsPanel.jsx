@@ -15,21 +15,29 @@ import {
   moveLegacyKeyToServer,
   putAiSecret,
   putLinkedInSecret,
-  putTelegramSecret,
 } from '../../modules/ai/secretsClient'
 import { fetchAiSelection } from '../../modules/ai/aiSelectionClient'
 import { linkedInRiskConfirmed } from '../../modules/outreach/linkedinConsent'
 import { clearLegacyLinkedInCookie, moveLegacyLinkedInToServer, readLegacyLinkedInCookie } from '../../modules/outreach/linkedinCookie'
 import { Notify } from '../../context/ToastContext'
+import { INSTRUCTIONS, PROVIDER_NAMES } from '../../modules/secrets/instructions'
+import { fetchTelegramBot, sendTelegramTest } from '../../modules/telegram/telegramClient'
+import { TELEGRAM_TEXTS } from '../../modules/telegram/texts'
+import { HelpPanel, HelpToggle } from './SecretHelp'
+import TelegramConnect from './TelegramConnect'
 
 /** claude and gemini use fixed endpoints in their providers, so a base URL would do nothing for them. */
 const TAKES_BASE_URL = new Set(['openai', 'openrouter'])
 
 function describeRow(entry) {
-  if (!entry?.set) return 'not set'
+  if (!entry?.set) return 'Not set'
   const where = entry.source === 'env' ? '.env' : 'Settings'
-  return `set …${entry.last4} · source: ${where}${entry.baseUrl ? ` · base URL: ${entry.baseUrl}` : ''}`
+  return `Set …${entry.last4} · source: ${where}${entry.baseUrl ? ` · base URL: ${entry.baseUrl}` : ''}`
 }
+
+const ROW = 'flex flex-wrap items-center justify-between gap-2 py-3'
+const NAME = 'text-sm font-medium text-stone-800 dark:text-stone-100'
+const FORM = 'mb-3 space-y-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800'
 
 /** The default provider for moving a browser key: the saved one when it takes a key, else none (the owner picks). */
 function legacyDefaults(legacy) {
@@ -49,7 +57,10 @@ export default function SecretsPanel() {
   const [selectedProvider, setSelectedProvider] = useState(null) // the server's AI provider selection, for display and as the move's default
   const [linkedin, setLinkedin] = useState(null)
   const [telegram, setTelegram] = useState(null)
-  const [editingTelegram, setEditingTelegram] = useState(null) // { botToken, chatId } as typed, or null when the form is closed
+  const [botName, setBotName] = useState(null) // the connected bot's @username
+  const [telegramPanel, setTelegramPanel] = useState(null) // 'connect' | 'manage' | 'chat', or null
+  const [help, setHelp] = useState(null) // '<entry>:row' or '<entry>:form': one instruction panel at a time
+  const toggleHelp = (key) => setHelp((open) => (open === key ? null : key))
   const [editingLinkedIn, setEditingLinkedIn] = useState(null) // the typed cookie, or null when the form is closed
   const [riskAccepted, setRiskAccepted] = useState(false)
   const [riskTyped, setRiskTyped] = useState('')
@@ -70,6 +81,12 @@ export default function SecretsPanel() {
 
   useEffect(() => { refresh() }, [refresh])
 
+  const connected = Boolean(telegram?.set)
+  useEffect(() => {
+    if (!connected) return
+    fetchTelegramBot().then((r) => setBotName(r.ok ? r.data.username : null))
+  }, [connected, telegram?.tokenLast4])
+
   useEffect(() => {
     fetchAiSelection().then((r) => {
       const provider = r.ok ? r.data.selection?.provider ?? null : null
@@ -85,28 +102,43 @@ export default function SecretsPanel() {
     setEditing({ provider, key: '', baseUrl: status?.[provider]?.baseUrl || '' })
   }
 
-  const handleSaveTelegram = async () => {
-    setBusy(true)
-    setError(null)
-    const result = await putTelegramSecret(editingTelegram)
-    setBusy(false)
-    if (!result.ok) {
-      setError(result.error)
-      return
-    }
-    setEditingTelegram(null) // the typed values are dropped with the form state
-    setMessage('Telegram: saved on the server. Send a test from Settings, Notifications.')
-    refresh()
-  }
-
   const handleRemoveTelegram = async () => {
     if (!window.confirm('Remove the stored Telegram bot token and chat id from the server?')) return
     setBusy(true)
     const result = await deleteTelegramSecret()
     setBusy(false)
     if (!result.ok) setError(result.error)
-    else setMessage('Telegram: removed.')
+    else {
+      setMessage('Telegram: removed. Your notifications are kept; they are not delivered until Telegram is connected again.')
+      setTelegramPanel(null)
+      setBotName(null)
+    }
     refresh()
+  }
+
+  const handleTest = async () => {
+    setBusy(true)
+    setMessage(null)
+    setError(null)
+    const result = await sendTelegramTest()
+    setBusy(false)
+    if (result.ok && result.data.ok) setMessage('Telegram: test message sent.')
+    else setError(TELEGRAM_TEXTS.test)
+  }
+
+  const telegramDone = (text) => {
+    setTelegramPanel(null)
+    setMessage(text)
+    refresh()
+  }
+  const telegramCancelled = (hadPairing) => {
+    setTelegramPanel(null)
+    if (hadPairing) setMessage(TELEGRAM_TEXTS.cancelled)
+  }
+  const openTelegram = (panel) => {
+    setMessage(null)
+    setError(null)
+    setTelegramPanel(panel)
   }
 
   const handleSave = async () => {
@@ -115,11 +147,11 @@ export default function SecretsPanel() {
     const result = await putAiSecret(editing.provider, { key: editing.key, baseUrl: editing.baseUrl.trim() })
     setBusy(false)
     if (!result.ok) {
-      setError(result.error)
+      setError(`Could not save the API key. Please try again. (${result.error})`)
       return
     }
     setEditing(null) // the typed key is dropped with the form state
-    setMessage(`${editing.provider}: key saved on the server.`)
+    setMessage('API key saved.')
     refresh()
   }
 
@@ -176,13 +208,13 @@ export default function SecretsPanel() {
     const result = await putLinkedInSecret(editingLinkedIn)
     setBusy(false)
     if (!result.ok) {
-      setError(result.error)
+      setError(`Could not save the cookie. Please try again. (${result.error})`)
       return
     }
     setEditingLinkedIn(null) // the typed cookie is dropped with the form state
     setRiskAccepted(false)
     setRiskTyped('')
-    setMessage('LinkedIn: cookie saved on the server.')
+    setMessage('Cookie saved.')
     refresh()
   }
 
@@ -230,6 +262,17 @@ export default function SecretsPanel() {
       setError('The LinkedIn cookie could not be removed from this browser.')
     }
   }
+
+  // The status line of a row, with the link that opens its instructions: the closed screen is no taller for it.
+  const statusLine = (id, text) => (
+    <p className="text-xs text-stone-500">{text} · <HelpToggle label={INSTRUCTIONS[id].linkLabel} open={help === `${id}:row`} onToggle={() => toggleHelp(`${id}:row`)} /></p>
+  )
+  const formHelp = (id) => (
+    <>
+      <p className="text-xs"><HelpToggle label={INSTRUCTIONS[id].linkLabel} open={help === `${id}:form`} onToggle={() => toggleHelp(`${id}:form`)} /></p>
+      {help === `${id}:form` && <HelpPanel id={id} />}
+    </>
+  )
 
   return (
     <Card
@@ -292,143 +335,153 @@ export default function SecretsPanel() {
           <p className="flex items-center gap-2 text-sm text-stone-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
         )}
 
-        {status && (
+        {status && telegram && linkedin && (
           <ul className="divide-y divide-stone-200 dark:divide-stone-800">
             {KEYED_AI_PROVIDERS.map((provider) => {
               const entry = status[provider]
+              const name = PROVIDER_NAMES[provider]
               return (
-                <li key={provider} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                  <div>
-                    <p className="text-sm font-medium text-stone-800 dark:text-stone-100">{provider}</p>
-                    <p className="text-xs text-stone-500">{describeRow(entry)}</p>
+                <li key={provider} data-secret={provider}>
+                  <div className={ROW}>
+                    <div>
+                      <p className={NAME}>{name}</p>
+                      {statusLine(provider, describeRow(entry))}
+                    </div>
+                    <div className="flex gap-2">
+                      <Button variant="secondary" onClick={() => startEdit(provider)} disabled={busy}>
+                        {entry?.set ? 'Replace' : 'Set key'}
+                      </Button>
+                      {entry?.source === 'store' && (
+                        <Button variant="ghost" onClick={() => handleRemove(provider)} disabled={busy}>Remove</Button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex gap-2">
-                    <Button variant="secondary" onClick={() => startEdit(provider)} disabled={busy}>
-                      {entry?.set ? 'Replace' : 'Set key'}
-                    </Button>
-                    {entry?.source === 'store' && (
-                      <Button variant="ghost" onClick={() => handleRemove(provider)} disabled={busy}>Remove</Button>
-                    )}
-                  </div>
+                  {help === `${provider}:row` && <div className="pb-3"><HelpPanel id={provider} /></div>}
+                  {editing?.provider === provider && (
+                    <form className={FORM} autoComplete="off" onSubmit={(e) => { e.preventDefault(); handleSave() }}>
+                      <p className={NAME}>Set {name} API key</p>
+                      <Input
+                        label="API key"
+                        placeholder="Paste your API key"
+                        type="password"
+                        value={editing.key}
+                        onChange={(e) => setEditing({ ...editing, key: e.target.value })}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                      {TAKES_BASE_URL.has(provider) && (
+                        <Input
+                          label="Base URL (optional; the key is sent only there)"
+                          value={editing.baseUrl}
+                          onChange={(e) => setEditing({ ...editing, baseUrl: e.target.value })}
+                          placeholder={PROVIDER_DEFAULTS[provider]?.baseUrl || ''}
+                          autoComplete="off"
+                        />
+                      )}
+                      {formHelp(provider)}
+                      <div className="flex gap-2">
+                        <Button type="submit" disabled={busy || !editing.key}>Save key</Button>
+                        <Button type="button" variant="ghost" onClick={() => setEditing(null)} disabled={busy}>Cancel</Button>
+                      </div>
+                    </form>
+                  )}
                 </li>
               )
             })}
-          </ul>
-        )}
 
-        {editing && (
-          <form
-            className="space-y-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800"
-            autoComplete="off"
-            onSubmit={(e) => { e.preventDefault(); handleSave() }}
-          >
-            <p className="text-sm font-medium text-stone-800 dark:text-stone-100">{editing.provider}</p>
-            <Input
-              label="API key"
-              type="password"
-              value={editing.key}
-              onChange={(e) => setEditing({ ...editing, key: e.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            {TAKES_BASE_URL.has(editing.provider) && (
-              <Input
-                label="Base URL (optional; the key is sent only there)"
-                value={editing.baseUrl}
-                onChange={(e) => setEditing({ ...editing, baseUrl: e.target.value })}
-                placeholder={PROVIDER_DEFAULTS[editing.provider]?.baseUrl || ''}
-                autoComplete="off"
-              />
-            )}
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy || !editing.key}>Save on server</Button>
-              <Button type="button" variant="ghost" onClick={() => setEditing(null)} disabled={busy}>Cancel</Button>
-            </div>
-          </form>
-        )}
-
-        {status && telegram && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 py-3 dark:border-stone-800">
-            <div>
-              <p className="text-sm font-medium text-stone-800 dark:text-stone-100">Telegram <span className="font-normal text-stone-500">(notifications)</span></p>
-              <p className="text-xs text-stone-500">{telegram.set ? `set: token …${telegram.tokenLast4} · chat …${telegram.chatLast4}` : 'not set'}</p>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => { setMessage(null); setError(null); setEditingTelegram({ botToken: '', chatId: '' }) }} disabled={busy}>{telegram.set ? 'Replace' : 'Set up'}</Button>
-              {telegram.set && <Button variant="ghost" onClick={handleRemoveTelegram} disabled={busy}>Remove</Button>}
-            </div>
-          </div>
-        )}
-
-        {editingTelegram && (
-          <form className="space-y-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800" autoComplete="off" onSubmit={(e) => { e.preventDefault(); handleSaveTelegram() }}>
-            <Input label="Bot token (from BotFather)" type="password" value={editingTelegram.botToken} onChange={(e) => setEditingTelegram({ ...editingTelegram, botToken: e.target.value })} autoComplete="off" spellCheck={false} />
-            <Input label="Chat id" value={editingTelegram.chatId} onChange={(e) => setEditingTelegram({ ...editingTelegram, chatId: e.target.value })} autoComplete="off" spellCheck={false} />
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy || !editingTelegram.botToken || !editingTelegram.chatId}>Save on server</Button>
-              <Button type="button" variant="ghost" onClick={() => setEditingTelegram(null)} disabled={busy}>Cancel</Button>
-            </div>
-          </form>
-        )}
-
-        {status && linkedin && (
-          <ul className="divide-y divide-stone-200 dark:divide-stone-800">
-            <li className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <div>
-                <p className="text-sm font-medium text-stone-800 dark:text-stone-100">LinkedIn <span className="font-normal text-stone-500">(deep outreach only)</span></p>
-                <p className="text-xs text-stone-500">{linkedin.set ? `set …${linkedin.last4} · source: ${linkedin.source === 'env' ? '.env' : 'Settings'}` : 'not set'}</p>
+            <li data-secret="telegram">
+              <div className={ROW}>
+                <div>
+                  <p className={NAME}>Telegram <span className="font-normal text-stone-500">(notifications)</span></p>
+                  {telegram.set
+                    ? (
+                      <>
+                        <p className="text-xs text-stone-500">Connected{botName ? ` · @${botName}` : ''}</p>
+                        {statusLine('telegram', `Token ••••${telegram.tokenLast4} · Chat ••••${telegram.chatLast4}`)}
+                      </>
+                    )
+                    : statusLine('telegram', 'Not set')}
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => openTelegram(telegram.set ? 'manage' : 'connect')} disabled={busy}>{telegram.set ? 'Manage' : 'Set up'}</Button>
+                  {telegram.set && <Button variant="ghost" onClick={handleRemoveTelegram} disabled={busy}>Remove</Button>}
+                </div>
               </div>
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => { setMessage(null); setError(null); setRiskAccepted(false); setRiskTyped(''); setEditingLinkedIn('') }} disabled={busy}>
-                  {linkedin.set ? 'Replace' : 'Set cookie'}
-                </Button>
-                {linkedin.source === 'store' && (
-                  <Button variant="ghost" onClick={handleRemoveLinkedIn} disabled={busy}>Remove</Button>
-                )}
+              {help === 'telegram:row' && <div className="pb-3"><HelpPanel id="telegram" /></div>}
+              {telegramPanel === 'manage' && (
+                <div className={`${FORM} flex flex-wrap gap-2 space-y-0`}>
+                  <Button variant="secondary" onClick={() => openTelegram('chat')} disabled={busy}>Change chat</Button>
+                  <Button variant="secondary" onClick={() => openTelegram('connect')} disabled={busy}>Replace bot token</Button>
+                  <Button variant="secondary" onClick={handleTest} disabled={busy}>Send test</Button>
+                  <Button variant="ghost" onClick={() => setTelegramPanel(null)} disabled={busy}>Close</Button>
+                </div>
+              )}
+              {(telegramPanel === 'connect' || telegramPanel === 'chat') && (
+                <div className="mb-3">
+                  <TelegramConnect
+                    key={telegramPanel}
+                    reuseToken={telegramPanel === 'chat'}
+                    onDone={telegramDone}
+                    onCancel={telegramCancelled}
+                    helpOpen={help === 'telegram:form'}
+                    onToggleHelp={() => toggleHelp('telegram:form')}
+                  />
+                </div>
+              )}
+            </li>
+
+            <li data-secret="linkedin">
+              <div className={ROW}>
+                <div>
+                  <p className={NAME}>LinkedIn <span className="font-normal text-stone-500">(deep outreach only)</span></p>
+                  {statusLine('linkedin', describeRow(linkedin))}
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => { setMessage(null); setError(null); setRiskAccepted(false); setRiskTyped(''); setEditingLinkedIn('') }} disabled={busy}>
+                    {linkedin.set ? 'Replace' : 'Set cookie'}
+                  </Button>
+                  {linkedin.source === 'store' && (
+                    <Button variant="ghost" onClick={handleRemoveLinkedIn} disabled={busy}>Remove</Button>
+                  )}
+                </div>
               </div>
+              {help === 'linkedin:row' && <div className="pb-3"><HelpPanel id="linkedin" /></div>}
+              {editingLinkedIn !== null && (
+                <form className={FORM} autoComplete="off" onSubmit={(e) => { e.preventDefault(); handleSaveLinkedIn() }}>
+                  <p className={NAME}>Set LinkedIn cookie</p>
+                  <p className="text-xs text-stone-700 dark:text-stone-300">
+                    Deep mode automates linkedin.com with your session cookie. This may violate LinkedIn&apos;s User Agreement and can
+                    result in <strong>permanent account suspension</strong>. Default search mode does not log in.
+                  </p>
+                  <label className="flex items-start gap-2 text-xs text-stone-700 dark:text-stone-300">
+                    <input type="checkbox" checked={riskAccepted} onChange={(e) => setRiskAccepted(e.target.checked)} className="mt-0.5" />
+                    <span>I understand this may violate LinkedIn&apos;s Terms of Service and could ban my account.</span>
+                  </label>
+                  <Input
+                    label='Type "I understand" to confirm'
+                    value={riskTyped}
+                    onChange={(e) => setRiskTyped(e.target.value)}
+                    autoComplete="off"
+                  />
+                  <Input
+                    label="li_at cookie"
+                    placeholder="Paste your cookie"
+                    type="password"
+                    value={editingLinkedIn}
+                    disabled={!linkedInRiskConfirmed({ accepted: riskAccepted, typed: riskTyped })}
+                    onChange={(e) => setEditingLinkedIn(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  {formHelp('linkedin')}
+                  <div className="flex gap-2">
+                    <Button type="submit" disabled={busy || !editingLinkedIn || !linkedInRiskConfirmed({ accepted: riskAccepted, typed: riskTyped })}>Save cookie</Button>
+                    <Button type="button" variant="ghost" onClick={() => setEditingLinkedIn(null)} disabled={busy}>Cancel</Button>
+                  </div>
+                </form>
+              )}
             </li>
           </ul>
-        )}
-
-        {editingLinkedIn !== null && (
-          <form
-            className="space-y-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800"
-            autoComplete="off"
-            onSubmit={(e) => { e.preventDefault(); handleSaveLinkedIn() }}
-          >
-            <p className="text-sm font-medium text-stone-800 dark:text-stone-100">LinkedIn</p>
-            <p className="text-xs text-stone-700 dark:text-stone-300">
-              Deep mode automates linkedin.com with your session cookie. This may violate LinkedIn&apos;s User Agreement and can
-              result in <strong>permanent account suspension</strong>. Default search mode does not log in.
-            </p>
-            <label className="flex items-start gap-2 text-xs text-stone-700 dark:text-stone-300">
-              <input type="checkbox" checked={riskAccepted} onChange={(e) => setRiskAccepted(e.target.checked)} className="mt-0.5" />
-              <span>I understand this may violate LinkedIn&apos;s Terms of Service and could ban my account.</span>
-            </label>
-            <Input
-              label='Type "I understand" to confirm'
-              value={riskTyped}
-              onChange={(e) => setRiskTyped(e.target.value)}
-              autoComplete="off"
-            />
-            <Input
-              label="li_at cookie"
-              type="password"
-              value={editingLinkedIn}
-              disabled={!linkedInRiskConfirmed({ accepted: riskAccepted, typed: riskTyped })}
-              onChange={(e) => setEditingLinkedIn(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <p className="text-xs text-stone-500">
-              linkedin.com → browser DevTools → Application (Storage) → Cookies → copy the <code>li_at</code> value.
-              It is sent once and kept on the server.
-            </p>
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy || !editingLinkedIn || !linkedInRiskConfirmed({ accepted: riskAccepted, typed: riskTyped })}>Save on server</Button>
-              <Button type="button" variant="ghost" onClick={() => setEditingLinkedIn(null)} disabled={busy}>Cancel</Button>
-            </div>
-          </form>
         )}
 
         <p className="text-xs text-stone-500">

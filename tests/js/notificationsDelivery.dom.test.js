@@ -143,7 +143,7 @@ describe('Send test', () => {
     expect((await route('POST', '/api/notifications/test', JSON.stringify({ channel: 'telegram' }))).body.ok).toBe(false)
     serve()
     const container = await openPanel()
-    expect(container.textContent).toContain('are not set')
+    expect(container.textContent).toContain('is not connected')
     expect(container.textContent).toContain('Telegram is not set up yet')
   })
 })

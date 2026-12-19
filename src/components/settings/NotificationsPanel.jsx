@@ -246,7 +246,7 @@ export default function NotificationsPanel() {
       {server && (
         <div className="space-y-4">
           {!server.ready.telegram && (
-            <Alert variant="info">Telegram is not set up yet: enter the bot token and chat id in <SettingsLink section="secrets">Secrets</SettingsLink>.</Alert>
+            <Alert variant="info">Telegram is not set up yet: connect it in <SettingsLink section="secrets">Secrets</SettingsLink>.</Alert>
           )}
           {draft.notifications.length === 0 ? (
             <p className="text-sm text-stone-600 dark:text-stone-400">No notifications yet.</p>

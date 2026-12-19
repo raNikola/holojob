@@ -11,9 +11,9 @@ const API = 'https://api.telegram.org'
 export const TIMEOUT_MS = 10_000
 
 export const FAILURE_WORDS = {
-  not_set_up: 'The bot token and chat id are not set (Settings, Secrets).',
+  not_set_up: 'Telegram is not connected (Settings, Secrets).',
   token: 'Telegram refused the bot token.',
-  chat: 'Telegram refused the chat: check the chat id, and that you have started the bot.',
+  chat: 'Telegram refused the chat: make sure you have started the bot, or change the chat (Settings, Secrets).',
   telegram: 'Telegram did not accept the message.',
   network: 'Telegram could not be reached.',
   timeout: 'Telegram did not answer in time.',

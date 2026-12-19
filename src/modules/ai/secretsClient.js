@@ -3,7 +3,7 @@ import { clearLegacyAiKey, readLegacyAiKey } from './aiSettings.js'
 /** Providers that take a key; the same list as scripts/secret-store.js. */
 export const KEYED_AI_PROVIDERS = ['openai', 'openrouter', 'claude', 'gemini']
 
-async function request(method, path, body, fetchImpl) {
+export async function request(method, path, body, fetchImpl) {
   let res
   try {
     res = await fetchImpl(path, {
@@ -28,10 +28,6 @@ export function fetchSecretsStatus(fetchImpl = globalThis.fetch) {
 
 export function putAiSecret(provider, { key, baseUrl }, fetchImpl = globalThis.fetch) {
   return request('PUT', `/api/secrets/ai/${encodeURIComponent(provider)}`, { key, ...(baseUrl ? { baseUrl } : {}) }, fetchImpl)
-}
-
-export function putTelegramSecret({ botToken, chatId }, fetchImpl = globalThis.fetch) {
-  return request('PUT', '/api/secrets/telegram', { botToken, chatId }, fetchImpl)
 }
 
 export function deleteTelegramSecret(fetchImpl = globalThis.fetch) {
