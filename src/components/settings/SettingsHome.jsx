@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Download, Loader2, Search, Trash2, Upload } from 'lucide-react'
 import Card from '../ui/Card'
+import ErrorBoundary from '../ui/ErrorBoundary'
 import AISettingsPanel from '../ai/AISettingsPanel'
 import SecretsPanel from './SecretsPanel'
 import SecurityPanel from './SecurityPanel'
@@ -208,7 +209,7 @@ export default function SettingsHome() {
                 {sections.length === 0 && c.empty && <p className="text-sm text-stone-600 dark:text-stone-400">{c.empty}</p>}
                 {sections.map((section) => (
                   <section key={section.id} data-settings-section={section.id} className="scroll-mt-4">
-                    {RENDERERS[section.id](ctx)}
+                    <ErrorBoundary title={section.title}><Section id={section.id} ctx={ctx} /></ErrorBoundary>
                   </section>
                 ))}
               </div>
@@ -218,6 +219,11 @@ export default function SettingsHome() {
       </div>
     </div>
   )
+}
+
+/** A component of its own, so that anything a renderer throws is inside its section's boundary. */
+function Section({ id, ctx }) {
+  return RENDERERS[id](ctx)
 }
 
 // What each registered section shows (the registry holds the map, this holds the panels). Keyed by section id;
