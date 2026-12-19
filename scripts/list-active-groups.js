@@ -6,7 +6,7 @@
  *
  *   scripts/node-sandbox node scripts/list-active-groups.js [--root DIR] [--detail]
  *
- * `--root DIR` is the folder that holds `data/` (default: $HOLOJOB_ROOT, else /srv/holojob; Re-scrape passes its own root).
+ * `--root DIR` is the folder that holds `data/` (default: $HOLOJOB_ROOT, else /mnt/storage/apps/holojob; Re-scrape passes its own root).
  * `--detail` writes one object per ad instead of a pair, with the marks the paid backlog pass (`run_budget.backlog_candidates`) needs and nothing else:
  * { id, group, historyState, protectedAd, worked, manualEntry, filtered, closed, ownerProtected, windowExcluded }. `windowExcluded` is the reason code of the Recommended window's own exclusion
  * (`windowExclusionOf`: rejected, closed, expired) or null: reading and matching leave such an ad out and never count it (owner decision 2026-12-14). `worked` is the owner's work on the ad (any status but new, Keep,
@@ -29,7 +29,7 @@ import { windowExclusionOf } from '../src/modules/jobs/recommendedWindow.js'
 
 const argv = process.argv.slice(2)
 const rootAt = argv.indexOf('--root')
-const DATA_ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/srv/holojob')
+const DATA_ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/mnt/storage/apps/holojob')
 const DETAIL = argv.includes('--detail')
 const PROTECTED_ONLY = argv.includes('--protected')
 const readDoc = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`) // the scored list from the database when that store is master

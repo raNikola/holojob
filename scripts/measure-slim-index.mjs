@@ -12,7 +12,7 @@ import { readScoredTexts, readSlimScored } from './db/scored-slim.js'
 
 const data = path.resolve(process.argv[2])
 const way = process.argv[3]
-if (data === '/srv/holojob/data' || !fs.existsSync(path.join(data, 'db', 'holojob.db'))) throw new Error('give the temp data folder made by the --seed step')
+if (data === '/mnt/storage/apps/holojob/data' || !fs.existsSync(path.join(data, 'db', 'holojob.db'))) throw new Error('give the temp data folder made by the --seed step')
 process.env.HOLOJOB_DB_ISOLATION = '1'
 const heap = () => { global.gc(); global.gc(); return Math.round(process.memoryUsage().heapUsed / 1e6) }
 const time = (fn) => { const t = performance.now(); const out = fn(); return [out, Math.round(performance.now() - t)] }

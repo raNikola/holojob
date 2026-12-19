@@ -46,8 +46,8 @@ def test_allowed_invocations(wt):
     assert ns.build(["lint"], wt)[-3:] == ["npm", "run", "lint"]
     assert ns.build(["lint", "src/modules/jobs/allAds.js"], wt)[-4:] == \
         ["npx", "eslint", "--no-warn-ignored", "src/modules/jobs/allAds.js"]
-    assert ns.build(["node", "scripts/measure.mjs", "--days=14", "/srv/holojob/data/jobs/job_history.json"], wt)[-4:] == \
-        ["node", "scripts/measure.mjs", "--days=14", "/srv/holojob/data/jobs/job_history.json"]
+    assert ns.build(["node", "scripts/measure.mjs", "--days=14", "/mnt/storage/apps/holojob/data/jobs/job_history.json"], wt)[-4:] == \
+        ["node", "scripts/measure.mjs", "--days=14", "/mnt/storage/apps/holojob/data/jobs/job_history.json"]
 
 
 @pytest.mark.parametrize("argv", [

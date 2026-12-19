@@ -23,7 +23,7 @@ available and unchanged (the ceiling cannot run on it); it is counted.
 
 No model call, no write under data/, no copy of data. Stdout is markdown: counts, ad ids and public ad titles only.
 
-Usage: /srv/holojob/.venv/bin/python scripts/check_ceiling_against_labels.py [--eval-dir ~/holojob-eval] [--f5-date 2026-11-19]
+Usage: /mnt/storage/apps/holojob/.venv/bin/python scripts/check_ceiling_against_labels.py [--eval-dir ~/holojob-eval] [--f5-date 2026-11-19]
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 import ceilings  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))

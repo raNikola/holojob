@@ -10,10 +10,10 @@
       "Bash(git push *)",
       "Bash(podman-compose *)",
       "Bash(systemctl *)",
-      "Edit(//srv/holojob/data/**)",
-      "Read(//srv/holojob/.env)",
-      "Read(//srv/holojob/claude-config/**)",
-      "Read(//srv/holojob/data/secrets/**)"
+      "Edit(//mnt/storage/apps/holojob/data/**)",
+      "Read(//mnt/storage/apps/holojob/.env)",
+      "Read(//mnt/storage/apps/holojob/claude-config/**)",
+      "Read(//mnt/storage/apps/holojob/data/secrets/**)"
     ]
   }
 }

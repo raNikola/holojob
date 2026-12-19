@@ -3,7 +3,7 @@
 A small post-processing step for the local Graphify graph. Decisions: `docs/DECISIONS.md`, "Graph tooling".
 
 ```fish
-cd /srv/holojob; and graphify update .; and .venv/bin/python tools/graphify_adapter/adapter.py build
+cd /mnt/storage/apps/holojob; and graphify update .; and .venv/bin/python tools/graphify_adapter/adapter.py build
 ```
 
 `graphify update .` is AST only (no LLM). The adapter reads `graphify-out/graph.json` and never writes it. Its output

@@ -35,7 +35,7 @@ Detail: `docs/ARCHITECTURE.md` (Container gotchas).
 
 ## From Conventions
 
-- The repo lives at `/srv/holojob`. The container is `holojob`.
+- The repo lives at `/mnt/storage/apps/holojob`. The container is `holojob`.
 - `./data` is bind-mounted to `/app/data`, so data edits need no copying.
   Code does: `podman-compose build` and a recreate (never `podman cp`).
 - Changing `.env` requires `podman-compose up -d --force-recreate`; a

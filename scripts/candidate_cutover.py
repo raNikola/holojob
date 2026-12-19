@@ -1,7 +1,7 @@
 """Owner-run switch of the profile and the intelligence to the server (TD-02). Counts and hashes only; nothing is printed from the documents.
 
-    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/candidate_cutover.py             # what it would do (writes nothing)
-    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/candidate_cutover.py --confirm   # copy the two files into the database, verify, set the flag
+    env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/candidate_cutover.py             # what it would do (writes nothing)
+    env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/candidate_cutover.py --confirm   # copy the two files into the database, verify, set the flag
     ... candidate_cutover.py --rollback --confirm                                                      # flag back to json (the projection files hold the last documents)
 
 The copy is byte for byte: the existing profile and intelligence (the server's copies as of now) become rows; nothing is regenerated and no paid call is made.

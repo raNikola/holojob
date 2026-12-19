@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python" / "job_sco
 import eligibility  # noqa: E402
 from match_engine import gates as g  # noqa: E402
 
-SCORED = Path("/srv/holojob/data/jobs/scored_jobs.json")
+SCORED = Path("/mnt/storage/apps/holojob/data/jobs/scored_jobs.json")
 ALLOWED_KINDS = {"sponsorship_refused", "language"}
 SOFTENING = re.compile(
     r"\b(?:nice[- ]to[- ]have|a plus|plus\b|preferred|preferably|prefer|advantage|advantageous|bonus|desirable|desired|"

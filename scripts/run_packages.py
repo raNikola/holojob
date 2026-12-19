@@ -10,20 +10,20 @@
     --base REF                           where the branch starts if it does not exist yet (default main)
 
 One feature branch for the whole list (owner decision 2026-11-26): every package is one or more commits on
-`list-cleanup`, all in the one worktree /srv/holojob/.claude/worktrees/list-cleanup. The runner keeps its state in
-/srv/holojob/.claude/package-runs/state.json (git-ignored, mode 600): per package the recorded tip, the base (the
+`list-cleanup`, all in the one worktree /mnt/storage/apps/holojob/.claude/worktrees/list-cleanup. The runner keeps its state in
+/mnt/storage/apps/holojob/.claude/package-runs/state.json (git-ignored, mode 600): per package the recorded tip, the base (the
 previous package's recorded tip) and the full-tier pass; the last recorded tip; the package in progress.
 
 Per package the runner:
   1. attaches the worktree (creates the branch from --base when it does not exist); the session reads
-     /srv/holojob/data directly. For the must-keep set it writes the application job ids
+     /mnt/storage/apps/holojob/data directly. For the must-keep set it writes the application job ids
      (scripts/export-application-job-ids.js; Python does not read the store) to a temp file, ids only, mode 600,
      passed as HOLOJOB_APPLICATION_JOB_IDS and removed after the session;
   2. starts `claude -p "do package N from docs/redesign/PACKAGES_PLAN.md"` there with the owner's normal login, the
      model from the plan table, permission mode acceptEdits (edits in the worktree only), a small Bash allowlist and
      deny rules; in -p a call that would need approval is denied, never waited for (Claude Code docs, permission-modes);
   3. decides from files and git, never from the session's word or the exit code (owner decision 2026-11-27): the package
-     is done when its report /srv/holojob/.claude/package-runs/reports/NN-slug.md (git-ignored, never committed) exists
+     is done when its report /mnt/storage/apps/holojob/.claude/package-runs/reports/NN-slug.md (git-ignored, never committed) exists
      with a valid Status line, the branch has at least one commit since the previous package's recorded tip (and since
      its `after` mark, when --mark-tip set one), the worktree is clean, and the full tier
      (`sh scripts/test-tier.sh full`) passed on the tip, which is the runner's job. The session writes `Status: done`
@@ -65,7 +65,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO = Path(os.environ.get("HOLOJOB_REPO", "/srv/holojob"))
+REPO = Path(os.environ.get("HOLOJOB_REPO", "/mnt/storage/apps/holojob"))
 PLAN = "docs/redesign/PACKAGES_PLAN.md"
 BRANCH = "list-cleanup"
 WORKTREE = REPO / ".claude/worktrees" / BRANCH
@@ -351,8 +351,8 @@ def prompt_for(row: Row, resume: bool, ids_file: Path | str = "", after: str = "
         lines.append(f"  - application job ids (must-keep set, ids only): {ids_file} (also $HOLOJOB_APPLICATION_JOB_IDS).")
     lines += [
         f"  - scratch files: {worktree / 'logs'}/ (git-ignored). Writes to /tmp or anywhere outside this worktree are",
-        "    denied (tests use pytest tmp_path). Never write under /srv/holojob/data.",
-        "  - real data: /srv/holojob/data, read-only.",
+        "    denied (tests use pytest tmp_path). Never write under /mnt/storage/apps/holojob/data.",
+        "  - real data: /mnt/storage/apps/holojob/data, read-only.",
         f"  - benchmarks: {BENCHMARKS}/, read-only: the Read tool and plain grep, ls, find and cat in Bash work there;",
         "    git and every write are denied there.",
         "  - Everything else under .claude/ is denied, the reports of earlier packages and the runner state included.",
@@ -360,7 +360,7 @@ def prompt_for(row: Row, resume: bool, ids_file: Path | str = "", after: str = "
         "  `&&` chains (a compound command is denied as a whole when any part is not allowed).",
         "- podman is denied. Run Vitest, ESLint and node measurement scripts only through the helper:",
         f"  `{HELPER} vitest tests/js/FILE.test.js ...`, `{HELPER} lint [FILE ...]`, `{HELPER} node SCRIPT.js [ARG ...]`",
-        "  (no network, this worktree read-write, /srv/holojob/data read-only). Python: "
+        "  (no network, this worktree read-write, /mnt/storage/apps/holojob/data read-only). Python: "
         f"`{VENV_PY} ...` (pytest: `{VENV_PY} -m pytest tests/python/... -q`).",
         "- The runner runs the full tier after you finish: it is not your condition. Write `Status: done` as soon as your own",
         "  work is complete and committed. `needs-review` or `blocked` only with a stated reason under \"Blocked or needs",

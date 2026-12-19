@@ -34,7 +34,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 for sub in ("python/job_scoring", "python/job_discovery", "python"):
     if str(ROOT / sub) not in sys.path:
         sys.path.insert(0, str(ROOT / sub))

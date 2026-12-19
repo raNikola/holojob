@@ -21,7 +21,7 @@ from store_read import read_store  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default="/srv/holojob/data")
+    parser.add_argument("--data", default="/mnt/storage/apps/holojob/data")
     args = parser.parse_args()
     ledger = read_store(Path(args.data) / "jobs" / "job_history.json").get("jobs") or {}
     print("ledger ads:", len(ledger))

@@ -5,7 +5,7 @@ Personal job-hunt pipeline in Podman on a home server (DS9). Single user (DECISI
 ## Always
 
 - **Workflow (owner, 2026-12-16):** two prompts per feature (plan, then implementation), a new branch per feature from `main`, one commit per sub-task, explicit paths only, no push, stop only at the listed stop points, a PushNotification at the end of every run. Full text: `.claude/rules/standing-rules.md`.
-- Work only inside /srv/holojob. Do not read other projects under /srv (applypack, jobapply).
+- Work only inside /mnt/storage/apps/holojob. Do not read other projects under /srv (applypack, jobapply).
 - Never print secret values (passwords, keys, tokens) from any file; refer to them by name only. Do not read `data/secrets/`.
 - Never `cat`, dump, grep out or print values from the owner's private files under `data/` (profile, intelligence incl. `atsKeywordBank`, CVs, resumes, applications, `data/cache`), not even filtered or truncated: tool output goes to the model provider. Use `.venv/bin/python scripts/inspect-private-data.py FILE` (shape, counts, hashes). Analysis scripts print counts, ids and public ad titles only.
 - Personal data never leaves the home server. Push only to `origin` (`git@github.com:raNikola/holojob.git`). `scripts/git-hooks/pre-push` refuses any other remote. Everything under `data/` except tracked examples, `.env`, CVs and keys stays in `.gitignore`.
@@ -13,7 +13,7 @@ Personal job-hunt pipeline in Podman on a home server (DS9). Single user (DECISI
 - Commits and PRs have the owner as the only author: no Co-Authored-By, Claude-Session or ‘Generated with Claude Code’ lines, in any commit message or PR description.
 - The owner runs commands (builds, deploys, `--apply` scripts). Propose them; do not assume they ran. A `.env` change needs `podman-compose up -d --force-recreate`.
 - Never bypass a failing test, or change production data to make one pass.
-- **Tests must never touch the real `data/` directory:** no test reads, writes, moves or removes a path under `/srv/holojob/data`, and mocking one `fs` call is not a way to prevent a write. Use a temp directory. Guards that detect a change exist (Vitest `tests/js/setup/realDataGuard.js`, pytest `tests/python/real_data_guard.py`); history and limits: `docs/DECISIONS.md`, "Incident 2026-11-09".
+- **Tests must never touch the real `data/` directory:** no test reads, writes, moves or removes a path under `/mnt/storage/apps/holojob/data`, and mocking one `fs` call is not a way to prevent a write. Use a temp directory. Guards that detect a change exist (Vitest `tests/js/setup/realDataGuard.js`, pytest `tests/python/real_data_guard.py`); history and limits: `docs/DECISIONS.md`, "Incident 2026-11-09".
 - All code and comments in English.
 - After finishing a feature, update `docs/ROADMAP.md` and `docs/DECISIONS.md` (mark what is built, record decisions).
 - Never read `docs/DECISIONS.md`, `docs/redesign/data-shapes.md` or `docs/ROADMAP.md` whole: grep for the heading, then read with offset and limit.
@@ -67,9 +67,9 @@ The owner decides product behavior; Code decides the technical approach.
 
 `node` and `npm` are not on the host PATH (Node line 26, owner decision 2026-12-15, TD-12; use the `-bookworm` image, not `-slim`: the hook tests need `git`): lint, vitest and build run in a throwaway node container (always `--security-opt label=disable`, never `:Z`, which relabels the repo). pytest runs on the host `.venv` (Python 3.12), never in the image.
 
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
+    podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
+    podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
+    podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
     .venv/bin/python -m pytest tests/python -q            # 4 xdist workers (pytest.ini); add -m "not network" to run offline, -m "not slow" to skip the ~1 s+ kill/cancel tests, -n 0 for one process
     sh scripts/test-tier.sh fast|full                      # the two pre-push tiers by hand (HOLOJOB_NODE_MODULES / HOLOJOB_PYTHON point it at node_modules and the venv when they are not in the repo root)
 

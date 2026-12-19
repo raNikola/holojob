@@ -3,7 +3,7 @@ Status: in-progress
 is complete and committed: the full tier is the runner's job, not a condition of your status (owner decision 2026-11-27).
 "blocked" or "needs-review" only with the reason stated under "Blocked or needs owner"; a report with None there does
 not stop the chain. This report is temporary and never committed:
-final path /srv/holojob/.claude/package-runs/reports/NN-slug.md (git-ignored). It is reviewed by the owner and two
+final path /mnt/storage/apps/holojob/.claude/package-runs/reports/NN-slug.md (git-ignored). It is reviewed by the owner and two
 other reviewers. The permanent description of the feature goes into DECISIONS.md, ROADMAP.md and the feature md, in
 the package commit. Counts, ids and public ad titles only: no private content. -->
 
@@ -71,7 +71,7 @@ Which sections of DECISIONS.md, ROADMAP.md and the feature md the package commit
 Exact fish commands, in order, with the expected result of each.
 
 ```fish
-cd /srv/holojob
+cd /mnt/storage/apps/holojob
 # 1. <step>        expected: <result>
 ```
 
@@ -80,7 +80,7 @@ cd /srv/holojob
 Fish, DS9: merge, build, up and rollback, exactly as typed.
 
 ```fish
-cd /srv/holojob
+cd /mnt/storage/apps/holojob
 # git merge --ff-only list-cleanup   (once the whole list is done and reviewed, from the branch the owner merges into)
 podman-compose build
 podman-compose up -d --force-recreate

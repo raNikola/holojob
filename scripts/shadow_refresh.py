@@ -1,6 +1,6 @@
 """Refresh the shadow tables of stage 3 from the JSON files now (SQLITE_MIGRATION_PLAN section 7, step 3). Owner-run; also done after every run once a flag says shadow.
 
-    HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/shadow_refresh.py [--store job_history ...]
+    HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/shadow_refresh.py [--store job_history ...]
     .venv/bin/python scripts/store_cutover.py flag job_history shadow --confirm     # turn the shadow on for a store (json turns it off)
 
 Takes the pipeline lock (a run in progress refuses). Prints counts, seconds, peak memory and the data dir; never a value.

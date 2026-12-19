@@ -20,7 +20,7 @@ import job_history  # noqa: E402
 
 
 def seed(data: Path, n: int) -> None:
-    assert str(data.resolve()) != "/srv/holojob/data", "temp data only"
+    assert str(data.resolve()) != "/mnt/storage/apps/holojob/data", "temp data only"
     jobs = data / "jobs"
     jobs.mkdir(parents=True, exist_ok=True)
     text = "Own the roadmap and the discovery work with engineering. " * 36
@@ -36,7 +36,7 @@ def seed(data: Path, n: int) -> None:
 
 
 def hold(data: Path, stop: Path) -> None:
-    assert str(data.resolve()) != "/srv/holojob/data", "temp data only"
+    assert str(data.resolve()) != "/mnt/storage/apps/holojob/data", "temp data only"
     path = data / "jobs" / "job_history.json"
     ledger = job_history.load(path)
     times = []

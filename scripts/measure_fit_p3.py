@@ -9,7 +9,7 @@ Prints counts, ids and numbers; never ad text, profile text or a quote.
     .venv/bin/python scripts/measure_fit_p3.py run      --out DIR --label run1 --tier flex --max-usd N --confirm    # PAID; owner only
     .venv/bin/python scripts/measure_fit_p3.py report   --out DIR [--variance FILE]      # offline: mapping, pass bars, ledger cost
 
-DIR must be a folder under /srv/holojob/data/analytics/experiments/ (owner: no data copies outside /srv/holojob). A paid run needs --confirm AND
+DIR must be a folder under /mnt/storage/apps/holojob/data/analytics/experiments/ (owner: no data copies outside /mnt/storage/apps/holojob). A paid run needs --confirm AND
 --max-usd; a call is made only when this run's billed cost (AI ledger) plus every call in flight at its worst case at STANDARD rates plus the call
 itself fits the cap (the reading's SpendGuard pattern; a call the provider serves at default is billed at standard);
 the AI gate (feature fit-p3-experiment, real ledger) still enforces the owner's daily and monthly limits. A flex 429 / 503 is counted as
@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 for sub in ("cv_analysis", "llm", "job_scoring"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
-REAL_DATA = Path("/srv/holojob/data")
+REAL_DATA = Path("/mnt/storage/apps/holojob/data")
 EXPERIMENTS = REAL_DATA / "analytics" / "experiments"
 PROFILE = REAL_DATA / "profile" / "candidate-profile.json"
 INTELLIGENCE = REAL_DATA / "intelligence" / "candidate-intelligence.json"

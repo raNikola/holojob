@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 BASELINE = (413, 966)
 TIERS = ("excellent", "strong", "possible", "weak", "irrelevant")  # the fit assessment's categories (2026-11-30); irrelevant: protected ads only
 CAP_RULES = (

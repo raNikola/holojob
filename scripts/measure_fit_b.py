@@ -32,7 +32,7 @@ for sub in ("cv_analysis", "llm", "job_scoring"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
 
-REAL_DATA = Path("/srv/holojob/data")
+REAL_DATA = Path("/mnt/storage/apps/holojob/data")
 PROFILE = REAL_DATA / "profile" / "candidate-profile.json"
 INTELLIGENCE = REAL_DATA / "intelligence" / "candidate-intelligence.json"
 SCORED = REAL_DATA / "jobs" / "scored_jobs.json"

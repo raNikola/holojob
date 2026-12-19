@@ -17,7 +17,7 @@ import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { matchBandOf } from '../src/modules/jobs/qualification.js'
 import { appliedJobIds } from '../src/modules/applications/appliedFilter.js'
 
-const ROOT = '/srv/holojob'
+const ROOT = '/mnt/storage/apps/holojob'
 const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', ROOT], { encoding: 'utf-8', maxBuffer: 1024 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null

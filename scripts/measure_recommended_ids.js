@@ -17,7 +17,7 @@ import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 
 const argv = process.argv.slice(2)
 const arg = (name) => (argv.indexOf(name) >= 0 ? argv[argv.indexOf(name) + 1] : null)
-const ROOT = arg('--root') || process.env.HOLOJOB_ROOT || '/srv/holojob'
+const ROOT = arg('--root') || process.env.HOLOJOB_ROOT || '/mnt/storage/apps/holojob'
 const OUT = arg('--out')
 const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 

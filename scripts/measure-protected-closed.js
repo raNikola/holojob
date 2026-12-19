@@ -15,7 +15,7 @@ import { loadState } from './job-state-store.js'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 
-const DATA_ROOT = '/srv/holojob'
+const DATA_ROOT = '/mnt/storage/apps/holojob'
 const readDoc = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`)
 const watched = process.argv.slice(2).length ? process.argv.slice(2) : ['a7fd432ff2874215', '0c346d0d52357fc6', 'e08801f9a1f88500']
 

@@ -1,5 +1,5 @@
 """Holdout extraction and comparison scripts (scripts/measure_holdout_*.py). Every test builds a temp data dir; none touches
-/srv/holojob/data, and no test calls a provider."""
+/mnt/storage/apps/holojob/data, and no test calls a provider."""
 
 import json
 import sys

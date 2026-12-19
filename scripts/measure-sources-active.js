@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { handleJobsListRequest } from './job-list.js'
 
-const ROOT = '/srv/holojob'
+const ROOT = '/mnt/storage/apps/holojob'
 const CODE = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
 const spawnFn = (python, args, options) => spawn(python, args.map((a) => a.replace(`${ROOT}/python/`, `${CODE}/python/`)), { ...options, cwd: CODE })
 const settings = JSON.parse(fs.readFileSync(new URL('./.measure-settings.json', import.meta.url), 'utf-8'))

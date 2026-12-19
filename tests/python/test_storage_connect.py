@@ -204,7 +204,7 @@ def test_connect_refuses_the_genuine_real_paths_and_creates_nothing():
     repo = Path(storage.__file__).resolve().parents[2]
     for target in (
         repo / "data" / "db" / "holojob.db",
-        "/srv/holojob/data/db/holojob.db",
+        "/mnt/storage/apps/holojob/data/db/holojob.db",
         os.path.relpath(repo / "data" / "db" / "holojob.db"),
         repo / "data" / "jobs" / ".." / "db" / "holojob.db",
     ):

@@ -3,13 +3,13 @@
  * Writes the job ids that have an application, one per line, to a file: the list Python needs and may not read for itself
  * (TRACKER_PLAN 6a). Read-only on the store. Only ids are written: no title, company, note or contact.
  *
- *   podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm \
+ *   podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm \
  *     node scripts/export-application-job-ids.js data/backups/application-job-ids.txt
  *
  * Read-only coverage check (counts only, writes nothing): how many applications have no job id, and how many ledger rows they match
  * by posting key (normalised URL, else title|company|location):
  *
- *   podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm \
+ *   podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm \
  *     node scripts/export-application-job-ids.js --check
  *
  * The export also lists those URL-matched ledger ids, and records `# jobid-less-applications N` and `# ledger-sha256` in its header.

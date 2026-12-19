@@ -1,6 +1,6 @@
 """holdout-v2 selection, the unit keys kept by the variance script, and the requirement-stability tool.
 
-Synthetic data only: every file lives in tmp_path; nothing reads or writes /srv/holojob/data; no provider is called.
+Synthetic data only: every file lives in tmp_path; nothing reads or writes /mnt/storage/apps/holojob/data; no provider is called.
 """
 
 import json

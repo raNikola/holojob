@@ -57,10 +57,10 @@ describe('the shell headers and the dev server', () => {
       return new RegExp(`^(?:.*/)?${source}$`).test(file)
     }
     const denied = (file) => PRIVATE_DEV_PATHS.some((p) => matches(p, file))
-    for (const dir of ['profile', 'intelligence', 'applications', 'jobs', 'resumes', 'interviews', 'outreach', 'secrets', 'db', 'backups', 'ai', 'config', 'cache', 'audits', 'analytics']) expect(denied(`/srv/holojob/data/${dir}/x.json`), dir).toBe(true)
-    expect(denied('/srv/holojob/claude-config/credentials.json')).toBe(true)
+    for (const dir of ['profile', 'intelligence', 'applications', 'jobs', 'resumes', 'interviews', 'outreach', 'secrets', 'db', 'backups', 'ai', 'config', 'cache', 'audits', 'analytics']) expect(denied(`/mnt/storage/apps/holojob/data/${dir}/x.json`), dir).toBe(true)
+    expect(denied('/mnt/storage/apps/holojob/claude-config/credentials.json')).toBe(true)
     expect(denied('.env')).toBe(true)
-    expect(denied('/srv/holojob/data/examples/example-profile.json')).toBe(false) // the app imports these; they are tracked and synthetic
-    expect(denied('/srv/holojob/src/App.jsx')).toBe(false)
+    expect(denied('/mnt/storage/apps/holojob/data/examples/example-profile.json')).toBe(false) // the app imports these; they are tracked and synthetic
+    expect(denied('/mnt/storage/apps/holojob/src/App.jsx')).toBe(false)
   })
 })

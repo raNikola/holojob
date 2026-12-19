@@ -23,7 +23,7 @@ const ROOT = path.resolve(process.argv[2] ?? '')
 const SECONDS = Number(process.argv[3] ?? 20)
 const PYTHON = process.env.MEASURE_PYTHON || 'python3'
 const STOP = path.join(ROOT, 'stop-holder')
-if (ROOT === '/srv/holojob' || !fs.existsSync(path.join(ROOT, 'data', 'db', 'holojob.db'))) throw new Error('give the temp root made by measure_node_busy.py seed')
+if (ROOT === '/mnt/storage/apps/holojob' || !fs.existsSync(path.join(ROOT, 'data', 'db', 'holojob.db'))) throw new Error('give the temp root made by measure_node_busy.py seed')
 process.env.HOLOJOB_DATA_DIR = path.join(ROOT, 'data')
 process.env.HOLOJOB_DB_ISOLATION = '1'
 setGateRunner((command) => new Promise((resolve, reject) => {

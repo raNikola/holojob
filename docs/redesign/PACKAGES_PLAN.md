@@ -1,6 +1,6 @@
 # Packages plan: archive, measurements, filters, cost, descriptions, reposts
 
-Owner plan of 2026-11-25. The owner runs each package in a normal interactive Claude Code session, one package per session: see "How to run a package" below. Reports are temporary and never committed: `/srv/holojob/.claude/package-runs/reports/NN-slug.md` (git-ignored), from `scripts/package-report-template.md`. The permanent description of each feature goes into the repo's own docs in the package commit.
+Owner plan of 2026-11-25. The owner runs each package in a normal interactive Claude Code session, one package per session: see "How to run a package" below. Reports are temporary and never committed: `/mnt/storage/apps/holojob/.claude/package-runs/reports/NN-slug.md` (git-ignored), from `scripts/package-report-template.md`. The permanent description of each feature goes into the repo's own docs in the package commit.
 
 ## Closed decisions (owner)
 
@@ -39,7 +39,7 @@ Owner plan of 2026-11-25. The owner runs each package in a normal interactive Cl
 - **Benchmark first.** Open the repo files in `/home/ranikola/holojob-eval/benchmarks/` directly (read-only).
 - **Name the source of each design element:** benchmark file, owner decision, or own proposal. Flag every deviation from the benchmark.
 - **Limits and thresholds the owner decides live in Settings.**
-- **Real data, read-only.** Measurements read `/srv/holojob/data` directly. Measurements and tests write only to temp dirs, never under `data/`. Reports carry counts, ids and public ad titles only, never private content.
+- **Real data, read-only.** Measurements read `/mnt/storage/apps/holojob/data` directly. Measurements and tests write only to temp dirs, never under `data/`. Reports carry counts, ids and public ad titles only, never private content.
 - **Tests run in a temp dir, never `data/`.** Run the targeted tests per change, and the full tier (CLAUDE.md, "Testing and commit policy") before a package is set to done.
 - **Code and comments in English.**
 - **No hot patches.** Build, up, push and deploy are the owner's.
@@ -55,7 +55,7 @@ A package stops as blocked on any of these:
 - a real product decision that this plan leaves undefined and that no benchmark, standard practice or earlier owner decision settles.
 
 **Must-keep set.** The owner's Applied, Saved and Rejected ads, with an ad that has two of these counted once. It is computed from the real data when needed and not stored:
-- **Saved and Rejected:** `status` in `/srv/holojob/data/jobs/job-state.json`.
+- **Saved and Rejected:** `status` in `/mnt/storage/apps/holojob/data/jobs/job-state.json`.
 - **Applied:** the job ids from `scripts/export-application-job-ids.js`, because Python does not read the application store (TRACKER_PLAN 6a).
 
   In an interactive session, run the export into a temp file. In a headless run, the runner writes it before the session and passes the path in `HOLOJOB_APPLICATION_JOB_IDS`.
@@ -141,17 +141,17 @@ Needs 14→4 comes from the 2026-11-27 re-measure rule (the saving is re-measure
 
 The owner runs each package by hand:
 
-1. Start a new Claude Code session in `/srv/holojob` and type `/clear`.
+1. Start a new Claude Code session in `/mnt/storage/apps/holojob` and type `/clear`.
 2. Set the model from the table (`/model`).
 3. Type: `do package N from the plan`.
 
 What the session does:
 
 1. **Start.** It reads this plan, CLAUDE.md and the rules. Every package works on the one feature branch `list-cleanup` (owner decision 2026-11-26; it replaces the per-package branches stacked on each other of 2026-11-25): its work is one or more commits on that branch, after the previous package's commits.
-2. **Data.** It reads `/srv/holojob/data` directly. The worktree's own `data/` holds only tracked files. It writes nothing under `data/`.
+2. **Data.** It reads `/mnt/storage/apps/holojob/data` directly. The worktree's own `data/` holds only tracked files. It writes nothing under `data/`.
 3. **Work and tests.** It implements only package N and runs the targeted tests while it works, then the full tier.
 4. **Permanent docs.** In the package commit, it describes the feature in the repo's own docs: DECISIONS.md, ROADMAP.md and the feature md (for example the area's plan or spec under `docs/redesign/`).
-5. **Report (temporary, never committed).** It writes `/srv/holojob/.claude/package-runs/reports/NN-slug.md` from `scripts/package-report-template.md`. In a headless run it writes to the path in `HOLOJOB_PACKAGE_REPORT` instead, a git-ignored file in the worktree that the runner moves there. The first line is `Status: done | blocked | needs-review`: `done` when its own work is complete (the full tier is the runner's job, not a condition), `blocked` or `needs-review` only with the reason stated in "Blocked or needs owner" (a report with None there does not stop the chain). Three people review it (the owner and two reviewers), so it is detailed:
+5. **Report (temporary, never committed).** It writes `/mnt/storage/apps/holojob/.claude/package-runs/reports/NN-slug.md` from `scripts/package-report-template.md`. In a headless run it writes to the path in `HOLOJOB_PACKAGE_REPORT` instead, a git-ignored file in the worktree that the runner moves there. The first line is `Status: done | blocked | needs-review`: `done` when its own work is complete (the full tier is the runner's job, not a condition), `blocked` or `needs-review` only with the reason stated in "Blocked or needs owner" (a report with None there does not stop the chain). Three people review it (the owner and two reviewers), so it is detailed:
    - for each change: what and why, with its source (benchmark file, owner decision or own proposal), the files and functions changed, and the behaviour before and after;
    - defaults taken, with how to undo each;
    - deviations from the benchmark;
@@ -169,7 +169,7 @@ A stop rule means: `Status: blocked`, the reason in the report, commit, stop. Th
 Optional. It runs the pending packages in table order, one fresh `claude -p` session each, on the owner's normal login, with the model from the table. The prompt is `do package N from docs/redesign/PACKAGES_PLAN.md`.
 
 ```fish
-scripts/run-packages               # all pending, in table order (any cwd: /srv/holojob/scripts/run-packages)
+scripts/run-packages               # all pending, in table order (any cwd: /mnt/storage/apps/holojob/scripts/run-packages)
 scripts/run-packages --through 3   # pending packages in table order up to package 3
 scripts/run-packages 2             # package 2 only
 scripts/run-packages --regate 1    # full tier on the branch tip, recorded as package 1's pass
@@ -187,11 +187,11 @@ scripts/run-packages --mark-tip 3  # package 3 (in progress) must add a commit a
 **Live progress.** The session runs with `--output-format stream-json --verbose` (Claude Code docs, "Run Claude Code programmatically", Stream responses: the examples all use both flags; `--include-partial-messages` is not used). Per tool call the runner prints one line and appends it to `.claude/package-runs/progress.log` (mode 600): time, `package N (position of total) slug`, elapsed time, the session's turn count and the last tool or file, for example `01:52:07  package 9 (6 of 14) scoring-pass-speed  +12m03s  turn 41  Edit python/job_scoring/location_text.py`. Start and end lines (session start, ended with N turns, full tier running, paused or done) go to the same file. The event shapes (`assistant` blocks with `tool_use`, `rate_limit_event`, `result`) are not in the CLI docs, so they were probed live on Claude Code 2.1.331 on 2026-11-27 and are covered by tests. The raw stream of each session is kept in `NN-<time>.stream.jsonl`, stderr in `NN-<time>.stderr`, and the final `result` event, the object `--output-format json` printed before, stays in `NN-<time>.json`.
 
 ```fish
-tail -f /srv/holojob/.claude/package-runs/progress.log
+tail -f /mnt/storage/apps/holojob/.claude/package-runs/progress.log
 ```
 
 **Refusals.** It refuses to start when:
-- `/srv/holojob` has a dirty tree;
+- `/mnt/storage/apps/holojob` has a dirty tree;
 - another package is in progress on the branch;
 - for a new package: the branch has commits since the last recorded tip (they belong to no package), or the worktree has uncommitted changes;
 - the package itself is `blocked` or `needs-review` with a stated reason (the owner decides first);
@@ -205,7 +205,7 @@ tail -f /srv/holojob/.claude/package-runs/progress.log
 
 **Per package**, the runner:
 1. **Prepares.** It attaches the worktree and, for a new package, records it as in progress with the last recorded tip as its base. It installs the runner's own copy of `scripts/node-sandbox` at `.claude/package-runs/bin/node-sandbox`. It also writes the application-id export to a temp file (ids only, mode 600, removed after the session) for the must-keep set.
-2. **Runs the session** in that worktree. The prompt is `do package N from docs/redesign/PACKAGES_PLAN.md`, followed by the headless rules below (and the resume note when resuming). The session commits on `list-cleanup`, never creates or switches branches, and reads `/srv/holojob/data` directly.
+2. **Runs the session** in that worktree. The prompt is `do package N from docs/redesign/PACKAGES_PLAN.md`, followed by the headless rules below (and the resume note when resuming). The session commits on `list-cleanup`, never creates or switches branches, and reads `/mnt/storage/apps/holojob/data` directly.
 3. **Moves the report** from the worktree's git-ignored `logs/package-report-NN-slug.md` to `.claude/package-runs/reports/NN-slug.md`. Claude Code refuses headless writes under `.claude/` as a "sensitive file", even with `--add-dir` and an allow rule (checked 2026-11-26). The staging file is seeded from the template, whose first line `Status: in-progress` never counts as done.
 4. **Decides from files and git, never from the exit code or the session's word** (owner decision 2026-11-27: done is the runner's decision). The package is done only when all of these hold:
    - `.claude/package-runs/reports/NN-slug.md` exists with a valid first line. `Status: done` counts. `blocked` and `needs-review` count as done too when "Blocked or needs owner" says None (or n/a, nothing); with a stated reason, or no such section, they stop the chain for the owner. An untouched template (`Status: in-progress`) or a missing Status line is not done;
@@ -219,7 +219,7 @@ tail -f /srv/holojob/.claude/package-runs/progress.log
 - **No questions, ever.** The session never asks the owner a question and never ends with one. Any blocking case or open decision goes into the report as `Status: blocked`; the session commits the work so far and ends. The prompt says so.
 - **No approvals.** A call that needs approval is denied, never waited for (Claude Code docs: permission modes, headless).
 - **Permission mode** `acceptEdits`: file edits inside the worktree only.
-- **Allowed Bash:** `git status`, `git diff`, `git log`, `git show`, `git add`, `git commit`, `git rm`, `git mv`, `git ls-files`, `git grep`, `git rev-parse`; the venv python; `graphify`; the node helper `/srv/holojob/.claude/package-runs/bin/node-sandbox`. Read-only commands such as `grep`, `ls` and `cat` work inside the working directories (the worktree and the benchmarks). Everything else is denied.
+- **Allowed Bash:** `git status`, `git diff`, `git log`, `git show`, `git add`, `git commit`, `git rm`, `git mv`, `git ls-files`, `git grep`, `git rev-parse`; the venv python; `graphify`; the node helper `/mnt/storage/apps/holojob/.claude/package-runs/bin/node-sandbox`. Read-only commands such as `grep`, `ls` and `cat` work inside the working directories (the worktree and the benchmarks). Everything else is denied.
 - **Benchmarks, read-only.** `/home/ranikola/holojob-eval/benchmarks` is an `--add-dir`, with `Edit` and `Write` denied there. Claude Code 2.1.331 has no Grep or Glob tool, so searching is Bash `grep`, which is auto-allowed only in working directories. A live `-p` probe on 2026-11-27 with the runner's own argv:
   - Read, `grep` and `ls` there work;
   - Write, Edit, `touch`, `mkdir`, `cp`, `sed -i` and a redirect there are all denied (under `acceptEdits` the Edit deny also covers Bash writes in an added dir);
@@ -240,13 +240,13 @@ tail -f /srv/holojob/.claude/package-runs/progress.log
   It runs one fixed container:
   - `node:26-bookworm`, `--network none`, `--security-opt label=disable`;
   - the package worktree read-write;
-  - `/srv/holojob/data` read-only, at its own path, with `data/secrets` masked by an empty tmpfs (`notmpcopyup`, checked: 0 files visible);
+  - `/mnt/storage/apps/holojob/data` read-only, at its own path, with `data/secrets` masked by an empty tmpfs (`notmpcopyup`, checked: 0 files visible);
   - the shared `node_modules` as a podman overlay: Vitest writes its temp config there, the writes are discarded and the host copy never changes.
 
   Every file must lie inside the worktree: no absolute path, `..`, symlink out or option-like name, and no other flags. Script arguments are limited to plain characters. It runs only from the `list-cleanup` worktree.
 - **Tests:** the session runs pytest, plus Vitest and lint through the helper. The runner runs the full tier, the build included, on the branch tip.
 
-**Project deny rules (`.claude/settings.json`, every session):** `git push`, `podman-compose`, `systemctl`; edits and writes under `/srv/holojob/data` (Edit and Write tools); reads of `.env`, `claude-config` and `data/secrets`. Project deny rules apply in `-p` without the trust dialog.
+**Project deny rules (`.claude/settings.json`, every session):** `git push`, `podman-compose`, `systemctl`; edits and writes under `/mnt/storage/apps/holojob/data` (Edit and Write tools); reads of `.env`, `claude-config` and `data/secrets`. Project deny rules apply in `-p` without the trust dialog.
 
 **What this cannot enforce (no sandbox):**
 - **The rules only see the command as typed.** Any allowed command can run something else: the venv python can call `subprocess` and run `git push`, podman or a provider call, write under `data/`, or read a secret. So can a test the session writes, which the runner's full tier then runs with the owner's rights.

@@ -25,7 +25,7 @@ from collections import Counter
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 os.environ.setdefault("HOLOJOB_AI_DIR", str(DATA / "ai"))
 os.environ.setdefault("HOLOJOB_CONFIG_DIR", str(DATA / "config"))  # the AI selection: without it no stored answer counts as current (the 196-of-200 error of 2026-12-14)
 for sub in ("python", "python/job_scoring", "python/llm", "python/job_discovery"):

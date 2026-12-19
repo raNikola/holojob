@@ -4,7 +4,7 @@ anywhere (stdout only: ids, counts, AUCs), no production change. Existing signal
 class, the Blocked gates, the engine answer where present and the old score (matchScore).
 
     scripts/node-sandbox node scripts/list-active-groups.js --detail > ACTIVE.json      # the live Active list (ids and groups only)
-    /srv/holojob/.venv/bin/python scripts/eval_list_ranking.py --active ACTIVE.json
+    /mnt/storage/apps/holojob/.venv/bin/python scripts/eval_list_ranking.py --active ACTIVE.json
 
 PRE-REGISTERED (fixed in this file and committed before the first run; nothing below is tuned on the result)
 

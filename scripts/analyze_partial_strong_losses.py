@@ -24,7 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 sys.path.insert(0, str(ROOT / "python" / "job_scoring"))
 import ceilings  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))

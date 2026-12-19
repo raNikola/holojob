@@ -6,7 +6,7 @@
 //
 // Isolation is active when any of these holds: VITEST, PYTEST_CURRENT_TEST, HOLOJOB_DB_ISOLATION=1 (a test harness or script that wants
 // it), or HOLOJOB_DATA_DIR is set to a folder that is not itself a real one (every test sets it to its own temp folder; production never
-// sets it). The real folders are the repo's data/, /srv/holojob/data and the entries of HOLOJOB_REAL_DATA_DIRS, with symlinks followed, so
+// sets it). The real folders are the repo's data/, /mnt/storage/apps/holojob/data and the entries of HOLOJOB_REAL_DATA_DIRS, with symlinks followed, so
 // a relative path, a `..` or a link to them does not get around the refusal. The whole data folder is refused, not only data/db.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -43,7 +43,7 @@ export function resolveDeep(p) {
  * itself a symlink is recognised by its own name, not by its target.)
  */
 export function realDataRoots() {
-  const raw = [path.join(ROOT, 'data'), '/srv/holojob/data', ...(process.env.HOLOJOB_REAL_DATA_DIRS || '').split(':').filter(Boolean)]
+  const raw = [path.join(ROOT, 'data'), '/mnt/storage/apps/holojob/data', ...(process.env.HOLOJOB_REAL_DATA_DIRS || '').split(':').filter(Boolean)]
   const lexical = raw.map((p) => path.resolve(p))
   const viaParent = lexical.map((p) => (under(path.dirname(p), lexical) ? p : path.join(resolveDeep(path.dirname(p)), path.basename(p))))
   return [...new Set([...lexical, ...viaParent])]

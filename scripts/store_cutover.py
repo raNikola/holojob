@@ -1,6 +1,6 @@
 """Owner-run cutover of one store to the database (docs/redesign/SQLITE_MIGRATION_PLAN.md section 7). Counts and hashes only.
 
-    HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/store_cutover.py cutover job_state --confirm
+    HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/store_cutover.py cutover job_state --confirm
     ... store_cutover.py rollback-check job_state          # writes <file>.rollback-check, verifies it against the database, removes it when it verified; flips nothing
     ... store_cutover.py rollback job_state --confirm      # verified export becomes the file, the frozen one is kept as <file>.pre-cutover, the flag goes to json
     ... store_cutover.py flag job_state json               # the bare flag (storage.json); sqlite only through `cutover`, except ad_owner_data (no file to import):

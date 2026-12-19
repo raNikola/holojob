@@ -17,12 +17,12 @@ afterEach(() => {
 })
 
 describe('connect() refuses the real database path under test', () => {
-  it('refuses the genuine paths: repo data/db, /srv/holojob/data/db, a relative path and a ..', () => {
+  it('refuses the genuine paths: repo data/db, /mnt/storage/apps/holojob/data/db, a relative path and a ..', () => {
     const tmp = tempDir()
     const relative = path.relative(process.cwd(), path.join(ROOT, 'data', 'db', 'holojob.db'))
     for (const target of [
       path.join(ROOT, 'data', 'db', 'holojob.db'),
-      '/srv/holojob/data/db/holojob.db',
+      '/mnt/storage/apps/holojob/data/db/holojob.db',
       relative,
       path.join(tmp, '..', '..', '..', path.relative('/', ROOT), 'data', 'db', 'holojob.db'),
       path.join(ROOT, 'data', 'jobs', '..', 'db', 'holojob.db'),

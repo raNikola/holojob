@@ -15,7 +15,7 @@ from collections import defaultdict
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 for sub in ("python/job_scoring", "python/job_discovery"):
     sys.path.insert(0, str(CODE / sub))
 import dedupe_jobs  # noqa: E402

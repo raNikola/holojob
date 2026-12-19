@@ -2,7 +2,7 @@
 """Label coverage of the benchmark fit set (owner question 2026-12-01: "about 100 expected, N = 60"). Read only, no model call, no write.
 Prints counts and drop reasons per label source; never ad text or label text.
 
-    /srv/holojob/.venv/bin/python scripts/bench_fit_label_coverage.py
+    /mnt/storage/apps/holojob/.venv/bin/python scripts/bench_fit_label_coverage.py
 
 Each source's ids get a class under the brief's rule (pos = APPLY label or applied; neg = rejected or skip; excluded = maybe, saved, kept,
 graded-but-not-apply, voided, expectation lists), then the first drop that applies: excluded class, not read by the frozen rule

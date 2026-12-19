@@ -33,7 +33,7 @@ from atomic_write import write_private_text
 FEATURE = {"classification": "fit3-classify", "reading": "enrichment", "engine": "evidence-matcher"}
 STOP_ALL = {"failures", "gate", "daily", "monthly", "call_cap"}  # systemic: no re-score, report
 SCORING = ROOT / "python" / "job_scoring" / "run_scoring.py"
-PYTHON = "/srv/holojob/.venv/bin/python"
+PYTHON = "/mnt/storage/apps/holojob/.venv/bin/python"
 
 
 def need_real_data() -> None:

@@ -20,7 +20,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REAL_DATA = Path("/srv/holojob/data")
+REAL_DATA = Path("/mnt/storage/apps/holojob/data")
 OLD_SENIORITY_EXCLUDES = ("junior", "intern", "praktikant", "pripravnik")  # the default exclude entries round 1 removed
 
 # The production Settings file (read only); without one the defaults apply, as in production.

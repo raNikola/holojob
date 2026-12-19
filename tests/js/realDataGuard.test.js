@@ -78,7 +78,7 @@ describe('no test can change the real data/ folder', () => {
       opendirSync: () => fs.opendirSync(path.join(REAL_DATA, 'jobs')),
       copyFileSync_source: () => fs.copyFileSync(profile, path.join(os.tmpdir(), 'never-written.json')),
       relative: () => fs.readFileSync(path.relative(process.cwd(), profile)),
-      production: () => fs.readFileSync('/srv/holojob/data/jobs/scored_jobs.json'),
+      production: () => fs.readFileSync('/mnt/storage/apps/holojob/data/jobs/scored_jobs.json'),
     }
     for (const [name, attempt] of Object.entries(attempts)) expect(attempt, name).toThrow(/under the real data\/ folder/)
     await expect(fs.promises.readFile(profile)).rejects.toThrow(/real data/)
@@ -105,7 +105,7 @@ describe('no test can change the real data/ folder', () => {
     expect(isRealData(path.join(os.tmpdir(), 'data', 'x'))).toBe(false)
     expect(isRealData(5)).toBe(false)
     expect(isRealData(REAL_DATA)).toBe(true)
-    expect(isRealData('/srv/holojob/data/jobs')).toBe(true)
+    expect(isRealData('/mnt/storage/apps/holojob/data/jobs')).toBe(true)
   })
 
   it('every test has its own empty data folder (HOLOJOB_DATA_DIR) that is not the real one', () => {
@@ -157,9 +157,9 @@ describe('the guard also covers modules that use named imports from node:fs', ()
 })
 
 describe('the fingerprint guard looks where the owners files are', () => {
-  it('watches /srv/holojob and the data folder named at start, not only this checkout (a worktree has no data/), and never a temp folder', async () => {
+  it('watches /mnt/storage/apps/holojob and the data folder named at start, not only this checkout (a worktree has no data/), and never a temp folder', async () => {
     const { realRoots } = await import('./setup/realDataFingerprint.js')
-    expect(realRoots({})).toContain('/srv/holojob')
+    expect(realRoots({})).toContain('/mnt/storage/apps/holojob')
     expect(realRoots({ HOLOJOB_DATA_DIR: '/home/someone/proj/data' })).toContain('/home/someone/proj')
     expect(realRoots({ HOLOJOB_DATA_DIR: path.join(os.tmpdir(), 'x', 'data') }).some((root) => root.startsWith(os.tmpdir()))).toBe(false)
   })

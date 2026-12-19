@@ -9,7 +9,7 @@
 //
 // 2026-12-15 (TECH_DEBT TD-06): the guard now also refuses READING, listing, stat and existsSync under the real folders (a test that
 // reads the owner's file is not reproducible anywhere else), except the tracked, synthetic data/examples. The real folders are the repo's
-// data/, /srv/holojob/data (hard-coded by the older scripts) and any in HOLOJOB_REAL_DATA_DIRS. Every refusal is also recorded, so code
+// data/, /mnt/storage/apps/holojob/data (hard-coded by the older scripts) and any in HOLOJOB_REAL_DATA_DIRS. Every refusal is also recorded, so code
 // that swallows the exception still fails the test (the afterEach below). Each test gets its own empty data folder in
 // HOLOJOB_DATA_DIR, and a Python process a test starts gets the same guard (tests/python/guard_site).
 
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect } from 'vitest'
 
 const REAL_DATA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../data')
-const REAL_ROOTS = [...new Set([REAL_DATA, '/srv/holojob/data', ...(process.env.HOLOJOB_REAL_DATA_DIRS || '').split(':').filter(Boolean)].map((p) => path.resolve(p)))]
+const REAL_ROOTS = [...new Set([REAL_DATA, '/mnt/storage/apps/holojob/data', ...(process.env.HOLOJOB_REAL_DATA_DIRS || '').split(':').filter(Boolean)].map((p) => path.resolve(p)))]
 const ALLOWED_READ = ['examples'] // tracked, synthetic
 const FLAG_WRITES = /[wa+]/
 

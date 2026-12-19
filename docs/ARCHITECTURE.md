@@ -470,8 +470,8 @@ A file outside the data folder (a scratch or test file) is never backed up.
 
 **Restore is manual, one copy.** List the versions, pick one, copy it over the file (the next write backs the current one up in turn):
 
-    ls /srv/holojob/data/backups/auto/candidate-intelligence.json/
-    cp -p /srv/holojob/data/backups/auto/candidate-intelligence.json/<YYYYMMDD-HHMMSS>.json /srv/holojob/data/intelligence/candidate-intelligence.json
+    ls /mnt/storage/apps/holojob/data/backups/auto/candidate-intelligence.json/
+    cp -p /mnt/storage/apps/holojob/data/backups/auto/candidate-intelligence.json/<YYYYMMDD-HHMMSS>.json /mnt/storage/apps/holojob/data/intelligence/candidate-intelligence.json
 
 (profile: `.../auto/candidate-profile.json/` to `data/profile/candidate-profile.json`; enrichment: `.../auto/profile-enrichment.json/` to `data/profile-enrichment.json`;
 scores: `.../auto/scored_jobs.json/` to `data/jobs/scored_jobs.json`.) The browser is still the master of the profile and the intelligence until Step 5:
@@ -519,9 +519,9 @@ there is no override (save in smaller steps); scripts that write the files direc
       podman tag localhost/holojob:latest localhost/holojob:rollback-<date>
       # 3. normal compose build, commit baked in (never an exported or copied filesystem)
       env HOLOJOB_COMMIT=<full commit sha> podman-compose build
-      # 4. tag the new image like the git tag, back up the data file the release rewrites, recreate from /srv/holojob
+      # 4. tag the new image like the git tag, back up the data file the release rewrites, recreate from /mnt/storage/apps/holojob
       podman tag localhost/holojob:latest localhost/holojob:<release-tag>
-      podman-compose -f /srv/holojob/docker-compose.yml up -d --force-recreate --no-build
+      podman-compose -f /mnt/storage/apps/holojob/docker-compose.yml up -d --force-recreate --no-build
       # 5. checks: health 200 (use an allowed Host header: -H "Host: localhost:3073" http://127.0.0.1:3073/api/pipeline/health),
       #    row and Blocked counts, band counts equal to the release report, no new AI ledger row.
       #    Roll back on any failure: podman tag localhost/holojob:rollback-<date> localhost/holojob:latest, then the same recreate.
@@ -538,9 +538,9 @@ which would relabel the repo). pytest runs directly against the host `.venv`
 (Python 3.12, from `uv venv -p 3.12 .venv` and
 `uv pip install -r requirements.txt`), never inside the image. In fish or bash:
 
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
+    podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm npm run lint
+    podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm npm run test:js
+    podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm npm run build
     .venv/bin/python -m pytest tests/python -q
 
 `npm test` and `npm run test:python` work on neither side: the host has no npm,
@@ -630,7 +630,7 @@ in the container (it links to a Python outside the repo).
 Infostud and Workable and skip when unreachable; `-m "not network"` runs offline.
 Build `.venv` with Python 3.12 (the pinned numpy needs 3.12 or later).
 
-**Tests never touch the real `data/` (2026-12-15).** Every test gets its own temporary data folder with synthetic fixtures only (never a copy of real data): `HOLOJOB_DATA_DIR` and `HOLOJOB_CONFIG_DIR` point at it, set by the autouse fixture `holojob_data_dir` (`tests/python/conftest.py`) and by `beforeEach` in `tests/js/setup/realDataGuard.js`. Production code resolves its data folder through `scripts/data-dir.js` (Node: `dataDir()`, `dataPath()`, `dataUnder(root)`) and the `DATA_DIR` constants / `data_dir()` of the Python modules, never a literal `ROOT / "data"`. The guard prevents instead of detecting: Python installs an audit hook (`tests/python/real_data_guard.py`, also in child processes through `tests/python/guard_site/sitecustomize.py` when `HOLOJOB_TEST_GUARD=1`), JS wraps the `fs` and `fs/promises` calls (`realDataGuard.js`); any read or write under the real data folders (the repo's `data/`, `/srv/holojob/data`, `HOLOJOB_REAL_DATA_DIRS`) fails hard, except a read of `data/examples/`. A refusal that production code swallows is still recorded and fails the test in its teardown. `tests/python/test_real_data_guard.py` and `tests/js/realDataGuard.test.js` prove the guard fires. **Do not call `monkeypatch.undo()` in a test:** it also undoes the isolation (the Python fixture raises); use `with monkeypatch.context() as m:`. A test that waits for a screen or a background step waits for the state it needs (`until` in `tests/js/setup/jobsScreenHarness.js`, `whenIdle()` of `scripts/run-rescrape.js`), never a fixed pause.
+**Tests never touch the real `data/` (2026-12-15).** Every test gets its own temporary data folder with synthetic fixtures only (never a copy of real data): `HOLOJOB_DATA_DIR` and `HOLOJOB_CONFIG_DIR` point at it, set by the autouse fixture `holojob_data_dir` (`tests/python/conftest.py`) and by `beforeEach` in `tests/js/setup/realDataGuard.js`. Production code resolves its data folder through `scripts/data-dir.js` (Node: `dataDir()`, `dataPath()`, `dataUnder(root)`) and the `DATA_DIR` constants / `data_dir()` of the Python modules, never a literal `ROOT / "data"`. The guard prevents instead of detecting: Python installs an audit hook (`tests/python/real_data_guard.py`, also in child processes through `tests/python/guard_site/sitecustomize.py` when `HOLOJOB_TEST_GUARD=1`), JS wraps the `fs` and `fs/promises` calls (`realDataGuard.js`); any read or write under the real data folders (the repo's `data/`, `/mnt/storage/apps/holojob/data`, `HOLOJOB_REAL_DATA_DIRS`) fails hard, except a read of `data/examples/`. A refusal that production code swallows is still recorded and fails the test in its teardown. `tests/python/test_real_data_guard.py` and `tests/js/realDataGuard.test.js` prove the guard fires. **Do not call `monkeypatch.undo()` in a test:** it also undoes the isolation (the Python fixture raises); use `with monkeypatch.context() as m:`. A test that waits for a screen or a background step waits for the state it needs (`until` in `tests/js/setup/jobsScreenHarness.js`, `whenIdle()` of `scripts/run-rescrape.js`), never a fixed pause.
 
 Commit attribution: `scripts/git-hooks/commit-msg` refuses a message with an attribution line (`Co-Authored-By:`, `Claude-Session:`, `Generated with Claude Code`), and `pre-push` refuses a push of any commit with one that the remote does not have yet. History already pushed is not rewritten and does not block a push.
 

@@ -1,7 +1,7 @@
 """Owner-run switch of AI Memory to the server (docs/plans/ai-memory-server.md). Counts only; nothing is printed from the document.
 
-    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/ai_memory_cutover.py             # what it would do (writes nothing)
-    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/ai_memory_cutover.py --confirm   # set the flag: the server holds AI Memory from now on
+    env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/ai_memory_cutover.py             # what it would do (writes nothing)
+    env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/ai_memory_cutover.py --confirm   # set the flag: the server holds AI Memory from now on
     ... ai_memory_cutover.py --rollback-check                                                          # writes data/ai/ai-memory.json.rollback-check, verifies it, removes it when it verified; flips nothing
     ... ai_memory_cutover.py --rollback --confirm                                                      # writes data/ai/ai-memory.json.from-db, verifies it, flag back to json
 

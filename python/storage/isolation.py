@@ -3,7 +3,7 @@
 The audit-hook guard of tests/python/real_data_guard.py does not see sqlite3's file access, so connect() refuses the real data folder
 itself while isolation is active. This only adds a refusal; the guard's own checks are not touched. Isolation is active when
 PYTEST_CURRENT_TEST, VITEST or HOLOJOB_DB_ISOLATION=1 is set, or HOLOJOB_DATA_DIR names a folder that is not itself a real one. Real
-folders: <repo>/data, /srv/holojob/data and HOLOJOB_REAL_DATA_DIRS, symlinks followed, so `..` or a link does not get around it.
+folders: <repo>/data, /mnt/storage/apps/holojob/data and HOLOJOB_REAL_DATA_DIRS, symlinks followed, so `..` or a link does not get around it.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PRODUCTION_DATA = "/srv/holojob/data"
+PRODUCTION_DATA = "/mnt/storage/apps/holojob/data"
 
 
 class RealDatabaseRefused(Exception):

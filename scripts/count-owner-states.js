@@ -14,7 +14,7 @@ import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { isActive } from '../src/modules/applications/foldApplication.js'
 
-const DATA_ROOT = '/srv/holojob'
+const DATA_ROOT = '/mnt/storage/apps/holojob'
 const readDoc = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`) // the scored list from the database when that store is master
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', DATA_ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })

@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 os.environ.setdefault("HOLOJOB_AI_DIR", str(DATA / "ai"))
 for sub in ("cv_analysis", "llm", "job_scoring", "job_discovery"):
     sys.path.insert(0, str(ROOT / "python" / sub))

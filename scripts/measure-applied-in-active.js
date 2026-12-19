@@ -15,7 +15,7 @@ import { composeJobList } from '../src/modules/jobs/allAds.js'
 import { appliedJobIds } from '../src/modules/applications/appliedFilter.js'
 import { foldApplication } from '../src/modules/applications/foldApplication.js'
 
-const ROOT = process.argv[2] || '/srv/holojob'
+const ROOT = process.argv[2] || '/mnt/storage/apps/holojob'
 const FRAGMENT = (process.argv[3] || 'Mobile Games Portfolio').toLowerCase()
 const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', ROOT], { encoding: 'utf-8', maxBuffer: 1024 * 1024 * 1024 })

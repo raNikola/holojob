@@ -3943,3 +3943,9 @@ Built: package 2 of [redesign/SCHEDULE_NOTIFICATIONS_PLAN.md](redesign/SCHEDULE_
 [plans/notifications-telegram-2026-12-19.md](plans/notifications-telegram-2026-12-19.md). The counts come from `listMatches` (`scripts/job-list.js`), the list route's own index and
 rules; a delivery failure is recorded and changes no run or schedule; a start that did not confirm (504) is no longer recorded as `not_started` while the run may be running.
 Open for the owner: whether the notification's name stays in the message; what "Waiting for scoring" should count; whether run events should follow only scheduled runs.
+
+## Project moved to /mnt/storage/apps/holojob (2026-12-19)
+
+The guards, deny rules, scripts, working rules and current-state docs that named `/srv/holojob` now name `/mnt/storage/apps/holojob`. Only the path changed; the old one is
+not kept beside it (the folder is gone, so a guard on it would guard nothing). Left as written: plans, reports and earlier entries of this file. Outside tracked files,
+`core.hooksPath` still held the old absolute path, so the pre-push hook had not run since the move; it is set again to the absolute path, now under `/mnt/storage/apps/holojob`, so every worktree runs the main checkout's hooks.

@@ -1,6 +1,6 @@
 // OWNER-RUN, counts only: how unstable is the match key (`jobMatchKey`, the key of job_state and ad_owner_data) on the REAL scored ads?
 // Prints numbers and nothing else: no id, title, company, URL or key is ever printed. Read-only: it opens the store and writes nothing.
-//   podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work -e HOLOJOB_ROOT=/work docker.io/library/node:26-bookworm node scripts/measure-match-key-real.js
+//   podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work -e HOLOJOB_ROOT=/work docker.io/library/node:26-bookworm node scripts/measure-match-key-real.js
 // (Node is not on the host. HOLOJOB_ROOT is the folder that holds `data/`. It reads the scored list from the database, so it counts 0 ads until the scored_jobs cutover is done.)
 import path from 'node:path'
 import { readScoredDocument } from './master-store.js'

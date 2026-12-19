@@ -18,12 +18,12 @@ GUARDED_DIRS = ("data/profile", "data/intelligence", "data/applications")
 GUARDED_FILES = ("data/jobs/manual_jobs.json", "data/jobs/job-state.json")
 
 
-_OWNER_ROOT = Path("/srv/holojob")
+_OWNER_ROOT = Path("/mnt/storage/apps/holojob")
 _ENV_DATA = os.environ.get("HOLOJOB_DATA_DIR")  # read when this module is imported, before conftest points the variable at a temp folder
 
 
 def watched_roots() -> list[Path]:
-    """The folders whose `data/` the owner's private files live in: this checkout (empty in a worktree), the owner's /srv/holojob, and the folder
+    """The folders whose `data/` the owner's private files live in: this checkout (empty in a worktree), the owner's /mnt/storage/apps/holojob, and the folder
     HOLOJOB_DATA_DIR named when the run started (its parent, when it is called `data`, and it is not a temp folder). Without the owner's folder
     the check was vacuous in a worktree, which has no data/ of its own."""
     import tempfile
@@ -87,10 +87,10 @@ def changes(before: dict, after: dict) -> list[str]:
 # data/examples/. The hook raises RealDataAccess and records the attempt, so code that swallows the exception (`except Exception: pass`)
 # still fails the test: the autouse fixture in conftest.py asserts the record is empty at teardown.
 #
-# Which folders are real: <repo>/data, the production folder /srv/holojob/data that the older scripts hard-code, and any folder named
+# Which folders are real: <repo>/data, the production folder /mnt/storage/apps/holojob/data that the older scripts hard-code, and any folder named
 # in HOLOJOB_REAL_DATA_DIRS (colon-separated). A test's own data folder is a temp directory and is not on that list.
 
-PRODUCTION_DATA = "/srv/holojob/data"
+PRODUCTION_DATA = "/mnt/storage/apps/holojob/data"
 ALLOWED_READ = ("examples",)  # tracked, synthetic
 # Audit events that take a path (position of the path arguments in the event's args). Only these touch the file system by name.
 PATH_EVENTS = {

@@ -1,6 +1,6 @@
 """Owner-run: put a database snapshot back as the live database (docs/redesign/SQLITE_MIGRATION_PLAN.md section 19). Counts only.
 
-    HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/restore_snapshot.py data/db/snapshots/recalculate-<stamp>.db --confirm
+    HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/restore_snapshot.py data/db/snapshots/recalculate-<stamp>.db --confirm
 
 Stop the server first and let any run finish (the pipeline lock is taken and refuses while a run holds it). The snapshot is verified before anything moves; the live
 database is kept beside it as holojob.db.pre-restore-<UTC>, never deleted. Without --confirm it only says what it would do.

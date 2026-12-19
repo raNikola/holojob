@@ -103,7 +103,7 @@ def test_a_paid_run_needs_confirm_and_a_cap_and_never_writes_under_the_real_data
     assert measure_fit_b.main(base) == 2
     assert measure_fit_b.main(base + ["--confirm"]) == 2
     with pytest.raises(SystemExit):
-        measure_fit_b.refuse_real(Path("/srv/holojob/data/anything"))
+        measure_fit_b.refuse_real(Path("/mnt/storage/apps/holojob/data/anything"))
 
 
 def test_tie_aware_ndcg_is_the_exact_expectation_over_orderings_inside_tied_groups():

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """OWNER-RUN, READ ONLY, COUNTS ONLY: why did the Active list shrink?
 
-    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/measure_active_drop.py --then 2026-12-16T15:36:45Z
+    env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/measure_active_drop.py --then 2026-12-16T15:36:45Z
     (--snapshot data/db/snapshots/<group>-<time>.db adds the data comparison when a snapshot of that time still exists; snapshots live in data/db/snapshots/)
 
 Works out which ads are in Active, by the rules of `composeJobList` (src/modules/jobs/allAds.js), at three points:

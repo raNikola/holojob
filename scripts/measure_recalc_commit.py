@@ -82,7 +82,7 @@ def run(root: Path, n: int):
 def seed(data: Path, n: int) -> None:
     """For scripts/measure-slim-index.mjs: N synthetic scored rows, imported into the temp folder's database."""
     from storage import cutover  # noqa: PLC0415
-    assert str(data.resolve()) != "/srv/holojob/data"
+    assert str(data.resolve()) != "/mnt/storage/apps/holojob/data"
     (data / "jobs").mkdir(parents=True, exist_ok=True)
     (data / "config").mkdir(parents=True, exist_ok=True)
     (data / "jobs" / "scored_jobs.json").write_text(json.dumps({"meta": {"generatedAt": "2026-12-14T00:00:00Z"}, "jobs": rows(n)}))
@@ -97,6 +97,6 @@ if __name__ == "__main__":
     root.mkdir(parents=True, exist_ok=True)
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 19500
     scale = int(sys.argv[3]) if len(sys.argv) > 3 else 5
-    assert str(root.resolve()) != "/srv/holojob/data"
+    assert str(root.resolve()) != "/mnt/storage/apps/holojob/data"
     for count in (n, n * scale):
         print(json.dumps(run(root, count)), flush=True)

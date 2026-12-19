@@ -23,7 +23,7 @@ import { categoryCounts } from '../src/modules/jobs/listFigures.js'
 import { rankingConfigOf } from '../src/modules/jobs/rankingLayer.js'
 import { validMinFitScore } from '../src/modules/jobs/fitTier.js'
 
-const ROOT = process.argv[2] || '/srv/holojob'
+const ROOT = process.argv[2] || '/mnt/storage/apps/holojob'
 const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', ROOT], { encoding: 'utf-8', maxBuffer: 1024 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null

@@ -15,7 +15,7 @@ import { loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
 import { appliedJobIds } from '../src/modules/applications/appliedFilter.js'
 
-const ROOT = '/srv/holojob' // the data (read only, mounted there); the code runs from the worktree this script lives in
+const ROOT = '/mnt/storage/apps/holojob' // the data (read only, mounted there); the code runs from the worktree this script lives in
 const CODE = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
 const spawnFn = (python, args, options) => spawn(python, args.map((a) => a.replace(`${ROOT}/python/`, `${CODE}/python/`)), { ...options, cwd: CODE })
 const settings = JSON.parse(fs.readFileSync(new URL('./.measure-settings.json', import.meta.url), 'utf-8'))

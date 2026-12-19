@@ -13,10 +13,10 @@ export const GUARDED_DIRS = ['data/profile', 'data/intelligence', 'data/applicat
 export const GUARDED_FILES = ['data/jobs/manual_jobs.json', 'data/jobs/job-state.json']
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
-const OWNER_ROOT = '/srv/holojob'
+const OWNER_ROOT = '/mnt/storage/apps/holojob'
 
 /**
- * The folders whose data/ holds the owner's private files: this checkout (empty in a worktree), the owner's /srv/holojob, and the folder HOLOJOB_DATA_DIR named when the run started
+ * The folders whose data/ holds the owner's private files: this checkout (empty in a worktree), the owner's /mnt/storage/apps/holojob, and the folder HOLOJOB_DATA_DIR named when the run started
  * (its parent, when it is called data and is not a temp folder). Without the owner's folder the check was vacuous in a worktree, which has no data/ of its own.
  */
 export function realRoots(env = process.env) {

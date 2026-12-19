@@ -6,7 +6,7 @@
  *   - the old fit counts of the Active list (open ads only), and the number shown after a default Recommended view.
  * No id, title or text is printed.
  *
- *   node scripts/measure-list-figures.js [dataRoot]      (dataRoot defaults to /srv/holojob; the data is only read)
+ *   node scripts/measure-list-figures.js [dataRoot]      (dataRoot defaults to /mnt/storage/apps/holojob; the data is only read)
  */
 import { readJobsFile } from './master-store.js'
 import { spawnSync } from 'node:child_process'
@@ -20,7 +20,7 @@ import { rankingConfigOf } from '../src/modules/jobs/rankingLayer.js'
 import { validMinFitScore } from '../src/modules/jobs/fitTier.js'
 import { CATEGORY_IDS, categoryLabels } from '../src/modules/jobs/listFigures.js'
 
-const ROOT = process.argv[2] || '/srv/holojob'
+const ROOT = process.argv[2] || '/mnt/storage/apps/holojob'
 const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })
 const answer = run.status === 0 ? JSON.parse(run.stdout) : null

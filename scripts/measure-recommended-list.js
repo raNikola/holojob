@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 import { handleJobsListRequest } from './job-list.js'
 
-const ROOT = '/srv/holojob' // the data (read only, mounted there); the code runs from the worktree this script lives in
+const ROOT = '/mnt/storage/apps/holojob' // the data (read only, mounted there); the code runs from the worktree this script lives in
 const CODE = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
 // the reader script is the worktree's, the data is ROOT's
 const spawnFn = (python, args, options) => spawn(python, args.map((a) => a.replace(`${ROOT}/python/`, `${CODE}/python/`)), { ...options, cwd: CODE })

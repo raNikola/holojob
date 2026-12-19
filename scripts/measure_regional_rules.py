@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the regional rules on the current ledger and report what they would change (owner brief 2026-12-02). Read only, no model call.
 
-    .venv/bin/python scripts/measure_regional_rules.py --root /srv/holojob [--recommended FILE]
+    .venv/bin/python scripts/measure_regional_rules.py --root /mnt/storage/apps/holojob [--recommended FILE]
 
 `--recommended` is the JSON of scripts/measure_recommended_ids.js (the Recommended list as the shipped fitTier.js / queryJobList build it).
 Output: counts, ids and public ad titles only. Never an ad sentence, a quote, a profile value or a note. The reference label for the detection accuracy is
@@ -64,7 +64,7 @@ def pct(a: int, b: int) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--root", type=Path, default=Path("/srv/holojob"))
+    parser.add_argument("--root", type=Path, default=Path("/mnt/storage/apps/holojob"))
     parser.add_argument("--recommended", type=Path)
     args = parser.parse_args()
     data = args.root / "data"

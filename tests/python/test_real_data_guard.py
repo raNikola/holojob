@@ -95,7 +95,7 @@ def test_any_access_to_the_real_data_folder_is_refused_before_the_file_system_se
 def test_the_production_folder_is_refused_too():
     with guard.expecting() as seen:
         with pytest.raises(guard.RealDataAccess):
-            open("/srv/holojob/data/jobs/scored_jobs.json")
+            open("/mnt/storage/apps/holojob/data/jobs/scored_jobs.json")
     assert seen
 
 
@@ -163,8 +163,23 @@ def test_monkeypatch_undo_is_refused_because_it_would_undo_the_isolation_too(mon
 def test_the_default_fingerprint_watches_the_owners_folder_and_the_named_data_folder_not_only_this_checkout(monkeypatch, tmp_path):
     """In a worktree there is no data/ of its own: the check must still look where the owner's files are (paths only here, nothing is read)."""
     roots = [str(r) for r in guard.watched_roots()]
-    assert "/srv/holojob" in roots
+    assert "/mnt/storage/apps/holojob" in roots
     monkeypatch.setattr(guard, "_ENV_DATA", "/home/someone/proj/data")
     assert "/home/someone/proj" in [str(r) for r in guard.watched_roots()]
     monkeypatch.setattr(guard, "_ENV_DATA", str(tmp_path / "data"))  # a temp folder (a test's own data dir) is never mistaken for the real one
     assert str(tmp_path) not in [str(r) for r in guard.watched_roots()]
+
+
+def test_a_worktrees_own_empty_data_folder_does_not_hide_the_owners_files(monkeypatch, tmp_path):
+    """Temp folders in place of both roots: a change to the owner's profile is reported although this checkout's data/ holds nothing."""
+    worktree, owner = tmp_path / "worktree", tmp_path / "owner"
+    (worktree / "data").mkdir(parents=True)
+    profile = owner / "data" / "profile" / "candidate-profile.json"
+    profile.parent.mkdir(parents=True)
+    profile.write_text("{}")
+    monkeypatch.setattr(guard, "ROOT", worktree)
+    monkeypatch.setattr(guard, "_OWNER_ROOT", owner)
+    monkeypatch.setattr(guard, "_ENV_DATA", None)
+    before = guard.fingerprint()
+    profile.write_text('{"changed": true}')
+    assert guard.changes(before, guard.fingerprint()) == [f"changed: {profile}"]

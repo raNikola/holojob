@@ -6,7 +6,7 @@ Prints ids and numbers only (never ad text, a quote, a must-have line, a B reaso
 
     .venv/bin/python scripts/compare_fit_b_p3.py freeze                 # once, before any paid call: sets.json + the private frozen labels
     .venv/bin/python scripts/compare_fit_b_p3.py status                 # which sets have B / P3 answers now (free, read only)
-    .venv/bin/python scripts/compare_fit_b_p3.py report --out /srv/holojob/data/analytics/experiments/fit-b-vs-p3-taskC
+    .venv/bin/python scripts/compare_fit_b_p3.py report --out /mnt/storage/apps/holojob/data/analytics/experiments/fit-b-vs-p3-taskC
 
 The outcome is one of "justifies further study", "does not justify further study", "insufficient data" (PREREG.md section 5). It never states
 that B is better than P3 and never decides a replacement.

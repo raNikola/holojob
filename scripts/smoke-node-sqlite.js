@@ -12,7 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const REAL_ROOTS = [path.join(ROOT, 'data'), '/srv/holojob/data']
+const REAL_ROOTS = [path.join(ROOT, 'data'), '/mnt/storage/apps/holojob/data']
 
 function underReal(p) {
   const abs = path.resolve(p)

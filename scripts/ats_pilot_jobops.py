@@ -37,7 +37,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 for sub in ("python", "python/job_scoring", "python/llm", "python/job_discovery", "python/job_discovery/providers", "scripts"):
     sys.path.insert(0, str(CODE / sub))
 sys.dont_write_bytecode = True

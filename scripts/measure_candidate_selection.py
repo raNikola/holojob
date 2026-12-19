@@ -29,7 +29,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 os.environ.setdefault("HOLOJOB_AI_DIR", str(DATA / "ai"))
 sys.path.insert(0, str(ROOT / "scripts"))
 for sub in ("cv_analysis", "llm", "job_scoring", "job_discovery"):

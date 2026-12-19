@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from store_read import read_store  # noqa: E402
 
 CODE = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 
 
 def _load(name: str, rel: str):
@@ -89,7 +89,7 @@ def urls_of(job: dict):
 def curated() -> dict[str, set[str]]:
     out = {}
     for platform in ("ashby", "greenhouse", "lever"):
-        rows = json.loads((Path("/srv/holojob") / "companies" / f"{platform}.json").read_text(encoding="utf-8"))
+        rows = json.loads((Path("/mnt/storage/apps/holojob") / "companies" / f"{platform}.json").read_text(encoding="utf-8"))
         out[platform] = {(r.get("board") if isinstance(r, dict) else r).lower() for r in rows}
     return out
 

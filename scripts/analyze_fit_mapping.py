@@ -4,7 +4,7 @@ control signals, the Weak preconditions, and two integrity checks. ANALYSIS ONLY
 or any production file. Writes one result file under data/analytics/experiments/<name>/ (600 / 700) and prints counts and ids only (never ad
 text, a quote, profile text or an evidence line).
 
-    .venv/bin/python scripts/analyze_fit_mapping.py report --out /srv/holojob/data/analytics/experiments/fit-mapping-variants-20261130
+    .venv/bin/python scripts/analyze_fit_mapping.py report --out /mnt/storage/apps/holojob/data/analytics/experiments/fit-mapping-variants-20261130
     HOLOJOB_ENGINE_SHADOW=1 .venv/bin/python scripts/analyze_fit_mapping.py engine --out DIR   # 4a: non-judged shadow replay in memory, no save
 
 Variants: python/calibration/fit_mapping_variants.py (mapping version ids; the baseline IS fit_p3.categorize). The sensitivity view moves one
@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 for sub in ("cv_analysis", "llm", "job_scoring"):
     sys.path.insert(0, str(ROOT / "python" / sub))
 sys.path.append(str(ROOT / "python"))
-REAL_DATA = Path("/srv/holojob/data")
+REAL_DATA = Path("/mnt/storage/apps/holojob/data")
 EXPERIMENTS = REAL_DATA / "analytics" / "experiments"
 SCORED = REAL_DATA / "jobs" / "scored_jobs.json"
 STORE = REAL_DATA / "cache" / "fit-assessments.json"
@@ -309,7 +309,7 @@ def cmd_engine(args) -> int:
     watched = [REAL_DATA / p for p in ("jobs/scored_jobs.json", "cache/engine.json", "cache/competency-evidence.json", "cache/fit3.json", "cache/fit-assessments.json")]
     before = {str(p): sha(p) for p in watched}
     # The engine's loaders resolve data/ from the code root (shadow.CACHE_PATH, confirmed facts, enrichment, remap); a worktree has no data/.
-    # Import the production modules from the main checkout (/srv/holojob, read-only) so they read the real files; nothing here writes.
+    # Import the production modules from the main checkout (/mnt/storage/apps/holojob, read-only) so they read the real files; nothing here writes.
     code = REAL_DATA.parent / "python"
     if any(m.split(".")[0] in ("match_engine", "run_scoring", "evidence_index", "confirmed_facts") for m in sys.modules):
         raise SystemExit("engine modules already imported from another root")

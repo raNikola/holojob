@@ -8,7 +8,7 @@
  *
  *   scripts/node-sandbox node scripts/measure-list-cleanup-order.js
  *
- * The sandbox mounts /srv/holojob/data read-only at its own path, so nothing can be written. `server` rows come from python/job_discovery/all_ads.py
+ * The sandbox mounts /mnt/storage/apps/holojob/data read-only at its own path, so nothing can be written. `server` rows come from python/job_discovery/all_ads.py
  * (the same file the route runs) with the sandbox's python3; if that fails the script says so and ranks over the scored rows only.
  */
 import { readJobsFile } from './master-store.js'
@@ -18,7 +18,7 @@ import { loadState } from './job-state-store.js'
 import { importJobsFromFile } from '../src/modules/jobs/jobStorage.js'
 import { queryJobList } from '../src/modules/jobs/jobListQuery.js'
 
-const DATA_ROOT = '/srv/holojob'
+const DATA_ROOT = '/mnt/storage/apps/holojob'
 const readDoc = (rel) => readJobsFile(`${DATA_ROOT}/${rel}`)
 
 function mustKeep() {

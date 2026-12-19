@@ -5,7 +5,7 @@ profile or list change. Reads the gate facts the scorer already stamped on each 
 live Active list. Writes one result file under data/analytics/experiments/<name>/ (600 / 700); prints ids, enums and counts only.
 
     scripts/node-sandbox node scripts/list-active-groups.js --detail > ACTIVE.json      # the live Active list (ids and groups only)
-    .venv/bin/python scripts/analyze_eligibility.py --active ACTIVE.json --out /srv/holojob/data/analytics/experiments/eligibility-20261130
+    .venv/bin/python scripts/analyze_eligibility.py --active ACTIVE.json --out /mnt/storage/apps/holojob/data/analytics/experiments/eligibility-20261130
 
 Per-ad eligibility state (composed here from existing gate facts; the composition is an open owner question, nothing in production reads it):
     unavailable   the scorer's Blocked gates (blockedBy: sponsorship_refused, language, location, security_clearance), with the reasons

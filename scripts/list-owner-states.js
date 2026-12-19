@@ -12,7 +12,7 @@ import { loadStore } from './application-store.js'
 import { loadState } from './job-state-store.js'
 import { isActive } from '../src/modules/applications/foldApplication.js'
 
-const DATA_ROOT = '/srv/holojob'
+const DATA_ROOT = '/mnt/storage/apps/holojob'
 const ads = new Map()
 const one = (id) => {
   if (!ads.has(id)) ads.set(id, { applied: false, activeApplication: false, saved: false, rejected: false, keep: false })

@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python" / "job_scoring"))
 import work_authorization as wa  # noqa: E402
 
-JOBS = Path("/srv/holojob/data/jobs")
+JOBS = Path("/mnt/storage/apps/holojob/data/jobs")
 _GAP = r"(?:\w+\s+){0,4}?"
 CATEGORIES = {
     "no_sponsorship": r"\bno\s+(?:\w+\s+){0,3}?(?:sponsorship|visa\s+support|visa\s+assistance|immigration\s+support)\b",

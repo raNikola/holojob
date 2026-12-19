@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The pass criteria of the SQLite plan (section 10) on synthetic data, one process per run. TEMP DATA ONLY (refuses /srv/holojob/data).
+ * The pass criteria of the SQLite plan (section 10) on synthetic data, one process per run. TEMP DATA ONLY (refuses /mnt/storage/apps/holojob/data).
  *   python3 scripts/measure_recalc_commit.py --seed ROOT/data N        scored_jobs.json of N rows, shadow filled
  *   (master only) cut scored_jobs and job_state over with storage.cutover, then
  *   node --expose-gc scripts/measure-list-click.mjs ROOT master|file    and, when it creates ROOT/.write-ready, rewrite one scored row and create ROOT/.write-done
@@ -15,7 +15,7 @@ import { patchState } from './job-state-store.js'
 
 const root = path.resolve(process.argv[2])
 const way = process.argv[3]
-if (root === '/srv/holojob' || !fs.existsSync(path.join(root, 'data', 'db', 'holojob.db'))) throw new Error('give the temp ROOT made by the --seed step (ROOT/data)')
+if (root === '/mnt/storage/apps/holojob' || !fs.existsSync(path.join(root, 'data', 'db', 'holojob.db'))) throw new Error('give the temp ROOT made by the --seed step (ROOT/data)')
 process.env.HOLOJOB_DB_ISOLATION = '1'
 const data = path.join(root, 'data')
 // No Python in this process (the throwaway Node container has none): the owner's host runs the steps between the phases, see scripts/measure-list-click.sh

@@ -4,7 +4,7 @@ threshold search, no write to the list, the store, Settings or any production fi
 answers (data/cache/fit-assessments.json, mapped by production fit_p3.categorize). Writes one result file under data/analytics/experiments/<name>/
 (600 / 700) and prints ids and numbers only (never ad text, a quote, a must-have line, a B reason or profile text).
 
-    .venv/bin/python scripts/analyze_fit_b_vs_p3.py --out /srv/holojob/data/analytics/experiments/fit-b-vs-p3-20261130
+    .venv/bin/python scripts/analyze_fit_b_vs_p3.py --out /mnt/storage/apps/holojob/data/analytics/experiments/fit-b-vs-p3-20261130
 """
 
 from __future__ import annotations

@@ -36,7 +36,7 @@ from urllib.parse import urlparse
 import requests
 
 CODE = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 for sub in ("python/job_discovery", "python/job_discovery/providers", "python/llm", "python/job_scoring"):
     sys.path.insert(0, str(CODE / sub))
 sys.dont_write_bytecode = True

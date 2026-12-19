@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """OWNER-RUN, READ ONLY, COUNTS ONLY: how many ads does the Active-list deadline rule (owner decision 2026-12-18) affect?
 
-    env HOLOJOB_DATA_DIR=/srv/holojob/data .venv/bin/python scripts/measure_deadline_hold.py
+    env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data .venv/bin/python scripts/measure_deadline_hold.py
 
 Works out Active twice on the current database, without and with the rule (`membership` of measure_active_drop.py, the Python mirror of `composeJobList` in
 src/modules/jobs/allAds.js), and prints how many ads have a known deadline, how many the rule keeps in Active (by the reason that kept them out before, by class

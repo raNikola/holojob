@@ -23,7 +23,7 @@ import { isClosedAd } from '../src/modules/jobs/jobHistory.js'
 
 const argv = process.argv.slice(2)
 const rootAt = argv.indexOf('--root')
-const ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/srv/holojob')
+const ROOT = rootAt >= 0 && argv[rootAt + 1] ? argv[rootAt + 1] : (process.env.HOLOJOB_ROOT || '/mnt/storage/apps/holojob')
 const readDoc = (rel) => readJobsFile(`${ROOT}/${rel}`)
 
 const run = spawnSync('python3', ['python/job_discovery/all_ads.py', '--root', ROOT], { encoding: 'utf-8', maxBuffer: 512 * 1024 * 1024 })

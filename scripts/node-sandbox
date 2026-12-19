@@ -1,4 +1,4 @@
-#!/srv/holojob/.venv/bin/python
+#!/mnt/storage/apps/holojob/.venv/bin/python
 """Narrow node runner for headless package sessions (podman itself stays denied there).
 
     node-sandbox vitest FILE... [--reporter=dot|default|verbose]   Vitest on test files inside the package worktree
@@ -6,13 +6,13 @@
     node-sandbox node SCRIPT [ARG...]                                a node script inside the worktree (measurements)
 
 One fixed container: node:26-bookworm, --network none, --security-opt label=disable, the package worktree read-write at
-/work, /srv/holojob/data read-only at its own path (scripts read the real data) with data/secrets masked by an
+/work, /mnt/storage/apps/holojob/data read-only at its own path (scripts read the real data) with data/secrets masked by an
 empty tmpfs (notmpcopyup: podman would otherwise copy the files in), and the shared node_modules as a
 podman overlay (`:O`: Vitest writes its temp config there, the writes are discarded and the host copy never changes;
-the worktree has no node_modules). Runs only from the run worktree (/srv/holojob/.claude/worktrees/list-cleanup). Every path must
+the worktree has no node_modules). Runs only from the run worktree (/mnt/storage/apps/holojob/.claude/worktrees/list-cleanup). Every path must
 stay inside the worktree: no absolute path, no "..", no symlink out, no option-looking file name.
 
-The runner installs a copy of this file at /srv/holojob/.claude/package-runs/bin/node-sandbox, outside the worktree,
+The runner installs a copy of this file at /mnt/storage/apps/holojob/.claude/package-runs/bin/node-sandbox, outside the worktree,
 and only that copy is allowed in headless sessions, so a session cannot widen the helper by editing it.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path("/srv/holojob")
+REPO = Path("/mnt/storage/apps/holojob")
 WORKTREES = REPO / ".claude/worktrees"
 DATA = REPO / "data"
 NODE_MODULES = REPO / "node_modules"

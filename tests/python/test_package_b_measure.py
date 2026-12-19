@@ -1,6 +1,6 @@
 """Package B measurement scripts (scripts/measure_*.py): read-only, no model call, nothing under data/ touched.
 
-Every test builds its own temp data directory; none reads or writes /srv/holojob/data.
+Every test builds its own temp data directory; none reads or writes /mnt/storage/apps/holojob/data.
 """
 
 import ast

@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from store_read import read_store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("/srv/holojob/data")
+DATA = Path("/mnt/storage/apps/holojob/data")
 ENGINE_CAP = re.compile(r"^Capped: \d+ of \d+ must requirements")
 TITLE_CAP = re.compile(r"^Capped: the title matches no ")
 OFF_TRACK = re.compile(r"^Capped: the ad describes (\S+),")

@@ -6,7 +6,7 @@ whole structure, drop the text. Output: timings, byte counts, counts and peak me
 
 Run it again after a storage migration with the same arguments and compare the same keys. Pair of `scripts/measure-storage-baseline.js` (the Node list route).
 
-    .venv/bin/python scripts/measure_storage_baseline.py [--root /srv/holojob] [--scales 1,2,3,5,10] [--repeats 3] [--min-avail-mb 6000] [--cases a,b] > baseline.json
+    .venv/bin/python scripts/measure_storage_baseline.py [--root /mnt/storage/apps/holojob] [--scales 1,2,3,5,10] [--repeats 3] [--min-avail-mb 6000] [--cases a,b] > baseline.json
 
 Method
   * One child process per measurement (a fresh process is NOT a cold filesystem cache: the page cache is never dropped, the files are most likely cached).
@@ -378,7 +378,7 @@ def database_sizes(root: Path) -> dict | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", type=Path, default=Path("/srv/holojob"))
+    ap.add_argument("--root", type=Path, default=Path("/mnt/storage/apps/holojob"))
     ap.add_argument("--scales", default="1,2,3,5,10")
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--min-avail-mb", type=float, default=6000)

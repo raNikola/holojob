@@ -2,7 +2,7 @@
 """Remove old `older_key` rows from the job-history ledger. A DRY RUN unless --apply. The owner runs --apply; nothing else calls this.
 
     # 1. application job ids (Python may not read the store); an empty file is a valid list
-    podman run --rm --security-opt label=disable -v /srv/holojob:/work -w /work docker.io/library/node:26-bookworm \\
+    podman run --rm --security-opt label=disable -v /mnt/storage/apps/holojob:/work -w /work docker.io/library/node:26-bookworm \\
         node scripts/export-application-job-ids.js data/backups/application-job-ids.txt
     # 2. browser-only ids (Keep, statuses, AI insights, outreach, hand-entered jobs): see the console snippet in scripts/older-key-report.py
     # 3. the dry run: prints counts only
