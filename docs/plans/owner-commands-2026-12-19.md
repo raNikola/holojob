@@ -21,11 +21,10 @@ mkdir -p /mnt/storage/apps/holojob/logs; and podman run --rm --security-opt labe
 ```
 
 ## TD-17 measurement (after the merge)
-Pass: `differing rows: 0` and `digests equal: True`; the two pass times are the result. The second line removes the private copy.
+Pass: `differing rows: 0` and `digests equal: True`; the two pass times are the result. The private copy (under `logs/`) is removed at the end, also after a failure.
 
 ```fish
-set -l old (mktemp -d); and set -l snap (mktemp -d); and git -C /mnt/storage/apps/holojob archive bae298c python | tar -x -C $old; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py snapshot $snap; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py run before --python-src $old/python --data-snapshot $snap; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py run after --data-snapshot $snap; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py compare /mnt/storage/apps/holojob/logs/sp-before.json /mnt/storage/apps/holojob/logs/sp-after.json
-rm -rf $old $snap
+mkdir -p /mnt/storage/apps/holojob/logs; and set -l old (mktemp -d -p /mnt/storage/apps/holojob/logs); and set -l snap (mktemp -d -p /mnt/storage/apps/holojob/logs); and git -C /mnt/storage/apps/holojob archive bae298c python | tar -x -C $old; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py snapshot $snap; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py run before --python-src $old/python --data-snapshot $snap; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py run after --data-snapshot $snap; and env HOLOJOB_DATA_DIR=/mnt/storage/apps/holojob/data /mnt/storage/apps/holojob/.venv/bin/python /mnt/storage/apps/holojob/scripts/measure_scoring_pass.py compare /mnt/storage/apps/holojob/logs/sp-before.json /mnt/storage/apps/holojob/logs/sp-after.json; rm -rf $old $snap
 ```
 
 ## Telegram, after the deploy
@@ -33,4 +32,4 @@ rm -rf $old $snap
 2. Open your new bot and press Start. Then open `https://api.telegram.org/bot<token>/getUpdates` in your browser and take `message.chat.id`.
 3. Holojob, Settings, Privacy and security, Secrets and keys: Telegram, Set up; enter both.
 4. Settings, Notifications: Send test. The message "Holojob: test message." arrives and the list shows Sent.
-5. Add a notification (or "Create notification" on the Jobs filters), "When a run finishes"; run "Recalculate scores". Within a minute a message with counts arrives; a second run with nothing new shows "Not sent: nothing new".
+5. Add a notification (or "Create notification" on the Jobs filters), "When a run finishes"; run "Recalculate scores". Within a minute a message with counts arrives (the first one counts every current match as new, so the number can be large); a second run with nothing new shows "Not sent: nothing new".

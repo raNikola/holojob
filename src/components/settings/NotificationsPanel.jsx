@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import Card from '../ui/Card'
 import Button from '../ui/Button'
@@ -34,18 +34,33 @@ export function blankNotification(query = null) {
   }
 }
 
+/** True once the element has been on screen. Settings keeps every category mounted and hides the others: a hidden one must not ask for counts. */
+function useSeen() {
+  const ref = useRef(null)
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (seen || !ref.current) return undefined
+    const observer = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setSeen(true) })
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [seen])
+  return [ref, seen]
+}
+
 /** "Matches now: N" for a filter, asked again a moment after it changes. */
 function MatchesNow({ query }) {
   const key = JSON.stringify(query)
   const [answer, setAnswer] = useState({ key: null })
+  const [ref, seen] = useSeen()
   useEffect(() => {
+    if (!seen) return undefined
     let gone = false
     const timer = setTimeout(() => {
       previewMatches(JSON.parse(key)).then((r) => { if (!gone) setAnswer({ key, ...(r.ok ? r.data : { error: r.data.error }) }) })
     }, 400)
     return () => { gone = true; clearTimeout(timer) }
-  }, [key])
-  if (answer.key !== key) return <span className="text-stone-500">Matches now: …</span>
+  }, [key, seen])
+  if (answer.key !== key) return <span ref={ref} className="text-stone-500">Matches now: …</span>
   if (answer.error) return <span className="text-red-700 dark:text-red-300">Matches now: not available ({answer.error})</span>
   return <span>Matches now: {answer.total}{Number.isInteger(answer.waiting) ? ` · Waiting for scoring: ${answer.waiting}` : ''}</span>
 }
