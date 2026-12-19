@@ -3949,3 +3949,16 @@ Open for the owner: whether the notification's name stays in the message; what "
 The guards, deny rules, scripts, working rules and current-state docs that named `/srv/holojob` now name `/mnt/storage/apps/holojob`. Only the path changed; the old one is
 not kept beside it (the folder is gone, so a guard on it would guard nothing). Left as written: plans, reports and earlier entries of this file. Outside tracked files,
 `core.hooksPath` still held the old absolute path, so the pre-push hook had not run since the move; it is set again to the absolute path, now under `/mnt/storage/apps/holojob`, so every worktree runs the main checkout's hooks.
+
+## Blank Settings after a Telegram delivery (owner report, 2026-12-19; branch `fix/notifications-blank-screen`, not deployed)
+
+Cause: the engine stores a delivery's `at` as an ISO 8601 string; the panel passed it to `formatInZone(ms, zone)`, which takes milliseconds
+(`RangeError: Invalid time value`). Every kind of delivery is written by the same function, so any first delivery did it. Settings keeps every section mounted and
+there was no error boundary anywhere, so the throw unmounted the whole app.
+
+Decisions (Code's):
+- The stored value stays an ISO string, as `since` and the schedules' `lastAt` are; the reader was wrong. The shape is written down in `scripts/notify-store.js`.
+- The state file and the route's answer are read through `model.js` (`readNotificationState`, `readNotificationsAnswer`): an unreadable part is empty, and the next
+  write leaves it out. No hand edit of the stored file is needed.
+- An answer without a configuration is an error with no buttons, so an empty list is never saved over one that could not be read.
+- Every Settings section has its own error boundary (`ui/ErrorBoundary.jsx`). The other screens still have none.
