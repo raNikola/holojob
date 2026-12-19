@@ -1,0 +1,1176 @@
+{
+ "environment": {
+  "date": "2026-12-18 23:40:34",
+  "cpu": "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz",
+  "cpus": 12,
+  "mem_mb": {
+   "MemTotal": 31854,
+   "MemAvailable": 20434,
+   "SwapTotal": 8191
+  },
+  "python": "3.12.15",
+  "sqlite": "3.53.1",
+  "min_avail_mb_margin": 6000,
+  "stores_over_10mb_bytes": {
+   "discovered_jobs.json": 28046324,
+   "discovered_jobs.json.from-db": 27606040,
+   "filtered_ads.json.rollback-check": 11113115,
+   "job_history.json": 189282541,
+   "job_history.json.from-db": 170421468,
+   "job_history.json.rollback-check": 195264483,
+   "scored_jobs.json": 315891277,
+   "scored_jobs.json.from-db": 282303905,
+   "scored_jobs.json.rollback-check": 297695172
+  },
+  "page_cache": "not dropped: a fresh process is not a cold filesystem cache"
+ },
+ "database": {
+  "database_bytes": 728539136,
+  "wal_bytes": 12392,
+  "rows": {
+   "jobs": 25351,
+   "job_history": 26568,
+   "filtered_ads": 17478,
+   "ai_ledger": 51026,
+   "paid_answers": 18033,
+   "applications": 24
+  }
+ },
+ "cases": {
+  "scored": {
+   "1x": {
+    "info": {
+     "file_bytes": 315891277,
+     "rows_1x": 22096,
+     "rss_after_parse_1x_mb": 919,
+     "rows": 22096,
+     "rss_after_build_mb": 617,
+     "serialized_bytes": 315891277,
+     "single_update_bytes_rewritten": 315891279,
+     "rss_after_all_mb": 728
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 122.5,
+      "min": 120.1,
+      "max": 152.4
+     },
+     "parse_1x_ms": {
+      "median": 1649.5,
+      "min": 1608.6,
+      "max": 1872.0
+     },
+     "serialize_prod_ms": {
+      "median": 2900.0,
+      "min": 2797.2,
+      "max": 2985.9
+     },
+     "serialize_plain_indent2_ms": {
+      "median": 5204.4,
+      "min": 5158.4,
+      "max": 5321.1
+     },
+     "serialize_compact_ms": {
+      "median": 1493.7,
+      "min": 1441.3,
+      "max": 1596.2
+     },
+     "single_update_serialize_ms": {
+      "median": 2957.2,
+      "min": 2878.7,
+      "max": 2974.3
+     },
+     "hash_for_backup_check_ms": {
+      "median": 860.8,
+      "min": 829.2,
+      "max": 948.7
+     },
+     "parse_at_scale_ms": {
+      "median": 1558.5,
+      "min": 1481.8,
+      "max": 1744.5
+     }
+    },
+    "peak_rss_mb": {
+     "median": 2137,
+     "max": 2328,
+     "children_max": 1053
+    },
+    "wall_s": [
+     17.6,
+     18.0,
+     17.8
+    ],
+    "min_avail_mb": 17456,
+    "n": 3
+   },
+   "2x": {
+    "info": {
+     "file_bytes": 315891277,
+     "rows_1x": 22096,
+     "rss_after_parse_1x_mb": 919,
+     "rows": 44192,
+     "rss_after_build_mb": 1215,
+     "serialized_bytes": 631825209,
+     "single_update_bytes_rewritten": 631825211,
+     "rss_after_all_mb": 1184
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 121.9,
+      "min": 119.7,
+      "max": 143.0
+     },
+     "parse_1x_ms": {
+      "median": 1777.3,
+      "min": 1615.8,
+      "max": 1857.6
+     },
+     "serialize_prod_ms": {
+      "median": 5658.8,
+      "min": 5548.9,
+      "max": 5712.0
+     },
+     "single_update_serialize_ms": {
+      "median": 5786.5,
+      "min": 5612.6,
+      "max": 5799.9
+     },
+     "hash_for_backup_check_ms": {
+      "median": 1568.5,
+      "min": 1560.5,
+      "max": 1816.6
+     },
+     "parse_at_scale_ms": {
+      "median": 3254.5,
+      "min": 3246.1,
+      "max": 3533.9
+     }
+    },
+    "peak_rss_mb": {
+     "median": 3649,
+     "max": 3655,
+     "children_max": 1851
+    },
+    "wall_s": [
+     22.6,
+     22.6,
+     22.8
+    ],
+    "min_avail_mb": 15466,
+    "n": 3
+   },
+   "3x": {
+    "info": {
+     "file_bytes": 315891277,
+     "rows_1x": 22096,
+     "rss_after_parse_1x_mb": 919,
+     "rows": 66288,
+     "rss_after_build_mb": 1813,
+     "serialized_bytes": 947759141,
+     "single_update_bytes_rewritten": 947759143,
+     "rss_after_all_mb": 1740
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 130.3,
+      "min": 130.3,
+      "max": 130.3
+     },
+     "parse_1x_ms": {
+      "median": 1817.4,
+      "min": 1817.4,
+      "max": 1817.4
+     },
+     "serialize_prod_ms": {
+      "median": 8183.6,
+      "min": 8183.6,
+      "max": 8183.6
+     },
+     "single_update_serialize_ms": {
+      "median": 8271.0,
+      "min": 8271.0,
+      "max": 8271.0
+     },
+     "hash_for_backup_check_ms": {
+      "median": 2528.9,
+      "min": 2528.9,
+      "max": 2528.9
+     },
+     "parse_at_scale_ms": {
+      "median": 4887.9,
+      "min": 4887.9,
+      "max": 4887.9
+     }
+    },
+    "peak_rss_mb": {
+     "median": 5450,
+     "max": 5450,
+     "children_max": 2739
+    },
+    "wall_s": [
+     32.6
+    ],
+    "min_avail_mb": 13105,
+    "n": 1
+   },
+   "5x": {
+    "info": {
+     "file_bytes": 315891277,
+     "rows_1x": 22096,
+     "rss_after_parse_1x_mb": 919,
+     "rows": 110480,
+     "rss_after_build_mb": 3010,
+     "serialized_bytes": 1579627005,
+     "single_update_bytes_rewritten": 1579627007,
+     "rss_after_all_mb": 2866
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 124.4,
+      "min": 124.4,
+      "max": 124.4
+     },
+     "parse_1x_ms": {
+      "median": 1786.9,
+      "min": 1786.9,
+      "max": 1786.9
+     },
+     "serialize_prod_ms": {
+      "median": 13316.1,
+      "min": 13316.1,
+      "max": 13316.1
+     },
+     "single_update_serialize_ms": {
+      "median": 13709.9,
+      "min": 13709.9,
+      "max": 13709.9
+     },
+     "hash_for_backup_check_ms": {
+      "median": 4033.2,
+      "min": 4033.2,
+      "max": 4033.2
+     },
+     "parse_at_scale_ms": {
+      "median": 8041.1,
+      "min": 8041.1,
+      "max": 8041.1
+     }
+    },
+    "peak_rss_mb": {
+     "median": 9055,
+     "max": 9055,
+     "children_max": 4538
+    },
+    "wall_s": [
+     51.9
+    ],
+    "min_avail_mb": 8170,
+    "n": 1
+   },
+   "10x": {
+    "skipped": "predicted peak about 25608 MB, only 19652 MB available over a 6000 MB margin"
+   }
+  },
+  "history": {
+   "1x": {
+    "info": {
+     "file_bytes": 189282541,
+     "entries_1x": 23314,
+     "entries": 23314,
+     "serialized_bytes": 189282541,
+     "single_update_bytes_rewritten": 189282541,
+     "rss_after_all_mb": 569
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 78.8,
+      "min": 74.0,
+      "max": 87.7
+     },
+     "parse_1x_ms": {
+      "median": 844.7,
+      "min": 765.5,
+      "max": 848.4
+     },
+     "serialize_prod_ms": {
+      "median": 1608.5,
+      "min": 1567.4,
+      "max": 1663.6
+     },
+     "single_update_serialize_ms": {
+      "median": 1683.9,
+      "min": 1557.1,
+      "max": 1700.1
+     },
+     "parse_at_scale_ms": {
+      "median": 668.7,
+      "min": 601.8,
+      "max": 745.3
+     }
+    },
+    "peak_rss_mb": {
+     "median": 1048,
+     "max": 1048,
+     "children_max": 0
+    },
+    "wall_s": [
+     5.4,
+     5.4,
+     5.2
+    ],
+    "min_avail_mb": 19020,
+    "n": 3
+   },
+   "2x": {
+    "info": {
+     "file_bytes": 189282541,
+     "entries_1x": 23314,
+     "entries": 46628,
+     "serialized_bytes": 378570994,
+     "single_update_bytes_rewritten": 378570994,
+     "rss_after_all_mb": 1112
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 71.9,
+      "min": 70.9,
+      "max": 72.6
+     },
+     "parse_1x_ms": {
+      "median": 780.6,
+      "min": 763.4,
+      "max": 785.1
+     },
+     "serialize_prod_ms": {
+      "median": 3296.8,
+      "min": 3179.3,
+      "max": 3347.7
+     },
+     "single_update_serialize_ms": {
+      "median": 3149.3,
+      "min": 3084.3,
+      "max": 3199.6
+     },
+     "parse_at_scale_ms": {
+      "median": 1335.6,
+      "min": 1321.4,
+      "max": 1371.9
+     }
+    },
+    "peak_rss_mb": {
+     "median": 2095,
+     "max": 2096,
+     "children_max": 0
+    },
+    "wall_s": [
+     10.8,
+     11.0,
+     10.8
+    ],
+    "min_avail_mb": 18168,
+    "n": 3
+   },
+   "3x": {
+    "info": {
+     "file_bytes": 189282541,
+     "entries_1x": 23314,
+     "entries": 69942,
+     "serialized_bytes": 567859447,
+     "single_update_bytes_rewritten": 567859447,
+     "rss_after_all_mb": 1654
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 87.6,
+      "min": 87.6,
+      "max": 87.6
+     },
+     "parse_1x_ms": {
+      "median": 848.3,
+      "min": 848.3,
+      "max": 848.3
+     },
+     "serialize_prod_ms": {
+      "median": 4913.1,
+      "min": 4913.1,
+      "max": 4913.1
+     },
+     "single_update_serialize_ms": {
+      "median": 4829.6,
+      "min": 4829.6,
+      "max": 4829.6
+     },
+     "parse_at_scale_ms": {
+      "median": 2056.6,
+      "min": 2056.6,
+      "max": 2056.6
+     }
+    },
+    "peak_rss_mb": {
+     "median": 3108,
+     "max": 3108,
+     "children_max": 0
+    },
+    "wall_s": [
+     15.8
+    ],
+    "min_avail_mb": 17261,
+    "n": 1
+   },
+   "5x": {
+    "info": {
+     "file_bytes": 189282541,
+     "entries_1x": 23314,
+     "entries": 116570,
+     "serialized_bytes": 946436353,
+     "single_update_bytes_rewritten": 946436353,
+     "rss_after_all_mb": 2737
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 74.2,
+      "min": 74.2,
+      "max": 74.2
+     },
+     "parse_1x_ms": {
+      "median": 846.3,
+      "min": 846.3,
+      "max": 846.3
+     },
+     "serialize_prod_ms": {
+      "median": 8280.5,
+      "min": 8280.5,
+      "max": 8280.5
+     },
+     "single_update_serialize_ms": {
+      "median": 8267.3,
+      "min": 8267.3,
+      "max": 8267.3
+     },
+     "parse_at_scale_ms": {
+      "median": 3257.5,
+      "min": 3257.5,
+      "max": 3257.5
+     }
+    },
+    "peak_rss_mb": {
+     "median": 5166,
+     "max": 5166,
+     "children_max": 0
+    },
+    "wall_s": [
+     26.2
+    ],
+    "min_avail_mb": 15428,
+    "n": 1
+   },
+   "10x": {
+    "info": {
+     "file_bytes": 189282541,
+     "entries_1x": 23314,
+     "entries": 233140,
+     "serialized_bytes": 1892878618,
+     "single_update_bytes_rewritten": 1892878618,
+     "rss_after_all_mb": 5442
+    },
+    "timings_ms": {
+     "read_ms": {
+      "median": 75.0,
+      "min": 75.0,
+      "max": 75.0
+     },
+     "parse_1x_ms": {
+      "median": 761.5,
+      "min": 761.5,
+      "max": 761.5
+     },
+     "serialize_prod_ms": {
+      "median": 16726.8,
+      "min": 16726.8,
+      "max": 16726.8
+     },
+     "single_update_serialize_ms": {
+      "median": 16117.6,
+      "min": 16117.6,
+      "max": 16117.6
+     },
+     "parse_at_scale_ms": {
+      "median": 6385.7,
+      "min": 6385.7,
+      "max": 6385.7
+     }
+    },
+    "peak_rss_mb": {
+     "median": 10313,
+     "max": 10313,
+     "children_max": 0
+    },
+    "wall_s": [
+     50.6
+    ],
+    "min_avail_mb": 10284,
+    "n": 1
+   }
+  },
+  "history_filter": {
+   "1x": {
+    "runs": [
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     },
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     },
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     }
+    ]
+   },
+   "2x": {
+    "runs": [
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     },
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     },
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     }
+    ]
+   },
+   "3x": {
+    "runs": [
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     }
+    ]
+   },
+   "5x": {
+    "runs": [
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     }
+    ]
+   },
+   "10x": {
+    "runs": [
+     {
+      "failed": "AttributeError: module 'all_ads' has no attribute 'read_ledger'",
+      "wall_s": 0.2
+     }
+    ]
+   }
+  },
+  "recalc": {
+   "1x": {
+    "info": {
+     "discovered_rows_1x": 3880,
+     "rows_to_score_1x": 25338,
+     "rows_to_score": 25338,
+     "rss_before_scoring_mb": 520,
+     "scored_rows": 25338,
+     "output_bytes": 314444141,
+     "rss_after_all_mb": 1393,
+     "not_measured": "disk write, the pre-rescore backup copy (one read, one write, one read-back and hash of the old file), fsync, rename"
+    },
+    "timings_ms": {
+     "storage_load_intelligence_ms": {
+      "median": 0.3,
+      "min": 0.3,
+      "max": 0.3
+     },
+     "storage_load_discovered_ms": {
+      "median": 119.3,
+      "min": 116.4,
+      "max": 119.3
+     },
+     "storage_load_ledger_ms": {
+      "median": 1299.1,
+      "min": 715.9,
+      "max": 1370.6
+     },
+     "transform_open_search_rows_ms": {
+      "median": 181.3,
+      "min": 178.6,
+      "max": 201.9
+     },
+     "transform_score_jobs_ms": {
+      "median": 279946.7,
+      "min": 279922.1,
+      "max": 280484.8
+     },
+     "storage_overhead_serialize_ms": {
+      "median": 2261.9,
+      "min": 2128.3,
+      "max": 2279.7
+     },
+     "storage_overhead_hash_ms": {
+      "median": 811.1,
+      "min": 772.4,
+      "max": 824.6
+     }
+    },
+    "peak_rss_mb": {
+     "median": 1997,
+     "max": 1997,
+     "children_max": 1088
+    },
+    "wall_s": [
+     285.5,
+     285.5,
+     285.3
+    ],
+    "min_avail_mb": 18021,
+    "n": 3
+   },
+   "2x": {
+    "info": {
+     "discovered_rows_1x": 3880,
+     "rows_to_score_1x": 25338,
+     "rows_to_score": 50676,
+     "rss_before_scoring_mb": 756,
+     "scored_rows": 50676,
+     "output_bytes": 628866187,
+     "rss_after_all_mb": 2641,
+     "not_measured": "disk write, the pre-rescore backup copy (one read, one write, one read-back and hash of the old file), fsync, rename"
+    },
+    "timings_ms": {
+     "storage_load_intelligence_ms": {
+      "median": 0.3,
+      "min": 0.3,
+      "max": 0.4
+     },
+     "storage_load_discovered_ms": {
+      "median": 115.1,
+      "min": 113.9,
+      "max": 116.0
+     },
+     "storage_load_ledger_ms": {
+      "median": 1299.5,
+      "min": 1289.4,
+      "max": 1337.8
+     },
+     "transform_open_search_rows_ms": {
+      "median": 177.4,
+      "min": 174.9,
+      "max": 178.1
+     },
+     "transform_score_jobs_ms": {
+      "median": 546850.7,
+      "min": 545330.4,
+      "max": 557971.5
+     },
+     "storage_overhead_serialize_ms": {
+      "median": 3789.1,
+      "min": 3764.4,
+      "max": 4241.6
+     },
+     "storage_overhead_hash_ms": {
+      "median": 1593.2,
+      "min": 1571.5,
+      "max": 1621.7
+     }
+    },
+    "peak_rss_mb": {
+     "median": 3839,
+     "max": 3840,
+     "children_max": 2030
+    },
+    "wall_s": [
+     568.2,
+     556.6,
+     555.2
+    ],
+    "min_avail_mb": 15873,
+    "n": 3
+   },
+   "3x": {
+    "info": {
+     "discovered_rows_1x": 3880,
+     "rows_to_score_1x": 25338,
+     "rows_to_score": 76014,
+     "rss_before_scoring_mb": 1103,
+     "scored_rows": 76014,
+     "output_bytes": 943237602,
+     "rss_after_all_mb": 3898,
+     "not_measured": "disk write, the pre-rescore backup copy (one read, one write, one read-back and hash of the old file), fsync, rename"
+    },
+    "timings_ms": {
+     "storage_load_intelligence_ms": {
+      "median": 0.4,
+      "min": 0.4,
+      "max": 0.4
+     },
+     "storage_load_discovered_ms": {
+      "median": 118.6,
+      "min": 118.6,
+      "max": 118.6
+     },
+     "storage_load_ledger_ms": {
+      "median": 1305.1,
+      "min": 1305.1,
+      "max": 1305.1
+     },
+     "transform_open_search_rows_ms": {
+      "median": 185.6,
+      "min": 185.6,
+      "max": 185.6
+     },
+     "transform_score_jobs_ms": {
+      "median": 817866.8,
+      "min": 817866.8,
+      "max": 817866.8
+     },
+     "storage_overhead_serialize_ms": {
+      "median": 5752.4,
+      "min": 5752.4,
+      "max": 5752.4
+     },
+     "storage_overhead_hash_ms": {
+      "median": 2409.3,
+      "min": 2409.3,
+      "max": 2409.3
+     }
+    },
+    "peak_rss_mb": {
+     "median": 5692,
+     "max": 5692,
+     "children_max": 2981
+    },
+    "wall_s": [
+     831.7
+    ],
+    "min_avail_mb": 13843,
+    "n": 1
+   },
+   "5x": {
+    "info": {
+     "discovered_rows_1x": 3880,
+     "rows_to_score_1x": 25338,
+     "rows_to_score": 126690,
+     "rss_before_scoring_mb": 1800,
+     "scored_rows": 126690,
+     "output_bytes": 1572002121,
+     "rss_after_all_mb": 6395,
+     "not_measured": "disk write, the pre-rescore backup copy (one read, one write, one read-back and hash of the old file), fsync, rename"
+    },
+    "timings_ms": {
+     "storage_load_intelligence_ms": {
+      "median": 0.3,
+      "min": 0.3,
+      "max": 0.3
+     },
+     "storage_load_discovered_ms": {
+      "median": 117.8,
+      "min": 117.8,
+      "max": 117.8
+     },
+     "storage_load_ledger_ms": {
+      "median": 1290.6,
+      "min": 1290.6,
+      "max": 1290.6
+     },
+     "transform_open_search_rows_ms": {
+      "median": 180.1,
+      "min": 180.1,
+      "max": 180.1
+     },
+     "transform_score_jobs_ms": {
+      "median": 1370075.5,
+      "min": 1370075.5,
+      "max": 1370075.5
+     },
+     "storage_overhead_serialize_ms": {
+      "median": 9694.2,
+      "min": 9694.2,
+      "max": 9694.2
+     },
+     "storage_overhead_hash_ms": {
+      "median": 3948.6,
+      "min": 3948.6,
+      "max": 3948.6
+     }
+    },
+    "peak_rss_mb": {
+     "median": 9403,
+     "max": 9403,
+     "children_max": 4889
+    },
+    "wall_s": [
+     1392.1
+    ],
+    "min_avail_mb": 8691,
+    "n": 1
+   },
+   "10x": {
+    "skipped": "predicted peak about 21967 MB, only 18790 MB available over a 6000 MB margin"
+   }
+  },
+  "sqlite": {
+   "1x": {
+    "info": {
+     "rows": 25351,
+     "sqlite_version": "3.53.1",
+     "db_bytes": 343453696,
+     "rss_after_all_mb": 1244
+    },
+    "timings_ms": {
+     "create_and_insert_ms": {
+      "median": 2602.6,
+      "min": 2469.3,
+      "max": 2796.4
+     },
+     "build_indexes_ms": {
+      "median": 47.7,
+      "min": 46.0,
+      "max": 47.8
+     },
+     "q_list_page_ms": {
+      "median": 0.527,
+      "min": 0.517,
+      "max": 0.535
+     },
+     "q_search_title_ms": {
+      "median": 0.617,
+      "min": 0.612,
+      "max": 0.627
+     },
+     "q_sort_title_ms": {
+      "median": 315.041,
+      "min": 259.264,
+      "max": 338.267
+     },
+     "q_counts_by_provider_ms": {
+      "median": 272.099,
+      "min": 263.752,
+      "max": 334.114
+     },
+     "q_recommended_count_ms": {
+      "median": 0.093,
+      "min": 0.092,
+      "max": 0.149
+     },
+     "q_one_full_row_ms": {
+      "median": 0.01,
+      "min": 0.01,
+      "max": 0.011
+     },
+     "u_single_row_update_ms": {
+      "median": 0.036,
+      "min": 0.035,
+      "max": 0.041
+     },
+     "python_scan_list_page_ms": {
+      "median": 13.545,
+      "min": 11.166,
+      "max": 15.574
+     }
+    },
+    "peak_rss_mb": {
+     "median": 1244,
+     "max": 1244,
+     "children_max": 0
+    },
+    "wall_s": [
+     10.8,
+     10.4,
+     10.0
+    ],
+    "min_avail_mb": 18280,
+    "n": 3
+   },
+   "2x": {
+    "info": {
+     "rows": 50702,
+     "sqlite_version": "3.53.1",
+     "db_bytes": 686661632,
+     "rss_after_all_mb": 2310
+    },
+    "timings_ms": {
+     "create_and_insert_ms": {
+      "median": 5386.2,
+      "min": 5355.1,
+      "max": 5392.8
+     },
+     "build_indexes_ms": {
+      "median": 101.9,
+      "min": 100.9,
+      "max": 103.9
+     },
+     "q_list_page_ms": {
+      "median": 0.481,
+      "min": 0.479,
+      "max": 0.538
+     },
+     "q_search_title_ms": {
+      "median": 0.574,
+      "min": 0.548,
+      "max": 0.605
+     },
+     "q_sort_title_ms": {
+      "median": 524.29,
+      "min": 497.391,
+      "max": 554.222
+     },
+     "q_counts_by_provider_ms": {
+      "median": 506.16,
+      "min": 498.231,
+      "max": 514.682
+     },
+     "q_recommended_count_ms": {
+      "median": 0.205,
+      "min": 0.186,
+      "max": 0.289
+     },
+     "q_one_full_row_ms": {
+      "median": 0.02,
+      "min": 0.019,
+      "max": 0.037
+     },
+     "u_single_row_update_ms": {
+      "median": 0.033,
+      "min": 0.031,
+      "max": 0.036
+     },
+     "python_scan_list_page_ms": {
+      "median": 31.302,
+      "min": 24.432,
+      "max": 31.752
+     }
+    },
+    "peak_rss_mb": {
+     "median": 2309,
+     "max": 2310,
+     "children_max": 0
+    },
+    "wall_s": [
+     20.4,
+     20.2,
+     20.0
+    ],
+    "min_avail_mb": 17631,
+    "n": 3
+   },
+   "3x": {
+    "info": {
+     "rows": 76053,
+     "sqlite_version": "3.53.1",
+     "db_bytes": 1029808128,
+     "rss_after_all_mb": 3376
+    },
+    "timings_ms": {
+     "create_and_insert_ms": {
+      "median": 8170.5,
+      "min": 8170.5,
+      "max": 8170.5
+     },
+     "build_indexes_ms": {
+      "median": 157.8,
+      "min": 157.8,
+      "max": 157.8
+     },
+     "q_list_page_ms": {
+      "median": 0.557,
+      "min": 0.557,
+      "max": 0.557
+     },
+     "q_search_title_ms": {
+      "median": 0.517,
+      "min": 0.517,
+      "max": 0.517
+     },
+     "q_sort_title_ms": {
+      "median": 818.734,
+      "min": 818.734,
+      "max": 818.734
+     },
+     "q_counts_by_provider_ms": {
+      "median": 841.086,
+      "min": 841.086,
+      "max": 841.086
+     },
+     "q_recommended_count_ms": {
+      "median": 0.283,
+      "min": 0.283,
+      "max": 0.283
+     },
+     "q_one_full_row_ms": {
+      "median": 0.009,
+      "min": 0.009,
+      "max": 0.009
+     },
+     "u_single_row_update_ms": {
+      "median": 0.134,
+      "min": 0.134,
+      "max": 0.134
+     },
+     "python_scan_list_page_ms": {
+      "median": 420.572,
+      "min": 420.572,
+      "max": 420.572
+     }
+    },
+    "peak_rss_mb": {
+     "median": 3376,
+     "max": 3376,
+     "children_max": 0
+    },
+    "wall_s": [
+     30.0
+    ],
+    "min_avail_mb": 16661,
+    "n": 1
+   },
+   "5x": {
+    "info": {
+     "rows": 126755,
+     "sqlite_version": "3.53.1",
+     "db_bytes": 1716097024,
+     "rss_after_all_mb": 5510
+    },
+    "timings_ms": {
+     "create_and_insert_ms": {
+      "median": 13795.9,
+      "min": 13795.9,
+      "max": 13795.9
+     },
+     "build_indexes_ms": {
+      "median": 257.9,
+      "min": 257.9,
+      "max": 257.9
+     },
+     "q_list_page_ms": {
+      "median": 0.581,
+      "min": 0.581,
+      "max": 0.581
+     },
+     "q_search_title_ms": {
+      "median": 0.631,
+      "min": 0.631,
+      "max": 0.631
+     },
+     "q_sort_title_ms": {
+      "median": 1371.02,
+      "min": 1371.02,
+      "max": 1371.02
+     },
+     "q_counts_by_provider_ms": {
+      "median": 1282.709,
+      "min": 1282.709,
+      "max": 1282.709
+     },
+     "q_recommended_count_ms": {
+      "median": 0.494,
+      "min": 0.494,
+      "max": 0.494
+     },
+     "q_one_full_row_ms": {
+      "median": 0.012,
+      "min": 0.012,
+      "max": 0.012
+     },
+     "u_single_row_update_ms": {
+      "median": 0.032,
+      "min": 0.032,
+      "max": 0.032
+     },
+     "python_scan_list_page_ms": {
+      "median": 77.198,
+      "min": 77.198,
+      "max": 77.198
+     }
+    },
+    "peak_rss_mb": {
+     "median": 5510,
+     "max": 5510,
+     "children_max": 0
+    },
+    "wall_s": [
+     48.0
+    ],
+    "min_avail_mb": 14468,
+    "n": 1
+   },
+   "10x": {
+    "info": {
+     "rows": 253510,
+     "sqlite_version": "3.53.1",
+     "db_bytes": 3430146048,
+     "rss_after_all_mb": 10844
+    },
+    "timings_ms": {
+     "create_and_insert_ms": {
+      "median": 27847.6,
+      "min": 27847.6,
+      "max": 27847.6
+     },
+     "build_indexes_ms": {
+      "median": 608.4,
+      "min": 608.4,
+      "max": 608.4
+     },
+     "q_list_page_ms": {
+      "median": 0.502,
+      "min": 0.502,
+      "max": 0.502
+     },
+     "q_search_title_ms": {
+      "median": 0.556,
+      "min": 0.556,
+      "max": 0.556
+     },
+     "q_sort_title_ms": {
+      "median": 2618.912,
+      "min": 2618.912,
+      "max": 2618.912
+     },
+     "q_counts_by_provider_ms": {
+      "median": 2716.67,
+      "min": 2716.67,
+      "max": 2716.67
+     },
+     "q_recommended_count_ms": {
+      "median": 1.168,
+      "min": 1.168,
+      "max": 1.168
+     },
+     "q_one_full_row_ms": {
+      "median": 0.025,
+      "min": 0.025,
+      "max": 0.025
+     },
+     "u_single_row_update_ms": {
+      "median": 0.041,
+      "min": 0.041,
+      "max": 0.041
+     },
+     "python_scan_list_page_ms": {
+      "median": 131.201,
+      "min": 131.201,
+      "max": 131.201
+     }
+    },
+    "peak_rss_mb": {
+     "median": 10843,
+     "max": 10843,
+     "children_max": 0
+    },
+    "wall_s": [
+     92.7
+    ],
+    "min_avail_mb": 9134,
+    "n": 1
+   }
+  }
+ }
+}

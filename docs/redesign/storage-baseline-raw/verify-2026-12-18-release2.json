@@ -1,0 +1,217 @@
+{
+  "ok": true,
+  "integrity_check": [
+    "ok"
+  ],
+  "foreign_key_violations": 0,
+  "stores_checked": [
+    "job_state",
+    "ledger",
+    "filtered",
+    "history",
+    "scored",
+    "manual",
+    "paid_fit3",
+    "paid_jobops",
+    "paid_qualification",
+    "applications",
+    "application_settings"
+  ],
+  "verified": {
+    "ok": true,
+    "data_dir": "/mnt/storage/apps/holojob/data/db/.verify-139ob9mi",
+    "stores": [
+      {
+        "store": "job_state",
+        "ok": true,
+        "source_rows": 14,
+        "db_rows": 14,
+        "equal_rows": 14,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "8bfe795c329a3b7b789d7985fbd715c1d59f503e34a2fa746c1e4c25159b3eb2",
+        "db_checksum": "8bfe795c329a3b7b789d7985fbd715c1d59f503e34a2fa746c1e4c25159b3eb2",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "ledger",
+        "ok": true,
+        "source_rows": 51026,
+        "db_rows": 51026,
+        "equal_rows": 51026,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "826e19faf4c269e9e0bf749bd6f1099d6ec3419ed5cdd3d76fa96e147b92471a",
+        "db_checksum": "826e19faf4c269e9e0bf749bd6f1099d6ec3419ed5cdd3d76fa96e147b92471a",
+        "source_sums": {
+          "cost_usd": 45.748894
+        },
+        "db_sums": {
+          "cost_usd": 45.748894
+        }
+      },
+      {
+        "store": "filtered",
+        "ok": true,
+        "source_rows": 17478,
+        "db_rows": 17478,
+        "equal_rows": 17478,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "d3d8a8ade476c6d57fdaea42a3fc3c82e3f29a74ff37e233799ede0f8a60e8c0",
+        "db_checksum": "d3d8a8ade476c6d57fdaea42a3fc3c82e3f29a74ff37e233799ede0f8a60e8c0",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "history",
+        "ok": true,
+        "source_rows": 26568,
+        "db_rows": 26568,
+        "equal_rows": 26568,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "3ea327089bcbc7a1f151acfeb6d3153629c4cb680426c6c94dcaf5618bec3e17",
+        "db_checksum": "3ea327089bcbc7a1f151acfeb6d3153629c4cb680426c6c94dcaf5618bec3e17",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "scored",
+        "ok": true,
+        "source_rows": 25351,
+        "db_rows": 25351,
+        "equal_rows": 25351,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "9da9f06ba62b6a79fabcd25884e667bb7d340f90656f714bdb1ff6528709347b",
+        "db_checksum": "9da9f06ba62b6a79fabcd25884e667bb7d340f90656f714bdb1ff6528709347b",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "manual",
+        "ok": true,
+        "source_rows": 8,
+        "db_rows": 8,
+        "equal_rows": 8,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "f61e37e0191ad6940c1ed613dcfc66f48dac3a689a42c7e141256b2e23c8d633",
+        "db_checksum": "f61e37e0191ad6940c1ed613dcfc66f48dac3a689a42c7e141256b2e23c8d633",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "paid_fit3",
+        "ok": true,
+        "source_rows": 2973,
+        "db_rows": 2973,
+        "equal_rows": 2973,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "aad1f26cabbe9abd95f9afef843f8831193e7367dc0afcc9990d8c0dff8e9534",
+        "db_checksum": "aad1f26cabbe9abd95f9afef843f8831193e7367dc0afcc9990d8c0dff8e9534",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "paid_jobops",
+        "ok": true,
+        "source_rows": 14762,
+        "db_rows": 14762,
+        "equal_rows": 14762,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "753476c08cfd6b47a06ebf55dd80e9909190dfd7ea94d1129c5bcfc034a805ec",
+        "db_checksum": "753476c08cfd6b47a06ebf55dd80e9909190dfd7ea94d1129c5bcfc034a805ec",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "paid_qualification",
+        "ok": true,
+        "source_rows": 298,
+        "db_rows": 298,
+        "equal_rows": 298,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "733a0936ba6ca96b5fee884797bdb7b48b963b1e93d2a2a8bcf04bfa84beea9b",
+        "db_checksum": "733a0936ba6ca96b5fee884797bdb7b48b963b1e93d2a2a8bcf04bfa84beea9b",
+        "source_sums": {},
+        "db_sums": {}
+      },
+      {
+        "store": "applications",
+        "ok": true,
+        "source_rows": 24,
+        "db_rows": 24,
+        "equal_rows": 24,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "c87a8d2128c6fa1c2f121906be8dd9063bbdbbce94594f3d6d36223854fdb03f",
+        "db_checksum": "c87a8d2128c6fa1c2f121906be8dd9063bbdbbce94594f3d6d36223854fdb03f",
+        "source_sums": {
+          "events": 144
+        },
+        "db_sums": {
+          "events": 144
+        }
+      },
+      {
+        "store": "application_settings",
+        "ok": true,
+        "source_rows": 8,
+        "db_rows": 8,
+        "equal_rows": 8,
+        "differing": [],
+        "missing": [],
+        "extra": [],
+        "order_equal": true,
+        "extras_equal": true,
+        "source_checksum": "526ad3406cfbf1bf8a237980e467ec2f69d68b10f008c2d91fd8f539179de606",
+        "db_checksum": "526ad3406cfbf1bf8a237980e467ec2f69d68b10f008c2d91fd8f539179de606",
+        "source_sums": {},
+        "db_sums": {}
+      }
+    ],
+    "integrity_check": [
+      "ok"
+    ],
+    "foreign_key_violations": 0
+  },
+  "data_dir": "/mnt/storage/apps/holojob/data",
+  "wall_seconds": 38.69,
+  "peak_rss_mb": 758
+}
