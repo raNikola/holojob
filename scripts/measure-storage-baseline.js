@@ -23,6 +23,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
+import v8 from 'node:v8'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { handleJobsListRequest, clearListIndex } from './job-list.js'
@@ -121,7 +122,8 @@ const QUERIES = {
 
 // ---- the database keys (plan section 10): one child process per data size, the real route on the copy
 if (CHILD) {
-  const out = { peak_rss_mb: 0, warm: {} }
+  // the child has Node's default heap, as the server does: the parent's --max-old-space-size is deliberately not passed on
+  const out = { heap_limit_mb: mb(v8.getHeapStatistics().heap_size_limit), peak_rss_mb: 0, warm: {} }
   // as in part 2: per repeat a fresh index, then each query once (a query asked twice in a row would measure the route's answer cache)
   const colds = []; const runs = Object.fromEntries(Object.keys(QUERIES).map((k) => [k, []]))
   for (let i = 0; i < REPEATS; i += 1) {
