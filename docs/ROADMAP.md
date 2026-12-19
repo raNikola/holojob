@@ -11,7 +11,7 @@ As of 2026-12-19. **Deployed:** the repository cannot say what the running image
 | State | Items |
 |---|---|
 | **Deployed** | Everything under "Open items" below that is not named in the next row: release 3 (SQLite for all thirteen stores, sign-in, Matching, the Recommended window, Source control, the Jobs page, retention, the dependency update) and, on top of it, Telegram notifications, TD-10, TD-17, TD-18 and the TD-11 list |
-| **Built, not deployed** | The blank-Settings fix (merged to `main`; deployment not confirmed); the app-wide error boundary and the Secrets screen with Telegram Connect (`feature/secrets-telegram-connect`, 2026-12-19) |
+| **Built, not deployed** | The blank-Settings fix (merged to `main`; deployment not confirmed); the app-wide error boundary and the Secrets screen with Telegram Connect (`feature/secrets-telegram-connect`, 2026-12-19); the top-list audit script and the measurement harness fixes (`fix/storage-baseline-harness`) |
 | **Open** | (accepted limits and the ones that need a fix: see "Known Limitations" below) P0 expiry check beyond Workable and Lever (LinkedIn, other Stapply hosts); the Caddy 502 and slow-request count (owner runs it); owner questions listed under their DECISIONS entries; Teamtailor pagination (backlog, Teamtailor and Pinpoint stay off); `applicationTracking` legacy field removal; the list performance criteria (TECH_DEBT TD-18) |
 | **Later** | Wave 7 S5 LinkedIn data ZIP; application tracker CSV import; watched companies from a pasted URL; Phase 2 questionnaire and ask-user loop; Phase 4 interview prep and market report; Phase 5 feedback loop; list under "Later, deferred and ideas" |
 

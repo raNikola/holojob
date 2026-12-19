@@ -3982,3 +3982,9 @@ report of a render error is replaced by one fixed line, because the message can 
 
 ROADMAP and TECH_DEBT now state what is live. Rule used (Code's): what the release 3 commit (`487e0c6`) or `feature/notifications-telegram` holds is deployed, because the
 owner states both are live; anything later is not confirmed. The "not deployed" words in the headings of earlier entries of this file are left as written at their time.
+
+## Top-list audit, measurement harness, release tags (owner brief 2026-12-19; branches `feature/top-list-audit`, `fix/storage-baseline-harness`, not deployed)
+- `scripts/audit-top-list.js` reports what the Recommended list holds as counts only, from the list's own code (`recommendedListRows`); read-only. Dead LinkedIn ads: a proposal only (`plans/top-list-dead-ads-proposal.md`), no ranking change.
+- The Matching value (`allowQualification`) was not read: it lives in `data/ai/`, outside the approved `data/config/` exception. The audit prints it when the owner runs it.
+- The TD-18 5x crash is not reproduced on synthetic data; the harness now keeps a failed child's redacted report, and `history_filter` reads the database. The child keeps Node's default heap (`plans/measure-harness.md`).
+- Every deploy creates a `release-YYYYMMDD-<name>` tag before the build (`plans/release-tagging.md`).
