@@ -23,7 +23,7 @@ import { DEFAULT_MATCH_CUTS, hasMatches, matchCounts } from './qualification.js'
 import { listFigures, statusCounts } from './listFigures.js'
 import { applyRanking, stampRanking } from './rankingLayer.js'
 import { alwaysShown, foreignAd, recommendedWindowIds } from './recommendedWindow.js'
-import { orderRows } from './jobTableModel.js'
+import { DEFAULT_SORT, firstByDefault, orderRows } from './jobTableModel.js'
 import { withServerState } from './jobStateClient.js'
 import { JOB_STATUSES } from './jobStorage.js'
 import { hasMatchScores } from './matchScore.js'
@@ -45,17 +45,21 @@ const idOf = (value) => {
   return `#${objectIds.get(value)}`
 }
 const KEPT_BASES = 3
+// Two kinds of kept work: what both lists share (the composed lists, the Active rows, the window) and what one list alone needs. History after Active then composes nothing again.
+const shared = []
 const bases = []
 export const listBaseCache = { off: false }
-export const clearListBases = () => { bases.length = 0 }
-function baseFor(inputs, scalars, build) {
+/** Test oracle only: with `off` every page is cut from the whole sorted list. */
+export const pageSelection = { off: false }
+export const clearListBases = () => { shared.length = 0; bases.length = 0 }
+function baseFor(list, inputs, scalars, build) {
   if (listBaseCache.off) return build()
   const key = [...inputs.map(idOf), ...scalars.map((value) => JSON.stringify(value) ?? 'undefined')].join('|')
-  const at = bases.findIndex((entry) => entry.key === key)
-  if (at >= 0) return bases[at].value
+  const at = list.findIndex((entry) => entry.key === key)
+  if (at >= 0) return list[at].value
   const value = build()
-  bases.push({ key, value })
-  if (bases.length > KEPT_BASES) bases.shift()
+  list.push({ key, value })
+  if (list.length > KEPT_BASES) list.shift()
   return value
 }
 const statsOf = (kept, line, build) => {
@@ -170,23 +174,29 @@ export function queryJobList({
   const settings = applications?.settings
 
   const min = validMinFitScore(minFitScore)
-  const kept = baseFor([stored, server, applications, jobStateDoc, mutedKeys], [reference, activeWindowDays, withApplied, mode, min, ranking], () => {
+  const inputs = [stored, server, applications, jobStateDoc, mutedKeys]
+  const scalars = [reference, activeWindowDays, withApplied, min, ranking]
+  const rowsOf = (list) => overlayTracking(withServerState(list, jobStateDoc), store, settings).map(shownRow)
+  const common = baseFor(shared, inputs, scalars, () => {
     const composed = composeJobList({ stored, server, applications, reference, activeWindowDays, jobStateDoc, withApplied, mutedKeys })
-    const base = overlayTracking(withServerState(mode === 'all' ? composed.all : composed.active, jobStateDoc), store, settings).map(shownRow)
-    const matching = hasMatches(base)
-    // The Recommended window: one set over the whole Active list (`base` in Active; the Active rows themselves while History is shown, for the counts), never over filtered rows.
-    const activeRows = mode === 'active' ? base : overlayTracking(withServerState(composed.active, jobStateDoc), store, settings).map(shownRow)
+    // The Recommended window: one set over the whole Active list (also while History is shown, for the counts), never over filtered rows.
+    const activeRows = rowsOf(composed.active)
     const appliedIds = appliedJobIds(store)
-    const windowIds = activeRows ? windowFor(activeRows, { ranking, reference, minFitScore: min, appliedIds }) : null
+    const windowIds = windowFor(activeRows, { ranking, reference, minFitScore: min, appliedIds })
     const recommendedSplit = recommendedParts(activeRows, { ranking, reference, minFitScore: min, appliedIds, windowIds })
+    return { composed, activeRows, appliedIds, windowIds, recommendedSplit, stats: new Map() }
+  })
+  const kept = baseFor(bases, [common], [mode], () => {
+    const base = mode === 'all' ? rowsOf(common.composed.all) : common.activeRows
     return {
-      composed, base, matching, activeRows, appliedIds, windowIds, recommendedSplit, stats: new Map(),
+      base, matching: hasMatches(base),
       hasServerOnly: base.some((row) => row.serverOnly),
       classOptions: mode === 'all' ? classOptions(base) : [],
       facets: null, // worked out on first use (a rows-only page needs none)
     }
   })
-  const { composed, base, matching, activeRows, appliedIds, windowIds, recommendedSplit } = kept
+  const { composed, activeRows, appliedIds, windowIds, recommendedSplit } = common
+  const { base, matching } = kept
   const shown = mode === 'all' ? applyAllControls(base, { classes: new Set(classes), recent, reference, windowDays: activeWindowDays }) : base
   // The fit view applies to Active only; All shows every ad. The counts by fit come from the rows before the cut, so the toggle shows both numbers.
   const effective = mode === 'all' ? { ...filters, showNotOnBoard: true, fitView: 'all' } : filters
@@ -201,7 +211,9 @@ export function queryJobList({
   const filtered = fitViewCut(beforeFitView, effective.fitView, min, cut)
   // Order (owner brief 2026-12-10): All active is by the Fit score alone (no Match band in front, Match stays a badge); Recommended, the Match tabs and History keep the Match bands first.
   const matchFirst = !(mode === 'active' && (effective.fitView ?? 'all') === 'all')
-  const ordered = orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()), { matchFirst })
+  // In the default order a page is found without sorting the whole list (`firstByDefault`); a picked column and select-all need it all.
+  const pageOnly = !pageSelection.off && !withIds && (!sort || sort === DEFAULT_SORT)
+  const ordered = pageOnly ? firstByDefault(filtered, offset + limit, matchFirst) : orderRows(filtered, sort, today ?? dayOf(new Date(reference).getTime()), { matchFirst })
 
   // The "M" of "Showing N of M jobs" is the rows of the view before the owner's filters. With none set (and, in History, no class or "seen recently" control) that is the very
   // list just worked out, so it is not worked out a second time (it was a full second pass over the rows).
@@ -212,7 +224,7 @@ export function queryJobList({
   const rows = mode === 'active' && windowIds ? page.map((row) => (windowIds.has(row.jobId) || alwaysShown(row, appliedIds) ? { ...row, inRecommended: true } : row)) : page
   return {
     rows,
-    total: ordered.length,
+    total: filtered.length,
     offset,
     limit,
     activeWindowDays,
@@ -224,7 +236,7 @@ export function queryJobList({
       // The stats and the figures count the WHOLE Active list, never the stored file (which also holds History) and never the filtered rows: one definition,
       // `listFigures.js`. The filtered rows get their own, labelled number (`figures.filtered`). The same adjusted scores and the same cut as the Recommended list.
       stats: {
-        ...statsOf(kept, line, () => ({
+        ...statsOf(common, line, () => ({
           ...computeJobStats(stampRanking(activeRows, ranking, reference), { minFitScore: line }),
           total: activeRows.length, // every row of the Active list, the saved ads that left the scored list included: the same number as figures.active.total
           ...statusCounts(activeRows), // and the statuses are counted over those same rows

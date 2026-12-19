@@ -87,6 +87,56 @@ function compareDefaultKeys(ka, kb) {
  */
 export const orderDefault = (rows, matchFirst = true) => rows.map((row) => ({ row, key: defaultSortKey(row, matchFirst) })).sort((a, b) => compareDefaultKeys(a.key, b.key)).map((entry) => entry.row)
 
+/**
+ * `orderDefault(rows, matchFirst).slice(0, count)`: the same rows in the same order, found without sorting the rest. A page needs `offset + limit` rows of a list that can be
+ * hundreds of thousands long (TD-18). The neutral part of a key (remote-feasible, posting time) is made only for the rows that tie on everything before it.
+ */
+export function firstByDefault(rows, count, matchFirst = true) {
+  if (count >= rows.length / 4) return orderDefault(rows, matchFirst).slice(0, count)
+  const entryOf = (row, at) => {
+    const [group, scoreKey] = rankKey(row, matchFirst)
+    return { row, at, key: [isClosedAd(row) ? 1 : 0, (row?.blockedBy || []).length > 0 ? 1 : 0, group, scoreKey, undefined, undefined, row?.jobId] }
+  }
+  const complete = (key, row) => {
+    if (key[4] !== undefined) return
+    key[4] = isRemoteFeasible(row) ? 0 : 1
+    key[5] = postedTimeOf(row)
+  }
+  // Below zero when `a` comes first; equal keys keep the order they arrived in, as the stable sort does.
+  const compare = (a, b) => {
+    for (let i = 0; i < 4; i += 1) if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]
+    complete(a.key, a.row)
+    complete(b.key, b.row)
+    return compareDefaultKeys(a.key, b.key) || a.at - b.at
+  }
+  // A max-heap of the best `count` rows so far: its root is the one the next better row replaces.
+  const heap = []
+  const swap = (i, j) => { const held = heap[i]; heap[i] = heap[j]; heap[j] = held }
+  for (let at = 0; at < rows.length; at += 1) {
+    const entry = entryOf(rows[at], at)
+    if (heap.length < count) {
+      let i = heap.push(entry) - 1
+      while (i > 0) {
+        const parent = (i - 1) >> 1
+        if (compare(heap[i], heap[parent]) <= 0) break
+        swap(i, parent)
+        i = parent
+      }
+    } else if (count > 0 && compare(entry, heap[0]) < 0) {
+      heap[0] = entry
+      let i = 0
+      for (;;) {
+        let worst = i
+        for (const child of [2 * i + 1, 2 * i + 2]) if (child < count && compare(heap[child], heap[worst]) > 0) worst = child
+        if (worst === i) break
+        swap(i, worst)
+        i = worst
+      }
+    }
+  }
+  return heap.sort(compare).map((entry) => entry.row)
+}
+
 /** The columns a picked sort can use (the table's headers). `deadline` needs the day: see `orderRows`. */
 export const SORT_COLUMNS = {
   // The fit column sorts by the job-ops fit score (descending = best first); a row without one sorts last either way. Ties keep the neutral order.

@@ -23,6 +23,20 @@ const COUNTRY_JOINERS = new Set(['of', 'in', 'for', 'de', 'du'])
  * `name` keeps the writing of the first words; `key` is lower-case with single spaces.
  */
 export function companyParts(value) {
+  const text = String(value ?? '')
+  let parts = companyMemo.get(text)
+  if (!parts) {
+    if (companyMemo.size >= COMPANY_MEMO_MAX) companyMemo.clear()
+    companyMemo.set(text, (parts = Object.freeze(splitCompany(text))))
+  }
+  return parts
+}
+
+// A list repeats few thousand company names over tens of thousands of rows, and each split folds Unicode: worked out once per name.
+const companyMemo = new Map()
+const COMPANY_MEMO_MAX = 50000
+
+function splitCompany(value) {
   const words = String(value ?? '').trim().split(/\s+/).filter(Boolean)
   const lower = words.map((w) => w.toLowerCase())
   for (const size of [2, 1]) {
