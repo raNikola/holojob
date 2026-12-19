@@ -11,6 +11,7 @@ import { installLogMasking } from './secret-mask.js'
 import { ensureClaudeLogin } from './claude-auth.js'
 import { reconcileOnStart } from './run-rescrape.js'
 import { syncProjections } from './candidate-store.js'
+import { notifyService } from './notify-service.js'
 import { scheduleService } from './schedule-service.js'
 import { allowedOriginsFromEnv } from './request-guard.js'
 import { MIME, STATIC_HEADERS, resolveStatic } from './static-files.js'
@@ -83,6 +84,11 @@ try {
   scheduleService.start() // the scheduled runs: one timer in this process, nothing is made up for the time the server was down
 } catch (e) {
   console.warn(`⚠ The scheduler did not start: ${String(e.message).slice(0, 200)}`) // the app still serves; scheduled runs do not run until a restart
+}
+try {
+  notifyService.start() // the notifications: run records and timed messages; a delivery never touches a run
+} catch (e) {
+  console.warn(`⚠ Notifications did not start: ${String(e.message).slice(0, 200)}`)
 }
 
 server.listen(PORT, () => {

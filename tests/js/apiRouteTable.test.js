@@ -98,7 +98,7 @@ describe('the /api route table', () => {
   })
 
   it('the settings and budget handlers run in this order, before the table', () => {
-    expect(SETTINGS_HANDLERS.map((h) => h.id)).toEqual(['ai-settings', 'schedules', 'secrets', 'sources', 'watchlist', 'mutes', 'source-analytics', 'update-check'])
+    expect(SETTINGS_HANDLERS.map((h) => h.id)).toEqual(['ai-settings', 'schedules', 'secrets', 'notifications', 'sources', 'watchlist', 'mutes', 'source-analytics', 'update-check'])
   })
 
   it('every entry has a unique id and a handler; no entry is both a path and a prefix or a pattern', () => {

@@ -7,6 +7,7 @@
  */
 
 import { handleAiSettingsRequest } from '../ai-settings-handler.js'
+import { handleNotificationsRequest } from '../notifications-handler.js'
 import { handleSchedulesRequest } from '../schedules-handler.js'
 import { handleSecretsRequest } from '../secrets-handler.js'
 import { handleSourcesRequest } from '../sources-handler.js'
@@ -35,6 +36,7 @@ export const SETTINGS_HANDLERS = [
   { id: 'ai-settings', access: 'private', handle: handleAiSettingsRequest },
   { id: 'schedules', access: 'private', handle: handleSchedulesRequest },
   { id: 'secrets', access: 'private', handle: handleSecretsRequest },
+  { id: 'notifications', access: 'private', handle: handleNotificationsRequest },
   { id: 'sources', access: 'private', handle: handleSourcesRequest },
   { id: 'watchlist', access: 'private', handle: handleWatchlistRequest },
   { id: 'mutes', access: 'private', handle: handleMutesRequest },

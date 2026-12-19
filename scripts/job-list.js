@@ -335,6 +335,27 @@ export async function recommendedWindowMembers({
   }
 }
 
+/**
+ * The numbers of one Jobs filter, for a notification: { ids, total, waiting }, or null when the list cannot be read. The same index, the same request check and the
+ * same `listAnswer` as the route, so the ids are the ones the screen would show for this mode and these filters (the browser's own hand-entered rows apart: the
+ * server holds no copy of them). `waiting` is the list's own "Not matched yet" figure over the filtered Active rows; History has none.
+ */
+export async function listMatches(query, {
+  root = ROOT, python = path.join(root, '.venv/bin/python'), spawnFn = spawn, ensureView = ensureViewCurrent, readSettings = null, now = Date.now,
+} = {}) {
+  try {
+    const request = parseListBody({ mode: query.mode, filters: query.filters, recent: query.recent, ids: true })
+    const settings = readSettings ? await readSettings() : await gateSettings()
+    const index = await indexFor({ root, python, spawnFn, ensureView })
+    const answer = (wanted) => listAnswer(index, wanted, 1, now(), windowDaysOf(settings), minFitScoreOf(settings), rankingConfigOf(settings))
+    const listed = await answer(request)
+    const counted = request.mode === 'active' ? await answer({ ...request, ids: false, countsOnly: true }) : null
+    return { ids: listed.ids, total: listed.total, waiting: counted?.counts?.figures?.filtered?.notMatched ?? null }
+  } catch {
+    return null
+  }
+}
+
 /** The page size, from Settings through the gate. Refuses to guess when it is not a whole number of ads. */
 const gateSettings = async () => (await readAiUsage())?.settings
 

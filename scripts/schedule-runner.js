@@ -29,10 +29,11 @@ const MAX_STEPS = 1000
  * @param {(id: string, entry: object | null) => void} deps.writeStateEntry   throws when it cannot write: the occurrence is then not run
  * @param {(schedule: object, occurrence: { scheduledAt: string }) => Promise<{ outcome: 'started' | 'skipped', runId?: string, reason?: string }>} deps.startOccurrence
  * @param {(message: string) => void} [deps.log]
+ * @param {boolean} [deps.oneAtATime] false: two occurrences of the same instant are both handed over (messages; runs share one lock, so for them it stays true)
  */
 export function createScheduleRunner({
   now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, readSchedules, readState, writeStateEntry, startOccurrence,
-  log = () => {}, maxSleepMs = MAX_SLEEP_MS, lateMs = LATE_MS,
+  log = () => {}, maxSleepMs = MAX_SLEEP_MS, lateMs = LATE_MS, oneAtATime = true,
 }) {
   let schedules = []
   let timer = null
@@ -93,7 +94,7 @@ export function createScheduleRunner({
     }
     states.set(s.id, entry)
     let result
-    if (startedAt.has(occurrence.at)) result = { outcome: 'skipped', reason: 'same_time' }
+    if (oneAtATime && startedAt.has(occurrence.at)) result = { outcome: 'skipped', reason: 'same_time' }
     else {
       try {
         result = await startOccurrence(s, { scheduledAt, at: occurrence.at })
