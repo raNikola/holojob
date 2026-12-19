@@ -84,6 +84,7 @@ vi.mock('../../scripts/run-profile-import.js', () => ({
 vi.mock('../../scripts/ai-settings-handler.js', () => ({ handleAiSettingsRequest: fn('pre:ai-settings', () => false) }))
 vi.mock('../../scripts/schedules-handler.js', () => ({ handleSchedulesRequest: fn('pre:schedules', () => false) }))
 vi.mock('../../scripts/secrets-handler.js', () => ({ handleSecretsRequest: fn('pre:secrets', () => false) }))
+vi.mock('../../scripts/telegram/handler.js', () => ({ handleTelegramRequest: fn('pre:telegram', () => false) }))
 vi.mock('../../scripts/notifications-handler.js', () => ({ handleNotificationsRequest: fn('pre:notifications', () => false) }))
 vi.mock('../../scripts/sources-handler.js', () => ({ handleSourcesRequest: fn('pre:sources', () => false) }))
 vi.mock('../../scripts/watchlist-handler.js', () => ({ handleWatchlistRequest: fn('pre:watchlist', () => false) }))
@@ -131,7 +132,7 @@ const { signedIn } = await import('./helpers/signedIn.js')
 const handleApiRoutes = signedIn(rawApiRoutes) // a real signed-in session: the gate is not bypassed
 const { ViewUnrecoverable } = await import('../../scripts/view-guard.js')
 
-const PRE = ['pre:ai-settings', 'pre:schedules', 'pre:secrets', 'pre:notifications', 'pre:sources', 'pre:watchlist', 'pre:mutes', 'pre:source-analytics', 'pre:update-check']
+const PRE = ['pre:ai-settings', 'pre:schedules', 'pre:secrets', 'pre:notifications', 'pre:telegram', 'pre:sources', 'pre:watchlist', 'pre:mutes', 'pre:source-analytics', 'pre:update-check']
 const STORES = ['store:applications', 'store:job-state', 'store:must', 'store:calibration', 'store:job-history', 'store:job-texts', 'store:jobs-all', 'store:job-derived', 'store:jobs-list']
 const isChain = (name) => name.startsWith('pre:') || name.startsWith('store:')
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'

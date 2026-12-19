@@ -5,6 +5,7 @@
  *   data/secrets/            mode 700
  *   data/secrets/ai.json     mode 600   { "<provider>": { "key": "...", "baseUrl": "https://...", "setAt": "ISO" } }
  *   data/secrets/linkedin.json mode 600 { "li_at": "...", "setAt": "ISO" }
+ *   data/secrets/telegram.json mode 600 { "botToken": "...", "chatId": "...", "botUsername": "...", "setAt": "ISO" }
  *
  * Files are written atomically (a temp file in the same directory, fsync, rename) and are created with mode 600,
  * so the value is never readable by another user, not even for a moment. Nothing here logs: no console, no thrown
@@ -40,7 +41,7 @@ const LINKEDIN_ENV = 'LINKEDIN_LI_AT'
 const AUTH_FILE = 'auth.json'
 const TELEGRAM_FILE = 'telegram.json'
 // The shapes BotFather and the Bot API use. A value of another shape is refused before it is stored, so it can never become part of a request URL.
-const BOT_TOKEN = /^\d{3,20}:[A-Za-z0-9_-]{20,100}$/
+export const BOT_TOKEN = /^\d{3,20}:[A-Za-z0-9_-]{20,100}$/
 const CHAT_ID = /^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31})$/
 const PEPPER_BYTES = 32
 
@@ -295,15 +296,21 @@ export function getTelegramCredential() {
   return entry ? { botToken: entry.botToken, chatId: entry.chatId } : null
 }
 
-/** Store or replace the bot token and chat id. Resolves the new describe entry. */
-export function setTelegramSecret({ botToken, chatId } = {}) {
+/** The @username stored with the connection, or null (a connection made before it was kept). Not a secret. */
+export function getTelegramBotUsername() {
+  const name = telegramEntry(readTelegram())?.botUsername
+  return typeof name === 'string' && /^\w{3,64}$/.test(name) ? name : null
+}
+
+/** Store or replace the bot token and chat id. Resolves the new describe entry. Written only by a confirmed pairing (scripts/telegram/pairing.js). */
+export function setTelegramSecret({ botToken, chatId, botUsername } = {}) {
   const token = typeof botToken === 'string' ? botToken.trim() : ''
   const chat = typeof chatId === 'string' ? chatId.trim() : ''
   if (!BOT_TOKEN.test(token)) throw new SecretStoreError('Bot token must look like 123456789:ABC... as BotFather shows it')
   if (!CHAT_ID.test(chat)) throw new SecretStoreError('Chat id must be a number (negative for a group) or @channelname')
   if (readTelegram() === null) throw new SecretStoreError('The secret store file cannot be read; it was left as it is', 'unreadable')
   ensureDir()
-  writeAtomic(telegramFile(), `${JSON.stringify({ botToken: token, chatId: chat, setAt: new Date().toISOString() }, null, 2)}\n`)
+  writeAtomic(telegramFile(), `${JSON.stringify({ botToken: token, chatId: chat, ...(botUsername ? { botUsername } : {}), setAt: new Date().toISOString() }, null, 2)}\n`)
   caches.clear()
   return describeTelegram(readTelegram())
 }
@@ -339,6 +346,13 @@ export function createAuthPepper({ replace = false } = {}) {
   return true
 }
 
+let pendingSecrets = () => []
+
+/** Values held only in memory that must be masked like stored ones (a Telegram token waiting for its pairing). */
+export function setPendingSecretSource(source) {
+  pendingSecrets = source
+}
+
 /** Every secret value this process holds (the store and .env), plus the URL-encoded form of each. */
 export function exactSecretValues() {
   const found = new Set()
@@ -362,6 +376,7 @@ export function exactSecretValues() {
   add(telegram?.chatId)
   const pepper = readJsonFile(authFile())?.pepper
   add(pepper)
+  for (const value of pendingSecrets()) add(value)
   return [...found]
 }
 
