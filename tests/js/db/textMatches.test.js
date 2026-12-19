@@ -1,11 +1,12 @@
 // Search over the ad text in the database (stage 4b): `readScoredTextMatches` must give exactly what the Search filter gives (`text.toLowerCase().includes(term)`), including the two
 // characters whose JavaScript lower case is ASCII, a term with a non-ASCII letter, and a text with no kept `odd` flag. Temp data only.
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connect } from '../../../scripts/db/connect.js'
 import { closeStoreDbs } from '../../../scripts/db/storage.js'
-import { readScoredTextMatches } from '../../../scripts/db/scored-slim.js'
+import { readScoredTextMatches, readScoredTextMatchesSplit, textScan } from '../../../scripts/db/scored-slim.js'
 import { CLEAR_REMOTE_VERSION } from '../../../src/modules/jobs/workAuthorization.js'
+import { SCAN_THREADS, stopScanThreads } from '../../../scripts/db/text-scan-pool.js'
 import { tempDir } from './helpers.js'
 
 const TEXTS = {
@@ -39,5 +40,24 @@ describe.each([[true], [false]])('Search over the ad text in the database (kept 
     for (const term of ['i', 'k']) expect([...readScoredTextMatches(dataDir, [term]).get(term)].sort(), term).toEqual(expected(term))
     expect(readScoredTextMatches(dataDir, ['i']).get('i').has('i')).toBe(true) // U+0130 lower-cases to "i" + a combining dot in JavaScript, not in SQL's lower()
     expect(readScoredTextMatches(dataDir, ['k']).get('k').has('j')).toBe(true) // U+212A lower-cases to "k"
+  })
+
+  // TD-18: the same scan split by rowid over worker threads. On a machine with one processor the split is not used and this only repeats the check above.
+  it('gives the same answer split over worker threads', async () => {
+    const dataDir = seed(withFlags)
+    const before = textScan.minRows
+    textScan.minRows = 0
+    const warned = vi.spyOn(console, 'warn')
+    try {
+      for (const terms of [['roadmap'], ['i', 'k', 'a\\b'], ['zürich', 'nothing-here'], ['%', '_']]) {
+        const split = await readScoredTextMatchesSplit(dataDir, terms)
+        for (const term of terms) expect([...split.get(term)].sort(), `${term} in ${SCAN_THREADS} threads`).toEqual(expected(term))
+      }
+      expect(warned).not.toHaveBeenCalled() // a thread that failed would have left the answer to the fallback
+    } finally {
+      textScan.minRows = before
+      warned.mockRestore()
+      await stopScanThreads()
+    }
   })
 })

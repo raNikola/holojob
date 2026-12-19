@@ -4,13 +4,17 @@
 // own rows. Everything else of a row (the facts, the marks, the engine's answer) is in the row, exactly as before.
 //
 // The rows come from the database, the scored list's one home (stage 7). A database that cannot serve the list gives null and the caller reads the whole document instead.
+import crypto from 'node:crypto'
 import { CLEAR_REMOTE_VERSION, clearRemoteUncached } from '../../src/modules/jobs/workAuthorization.js'
-import { holdsStore, openDb, storeUnwritten } from './storage.js'
+import { databasePath, holdsStore, openDb, storeUnwritten } from './storage.js'
+import { scanTexts } from './text-scan.js'
+import { SCAN_THREADS, scanInThreads } from './text-scan-pool.js'
 import { tx } from './tx.js'
 
 
 const NOT_SET = Symbol('not set')
-const rows = new Map() // job_id -> { json, fact, row }: the parse of a stored row, kept while its stored text (and its facts) stay the same: a store replace re-parses only the rows that changed
+const rows = new Map() // job_id -> { hash, row }: the parse of a stored row, kept while its stored text and facts stay the same (told by their hash; the texts themselves are not held): a store replace re-parses only the rows that changed
+const storedHash = (json, fact) => crypto.createHash('sha1').update(json).update('\0').update(fact ?? '').digest('base64')
 
 /** The kept phrases of the ad texts (table job_text_derived), or none when the database has no such table yet. */
 function derivedRows(db) {
@@ -47,7 +51,6 @@ export function readSlimScored(dataDir) {
   }
   const fresh = []
   const result = tx(db, 'read', () => {
-    const facts = new Map(db.prepare('SELECT job_id, facts_json FROM job_facts').all().map((r) => [r.job_id, r.facts_json]))
     const hashes = new Map(db.prepare('SELECT job_id, text_hash FROM job_text').all().map((r) => [r.job_id, r.text_hash]))
     const stale = [...hashes].filter(([id, hash]) => phrases.get(id)?.hash !== hash).map(([id]) => id)
     if (stale.length) {
@@ -65,15 +68,16 @@ export function readSlimScored(dataDir) {
     }
     const jobs = []
     const live = new Set()
-    for (const r of db.prepare('SELECT job_id, row_json FROM jobs ORDER BY rowid').iterate()) {
+    for (const r of db.prepare('SELECT j.job_id AS job_id, j.row_json AS row_json, f.facts_json AS facts_json FROM jobs j LEFT JOIN job_facts f ON f.job_id = j.job_id ORDER BY j.rowid').iterate()) {
       live.add(r.job_id)
-      const fact = facts.get(r.job_id)
+      const fact = r.facts_json ?? undefined
+      const hash = storedHash(r.row_json, fact)
       const phrase = hashes.has(r.job_id) ? phrases.get(r.job_id).phrase : undefined
       let held = rows.get(r.job_id)
-      if (held === undefined || held.json !== r.row_json || held.fact !== fact) {
+      if (held === undefined || held.hash !== hash) {
         const parsed = JSON.parse(r.row_json)
         if (fact !== undefined) parsed.llmFacts = JSON.parse(fact)
-        held = { json: r.row_json, fact, phrase: NOT_SET, row: parsed }
+        held = { hash, phrase: NOT_SET, row: parsed }
         rows.set(r.job_id, held)
       }
       if (held.phrase !== phrase || held.phrase === NOT_SET) {
@@ -113,41 +117,33 @@ export function readScoredTexts(dataDir, ids = null) {
   })
 }
 
-/**
- * For each of the lower-cased `terms`, the ids of the ads whose text holds it, as the Search filter reads it (`description.toLowerCase().includes(term)`): a Map term -> Set of job ids.
- * Exactly the filter's answer: SQL only narrows (`lower()` folds ASCII; the two characters whose JavaScript lower case is ASCII, U+0130 and U+212A, are always kept as candidates) and every
- * candidate is judged by the same JavaScript test. A term with a non-ASCII letter cannot be narrowed that way: every text is judged. No text is kept.
- */
+const byTerm = (terms, matches) => new Map(terms.map((term, i) => [term, new Set(matches[i])]))
+const ALL_ROWS = [-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]
+
+/** For each of the lower-cased `terms`, the ids of the ads whose text holds it, as the Search filter reads it (`scanTexts`): a Map term -> Set of job ids. */
 export function readScoredTextMatches(dataDir, terms) {
   const db = openDb(dataDir, 'scored_jobs')
-  return tx(db, 'read', () => {
-    const out = new Map(terms.map((term) => [term, new Set()]))
-    const narrowed = terms.every((term) => /^[\x21-\x7e]+$/.test(term))
-    if (!narrowed) {
-      for (const r of db.prepare('SELECT job_id, description FROM job_text').iterate()) {
-        if (typeof r.description !== 'string') continue
-        const lower = r.description.toLowerCase()
-        for (const term of terms) if (lower.includes(term)) out.get(term).add(r.job_id)
-      }
-      return out
+  return byTerm(terms, tx(db, 'read', () => scanTexts(db, terms, ...ALL_ROWS)))
+}
+
+/** The text rows under which starting threads costs more than the scan. Test setting: 0 sends every scan to the threads. */
+export const textScan = { minRows: 4000 }
+
+/** `readScoredTextMatches`, a large table split by rowid over worker threads. Any trouble with a thread leaves the scan to this one. */
+export async function readScoredTextMatchesSplit(dataDir, terms) {
+  const db = openDb(dataDir, 'scored_jobs')
+  const { low, high, n } = db.prepare('SELECT min(rowid) AS low, max(rowid) AS high, count(*) AS n FROM job_text').get()
+  if (n > textScan.minRows && SCAN_THREADS > 1) {
+    const step = Math.ceil((high - low + 1) / SCAN_THREADS)
+    const ranges = []
+    for (let from = low; from <= high; from += step) ranges.push([from, Math.min(high, from + step - 1)])
+    try {
+      return byTerm(terms, await scanInThreads(databasePath(dataDir), terms, ranges))
+    } catch (error) {
+      console.warn(`The ad-text search ran in one thread: ${error.message}`)
     }
-    // ASCII terms: SQL decides, except for a text that holds one of the two characters whose JavaScript lower case is ASCII (U+0130, U+212A; the kept `odd` flag, job_text_derived):
-    // those, and a text with no kept flag yet, are judged by the JavaScript test.
-    // LIKE folds ASCII case as lower() does, without making a lower-cased copy of every text (about twice as fast on the 5x list); % _ and \ in a term are escaped.
-    const flags = terms.map((_, i) => `t.description LIKE ? ESCAPE '\\' AS m${i}`).join(', ')
-    const patterns = terms.map((term) => `%${term.replace(/[\\%_]/g, '\\$&')}%`)
-    const statement = db.prepare(`SELECT t.job_id AS job_id, ${flags}, COALESCE(d.odd, 1) AS odd FROM job_text t LEFT JOIN job_text_derived d ON d.job_id = t.job_id AND d.text_hash = t.text_hash AND d.version = ?`)
-    const text = db.prepare('SELECT description FROM job_text WHERE job_id = ?')
-    for (const r of statement.iterate(...patterns, CLEAR_REMOTE_VERSION)) {
-      if (r.odd) {
-        const lower = String(text.get(r.job_id).description).toLowerCase()
-        terms.forEach((term) => { if (lower.includes(term)) out.get(term).add(r.job_id) })
-      } else {
-        terms.forEach((term, i) => { if (r[`m${i}`]) out.get(term).add(r.job_id) })
-      }
-    }
-    return out
-  })
+  }
+  return readScoredTextMatches(dataDir, terms)
 }
 
 /** For tests. */

@@ -52,13 +52,13 @@ import { validMinFitScore } from '../src/modules/jobs/fitTier.js'
 import { rankingConfigOf } from '../src/modules/jobs/rankingLayer.js'
 import { withServerState } from '../src/modules/jobs/jobStateClient.js'
 import { ExtraRowsError, applyExtraRows, checkExtraRows } from '../src/modules/jobs/extraRows.js'
-import { LIST_MODES, queryJobList } from '../src/modules/jobs/jobListQuery.js'
+import { LIST_MODES, clearListBases, queryJobList } from '../src/modules/jobs/jobListQuery.js'
 import { FILTER_TYPES, filterValueOk } from '../src/modules/jobs/listFilters.js'
 import { importJobsFromFile, slimJob } from '../src/modules/jobs/jobStorage.js'
 import { isActionable } from '../src/modules/jobs/jobHistory.js'
 import { normalizeTerms, onListJobs } from '../src/modules/jobs/jobFilters.js'
 import { forgetClearRemoteText } from '../src/modules/jobs/workAuthorization.js'
-import { readScoredTextMatches, readScoredTexts, readSlimScored } from './db/scored-slim.js'
+import { readScoredTextMatchesSplit, readScoredTexts, readSlimScored } from './db/scored-slim.js'
 import { SORT_COLUMNS } from '../src/modules/jobs/jobTableModel.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -297,6 +297,7 @@ async function indexFor(options) {
   if (slot.building?.revision === revision) return slot.building.promise
   const promise = buildIndex({ ...options, revision, previous: slot.index ?? null }).then((index) => {
     forgetClearRemoteText() // the ad texts of the old index are not kept alive by the memo beside the new ones
+    clearListBases() // nor the old index's rows by the work kept over them
     caches.set(root, { index })
     return index
   }, (error) => {
@@ -310,6 +311,7 @@ async function indexFor(options) {
 /** For the tests: forget what is held in memory. */
 export function clearListIndex() {
   caches.clear()
+  clearListBases()
 }
 
 /**
@@ -383,10 +385,10 @@ function outRow(index, row, texts = null) {
 }
 const textsOf = (index, ids) => (index.slim ? readScoredTexts(dataDirOf(index.root), ids) : null)
 const dataDirOf = (root) => path.join(root, 'data')
-function matchedTerms(index, terms) {
+async function matchedTerms(index, terms) {
   const kept = (index.termMatches ??= new Map())
   const missing = terms.filter((term) => !kept.has(term))
-  if (missing.length) for (const [term, ids] of readScoredTextMatches(dataDirOf(index.root), missing)) kept.set(term, ids)
+  if (missing.length) for (const [term, ids] of await readScoredTextMatchesSplit(dataDirOf(index.root), missing)) kept.set(term, ids)
   const byId = new Map()
   for (const term of terms) for (const id of kept.get(term)) byId.set(id, byId.has(id) ? `${byId.get(id)} ${term}` : term)
   return byId
@@ -408,7 +410,7 @@ export async function listAnswer(index, request, limit, now, activeWindowDays, m
   const narrow = index.slim && terms.length > 0 && terms.every((term) => !/\s/.test(term))
   // For a term with no white space the ad text matters to Search only as "holds the term": the row carries the matched terms in place of its text (the filter reads the same answer),
   // and the matches of a term are kept for the index (the texts do not change inside one index).
-  const descriptions = narrow ? matchedTerms(index, terms) : null
+  const descriptions = narrow ? await matchedTerms(index, terms) : null
   const texts = index.slim && wantsText(request) && !narrow ? textsOf(index, null) : null
   const stored = texts ? index.stored.map((row) => (texts.has(row.jobId) ? { ...row, description: texts.get(row.jobId) } : row)) : index.stored
   const result = queryJobList({
