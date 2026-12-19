@@ -29,10 +29,11 @@ Rank = risk to the owner's data or decisions, times what fixing it buys. Sizes a
 | 15 | TD-15 | Docs drift: `SHARED_JOB_DB_PLAN` sizes, ARCHITECTURE "Open problems" 2 and 4, STEP5 status line, a 3,741-line DECISIONS | Docs | Low | S |
 | 16 | TD-16 | Naming leftovers: `fit3`/`fit21`/`jobops_fit`/`fit_assess`, `matchScore` vs fit vs Matching, `applied_manually`, `discovered`/`scored`/`history` | Naming | Low | S |
 | 17 | TD-17 | Scoring passes cost 34 % of a full run (two whole-list passes) and the list index rebuilds from the 284 MB file | Performance | Medium | M |
+| 18 | TD-18 | Jobs list on the database misses the performance criteria: History and ad-text search at 1x, History at 5x, the list route's peak memory (added 2026-12-19, ranked last by number, not by re-ranking) | Performance | Medium | M |
 
-**Totals per category** (17 items): Storage 4 (TD-01, 02, 04, 09) · Structure 2 (03, 10) · Tests 2 (06, 08) · Duplication 1 (05) · Privacy and error handling 1 (07) · Dead or legacy code 1 (11) · Dependencies 1 (12) · Market 1 (13) · Tooling 1 (14) · Docs and naming 2 (15, 16) · Performance 1 (17).
-**Totals per size:** L 2 · M 8 · S 7.
-**Per risk:** High 2 · Medium 10 · Low 5 (TD-11, 13, 14, 15, 16).
+**Totals per category** (18 items): Storage 4 (TD-01, 02, 04, 09) · Structure 2 (03, 10) · Tests 2 (06, 08) · Duplication 1 (05) · Privacy and error handling 1 (07) · Dead or legacy code 1 (11) · Dependencies 1 (12) · Market 1 (13) · Tooling 1 (14) · Docs and naming 2 (15, 16) · Performance 2 (17, 18).
+**Totals per size:** L 2 · M 9 · S 7.
+**Per risk:** High 2 · Medium 11 · Low 5 (TD-11, 13, 14, 15, 16).
 
 ## 2. Details of the top 10
 
@@ -115,7 +116,7 @@ Still open from the 2026-11-02 list, confirmed on today's code: `python/llm/clau
 
 `python/llm/ai_gate.py` 1,377 (budget, ledger, redaction, selection and call rows in one file), `job_scoring/enrich_jobs.py` 1,245, `job_discovery/importer.py` 955, `run_rescrape.py` 923, `job_scoring/jobops_fit.py` 872, `blocking.py` 818, `staging.py` 792; JS side `application-store.js` 1,616 (well covered: 1,828 lines of tests). The risk is concentrated in `ai_gate.py`: it is the budget and privacy chokepoint, so every change to it needs the whole file in mind. The block-duplication scan found little copy-paste (the biggest overlaps are `ashby_provider.py`/`lever_provider.py`, `fit_assess.py`/`jobops_fit.py`, and `mutes`/`watchlist`/`sources` handlers and stores, 3 to 7 windows each), so the debt here is size and mixing, not duplication. First, in place: for `ai_gate.py`, the existing gate tests plus a call-site list of its public functions; split only along already separate responsibilities. Benchmark: `job-ops/orchestrator/src/server/repositories/*.ts` and `services/` (small files per concern). Deviation: none.
 
-## 3. Items 11 to 17 (short)
+## 3. Items 11 to 18 (short)
 
 | ID | What and where | Why | Size | In place first | Benchmark |
 |---|---|---|---|---|---|
@@ -130,6 +131,24 @@ Still open from the 2026-11-02 list, confirmed on today's code: `python/llm/clau
 | TD-15 | See section 4: stale plan sizes, ARCHITECTURE problems 1 to 5, STEP5 "PLAN" header; `DECISIONS.md` 3,741 lines (a long append-only log), `data-shapes.md` 1,812, `TRACKER_PLAN.md` 1,498; graphify graph stale. Mechanical check: every `src/`, `scripts/`, `python/`, `tests/` path cited in ARCHITECTURE, ROADMAP, CLAUDE.md and the rules exists. | Readers (and the model) pay tokens on every read; the claims can be older than the code. | S | none | `career-ops/ARCHITECTURE.md` (one short map; Holojob's `holojob-architecture` skill plays that role) |
 | TD-16 | `fit3`, `fit21`, `jobops_fit`, `fit_assess`, `classify_new` (history of fit variants); `matchScore` vs fit vs Matching percentage; `applied_manually`; `discovered_jobs.json` vs `scored_jobs.json` vs `job_history.json` (names say little); `data/chat/` upstream leftover. | Wrong guesses by readers; part of TD-02. | S | `docs/GLOSSARY.md` entries first, renames later | none |
 | TD-17 | Perf report 2026-12-14 (`~/holojob-eval/perf-report-1.md`): scoring-prepare and final scoring are 64.7 of 192 min (34 %) with nothing sent; 2026-12-09 profile cut the per-row cost with identical rows (DECISIONS "Scoring pass speed"); the files have grown since (15,755 rows). | A full run is 3 hours, mostly LinkedIn waits (63 to 89 min) and these two passes. | M | `scripts/measure_scoring_pass.py profile` baseline, and the identical-rows proof used on 2026-12-09 | `job-ops/orchestrator/src/server/pipeline` (stages as separate files) |
+
+### TD-18: Jobs list performance on the database (M, Medium)
+
+Open, recorded 2026-12-19 after release 3 (stage 7) went live. Nothing was optimised or re-measured for this entry: the figures are the 2026-12-18 runs (`storage-baseline-raw/*-2026-12-18-stage7.json`; comparison and its limits: `SQLITE_MIGRATION_PLAN.md` section 39). Related: TD-17 (scoring passes) is a different cost.
+
+**Acceptance criteria. Fixed: they are not changed or tuned.**
+
+| Criterion | Today |
+|---|---|
+| Warm Jobs request at 1x: at most 300 ms for every query | fails: `active_search_term` 465 ms, `history_first_page` 1,041 ms |
+| Slowest warm request at 5x: under 1 s | fails: `history_first_page` 4,604 ms |
+| Node peak RSS of the list route at 1x: at most 1 GB | fails: 1,183 MB |
+| Single-row update: at most 50 ms | passes, must keep passing |
+| Data integrity clean (`verify_sqlite`) | passes, must keep passing |
+
+The known deviation, the first request right after a scoring write, is reported, not a failure.
+
+Measured with `scripts/measure-storage-baseline.js`, judged with `scripts/compare_storage_baseline.py` (owner runs the measurement). In place first: the list parity tests (`jobListParity.test.js`). Benchmark: none read for this entry.
 
 ## 4. Status of the 2026-11-02 "Tech debt leftovers" list
 

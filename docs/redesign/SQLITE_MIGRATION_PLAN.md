@@ -720,3 +720,22 @@ Built, not deployed. The two stores recorded as master on the real data lose the
 
 All thirteen stores are database-only (the last three after the owner approved removing tests of removed code and set the porting rules); `discovered_jobs` and `runs` stay in shadow and `paid_journal.py` stays (owner, 2026-12-15).
 
+## 39. Release 2 against release 3, and the migration closed (owner brief 2026-12-19)
+
+**The comparison printed on 2026-12-18 was invalid.** `scripts/compare_storage_baseline.py` was run with the release 2 result files as `--before` and the stage 7 files as `--after`. It read the before side from the JSON-file keys (22,096 rows, single-row update 2,605 ms, RSS 1,885 MB, 5x 3,451 ms) and the after side from the database keys. No conclusion may be drawn from that output. The script now reads the same keys on both sides when the before run has a `database` section, and refuses (exit 2) an after run without a `database` section, or before node and Python files of different kinds. A legacy before run against a database after run stays allowed: it is the 2026-12-15 comparison.
+
+Like for like, database keys on both sides (`storage-baseline-raw/*-2026-12-18-{release2,stage7}.json`):
+
+| Figure | Release 2 | Release 3 |
+|---|---|---|
+| `active_search_term`, 1x warm | 392 ms | 465 ms |
+| `history_first_page`, 1x warm | 922 ms | 1,041 ms |
+| `history_first_page`, 5x warm | 4,432 ms | 4,604 ms |
+| Node peak RSS, list route, 1x | 1,268 MB | 1,183 MB |
+| Single-row update | 0.5 ms | 0.6 ms |
+| First request of a fresh process | 3,528 ms | 4,644 ms |
+| First request after a scoring write | 3,550 ms | 3,540 ms |
+
+**No speed regression is proven.** Three runs per query cannot separate these differences from noise: the same search gave 392 and 507 ms in two processes.
+
+**The SQLite migration is closed, with release 3 live.** The criteria release 3 does not meet are open as technical debt: `TECH_DEBT.md` TD-18.

@@ -3909,3 +3909,8 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 - **Owner:** finish `job_history`, `ad_owner_data`, `candidate_data`. A test is deleted only when the path it exercises is gone, in its own commit; a guard that must still hold is ported; a fresh install starts on the database.
 - **Decided by Code:** `json` means nothing for the two server stores outside `DEMO_MODE`; profile files without the flag are refused (never overwritten); a browser with no owner data follows the server without an import; the competency backup reads the database; the privacy test that keeps Python away from the candidate store names that backup tool as its one exception; a database that cannot be read answers `view_unrecoverable`; a rolled-back ledger keeps `generation` first.
 
+
+## Storage baseline comparison fixed, SQLite migration closed (owner brief 2026-12-19; branch `fix/compare-storage-baseline`)
+
+- **Owner:** the SQLite migration is closed with release 3 live; the open list performance work is one item, TECH_DEBT TD-18, with fixed criteria. The 2026-12-18 release 2 to release 3 printout was invalid (plan section 39).
+- **Decided by Code:** the kind of the `--before-node` file picks the before keys for every figure, with no per-figure fallback. A legacy before run with a database after run stays the intended 2026-12-15 comparison. Refused (exit 2): an after run without a `database` section, or before node and Python files of different kinds. Warm queries measured on either side are judged, so an empty before side cannot pass them unread.
