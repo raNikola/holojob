@@ -6,7 +6,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { demoModeOn } from './candidate-store.js'
 import { createNotifyEngine } from './notify-engine.js'
 import { readConfig, readState, updateState } from './notify-store.js'
 import { createScheduleRunner } from './schedule-runner.js'
@@ -68,7 +67,6 @@ export function createNotifyService({ engine = createNotifyEngine({ log: (m) => 
   return {
     engine,
     start() {
-      if (demoModeOn()) return // the demo sends nothing
       runner.start()
       look()
       poll = setInterval(look, everyMs)

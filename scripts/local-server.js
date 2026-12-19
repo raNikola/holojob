@@ -10,7 +10,7 @@ import { handleApiRoutes } from './api-handler.js'
 import { installLogMasking } from './secret-mask.js'
 import { ensureClaudeLogin } from './claude-auth.js'
 import { reconcileOnStart } from './run-rescrape.js'
-import { syncProjections } from './candidate-store.js'
+import { syncProjections, demoModeOn } from './candidate-store.js'
 import { notifyService } from './notify-service.js'
 import { scheduleService } from './schedule-service.js'
 import { allowedOriginsFromEnv } from './request-guard.js'
@@ -86,7 +86,7 @@ try {
   console.warn(`⚠ The scheduler did not start: ${String(e.message).slice(0, 200)}`) // the app still serves; scheduled runs do not run until a restart
 }
 try {
-  notifyService.start() // the notifications: run records and timed messages; a delivery never touches a run
+  if (!demoModeOn()) notifyService.start() // the notifications: run records and timed messages; a delivery never touches a run
 } catch (e) {
   console.warn(`⚠ Notifications did not start: ${String(e.message).slice(0, 200)}`)
 }
