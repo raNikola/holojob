@@ -150,6 +150,8 @@ The known deviation, the first request right after a scoring write, is reported,
 
 Measured with `scripts/measure-storage-baseline.js`, judged with `scripts/compare_storage_baseline.py` (owner runs the measurement). In place first: the list parity tests (`jobListParity.test.js`). Benchmark: none read for this entry.
 
+**Status 2026-12-19** (branch `perf/jobs-list-td18`, not deployed): optimised, plan and synthetic figures in `docs/plans/td18-jobs-list-2026-12-19.md`. The criteria are **not yet met on record**: that takes the owner's run on the real data.
+
 ## 4. Status of the 2026-11-02 "Tech debt leftovers" list
 
 | Line then | Today |

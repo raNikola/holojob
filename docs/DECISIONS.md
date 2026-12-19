@@ -3914,3 +3914,7 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 
 - **Owner:** the SQLite migration is closed with release 3 live; the open list performance work is one item, TECH_DEBT TD-18, with fixed criteria. The 2026-12-18 release 2 to release 3 printout was invalid (plan section 39).
 - **Decided by Code:** the kind of the `--before-node` file picks the before keys for every figure, with no per-figure fallback. A legacy before run with a database after run stays the intended 2026-12-15 comparison. Refused (exit 2): an after run without a `database` section, or before node and Python files of different kinds. Warm queries measured on either side are judged, so an empty before side cannot pass them unread.
+
+## Jobs list performance, TD-18 (owner brief 2026-12-19; branch `perf/jobs-list-td18`, not deployed)
+
+The list rules stay in `queryJobList`; nothing moved into SQL and no index or migration was added. Faster paths with off switches as test oracles: work shared by Active and History, a page selected without a full sort, a company split once per name, a hash instead of the held row text, and the ad-text scan on worker threads. Old and new route answered 207 requests byte-identically on synthetic data. Details: `docs/plans/td18-jobs-list-2026-12-19.md`.
