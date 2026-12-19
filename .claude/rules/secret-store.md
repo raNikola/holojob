@@ -28,8 +28,9 @@ the same last 4 characters).
 - The LinkedIn cookie is `data/secrets/linkedin.json` (`{ li_at, setAt }`), `PUT` / `DELETE /api/secrets/linkedin`, then `LINKEDIN_LI_AT`
   from `.env`. `POST /api/outreach/discover` ignores any cookie in the body. The scraper gets it only in the child's environment in deep
   mode (`--li-at` no longer exists; search mode strips it), and its text is masked. `data/outreach/linkedin_session.json` is no longer read.
-- Telegram notifications: `data/secrets/telegram.json` (`{ botToken, chatId, setAt }`), `PUT` / `DELETE /api/secrets/telegram`, no `.env` fallback.
-  Only `scripts/notify-telegram.js` uses them; the token is part of the request URL, so that module never reads or passes on an error message, a
+- Telegram notifications: `data/secrets/telegram.json` (`{ botToken, chatId, botUsername, setAt }`), no `.env` fallback. Written only by a confirmed pairing
+  (`scripts/telegram/`, `/api/telegram/pairing`); `DELETE /api/secrets/telegram` removes it. There is no route that stores a typed chat id.
+  Only `scripts/notify-telegram.js` and `scripts/telegram/` use the token; the token is part of the request URL, so that module never reads or passes on an error message, a
   reply body or the URL. Python does not read this file.
 - **Python reads the store too** (`python/llm/secret_store.py`, read-only; not named `secrets.py`, which would shadow the standard library). For the
   selected provider only (`openai`, `openrouter`), the key and pinned base URL come from the store; `.env` (`OPENAI_API_KEY`, ...) applies only when

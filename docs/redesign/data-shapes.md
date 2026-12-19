@@ -1781,7 +1781,7 @@ None of `data/ai/` is in the backup export.
 { "<openai|openrouter|claude|gemini>": { "key": "<string>", "baseUrl": "<string>, only if one was set", "setAt": "<ISO timestamp>" } }
 ```
 
-`data/secrets/ai.json`, above. `data/secrets/linkedin.json`:
+`data/secrets/ai.json`, above. `data/secrets/telegram.json` is `{ botToken, chatId, botUsername?, setAt }` (`botUsername` is missing on a connection made before Telegram Connect), written only by a confirmed pairing. `data/secrets/linkedin.json`:
 
 ```json
 { "li_at": "<string>", "setAt": "<ISO timestamp>" }

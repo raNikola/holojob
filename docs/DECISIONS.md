@@ -3962,3 +3962,18 @@ Decisions (Code's):
   write leaves it out. No hand edit of the stored file is needed.
 - An answer without a configuration is an error with no buttons, so an empty list is never saved over one that could not be read.
 - Every Settings section has its own error boundary (`ui/ErrorBoundary.jsx`). The other screens still have none.
+
+## Secrets screen and Telegram Connect (owner design 2026-12-19; branch `feature/secrets-telegram-connect`, not deployed)
+
+Plan and sources: [plans/secrets-screen.md](plans/secrets-screen.md). The owner's design and security rules were taken as given. Decisions taken in implementation (Code's):
+- `PUT /api/secrets/telegram` is removed: it would connect any chat without the code.
+- One pairing at a time for the server, not only per bot; a new start cancels the previous one. Leaving the screen cancels an unfinished pairing.
+- A temporary error while waiting is shown under the countdown and retried every 2 s until the code expires.
+- The @username of an old connection is asked with getMe, kept in memory, not written back.
+- A refused save keeps the server's reason after the fixed error sentence (a base URL or length problem would otherwise be unexplained).
+- "Send test" in Manage is the notifications' own test, so it appears in the last deliveries.
+
+## Top-level error boundary (owner brief 2026-12-19)
+
+One boundary at the app root and one around the open screen, with fixed text and Reload ([plans/app-error-boundary.md](plans/app-error-boundary.md)). React's own console
+report of a render error is replaced by one fixed line, because the message can quote the owner's data.
