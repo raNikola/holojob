@@ -5,6 +5,7 @@ import { ToastProvider } from './context/ToastContext'
 import CandidateGate from './components/candidate/CandidateGate'
 import DemoBootstrapGate, { useDemoBootstrapContext } from './components/demo/DemoBootstrapGate'
 import AppShell from './components/layout/AppShell'
+import AppErrorBoundary from './components/ui/AppErrorBoundary'
 import OnboardingWizard from './components/onboarding/OnboardingWizard'
 import DashboardHome from './components/dashboard/DashboardHome'
 import ProfileHome from './components/profile/ProfileHome'
@@ -151,27 +152,29 @@ function AppContent() {
 
   return (
     <AppShell activeView={activeView} onNavigate={navigate}>
-      {routedJobId && <JobDetailsPage key={routedJobId} jobId={routedJobId} />}
-      {!routedJobId && activeView === VIEWS.DASHBOARD && <DashboardHome onNavigate={setView} />}
-      {!routedJobId && activeView === VIEWS.PROFILE && <ProfileHome onNavigate={setView} />}
-      {!routedJobId && activeView === VIEWS.PROFILE_EDIT && (
-        <OnboardingWizard
-          mode="edit"
-          onComplete={() => setView(VIEWS.PROFILE)}
-        />
-      )}
-      {!routedJobId && activeView === VIEWS.INTELLIGENCE && (
-        <CandidateIntelligenceScreen onNavigate={setView} />
-      )}
-      {!routedJobId && activeView === VIEWS.JOBS && <JobDiscoveryScreen />}
-      {!routedJobId && activeView === VIEWS.APPLICATIONS && <ApplicationHome />}
-      {!routedJobId && activeView === VIEWS.CVS && <CvsScreen onNavigate={setView} />}
-      {!routedJobId && activeView === VIEWS.CAREER_STRATEGY && <CareerStrategyScreen />}
-      {!routedJobId && activeView === VIEWS.AI_COMMAND && <AICommandCenter />}
-      {!routedJobId && activeView === VIEWS.OUTREACH && <OutreachDashboard />}
-      {!routedJobId && activeView === VIEWS.SOURCES && <SourcesScreen />}
-      {!routedJobId && activeView === VIEWS.QUALITY && <QualityDashboard />}
-      {!routedJobId && activeView === VIEWS.SETTINGS && <SettingsHome />}
+      <AppErrorBoundary key={routedJobId || activeView}>
+        {routedJobId && <JobDetailsPage key={routedJobId} jobId={routedJobId} />}
+        {!routedJobId && activeView === VIEWS.DASHBOARD && <DashboardHome onNavigate={setView} />}
+        {!routedJobId && activeView === VIEWS.PROFILE && <ProfileHome onNavigate={setView} />}
+        {!routedJobId && activeView === VIEWS.PROFILE_EDIT && (
+          <OnboardingWizard
+            mode="edit"
+            onComplete={() => setView(VIEWS.PROFILE)}
+          />
+        )}
+        {!routedJobId && activeView === VIEWS.INTELLIGENCE && (
+          <CandidateIntelligenceScreen onNavigate={setView} />
+        )}
+        {!routedJobId && activeView === VIEWS.JOBS && <JobDiscoveryScreen />}
+        {!routedJobId && activeView === VIEWS.APPLICATIONS && <ApplicationHome />}
+        {!routedJobId && activeView === VIEWS.CVS && <CvsScreen onNavigate={setView} />}
+        {!routedJobId && activeView === VIEWS.CAREER_STRATEGY && <CareerStrategyScreen />}
+        {!routedJobId && activeView === VIEWS.AI_COMMAND && <AICommandCenter />}
+        {!routedJobId && activeView === VIEWS.OUTREACH && <OutreachDashboard />}
+        {!routedJobId && activeView === VIEWS.SOURCES && <SourcesScreen />}
+        {!routedJobId && activeView === VIEWS.QUALITY && <QualityDashboard />}
+        {!routedJobId && activeView === VIEWS.SETTINGS && <SettingsHome />}
+      </AppErrorBoundary>
     </AppShell>
   )
 }

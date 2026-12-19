@@ -2,6 +2,7 @@ import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import AuthGate from './components/auth/AuthGate.jsx'
+import AppErrorBoundary from './components/ui/AppErrorBoundary.jsx'
 import { installAuthFetch } from './modules/auth/authFetch.js'
 
 // The app itself is loaded, and its first reads made, only once the server has said this browser has a session (components/auth/AuthGate.jsx).
@@ -25,12 +26,17 @@ async function prepareApp() {
   window.addEventListener('pagehide', flushOnPageHide)
 }
 
-createRoot(document.getElementById('root')).render(
+// React prints a render error with its message by default, and that message can quote the owner's data: one fixed line instead.
+const reportRenderError = () => console.error('[holojob] a part of the screen failed to render')
+
+createRoot(document.getElementById('root'), { onCaughtError: reportRenderError, onUncaughtError: reportRenderError }).render(
   <StrictMode>
-    <AuthGate prepare={prepareApp}>
-      <Suspense fallback={null}>
-        <App />
-      </Suspense>
-    </AuthGate>
+    <AppErrorBoundary>
+      <AuthGate prepare={prepareApp}>
+        <Suspense fallback={null}>
+          <App />
+        </Suspense>
+      </AuthGate>
+    </AppErrorBoundary>
   </StrictMode>,
 )
