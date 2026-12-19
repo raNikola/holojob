@@ -3977,3 +3977,8 @@ Plan and sources: [plans/secrets-screen.md](plans/secrets-screen.md). The owner'
 
 One boundary at the app root and one around the open screen, with fixed text and Reload ([plans/app-error-boundary.md](plans/app-error-boundary.md)). React's own console
 report of a render error is replaced by one fixed line, because the message can quote the owner's data.
+
+## Status pass (owner brief 2026-12-19; branch `docs/status-truth-pass`)
+
+ROADMAP and TECH_DEBT now state what is live. Rule used (Code's): what the release 3 commit (`487e0c6`) or `feature/notifications-telegram` holds is deployed, because the
+owner states both are live; anything later is not confirmed. The "not deployed" words in the headings of earlier entries of this file are left as written at their time.
