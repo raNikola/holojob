@@ -30,6 +30,14 @@ export function putAiSecret(provider, { key, baseUrl }, fetchImpl = globalThis.f
   return request('PUT', `/api/secrets/ai/${encodeURIComponent(provider)}`, { key, ...(baseUrl ? { baseUrl } : {}) }, fetchImpl)
 }
 
+export function putTelegramSecret({ botToken, chatId }, fetchImpl = globalThis.fetch) {
+  return request('PUT', '/api/secrets/telegram', { botToken, chatId }, fetchImpl)
+}
+
+export function deleteTelegramSecret(fetchImpl = globalThis.fetch) {
+  return request('DELETE', '/api/secrets/telegram', null, fetchImpl)
+}
+
 export function deleteAiSecret(provider, fetchImpl = globalThis.fetch) {
   return request('DELETE', `/api/secrets/ai/${encodeURIComponent(provider)}`, null, fetchImpl)
 }

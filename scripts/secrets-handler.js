@@ -7,12 +7,14 @@
  *   DELETE /api/secrets/ai/<provider>    remove the stored key
  *   PUT    /api/secrets/linkedin         { li_at }  store or replace the LinkedIn cookie; answers set / last 4, never the value
  *   DELETE /api/secrets/linkedin         remove the stored cookie
+ *   PUT    /api/secrets/telegram         { botToken, chatId }  store or replace; answers set / last 4, never a value
+ *   DELETE /api/secrets/telegram         remove both
  *
  * No route returns a secret value, and no answer quotes the request body or the store's file path: errors are fixed
  * text. A replace without baseUrl drops a base URL pinned earlier (the key and its URL are one record).
  */
 
-import { SecretStoreError, clearAiSecret, clearLinkedInSecret, describeSecrets, setAiSecret, setLinkedInSecret } from './secret-store.js'
+import { SecretStoreError, clearAiSecret, clearLinkedInSecret, clearTelegramSecret, describeSecrets, setAiSecret, setLinkedInSecret, setTelegramSecret } from './secret-store.js'
 import { maskErrorField } from './secret-mask.js'
 import { readJsonObject } from './read-body.js'
 
@@ -66,6 +68,27 @@ export async function handleSecretsRequest(req, res) {
         return true
       }
       send(res, 200, { ok: true, secret: setLinkedInSecret({ li_at: body.li_at }) })
+      return true
+    }
+
+    if (url === '/api/secrets/telegram') {
+      if (req.method === 'DELETE') {
+        send(res, 200, { ok: true, secret: clearTelegramSecret() })
+        return true
+      }
+      if (req.method !== 'PUT') {
+        res.setHeader('Allow', 'PUT, DELETE')
+        send(res, 405, { error: 'Use PUT or DELETE' })
+        return true
+      }
+      let body
+      try {
+        body = await readJsonObject(req, res, { limit: MAX_BODY })
+      } catch (e) {
+        send(res, 400, { error: e.message })
+        return true
+      }
+      send(res, 200, { ok: true, secret: setTelegramSecret({ botToken: body.botToken, chatId: body.chatId }) })
       return true
     }
 

@@ -38,6 +38,10 @@ const AI_FILE = 'ai.json'
 const LINKEDIN_FILE = 'linkedin.json'
 const LINKEDIN_ENV = 'LINKEDIN_LI_AT'
 const AUTH_FILE = 'auth.json'
+const TELEGRAM_FILE = 'telegram.json'
+// The shapes BotFather and the Bot API use. A value of another shape is refused before it is stored, so it can never become part of a request URL.
+const BOT_TOKEN = /^\d{3,20}:[A-Za-z0-9_-]{20,100}$/
+const CHAT_ID = /^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{3,31})$/
 const PEPPER_BYTES = 32
 
 /** Thrown for a request the store refuses. The message is fixed text and never contains the input. */
@@ -125,6 +129,8 @@ function readJsonFile(file) {
 
 const readAi = () => readJsonFile(aiFile())
 const readLinkedIn = () => readJsonFile(linkedinFile())
+const telegramFile = () => path.join(root(), TELEGRAM_FILE)
+const readTelegram = () => readJsonFile(telegramFile())
 
 function entryOf(data, provider) {
   const entry = data && Object.hasOwn(data, provider) ? data[provider] : null
@@ -180,7 +186,9 @@ export function describeSecrets() {
   for (const provider of KEYED_AI_PROVIDERS) ai[provider] = describeEntry(provider, data)
   const linkedinData = readLinkedIn()
   const linkedin = describeLinkedIn(linkedinData)
-  return data === null || linkedinData === null ? { ai, linkedin, unreadable: true } : { ai, linkedin }
+  const telegramData = readTelegram()
+  const telegram = describeTelegram(telegramData)
+  return data === null || linkedinData === null || telegramData === null ? { ai, linkedin, telegram, unreadable: true } : { ai, linkedin, telegram }
 }
 
 /** The key and pinned base URL for a provider call, or null. Server internal: never put the result in a response. */
@@ -269,6 +277,44 @@ export function clearLinkedInSecret() {
   return describeLinkedIn(readLinkedIn())
 }
 
+// ---- Telegram notifications: data/secrets/telegram.json { botToken, chatId, setAt } ---------------------------------------------------------------------------------
+
+function telegramEntry(data) {
+  return data && BOT_TOKEN.test(data.botToken ?? '') && CHAT_ID.test(data.chatId ?? '') ? data : null
+}
+
+function describeTelegram(data) {
+  const entry = telegramEntry(data)
+  if (!entry) return { set: false, tokenLast4: null, chatLast4: null, setAt: null }
+  return { set: true, tokenLast4: entry.botToken.slice(-4), chatLast4: entry.chatId.slice(-4), setAt: entry.setAt || null }
+}
+
+/** The token and chat id for a send, or null. Server internal: never put the result in a response, a log line or an error. */
+export function getTelegramCredential() {
+  const entry = telegramEntry(readTelegram())
+  return entry ? { botToken: entry.botToken, chatId: entry.chatId } : null
+}
+
+/** Store or replace the bot token and chat id. Resolves the new describe entry. */
+export function setTelegramSecret({ botToken, chatId } = {}) {
+  const token = typeof botToken === 'string' ? botToken.trim() : ''
+  const chat = typeof chatId === 'string' ? chatId.trim() : ''
+  if (!BOT_TOKEN.test(token)) throw new SecretStoreError('Bot token must look like 123456789:ABC... as BotFather shows it')
+  if (!CHAT_ID.test(chat)) throw new SecretStoreError('Chat id must be a number (negative for a group) or @channelname')
+  if (readTelegram() === null) throw new SecretStoreError('The secret store file cannot be read; it was left as it is', 'unreadable')
+  ensureDir()
+  writeAtomic(telegramFile(), `${JSON.stringify({ botToken: token, chatId: chat, setAt: new Date().toISOString() }, null, 2)}\n`)
+  caches.clear()
+  return describeTelegram(readTelegram())
+}
+
+export function clearTelegramSecret() {
+  if (readTelegram() === null) throw new SecretStoreError('The secret store file cannot be read; it was left as it is', 'unreadable')
+  fs.rmSync(telegramFile(), { force: true })
+  caches.clear()
+  return describeTelegram(readTelegram())
+}
+
 // ---- the password pepper (docs/plans/auth.md section 7): data/secrets/auth.json { pepper, setAt } --------------------------------------------------------------------
 // The pepper is HMAC-ed into every password before scrypt. It lives here, not in the database, so a copy of the database (a snapshot, a restore point) cannot be attacked offline.
 // Created only by the owner's script (create-account, reset-password); the server only reads it. A missing file with an account is an error for the caller, never a new pepper.
@@ -310,6 +356,10 @@ export function exactSecretValues() {
   }
   add(liAtEntry(readLinkedIn())?.li_at)
   add(envLiAt())
+  const telegram = readTelegram()
+  add(telegram?.botToken)
+  add(telegram?.botToken?.split(':')[1])
+  add(telegram?.chatId)
   const pepper = readJsonFile(authFile())?.pepper
   add(pepper)
   return [...found]
