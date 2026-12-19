@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import NotificationsPanel from '../../src/components/settings/NotificationsPanel.jsx'
+import NotificationsPanel, { NotificationForm, blankNotification } from '../../src/components/settings/NotificationsPanel.jsx'
 import { handleNotificationsRequest } from '../../scripts/notifications-handler.js'
 import { createNotifyEngine } from '../../scripts/notify-engine.js'
 import { readState, saveConfig } from '../../scripts/notify-store.js'
@@ -16,7 +16,8 @@ import { sendTelegram } from '../../scripts/notify-telegram.js'
 import { setSecretsRoot, setTelegramSecret } from '../../scripts/secret-store.js'
 import { emptyStore } from '../../scripts/application-store.js'
 import { DEFAULT_FIXED } from '../../src/modules/notifications/model.js'
-import { writeApplications } from './db/cutOver.js'
+import { clearListIndex, handleJobsListRequest, listMatches } from '../../scripts/job-list.js'
+import { cutOver, writeApplications } from './db/cutOver.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -76,7 +77,7 @@ const route = (method, url, body) => new Promise((resolve) => {
 })
 
 const serve = (handler = route) => vi.stubGlobal('fetch', async (url, init = {}) => {
-  if (url === '/api/jobs/list') return { ok: true, json: async () => ({ counts: { facets: { sites: [], providers: [] } } }) }
+  if (url === '/api/jobs/list') return { ok: true, json: async () => ({ counts: { facets: { sites: [], providers: [], companyOptions: [], statusOptions: [] } } }) }
   const { status, body } = await handler(init.method ?? 'GET', url, init.body)
   return { ok: status < 400, json: async () => body }
 })
@@ -234,5 +235,61 @@ describe('what is already stored', () => {
     expect(written.announced).toEqual(['r1'])
     expect(written.deliveries.telegram.map((d) => d.outcome)).toEqual(['sent'])
     expect(written.timers).toEqual({})
+  })
+})
+
+describe('Matches now', () => {
+  const form = () => mount(createElement(NotificationForm, { draft: blankNotification(), onChange() {} }))
+
+  it('shows the number the real routes give for the dialog\'s filter', async () => {
+    const seen = new Date(NOW - 86400000).toISOString()
+    const ad = { jobId: 'a', title: 'PM', company: 'Acme', location: 'Niš', site: 'linkedin', provider: 'jobspy', jobUrl: 'https://x.example/a', description: 'Ad text. '.repeat(20), isRemote: true, matchScore: 70, matchLabel: 'Good', priority: 'P1', applyRecommendation: 'Maybe', blockedBy: [], dataStatus: 'ok', jobopsScore: 90, datePosted: seen, firstSeen: seen }
+    const row = { ...ad, salary: null, expiresAt: null, lastSeen: seen, closedAt: null, absentSince: null, class: 'found', reason: 'found', reasonCode: null, from: 'ledger', copyGroup: null, matchScore: null }
+    fs.mkdirSync(path.join(root, 'data/jobs'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'data/jobs/scored_jobs.json'), JSON.stringify({ meta: { generatedAt: seen }, jobs: [ad] }))
+    cutOver(root, 'scored_jobs')
+    clearListIndex()
+    const spawnFn = () => {
+      const child = new EventEmitter()
+      child.stdout = new EventEmitter()
+      setImmediate(() => { child.stdout.emit('data', Buffer.from(JSON.stringify({ ok: true, meta: { filteredFile: 'ok', counts: {} }, rows: [row] }))); child.emit('close', 0) })
+      return child
+    }
+    const settings = { minFitScore: 50, matchTarget: 3, activeWindowDays: 14 }
+    const options = { root, spawnFn, ensureView: async () => {}, readSettings: async () => settings, now: () => NOW }
+    matches = (query) => listMatches(query, options)
+    let listed
+    vi.stubGlobal('fetch', async (url, init = {}) => {
+      const answer = url === '/api/jobs/list'
+        ? await new Promise((resolve, reject) => {
+          const req = new EventEmitter()
+          Object.assign(req, { method: init.method, url, headers: {}, setEncoding() {}, resume() {} })
+          const res = { statusCode: 200, setHeader() {}, end(text) { resolve({ status: this.statusCode, body: JSON.parse(text) }) } }
+          handleJobsListRequest(req, res, '/api/jobs/list', { ...options, readPageSize: async () => 50, readWindowDays: async () => 14 }).catch(reject)
+          setImmediate(() => { req.emit('data', Buffer.from(init.body)); req.emit('end') })
+        })
+        : await route(init.method, url, init.body)
+      if (url === '/api/jobs/list') listed = answer.body
+      return { ok: answer.status < 400, json: async () => answer.body }
+    })
+    const container = await form()
+    await until(() => errors.length || container.textContent.includes('Matches now: 1'))
+    await until(() => errors.length || listed)
+    await act(async () => {}) // the filter panel takes the lists the route sent
+    expect(listed.counts.facets).toMatchObject({ sites: ['linkedin'], providers: ['jobspy'], companyOptions: expect.any(Array), statusOptions: expect.any(Array) })
+    expect(errors).toEqual([])
+  })
+
+  it.each([
+    ['a refused filter', 400, { error: 'Unknown filter' }, 'not available (Unknown filter)'],
+    ['an unreadable list', 503, { error: 'The Jobs list could not be read.' }, 'could not be read'],
+    ['an error without words', 500, {}, 'Matches now: not available'],
+    ['an answer without a number', 200, { ok: true }, 'Matches now: not available'],
+  ])('shows %s', async (_name, status, body, shown) => {
+    serve(async () => ({ status, body }))
+    const container = await form()
+    await until(() => errors.length || container.textContent.includes(shown))
+    expect(errors).toEqual([])
+    expect(container.textContent).not.toContain('undefined')
   })
 })

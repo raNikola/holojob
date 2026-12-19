@@ -67,7 +67,9 @@ function MatchesNow({ query }) {
     if (!seen) return undefined
     let gone = false
     const timer = setTimeout(() => {
-      previewMatches(JSON.parse(key)).then((r) => { if (!gone) setAnswer({ key, ...(r.ok ? r.data : { error: r.data.error }) }) })
+      previewMatches(JSON.parse(key)).then((r) => {
+        if (!gone) setAnswer({ key, ...(r.ok && Number.isInteger(r.data?.total) ? r.data : { error: r.data?.error || 'no usable answer' }) })
+      })
     }, 400)
     return () => { gone = true; clearTimeout(timer) }
   }, [key, seen])

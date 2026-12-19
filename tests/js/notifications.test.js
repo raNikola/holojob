@@ -1,5 +1,6 @@
 // The rules of notifications that would hurt the owner if broken: only counts leave the server, a new match is new until it was delivered, the count equals what
 // the Jobs list shows, and a delivery that fails changes nothing but its own line. A fake fetch and a temp data folder; nothing is sent.
+import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -10,7 +11,7 @@ import { createNotifyEngine } from '../../scripts/notify-engine.js'
 import { handleNotificationsRequest } from '../../scripts/notifications-handler.js'
 import { readConfig, readState, saveConfig } from '../../scripts/notify-store.js'
 import { sendTelegram } from '../../scripts/notify-telegram.js'
-import { createNotifyService, timedSchedules } from '../../scripts/notify-service.js'
+import { createNotifyService, recentRuns, timedSchedules } from '../../scripts/notify-service.js'
 import { DEFAULT_FIXED, notificationText, runEventText } from '../../src/modules/notifications/model.js'
 import { cutOver } from './db/cutOver.js'
 
@@ -137,6 +138,30 @@ describe('new matches', () => {
     expect(e.lookAtRuns([record])).toBeInstanceOf(Promise) // returned at once
     expect(JSON.stringify(record)).toBe(before)
     expect(readState().sets).toEqual({})
+  })
+})
+
+describe('the run records', () => {
+  it('are read as the pipeline writes them: status, duration and cost reach the message', async () => {
+    saveConfig({ notifications: [note({ onlyNew: false, content: { totalMatches: true, runStatus: true, runDuration: true, runCost: true } })], fixed: { ...DEFAULT_FIXED, runEvents: { enabled: true } } })
+    const bodies = []
+    const e = createNotifyEngine({ matches: async () => ({ ids: ['a'], total: 1, waiting: 0 }), send: { telegram: async (text) => { bodies.push(text); return { ok: true } } } })
+    await e.lookAtRuns([])
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const code = 'from job_discovery import run_log\n' +
+      'r = run_log.new_record("0123456789ab", "manual")\n' +
+      'run_log.finish(r, exit_ok=True, sources_expected=False)\n' +
+      'r["paid"] = {"spentUsd": 0.1234}\n' +
+      'run_log.save(r)\n'
+    const analytics = path.join(root, 'data/analytics')
+    execFileSync('python3', ['-c', code], { env: { ...process.env, PYTHONPATH: path.resolve('python'), PYTHONDONTWRITEBYTECODE: '1', HOLOJOB_ANALYTICS_DIR: analytics } })
+    const records = recentRuns(path.join(analytics, 'runs'))
+    expect(records).toHaveLength(1)
+    await e.lookAtRuns([null, ...records]) // a record file that holds only "null" must not stop the rest
+    expect(bodies).toEqual([
+      expect.stringMatching(/^Holojob: pipeline run\nRun: OK\nDuration: \d+ s\nCost: \$0\.12$/),
+      expect.stringMatching(/^Holojob: Remote PM\nTotal matches: 1\nRun: OK\nDuration: \d+ s\nCost: \$0\.12$/),
+    ])
   })
 })
 
