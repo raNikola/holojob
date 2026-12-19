@@ -1,6 +1,6 @@
 # Release tags (owner brief 2026-12-19)
 
-Until now the live commit was inferred from the documents. From now on every deploy block creates a git tag **before** the build, on the commit that is built:
+Release tags were made until `release-20261201-single-path` and then lapsed, so the live commit was only inferred from the documents. From now on every deploy block creates a git tag **before** the build, on the commit that is built:
 
 - Name: `release-YYYYMMDD-<short-name>` (the deploy date and a word or two for what it brings), for example `release-20261219-secrets-telegram`.
 - Order in the block: merge (`--ff-only`), tag, build with `HOLOJOB_COMMIT`, stop, migrate, up, health check.
