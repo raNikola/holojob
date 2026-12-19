@@ -159,7 +159,7 @@ export async function whenIdle(ms = 60000) {
  * "scheduled": it is an argument of this function and never read from the request body, so the browser cannot claim it.
  */
 export async function startRescrape(body = {}, options = {}) {
-  const { reconcile = reconcileRuns, writeMirrors = writeRequestMirrors, spawnFn = spawn, python = VENV_PYTHON, script = SCRIPT, schedule = null } = options
+  const { reconcile = reconcileRuns, writeMirrors = writeRequestMirrors, spawnFn = spawn, python = VENV_PYTHON, script = SCRIPT, schedule = null, onNoRecord = null, startWaitMs = START_WAIT_MS } = options
   // "Process pending jobs" (owner brief 2026-12-09) is the same run with no discovery: no providers, no country.
   // "Check expired ads" (owner brief 2026-12-11) is the same run with no discovery and no paid step: it reads public ad pages and closes only on a proven gone signal.
   const mode = body.mode ?? 'full'
@@ -191,6 +191,7 @@ export async function startRescrape(body = {}, options = {}) {
     if (!child.pid) setImmediate(ended) // a stand-in child (a test double) has no process to wait for; a real one that failed to start emits 'error'
     return await new Promise((resolve) => {
       let answered = false
+      let unconfirmed = false // answered 504: the run may still write its record, or end without ever doing so
       const answer = (reply) => {
         if (answered) return
         answered = true
@@ -200,10 +201,14 @@ export async function startRescrape(body = {}, options = {}) {
       const started = Date.now()
       const timer = setInterval(() => {
         if (recordExists(runId)) answer({ status: 202, body: { ok: true, runId } })
-        else if (Date.now() - started > START_WAIT_MS) answer({ status: 504, body: { ok: false, error: 'no_answer', message: 'The run did not confirm its start. Reload to see whether it is running.' } })
+        else if (Date.now() - started > startWaitMs) {
+          unconfirmed = true
+          answer({ status: 504, body: { ok: false, error: 'no_answer', runId, message: 'The run did not confirm its start. Reload to see whether it is running.' } })
+        }
       }, START_POLL_MS)
       child.on('error', () => { answer({ status: 500, body: { ok: false, error: 'failed', message: 'The run could not be started.' } }); ended() })
       child.on('exit', (code) => {
+        if (unconfirmed && onNoRecord && !recordExists(runId)) Promise.resolve(onNoRecord(code === EXIT_LOCKED ? 'locked' : 'failed')).catch(() => {})
         if (code === EXIT_LOCKED) {
           answer({ status: 409, body: RUN_ACTIVE })
           ended()

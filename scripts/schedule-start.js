@@ -107,8 +107,16 @@ export function createStarter({
       return { outcome: 'started', runId }
     }
     const body = { mode: kind, ...(kind === 'full' && country() ? { country: country() } : {}) }
-    const answer = await start(body, { schedule: { ...schedule, whenBudgetUsedUp: s.freeOnlyWhenBudgetUsed ? 'free' : 'skip' } })
+    // A start that did not confirm (504) keeps its own run id: the record may still appear and is then this occurrence's run. Only a process that ends
+    // without one gets the skipped record, under that same id.
+    let unconfirmedId = null
+    const onNoRecord = (why) => skipRecord({ runId: unconfirmedId, mode, reason: why === 'locked' ? busyReason(active()) : 'not_started', schedule })
+    const answer = await start(body, { schedule: { ...schedule, whenBudgetUsedUp: s.freeOnlyWhenBudgetUsed ? 'free' : 'skip' }, onNoRecord })
     if (answer.status === 202) return { outcome: 'started', runId: answer.body.runId }
+    if (answer.status === 504 && answer.body?.runId) {
+      unconfirmedId = answer.body.runId
+      return { outcome: 'started', runId: unconfirmedId }
+    }
     if (answer.status === 409) return skip(busyReason(active()))
     if (answer.status === 422 && answer.body?.error === 'no_intelligence') return skip('no_intelligence')
     if (answer.status === 503) return skip('not_set_up')
