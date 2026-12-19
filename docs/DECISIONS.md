@@ -3918,3 +3918,10 @@ Supersedes the 2026-10-29 "no application login". Plan with sub-tasks and decisi
 ## Jobs list performance, TD-18 (owner brief 2026-12-19; branch `perf/jobs-list-td18`, not deployed)
 
 The list rules stay in `queryJobList`; nothing moved into SQL and no index or migration was added. Faster paths with off switches as test oracles: work shared by Active and History, a page selected without a full sort, a company split once per name, a hash instead of the held row text, and the ad-text scan on worker threads. Old and new route answered 207 requests byte-identically on synthetic data. Details: `docs/plans/td18-jobs-list-2026-12-19.md`.
+
+## AI gate split, TD-10 (2026-12-19)
+
+`ai_gate.py` is split along the responsibilities its own section headers already named; plan `docs/plans/td10-ai-gate-split-2026-12-19.md`. No behaviour change.
+Callers and tests keep using `ai_gate.<name>`. Functions in other modules that need a name tests replace are handed the gate module as an argument, not importing it
+(it also runs as a script, so an import would load a second copy). `DEFAULT_SETTINGS` stays in `ai_gate.py`. The characterization record
+(`tests/python/golden/ai_gate.json`) is re-recorded only for a deliberate change, with `HOLOJOB_RECORD_GATE=1`.

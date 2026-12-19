@@ -116,6 +116,8 @@ Still open from the 2026-11-02 list, confirmed on today's code: `python/llm/clau
 
 `python/llm/ai_gate.py` 1,377 (budget, ledger, redaction, selection and call rows in one file), `job_scoring/enrich_jobs.py` 1,245, `job_discovery/importer.py` 955, `run_rescrape.py` 923, `job_scoring/jobops_fit.py` 872, `blocking.py` 818, `staging.py` 792; JS side `application-store.js` 1,616 (well covered: 1,828 lines of tests). The risk is concentrated in `ai_gate.py`: it is the budget and privacy chokepoint, so every change to it needs the whole file in mind. The block-duplication scan found little copy-paste (the biggest overlaps are `ashby_provider.py`/`lever_provider.py`, `fit_assess.py`/`jobops_fit.py`, and `mutes`/`watchlist`/`sources` handlers and stores, 3 to 7 windows each), so the debt here is size and mixing, not duplication. First, in place: for `ai_gate.py`, the existing gate tests plus a call-site list of its public functions; split only along already separate responsibilities. Benchmark: `job-ops/orchestrator/src/server/repositories/*.ts` and `services/` (small files per concern). Deviation: none.
 
+**Status 2026-12-19** (branch `refactor/td10-ai-gate`, not deployed): `ai_gate.py` split (1,412 lines into `ai_gate.py` 738 plus `gate_base`, `gate_ledger`, `gate_pricing`, `gate_settings`, `gate_cli`), no behaviour change, proven by `tests/python/test_ai_gate_characterization.py` recorded before the split. The other modules named above are unchanged.
+
 ## 3. Items 11 to 18 (short)
 
 | ID | What and where | Why | Size | In place first | Benchmark |

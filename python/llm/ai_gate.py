@@ -39,54 +39,32 @@ provider's own count when it reports one, else characters / 4.
 from __future__ import annotations
 
 import contextvars
-import fcntl
-import importlib.util
-import ipaddress
 import json
 import math
 import os
 import re
 import sys
-import threading
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
-from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import gate_cli
+import gate_settings
+import gate_pricing
 import secret_store  # exact-value mask for a resolved API key; read-only, never reads the store here
-
-ROOT = Path(__file__).resolve().parents[2]
-
-_atomic_spec = importlib.util.spec_from_file_location("_ai_gate_atomic_write", ROOT / "python" / "job_scoring" / "atomic_write.py")
-_atomic_module = importlib.util.module_from_spec(_atomic_spec)
-_atomic_spec.loader.exec_module(_atomic_module)
+# The names callers and tests use stay reachable as ai_gate.<name>, whichever module holds them (re-exports: some are not used here).
+from gate_base import (API_TIER, CLASSES, DEFAULT_TIER, FEATURE_TIER_FEATURES, FREE_CLASSES, MAX_ACTIVE_WINDOW_DAYS, MAX_AMOUNT, MAX_CLASSIFY_RETRIES, MAX_COUNT,
+                       MAX_FILTER_PHRASE_CHARS, MAX_FILTER_PHRASES, MAX_JOBS_PAGE_SIZE, ROLE_FILTER_LISTS, ROOT, SERVICE_TIERS, SUBSCRIPTION, SUBSCRIPTION_FEATURES,
+                       SUBSCRIPTION_PROVIDER, _atomic_module, _atomic_write, _integer, _limit, _number, _zone_exists, ai_dir, api_tier, is_paid, pricing_overrides_path,
+                       pricing_path, settings_path, subscription_settings, tier_from_api)
+from gate_ledger import _append, _calls, _data_dir, _ledger_conn, _ledger_locked, _local, _locked, _private_opener, _storage, _thread_lock, read_ledger
+from gate_pricing import _base_pricing, _cost, _describe, _entry_key, _local_host, _merge_pricing, _price_loosens, _price_total, _read_overrides, classify, load_pricing, validate_override
+from gate_settings import _role_filter_errors
 
 LEDGER_VERSION = 1
-CLASSES = ("free", "local", "paid", "unknown")
-FREE_CLASSES = {"free", "local"}
 
-# Service tiers of one model (two prices, same model). `standard` is the default tier. The API names differ:
-# standard is sent as "default". Any other tier a response reports (priority, fast, scale, auto) has no price here.
-SERVICE_TIERS = ("standard", "flex")
-DEFAULT_TIER = "standard"
-API_TIER = {"standard": "default", "flex": "flex"}
-_FROM_API_TIER = {"default": "standard", "flex": "flex"}
-
-
-def api_tier(tier: str | None) -> str | None:
-    """The service_tier value to send for a tier of ours (None: send nothing)."""
-    return API_TIER.get(tier) if tier else None
-
-
-def tier_from_api(value) -> str | None:
-    """Our tier name for the service_tier a response reports; None when it is one we do not price."""
-    return _FROM_API_TIER.get(str(value).lower()) if isinstance(value, str) else None
-
-MAX_JOBS_PAGE_SIZE = 1000
-MAX_ACTIVE_WINDOW_DAYS = 365
 
 # A missing settings file means: no paid call, no automatic AI task.
 DEFAULT_SETTINGS = {
@@ -176,13 +154,6 @@ DEFAULT_SETTINGS = {
     "claudeCodeSubscription": {"enabled": False, "maxCallsDaily": 5, "features": ["jobAnalysis"]},
 }
 
-# Features the subscription allowlist may name: the browser AI features and the three that always call the Claude Code CLI.
-SUBSCRIPTION_FEATURES = (
-    "jobAnalysis", "resumeEnhancement", "coverLetter", "interviewPrep", "outreach", "careerStrategy", "skillGap",
-    "applicationStrategy", "companyIntelligence", "tailoring", "job-import", "project-scan",
-)
-SUBSCRIPTION = "subscription"
-SUBSCRIPTION_PROVIDER = "claude-code"
 
 TRIGGER_ENV = "HOLOJOB_AI_TRIGGER"
 AUTOMATION = "automation"
@@ -190,7 +161,6 @@ MANUAL = "manual"
 
 _feature: contextvars.ContextVar[str | None] = contextvars.ContextVar("ai_feature", default=None)
 _job_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("ai_job_id", default=None)
-_thread_lock = threading.RLock()
 
 
 class AiRefused(RuntimeError):
@@ -203,18 +173,6 @@ class AiRefused(RuntimeError):
 
 
 # --- paths and settings ------------------------------------------------------
-
-
-def ai_dir() -> Path:
-    return Path(os.environ.get("HOLOJOB_AI_DIR") or ROOT / "data" / "ai")
-
-
-def settings_path() -> Path:
-    return ai_dir() / "settings.json"
-
-
-def pricing_path() -> Path:
-    return Path(os.environ.get("HOLOJOB_AI_PRICING") or ROOT / "src" / "data" / "aiPricing.json")
 
 
 def load_settings() -> dict:
@@ -239,15 +197,6 @@ def load_settings() -> dict:
     # A hand-edited value that is not an object is kept as it is: subscription_settings reads it as off.
     subscription = {**settings["claudeCodeSubscription"], **raw} if isinstance(raw, dict) else (raw if raw is not None else settings["claudeCodeSubscription"])
     return {**settings, **stored, "automation": automation, "claudeCodeSubscription": subscription, "roleFilter": role_filter}
-
-
-def _limit(value) -> float:
-    """A currency limit; missing, null or anything not a positive number counts as 0."""
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return 0.0
-    return number if number > 0 and math.isfinite(number) else 0.0
 
 
 def budget_used_up(settings: dict | None = None, now: datetime | None = None) -> str | None:
@@ -281,9 +230,6 @@ def classify_retries(settings: dict | None = None) -> int:
 def engine_fill_allowed(settings: dict | None = None) -> bool:
     settings = load_settings() if settings is None else settings
     return settings.get("allowEngineFill") is True
-
-
-FEATURE_TIER_FEATURES = ("enrichment", "qualification", "fit3-classify", "evidence-matcher")  # the features whose tier Settings may set apart (fit: fitServiceTier)
 
 
 def feature_service_tier(feature: str | None = None, settings: dict | None = None) -> str | None:
@@ -368,113 +314,6 @@ def _zone(settings: dict):
 # --- classification ----------------------------------------------------------
 
 
-def _local_host(base_url: str | None) -> bool:
-    if not base_url:
-        return True
-    host = (urlparse(base_url).hostname or "").lower()
-    if not host or host == "localhost" or "." not in host or host.endswith((".local", ".internal")):
-        return True
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return address.is_loopback or address.is_private
-
-
-def pricing_overrides_path() -> Path:
-    return ai_dir() / "pricing-overrides.json"
-
-
-def _read_overrides() -> list[dict]:
-    try:
-        stored = json.loads(pricing_overrides_path().read_text(encoding="utf-8"))
-        entries = stored.get("entries") if isinstance(stored, dict) else None
-        return [e for e in entries or [] if isinstance(e, dict)]
-    except (OSError, ValueError):
-        return []
-
-
-def _entry_key(entry: dict) -> tuple[str, str]:
-    return str(entry.get("provider", "")).lower(), str(entry.get("model") or "*")
-
-
-def _base_pricing() -> dict:
-    try:
-        return json.loads(pricing_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"currency": None, "entries": []}
-
-
-def _merge_pricing(base: dict, overrides: list[dict]) -> dict:
-    pending = {_entry_key(e): {**e, "origin": "override"} for e in overrides}
-    entries = [pending.pop(_entry_key(e), None) or {**e, "origin": "default"} for e in base.get("entries") or []]
-    return {**base, "entries": entries + list(pending.values())}
-
-
-def load_pricing() -> dict:
-    """The shipped price table with the owner's overrides (data/ai/pricing-overrides.json) merged by provider / model."""
-    return _merge_pricing(_base_pricing(), _read_overrides())
-
-
-def classify(provider: str, model: str | None = None, base_url: str | None = None,
-             pricing: dict | None = None, tier: str | None = None) -> dict:
-    """{class, inputPerMTok, cachedInputPerMTok, outputPerMTok, priceKnown, tier, maxInputTokens, currency, source,
-    checkedAt} for one provider / model. An entry with `tiers` is priced by `tier` (default standard); a tier it does
-    not list, or one that is incomplete, is unpriced. An entry without `tiers` has one price for every tier."""
-    pricing = pricing or load_pricing()
-    name = (provider or "").lower()
-    entries = [e for e in pricing.get("entries") or [] if str(e.get("provider", "")).lower() == name]
-    entry = next((e for e in entries if e.get("model") == model), None) or next(
-        (e for e in entries if e.get("model") == "*"), None)
-    if entry is None:
-        return {"class": "unknown", "inputPerMTok": None, "cachedInputPerMTok": None, "outputPerMTok": None,
-                "priceKnown": False, "tier": tier, "maxInputTokens": None,
-                "currency": pricing.get("currency"), "source": None, "checkedAt": None}
-    cls = entry.get("class") if entry.get("class") in CLASSES else "unknown"
-    if cls == "local" and not _local_host(base_url):
-        # Same software, someone else's machine: its bill is not known.
-        cls = "unknown"
-    tiers = entry.get("tiers") if isinstance(entry.get("tiers"), dict) else None
-    price_tier = None
-    source_prices = entry
-    if tiers is not None:
-        price_tier = tier or DEFAULT_TIER
-        source_prices = tiers.get(price_tier) if isinstance(tiers.get(price_tier), dict) else {}
-    price_in, price_out = source_prices.get("inputPerMTok"), source_prices.get("outputPerMTok")
-    known = isinstance(price_in, (int, float)) and isinstance(price_out, (int, float))
-    cached = source_prices.get("cachedInputPerMTok")
-    limit = entry.get("maxInputTokens")
-    return {
-        "class": cls,
-        "inputPerMTok": price_in if known else None,
-        "cachedInputPerMTok": cached if known and isinstance(cached, (int, float)) else None,
-        "outputPerMTok": price_out if known else None,
-        "priceKnown": known,
-        "tier": price_tier,
-        "maxInputTokens": limit if isinstance(limit, int) and limit > 0 else None,
-        "currency": pricing.get("currency"),
-        "source": entry.get("source"),
-        "checkedAt": entry.get("checkedAt"),
-    }
-
-
-def is_paid(cls: str) -> bool:
-    """Paid, unknown and anything not listed count against the budget; the flat subscription does not."""
-    return cls not in FREE_CLASSES and cls != SUBSCRIPTION
-
-
-def subscription_settings(settings: dict) -> tuple[bool, int, list]:
-    """(enabled, daily call cap, allowlist) from possibly hand-edited settings; anything malformed means off."""
-    raw = settings.get("claudeCodeSubscription")
-    if not isinstance(raw, dict) or raw.get("enabled") is not True:
-        return False, 0, []
-    cap = raw.get("maxCallsDaily")
-    features = raw.get("features")
-    if not _integer(cap) or cap < 0 or not isinstance(features, list):
-        return False, 0, []
-    return True, cap, [f for f in features if isinstance(f, str)]
-
-
 # --- context -----------------------------------------------------------------
 
 
@@ -500,132 +339,11 @@ def estimate_tokens(chars: int) -> int:
     return math.ceil(max(0, int(chars or 0)) / 4)
 
 
-def _cost(price: dict, input_tokens: int, output_tokens: int, cached_tokens: int = 0) -> float | None:
-    """Cost of one call. `input_tokens` counts the cached ones too (prompt_tokens); those are billed at the cached rate,
-    or at the full input rate when the table has no cached price. Above the price's short-context limit the cost is
-    unknown (long-context prices are not recorded), never guessed."""
-    if not price["priceKnown"]:
-        return None
-    limit = price.get("maxInputTokens")
-    if limit and input_tokens > limit:
-        return None
-    cached = min(max(0, int(cached_tokens or 0)), input_tokens)
-    cached_rate = price.get("cachedInputPerMTok")
-    if cached_rate is None:
-        cached_rate = price["inputPerMTok"]
-    return round((input_tokens - cached) * price["inputPerMTok"] / 1e6 + cached * cached_rate / 1e6
-                 + output_tokens * price["outputPerMTok"] / 1e6, 6)
-
-
 # --- ledger ------------------------------------------------------------------
 
 
 def _now(now: datetime | None) -> datetime:
     return (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-
-
-def _private_opener(path, flags):
-    """For open(): a file this creates is 600; an existing file keeps its mode."""
-    return os.open(path, flags, _atomic_module.PRIVATE_FILE_MODE)
-
-
-@contextmanager
-def _locked():
-    """One writer at a time across threads and processes (Python and the Node server's CLI calls)."""
-    directory = ai_dir()
-    _atomic_module.make_private_dirs(directory)
-    with _thread_lock:
-        with open(directory / ".ledger.lock", "a", opener=_private_opener) as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
-
-
-# Where the ledger lives is `<data>/config/storage.json` "ai_ledger" (python/storage/storage_config.py): "json" (the default) is the JSONL file
-# under the flock, "sqlite" is the ai_ledger table of data/db/holojob.db, where a write transaction (BEGIN IMMEDIATE) replaces the .ledger.lock for the
-# ledger and the check-and-record of reserve() stays one atomic step. The flock stays for settings.json and the pricing overrides.
-_local = threading.local()
-
-
-def _data_dir() -> Path:
-    return ai_dir().parent
-
-
-def _storage():
-    path = str(ROOT / "python")
-    if path not in sys.path:
-        sys.path.append(path)
-    import storage.storage_config as config  # noqa: PLC0415 - lazy: this file is also run as a script from python/llm
-    return config
-
-
-def _ledger_conn():
-    """This thread's connection to the database (opened once per thread and data folder; fails closed when it is not ready, or when a ledger file was never cut over)."""
-    cache = _local.__dict__.setdefault("conns", {})
-    key = str(_data_dir())
-    if key not in cache:
-        cache[key] = _storage().open_master_db(_data_dir(), "ai_ledger")
-    return cache[key]
-
-
-@contextmanager
-def _ledger_locked():
-    """The one-writer-at-a-time step of every ledger write (and of reserve's check-and-record): one BEGIN IMMEDIATE transaction."""
-    conn = _ledger_conn()  # first: _storage() puts python/ on the path when this file runs as a script
-    from storage.tx import tx  # noqa: PLC0415
-    with tx(conn, "write"):
-        _local.tx_conn = conn
-        try:
-            yield
-        finally:
-            _local.tx_conn = None
-
-
-def _append(row: dict, base: dict | None = None) -> None:
-    """Append one row; the ledger is never rewritten or truncated. A resolved API key is masked first (secret_store). `base` is the call row of a result row."""
-    row = {k: secret_store.mask(v) if isinstance(v, str) else v for k, v in row.items()}
-    conn = getattr(_local, "tx_conn", None)
-    if conn is None:
-        raise RuntimeError("ledger write outside _ledger_locked()")
-    from storage import ledger_repo  # noqa: PLC0415
-    ledger_repo.append(conn, row, base)
-
-
-def read_ledger() -> list[dict]:
-    conn = getattr(_local, "tx_conn", None)
-    if _storage().unwritten(_data_dir(), "ai_ledger") and conn is None:
-        return []
-    from storage import ledger_repo  # noqa: PLC0415
-    from storage.tx import tx  # noqa: PLC0415
-    if conn is not None:
-        return ledger_repo.read_all(conn)
-    conn = _ledger_conn()
-    with tx(conn, "read"):
-        return ledger_repo.read_all(conn)
-
-
-def _calls(rows: list[dict]) -> list[dict]:
-    """Call rows merged with their result row (actual tokens and cost when known)."""
-    results = {r.get("id"): r for r in rows if r.get("type") == "result"}
-    merged = []
-    for row in rows:
-        if row.get("type") != "call":
-            continue
-        result = results.get(row.get("id"))
-        if result:
-            row = {**row, **{k: result[k] for k in ("inputTokens", "outputTokens", "tokensAreEstimate", "cost", "cachedInputTokens",
-                                  "serviceTierActual", "costTier", "flexUnavailable", "longContextUnpriced",
-                                  "httpStatuses", "httpErrors", "notBilled")
-                             if k in result and result[k] is not None},
-                   "ok": result.get("ok"), "error": result.get("error")}
-            if "costTier" in result and result.get("cost") is None:
-                # Served at a tier with no price (or beyond the priced context): the pre-call estimate keeps counting
-                # against the budget, so unknown spend is never read as zero, and the call is flagged unpriced.
-                row = {**row, "costUnpriced": True}
-        merged.append(row)
-    return merged
 
 
 def _bucket():
@@ -958,38 +676,10 @@ def usage_summary(now: datetime | None = None) -> dict:
 
 # --- editing the settings and the price table ---------------------------------
 #
-# One validator and one atomic writer, shared by the Settings screen (through the CLI below)
-# and nothing else. Raising what the gate allows needs confirm=True; the ledger is never touched.
+# One validator and one atomic writer per file, shared by the Settings screen (through the CLI) and nothing else (gate_settings.py, gate_pricing.py).
+# Raising what the gate allows needs confirm=True; the ledger is never touched.
 
 SETTINGS_KEYS = tuple(DEFAULT_SETTINGS)
-_CURRENCY = re.compile(r"[A-Z]{3}")
-_TZ_NAME = re.compile(r"[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*")
-_PROVIDER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
-MAX_AMOUNT = 1_000_000
-MAX_COUNT = 10_000_000
-MAX_CLASSIFY_RETRIES = 5
-
-
-ROLE_FILTER_LISTS = ("positionWhitelist", "include", "near", "exclude")
-MAX_FILTER_PHRASES = 200
-MAX_FILTER_PHRASE_CHARS = 80
-
-
-def _role_filter_errors(value) -> list[str]:
-    """What is wrong with a roleFilter object (partial allowed). An empty `include` is refused: it would turn every title into a drop."""
-    if not isinstance(value, dict):
-        return ["roleFilter must be an object"]
-    errors = [f"unknown setting: roleFilter.{key}" for key in value if key not in ROLE_FILTER_LISTS]
-    for key in ROLE_FILTER_LISTS:
-        if key not in value:
-            continue
-        phrases = value[key]
-        if not (isinstance(phrases, list) and len(phrases) <= MAX_FILTER_PHRASES and all(
-                isinstance(p, str) and p.strip() and len(p.strip()) <= MAX_FILTER_PHRASE_CHARS for p in phrases)):
-            errors.append(f"roleFilter.{key} must be a list of at most {MAX_FILTER_PHRASES} phrases, each 1 to {MAX_FILTER_PHRASE_CHARS} characters")
-        elif key == "include" and not phrases:
-            errors.append("roleFilter.include must name at least one phrase: with none, every title would be dropped")
-    return errors
 
 
 def role_filter_vocabulary(settings: dict | None = None) -> tuple[dict, str | None]:
@@ -1014,398 +704,34 @@ def role_filter_vocabulary(settings: dict | None = None) -> tuple[dict, str | No
 
 
 def public_settings(settings: dict) -> dict:
-    """Only the known keys (a hand-edited file may carry others) plus `error` when the file is unusable."""
-    out = {k: settings.get(k, DEFAULT_SETTINGS[k]) for k in SETTINGS_KEYS}
-    out["automation"] = {"enabled": bool((settings.get("automation") or {}).get("enabled"))}
-    enabled, cap, features = subscription_settings(settings)
-    stored = settings.get("claudeCodeSubscription") if isinstance(settings.get("claudeCodeSubscription"), dict) else {}
-    out["claudeCodeSubscription"] = {
-        "enabled": enabled,
-        "maxCallsDaily": cap if enabled else (stored.get("maxCallsDaily") if _integer(stored.get("maxCallsDaily")) else 5),
-        "features": features if enabled else [f for f in (stored.get("features") or []) if isinstance(f, str)] or ["jobAnalysis"],
-    }
-    out["roleFilter"] = role_filter_vocabulary(settings)[0]
-    if settings.get("error"):
-        out["error"] = settings["error"]
-    return out
-
-
-def _number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def _integer(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _zone_exists(name: str) -> bool:
-    if not name or not _TZ_NAME.fullmatch(name):
-        return False
-    try:
-        ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, OSError):
-        return False
-    return True
+    """Only the known keys plus `error` when the file is unusable (gate_settings.py)."""
+    return gate_settings.public_settings(sys.modules[__name__], settings)
 
 
 def validate_settings(candidate) -> tuple[dict, list[str]]:
-    """(clean settings, errors). Strict: unknown keys, wrong types, negatives, bad zone or currency are errors."""
-    errors: list[str] = []
-    if not isinstance(candidate, dict):
-        return {}, ["settings must be a JSON object"]
-    for key in candidate:
-        if key not in SETTINGS_KEYS:
-            errors.append(f"unknown setting: {key}")
-    automation = candidate.get("automation", {})
-    if not isinstance(automation, dict):
-        errors.append("automation must be an object")
-    else:
-        for key in automation:
-            if key != "enabled":
-                errors.append(f"unknown setting: automation.{key}")
-        if "enabled" in automation and not isinstance(automation["enabled"], bool):
-            errors.append("automation.enabled must be true or false")
-    subscription = candidate.get("claudeCodeSubscription", {})
-    if not isinstance(subscription, dict):
-        errors.append("claudeCodeSubscription must be an object")
-    else:
-        for key in subscription:
-            if key not in ("enabled", "maxCallsDaily", "features"):
-                errors.append(f"unknown setting: claudeCodeSubscription.{key}")
-        if "enabled" in subscription and not isinstance(subscription["enabled"], bool):
-            errors.append("claudeCodeSubscription.enabled must be true or false")
-        if "maxCallsDaily" in subscription and not (
-                _integer(subscription["maxCallsDaily"]) and 1 <= subscription["maxCallsDaily"] <= MAX_COUNT):
-            errors.append(f"claudeCodeSubscription.maxCallsDaily must be a whole number from 1 to {MAX_COUNT}")
-        if "features" in subscription:
-            names = subscription["features"]
-            if not (isinstance(names, list) and names and all(isinstance(n, str) for n in names)):
-                errors.append("claudeCodeSubscription.features must be a non-empty list of feature names")
-            else:
-                errors.extend(f"unknown feature: claudeCodeSubscription.features.{n}"
-                              for n in names if n not in SUBSCRIPTION_FEATURES)
-    if "roleFilter" in candidate:
-        errors.extend(_role_filter_errors(candidate["roleFilter"]))
-    for key in ("dailyLimit", "monthlyLimit"):
-        if key in candidate and not (_number(candidate[key]) and 0 <= candidate[key] <= MAX_AMOUNT):
-            errors.append(f"{key} must be a number from 0 to {MAX_AMOUNT}")
-    for key in ("maxCallsDaily", "maxCallsMonthly"):
-        if key in candidate and candidate[key] is not None and not (
-                _integer(candidate[key]) and 0 <= candidate[key] <= MAX_COUNT):
-            errors.append(f"{key} must be a whole number from 0 to {MAX_COUNT}, or empty for no limit")
-    if "runLimitUsd" in candidate and candidate["runLimitUsd"] is not None and not (
-            _number(candidate["runLimitUsd"]) and 0 <= candidate["runLimitUsd"] <= MAX_AMOUNT):
-        errors.append(f"runLimitUsd must be a number from 0 to {MAX_AMOUNT}, or empty for not set")
-    if "runLimitAds" in candidate and candidate["runLimitAds"] is not None and not (
-            _integer(candidate["runLimitAds"]) and 0 <= candidate["runLimitAds"] <= MAX_COUNT):
-        errors.append(f"runLimitAds must be a whole number from 0 to {MAX_COUNT}, or empty for not set")
-    if "jobsPageSize" in candidate and not (
-            _integer(candidate["jobsPageSize"]) and 1 <= candidate["jobsPageSize"] <= MAX_JOBS_PAGE_SIZE):
-        errors.append(f"jobsPageSize must be a whole number of ads from 1 to {MAX_JOBS_PAGE_SIZE}")
-    if "activeWindowDays" in candidate and not (
-            _integer(candidate["activeWindowDays"]) and 1 <= candidate["activeWindowDays"] <= MAX_ACTIVE_WINDOW_DAYS):
-        errors.append(f"activeWindowDays must be a whole number of days from 1 to {MAX_ACTIVE_WINDOW_DAYS}")
-    if "classifyRetries" in candidate and not (
-            _integer(candidate["classifyRetries"]) and 0 <= candidate["classifyRetries"] <= MAX_CLASSIFY_RETRIES):
-        errors.append(f"classifyRetries must be a whole number from 0 to {MAX_CLASSIFY_RETRIES}")
-    if "allowEngineFill" in candidate and not isinstance(candidate["allowEngineFill"], bool):
-        errors.append("allowEngineFill must be true or false")
-    for key in ("allowFitAssessment", "fitStandardReask", "allowJobopsFit", "allowQualification"):
-        if key in candidate and not isinstance(candidate[key], bool):
-            errors.append(f"{key} must be true or false")
-    if "featureServiceTiers" in candidate:
-        tiers = candidate["featureServiceTiers"]
-        # null removes that feature's own tier (then the selection's tier applies); a feature not named keeps its stored tier.
-        if not isinstance(tiers, dict) or any(k not in FEATURE_TIER_FEATURES or (v is not None and v not in SERVICE_TIERS) for k, v in tiers.items()):
-            errors.append(f"featureServiceTiers maps one of {', '.join(FEATURE_TIER_FEATURES)} to one of {', '.join(SERVICE_TIERS)}, or null to remove it")
-    if "minFitScore" in candidate and not (_integer(candidate["minFitScore"]) and 0 <= candidate["minFitScore"] <= 100):
-        errors.append("minFitScore must be a whole number from 0 to 100")
-    for key in ("matchHighPercent", "matchMainPercent"):
-        if key in candidate and not (_integer(candidate[key]) and 0 <= candidate[key] <= 100):
-            errors.append(f"{key} must be a whole number from 0 to 100")
-    if "matchTarget" in candidate and not (_integer(candidate["matchTarget"]) and 0 <= candidate["matchTarget"] <= MAX_COUNT):
-        errors.append(f"matchTarget must be a whole number from 0 to {MAX_COUNT}")
-    for key in ("rankWeightAdAge", "rankWeightReposts", "rankWeightAuthUnconfirmed", "rankWeightModeNotStated"):
-        value = candidate.get(key, 0)
-        if key in candidate and not (isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and 0 <= value <= 100):
-            errors.append(f"{key} must be a number from 0 to 100 (points taken off the score)")
-    if "rankExcludeClosed" in candidate and not isinstance(candidate["rankExcludeClosed"], bool):
-        errors.append("rankExcludeClosed must be true or false")
-    if "hideForeignLanguageAds" in candidate and not isinstance(candidate["hideForeignLanguageAds"], bool):
-        errors.append("hideForeignLanguageAds must be true or false")
-    if "recommendedPercentile" in candidate and candidate["recommendedPercentile"] is not None and not (
-            _integer(candidate["recommendedPercentile"]) and 1 <= candidate["recommendedPercentile"] <= 100):
-        errors.append("recommendedPercentile must be empty or a whole number from 1 to 100")
-    if "fitServiceTier" in candidate and candidate["fitServiceTier"] not in SERVICE_TIERS:
-        errors.append(f"fitServiceTier must be one of {', '.join(SERVICE_TIERS)}")
-    if "estimatedOutputTokens" in candidate and not (
-            _integer(candidate["estimatedOutputTokens"]) and 0 <= candidate["estimatedOutputTokens"] <= MAX_COUNT):
-        errors.append(f"estimatedOutputTokens must be a whole number from 0 to {MAX_COUNT}")
-    if "currency" in candidate and not (
-            isinstance(candidate["currency"], str) and _CURRENCY.fullmatch(candidate["currency"])):
-        errors.append("currency must be a three-letter code such as USD")
-    if "timezone" in candidate and not (
-            isinstance(candidate["timezone"], str) and _zone_exists(candidate["timezone"])):
-        errors.append("timezone must be an IANA name known to this server, such as Europe/Belgrade")
-    return candidate, errors
+    """(clean settings, errors) (gate_settings.py)."""
+    return gate_settings.validate_settings(sys.modules[__name__], candidate)
 
 
 def _loosening(old: dict, new: dict) -> list[str]:
-    """What the change lets the gate allow that it did not before (each needs the owner's confirm)."""
-    out = []
-    for key, label in (("dailyLimit", "daily limit"), ("monthlyLimit", "monthly limit")):
-        if _limit(new[key]) > _limit(old[key]):
-            out.append(f"{label} up: {_limit(old[key]):g} -> {_limit(new[key]):g} {new['currency']}")
-    for key, label in (("maxCallsDaily", "daily call limit"), ("maxCallsMonthly", "monthly call limit")):
-        before, after = old[key], new[key]
-        if after is None and before is not None:
-            out.append(f"{label} removed (was {before})")
-        elif after is not None and before is not None and after > before:
-            out.append(f"{label} up: {before} -> {after}")
-    if _limit(new["runLimitUsd"]) > _limit(old["runLimitUsd"]):
-        out.append(f"Re-scrape run limit up: {_limit(old['runLimitUsd']):g} -> {_limit(new['runLimitUsd']):g} {new['currency']} per run")
-    if (new["runLimitAds"] or 0) > (old["runLimitAds"] or 0):
-        out.append(f"Re-scrape ads per run up: {old['runLimitAds'] or 0} -> {new['runLimitAds']}")
-    if new["matchTarget"] > match_target(old):
-        out.append(f"target of matched ads up: {match_target(old)} -> {new['matchTarget']} (reading walks further down the list)")
-    if new["allowQualification"] and not old.get("allowQualification"):
-        out.append("matching allowed: it sends an ad's requirements and a minimal record of your profile (no name, contacts, links, salary or location) to the AI provider")
-    if new["classifyRetries"] > old["classifyRetries"]:
-        out.append(f"classification retries up: {old['classifyRetries']} -> {new['classifyRetries']} (an unusable class answer is asked for again that many times)")
-    if new["allowEngineFill"] and not old["allowEngineFill"]:
-        out.append("Re-scrape engine fill allowed: it sends the ad and a redacted evidence index built from your profile to the AI provider")
-    if new["allowJobopsFit"] and not old["allowJobopsFit"]:
-        out.append("job-ops fit score allowed: it sends the ad and your CV summary (incl. location, relocation and work mode; no name, contacts or links) to the AI provider")
-    if new["fitStandardReask"] and not old["fitStandardReask"]:
-        out.append("job-ops fit score: a call flex cannot serve is asked once more at the standard tier (about twice the price), inside the run limit")
-    if new["estimatedOutputTokens"] < old["estimatedOutputTokens"]:
-        out.append(f"estimated output tokens down: {old['estimatedOutputTokens']} -> {new['estimatedOutputTokens']} "
-                   "(each call reserves less budget)")
-    if new["timezone"] != old["timezone"]:
-        out.append(f"timezone changes where the day and month limits start: {old['timezone']} -> {new['timezone']}")
-    if new["currency"] != old["currency"]:
-        out.append(f"currency changes: {old['currency']} -> {new['currency']}")
-    if new["automation"]["enabled"] and not old["automation"]["enabled"]:
-        out.append("automatic AI tasks turned on")
-    before, after = old["claudeCodeSubscription"], new["claudeCodeSubscription"]
-    if after["enabled"]:
-        listed = ", ".join(after["features"])
-        if not before["enabled"]:
-            out.append(f"Claude Code calls for: {listed} will count as part of your flat Claude subscription, not "
-                       f"against the AI budget (recorded with cost 0). Limit: {after['maxCallsDaily']} calls per day. "
-                       "These calls use your Claude plan's usage allowance, which is shared with your own Claude Code "
-                       "use, and send the redacted job ad and a profile summary to Anthropic. Per-token paid "
-                       "providers stay blocked at budget 0.")
-        else:
-            if after["maxCallsDaily"] > before["maxCallsDaily"]:
-                out.append(f"Claude subscription daily call limit up: {before['maxCallsDaily']} -> {after['maxCallsDaily']}")
-            added = [n for n in after["features"] if n not in before["features"]]
-            if added:
-                out.append(f"Claude subscription now also covers: {', '.join(added)} (no budget check, daily call limit only)")
-    return out
-
-
-def _atomic_write(path: Path, data: dict) -> None:
-    """A reader sees the old file or the new one, never half. An existing file keeps its mode; a new one is 600."""
-    _atomic_module.write_text_atomic(
-        path, json.dumps(data, indent=2, ensure_ascii=False) + "\n", new_file_mode=_atomic_module.PRIVATE_FILE_MODE
-    )
+    return gate_settings._loosening(sys.modules[__name__], old, new)
 
 
 def save_settings(patch, confirm: bool = False) -> dict:
     """Apply a partial settings object. {ok, settings, warnings} | {ok: False, errors} | {ok: False, needsConfirm, increases}."""
-    patch, errors = validate_settings(patch)
-    if errors:
-        return {"ok": False, "errors": errors}
-    with _locked():
-        current = public_settings(load_settings())
-        current.pop("error", None)
-        # A partial payload changes only what it names: omitted keys keep their stored value, and the objects merge one level deep
-        # (featureServiceTiers too, where null removes a feature's tier), so saving one feature's tier never resets another's.
-        stored_tiers = current["featureServiceTiers"] if isinstance(current.get("featureServiceTiers"), dict) else {}
-        tiers = {k: v for k, v in {**stored_tiers, **(patch.get("featureServiceTiers") or {})}.items() if v is not None}
-        nested = ("automation", "claudeCodeSubscription", "roleFilter", "featureServiceTiers")
-        merged = {**current, **{k: v for k, v in patch.items() if k not in nested}, "featureServiceTiers": tiers,
-                  "automation": {**current["automation"], **(patch.get("automation") or {})},
-                  "roleFilter": {**current["roleFilter"], **(patch.get("roleFilter") or {})},
-                  "claudeCodeSubscription": {**current["claudeCodeSubscription"], **(patch.get("claudeCodeSubscription") or {})}}
-        if ("matchHighPercent" in patch or "matchMainPercent" in patch) and merged["matchHighPercent"] < merged["matchMainPercent"]:
-            return {"ok": False, "errors": ["the higher match threshold must not be under the lower one"]}
-        increases = _loosening(public_settings(load_settings()), merged)
-        if increases and not confirm:
-            return {"ok": False, "needsConfirm": True, "increases": increases}
-        _atomic_write(settings_path(), merged)
-        saved = public_settings(load_settings())
-    warnings = []
-    pricing_currency = load_pricing().get("currency")
-    if pricing_currency and pricing_currency != saved["currency"]:
-        warnings.append(f"prices are in {pricing_currency}: every paid call is refused while the budget is in {saved['currency']}")
-    return {"ok": True, "settings": saved, "warnings": warnings, "increases": increases}
-
-
-def validate_override(entry) -> tuple[dict, list[str]]:
-    """One price-table override. free / local / paid-with-price need a source note; unknown stays paid."""
-    if not isinstance(entry, dict):
-        return {}, ["each price entry must be an object"]
-    errors = [f"unknown price field: {k}" for k in entry
-              if k not in ("provider", "model", "class", "inputPerMTok", "outputPerMTok", "source", "checkedAt")]
-    provider, model, cls = entry.get("provider"), entry.get("model", "*"), entry.get("class")
-    if not (isinstance(provider, str) and _PROVIDER.fullmatch(provider.lower())):
-        errors.append("provider must be a short lowercase name")
-    if not (isinstance(model, str) and 0 < len(model) <= 120 and model.isprintable()):
-        errors.append('model must be a model name or "*"')
-    if cls not in CLASSES:
-        errors.append(f"class must be one of {', '.join(CLASSES)}")
-    prices = [entry.get("inputPerMTok"), entry.get("outputPerMTok")]
-    priced = [p is not None for p in prices]
-    if any(priced) != all(priced):
-        errors.append("set both prices or neither")
-    elif all(priced):
-        if not all(_number(p) and 0 <= p <= MAX_AMOUNT for p in prices):
-            errors.append(f"prices must be numbers from 0 to {MAX_AMOUNT}")
-        elif cls in FREE_CLASSES and any(p != 0 for p in prices):
-            errors.append(f"a {cls} model has price 0")
-        elif cls == "unknown":
-            errors.append("an unknown model has no price")
-    source = entry.get("source")
-    source = source.strip() if isinstance(source, str) else None
-    if cls in FREE_CLASSES or (cls == "paid" and all(priced)):
-        if not source:
-            errors.append(f"a source note is required to set {entry.get('model', '*')} to {cls}"
-                          + (" with a price" if cls == "paid" else ""))
-    if source and len(source) > 500:
-        errors.append("source note is too long (500 characters)")
-    if errors:
-        return {}, errors
-    return {"provider": provider.lower(), "model": model, "class": cls,
-            "inputPerMTok": prices[0], "outputPerMTok": prices[1], "source": source or None,
-            "checkedAt": datetime.now(timezone.utc).date().isoformat() if source else None}, []
-
-
-def _price_total(price: dict) -> float | None:
-    if not price["priceKnown"]:
-        return None
-    return price["inputPerMTok"] + price["outputPerMTok"]
-
-
-def _describe(price: dict) -> str:
-    if not price["priceKnown"]:
-        return f"{price['class']}, price unknown"
-    return f"{price['class']}, {price['inputPerMTok']:g} in / {price['outputPerMTok']:g} out per 1M tokens"
-
-
-def _price_loosens(old: dict, new: dict) -> bool:
-    """True when the new price entry lets calls through that the old one refused or counted dearer."""
-    if not is_paid(new["class"]):
-        return is_paid(old["class"])
-    after = _price_total(new)
-    if not is_paid(old["class"]) or after is None:
-        return False
-    before = _price_total(old)
-    return before is None or after < before
+    return gate_settings.save_settings(sys.modules[__name__], patch, confirm)
 
 
 def save_pricing_overrides(entries, confirm: bool = False) -> dict:
-    """Replace the override list (an empty list restores the shipped table)."""
-    if not isinstance(entries, list) or len(entries) > 200:
-        return {"ok": False, "errors": ["entries must be a list of at most 200 price entries"]}
-    clean, errors, seen = [], [], set()
-    for entry in entries:
-        item, problems = validate_override(entry)
-        errors += problems
-        if item:
-            key = _entry_key(item)
-            if key in seen:
-                errors.append(f"{key[0]}/{key[1]} appears twice")
-            seen.add(key)
-            clean.append(item)
-    if errors:
-        return {"ok": False, "errors": errors}
-    with _locked():
-        before, after = load_pricing(), _merge_pricing(_base_pricing(), clean)
-        # Overrides not in `clean` are dropped by this replace, so compare every key either table names.
-        keys = {_entry_key(e) for e in before["entries"] + after["entries"]}
-        loosened = []
-        for provider, model in sorted(keys):
-            probe = None if model == "*" else model
-            old, new = classify(provider, probe, pricing=before), classify(provider, probe, pricing=after)
-            if _price_loosens(old, new):
-                loosened.append(f"{provider}/{model}: {_describe(old)} -> {_describe(new)}")
-        if loosened and not confirm:
-            return {"ok": False, "needsConfirm": True, "increases": loosened}
-        _atomic_write(pricing_overrides_path(), {"entries": clean})
-    return {"ok": True, "pricing": load_pricing(), "increases": loosened}
+    """Replace the price override list (an empty list restores the shipped table)."""
+    return gate_pricing.save_pricing_overrides(sys.modules[__name__], entries, confirm)
 
 
 # --- CLI (scripts/ai-gate.js) ------------------------------------------------
 
 
 def _cli(argv: list[str]) -> int:
-    """`reserve`, `finish`, `cache-hit`, `usage`, `refuse`, `settings-put`, `pricing-put`, `selection-get`, `selection-put`: JSON on stdin, one JSON object on stdout."""
-    command = argv[0] if argv else ""
-    raw = sys.stdin.read() if command != "usage" else ""
-    args = json.loads(raw) if raw.strip() else {}
-    if command == "reserve":
-        try:
-            ticket = reserve(args.get("provider") or "", args.get("model"), int(args.get("promptChars") or 0),
-                             base_url=args.get("baseUrl"), feature=args.get("feature"), job_id=args.get("jobId"),
-                             trigger=args.get("trigger"), output_tokens=args.get("outputTokens"),
-                             service_tier=args.get("serviceTier"))
-        except AiRefused as exc:
-            print(json.dumps({"allowed": False, "reason": exc.reason, "id": exc.row.get("id")}))
-            return 0
-        print(json.dumps({"allowed": True, "id": ticket.id, "class": ticket.row["class"]}))
-        return 0
-    if command == "finish":
-        # The CLI is a new process per step, so the reserved row is read back from the ledger.
-        row = next((r for r in read_ledger() if r.get("type") == "call" and r.get("id") == args.get("id")
-                    and r.get("decision") == "allowed"), None)
-        if row is None:
-            print(json.dumps({"ok": False, "error": "unknown call id"}))
-            return 1
-        if any(r.get("type") == "result" and r.get("id") == row["id"] for r in read_ledger()):
-            print(json.dumps({"ok": False, "error": "call already finished"}))
-            return 1
-        price = classify(row["provider"], row.get("model"), args.get("baseUrl"), tier=row.get("serviceTierRequested"))
-        if price["class"] != row.get("class"):
-            price = {**price, "priceKnown": False}
-        Ticket(row, price, _repricer(row, args.get("baseUrl"), price)).finish(
-            bool(args.get("ok")), input_tokens=args.get("inputTokens"), output_tokens=args.get("outputTokens"),
-            error=args.get("error"), cached_input_tokens=args.get("cachedInputTokens"),
-            http_statuses=args.get("httpStatuses"), http_errors=args.get("httpErrors"),
-            service_tier_actual=args.get("serviceTierActual"), flex_unavailable=args.get("flexUnavailable") is True)
-        print(json.dumps({"ok": True}))
-        return 0
-    if command == "cache-hit":
-        record_cache_hit(args.get("provider") or "", args.get("model"), feature=args.get("feature"),
-                         job_id=args.get("jobId"))
-        print(json.dumps({"ok": True}))
-        return 0
-    if command == "usage":
-        print(json.dumps(usage_summary()))
-        return 0
-    if command == "refuse":
-        # A call the app stopped itself (redaction failed): recorded as a refusal, no budget involved.
-        refuse(args.get("provider") or "", args.get("model"), args.get("reason") or "refused before the call",
-               base_url=args.get("baseUrl"), feature=args.get("feature"), job_id=args.get("jobId"))
-        print(json.dumps({"ok": True}))
-        return 0
-    if command == "selection-get":
-        import ai_selection
-        print(json.dumps(ai_selection.get()))
-        return 0
-    if command == "selection-put":
-        import ai_selection
-        print(json.dumps(ai_selection.save(args.get("settings"), confirm=args.get("confirm") is True)))
-        return 0
-    if command == "settings-put":
-        print(json.dumps(save_settings(args.get("settings"), confirm=args.get("confirm") is True)))
-        return 0
-    if command == "pricing-put":
-        print(json.dumps(save_pricing_overrides(args.get("entries"), confirm=args.get("confirm") is True)))
-        return 0
-    print("usage: ai_gate.py reserve|finish|cache-hit|usage|refuse|settings-put|pricing-put|selection-get|selection-put  (JSON on stdin)", file=sys.stderr)
-    return 2
+    return gate_cli.run(sys.modules[__name__], argv)
 
 
 if __name__ == "__main__":
