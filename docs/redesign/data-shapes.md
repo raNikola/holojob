@@ -1791,6 +1791,19 @@ None of `data/ai/` is in the backup export.
 - **Modes:** every write is 600, also over an existing file; the folder is forced to 700 on every write.
 - Never in a backup, export or restore (`scripts/secret-paths.js`); git-ignored like all of `data/`.
 
+## Notification state (`data/analytics/notification-state.json`)
+
+Written by the notification engine only; read through `readNotificationState` (`src/modules/notifications/model.js`), which leaves out what it cannot read.
+Deliveries are newest first, at most 20 per channel.
+
+```json
+{
+  "version": 1, "since": "<ISO 8601>|null", "announced": ["<runId>"], "timers": { "<id>": {} },
+  "sets": { "<notificationId>:<channel>": { "filterKey": "<string>", "ids": ["<jobId>"] } },
+  "deliveries": { "telegram": [{ "at": "<ISO 8601>", "kind": "notification|run_event|follow_up|test", "id": "<string>|null", "outcome": "sent|failed|nothing_new", "reason": "<string>|null" }] }
+}
+```
+
 ## Examples and fixtures (tracked)
 
 - `data/examples/candidate-profile.example.json`, `candidate-intelligence.example.json`, `scored_jobs.example.json` - fictional data in the shapes above, used only in an explicit demo mode.
