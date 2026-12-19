@@ -68,7 +68,7 @@ Status of each package: `docs/ROADMAP.md`, "Scheduled runs and notifications".
 - The clock-change guard is an hourly in-memory re-check; a clock set far back or forward between two checks is seen at the next one.
 - Free-only mode still runs discovery and the free filters; it is not a "no network" mode.
 
-## Package 2 - Notifications (planned, not built)
+## Package 2 - Notifications (Telegram built 2026-12-19, not deployed; e-mail not built)
 
 ### Owner decisions
 
