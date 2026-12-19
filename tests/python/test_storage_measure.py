@@ -130,3 +130,15 @@ def test_the_command_refuses_without_printing_a_comparison(tmp_path, capsys):
     assert load("compare_storage_baseline").main(argv) == 2
     printed = capsys.readouterr()
     assert printed.out == "" and "Refused" in printed.err
+
+
+def test_the_history_filter_case_reads_the_database(tmp_path, monkeypatch):
+    """Stage 7 removed the file reader this case used; the data folder here has a database and no job files."""
+    baseline = load("measure_storage_baseline")
+    database = tmp_path / "data" / "db" / "holojob.db"
+    connect(database).close()
+    (tmp_path / "data" / "config").mkdir(mode=0o700)
+    (tmp_path / "data" / "config" / "storage.json").write_text(json.dumps({"job_history": "sqlite", "filtered_ads": "sqlite"}))
+    result = baseline.case_history_filter(tmp_path, 1)
+    assert {"read_ledger_ms", "read_filtered_ms", "build_rows_ms", "serialize_answer_ms", "scan_filter_ms"} == set(result["timings"])
+    assert result["info"]["entries"] == 0

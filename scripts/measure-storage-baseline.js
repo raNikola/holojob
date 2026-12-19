@@ -26,6 +26,7 @@ import { Readable } from 'node:stream'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { handleJobsListRequest, clearListIndex } from './job-list.js'
+import { failedChild, keptStderr } from './measure-stderr.js'
 import { connect } from './db/connect.js'
 import { tx } from './db/tx.js'
 import { patchState } from './job-state-store.js'
@@ -59,7 +60,7 @@ function buildCopy(scale, name = `x${scale}`) {
   fs.mkdirSync(dest, { mode: 0o700 })
   for (const name of ['python', 'src', 'db']) fs.symlinkSync(path.join(CODE, name), path.join(dest, name))
   const made = spawnSync(PYTHON, [path.join(CODE, 'scripts/measure_storage_copy.py'), 'build', ROOT, dest, String(scale)], { encoding: 'utf-8' })
-  if (made.status !== 0) throw new Error(`the copy at ${scale}x could not be built: ${(made.stderr || '').trim().split('\n').pop()}`)
+  if (made.status !== 0) throw new Error(`the copy at ${scale}x could not be built:\n${keptStderr(made.stderr)}`)
   return { dest, info: JSON.parse(made.stdout) }
 }
 const walBytes = () => { try { return fs.statSync(`${DATABASE}-wal`).size } catch { return 0 } }
@@ -250,7 +251,7 @@ if (copy1) {
     if (availMb() - need < MIN_AVAIL_MB) { out.database.scales[`${scale}x`] = { skipped: `needs about ${Math.round(need)} MB over the ${MIN_AVAIL_MB} MB margin, ${Math.round(availMb())} MB available` }; continue }
     const copy = buildCopy(scale, `database-x${scale}`)
     const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--child-root', copy.dest, '--repeats', String(REPEATS), '--min-avail-mb', String(MIN_AVAIL_MB)], { encoding: 'utf-8', maxBuffer: 1 << 24 })
-    out.database.scales[`${scale}x`] = child.status === 0 ? { ...copy.info, ...JSON.parse(child.stdout.trim().split('\n').pop()) } : { failed: (child.stderr || '').trim().split('\n').pop() || `exit ${child.status}` }
+    out.database.scales[`${scale}x`] = child.status === 0 ? { ...copy.info, ...JSON.parse(child.stdout.trim().split('\n').pop()) } : failedChild(child)
     if (scale === 1) out.database.peak_1x_mb = out.database.scales['1x'].peak_rss_mb
     fs.rmSync(copy.dest, { recursive: true, force: true })
   }
