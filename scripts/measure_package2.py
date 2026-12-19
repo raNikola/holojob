@@ -29,7 +29,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from measure_tmp import harden, private_tempdir  # noqa: E402
 from store_read import read_store  # noqa: E402
 
-REAL_DATA = Path("/srv/holojob/data")
+# The folder the inputs are read from, taken once at import: mirror() then points HOLOJOB_DATA_DIR at its private copy.
+REAL_DATA = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")
+# Variables that move a file the scoring pass reads or writes: dropped, so the copy resolves every path inside itself.
+PATH_OVERRIDES = ("HOLOJOB_AI_DIR", "HOLOJOB_AI_PRICING", "HOLOJOB_AI_SELECTION", "HOLOJOB_ANALYTICS_DIR", "HOLOJOB_BOARD_HEALTH", "HOLOJOB_CONFIG_DIR",
+                  "HOLOJOB_DISCOVERY_CONFIG", "HOLOJOB_MUTES", "HOLOJOB_PIPELINE_LOCK", "HOLOJOB_PROFILE_PATH", "HOLOJOB_REGIONAL_RULES", "HOLOJOB_SECRETS_DIR",
+                  "HOLOJOB_SOURCES", "HOLOJOB_WATCHLIST")
 # What a scoring pass reads or writes. Secrets, backups, staging, resumes and applications are never copied.
 COPY_FILES = [
     "intelligence/candidate-intelligence.json", "profile/candidate-profile.json",
@@ -65,6 +70,9 @@ def mirror(tmp: Path) -> None:
         if (REAL_DATA / d).is_dir():
             shutil.copytree(REAL_DATA / d, tmp / "data" / d, ignore=shutil.ignore_patterns("secrets"))
     harden(tmp)
+    for name in PATH_OVERRIDES:
+        os.environ.pop(name, None)
+    os.environ["HOLOJOB_DATA_DIR"] = str(tmp / "data")  # the copied python resolves its data folder from this: it must never be the real one
 
 
 def cmd_profile(args) -> int:
