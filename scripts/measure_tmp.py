@@ -21,6 +21,10 @@ import tempfile
 import time
 from pathlib import Path
 
+# Variables that move a file the scoring pass reads or writes: a measurement drops them, so its copy resolves every path inside itself.
+PATH_OVERRIDES = ("HOLOJOB_AI_DIR", "HOLOJOB_AI_PRICING", "HOLOJOB_AI_SELECTION", "HOLOJOB_ANALYTICS_DIR", "HOLOJOB_BOARD_HEALTH", "HOLOJOB_CONFIG_DIR",
+                  "HOLOJOB_DISCOVERY_CONFIG", "HOLOJOB_MUTES", "HOLOJOB_PIPELINE_LOCK", "HOLOJOB_PROFILE_PATH", "HOLOJOB_REGIONAL_RULES", "HOLOJOB_SECRETS_DIR",
+                  "HOLOJOB_SOURCES", "HOLOJOB_WATCHLIST")
 LOCK_NAME = ".owner.lock"
 GRACE_SECONDS = 60
 

@@ -26,15 +26,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from measure_tmp import harden, private_tempdir  # noqa: E402
+from measure_tmp import PATH_OVERRIDES, harden, private_tempdir  # noqa: E402
 from store_read import read_store  # noqa: E402
 
 # The folder the inputs are read from, taken once at import: mirror() then points HOLOJOB_DATA_DIR at its private copy.
 REAL_DATA = Path(os.environ.get("HOLOJOB_DATA_DIR") or ROOT / "data")
-# Variables that move a file the scoring pass reads or writes: dropped, so the copy resolves every path inside itself.
-PATH_OVERRIDES = ("HOLOJOB_AI_DIR", "HOLOJOB_AI_PRICING", "HOLOJOB_AI_SELECTION", "HOLOJOB_ANALYTICS_DIR", "HOLOJOB_BOARD_HEALTH", "HOLOJOB_CONFIG_DIR",
-                  "HOLOJOB_DISCOVERY_CONFIG", "HOLOJOB_MUTES", "HOLOJOB_PIPELINE_LOCK", "HOLOJOB_PROFILE_PATH", "HOLOJOB_REGIONAL_RULES", "HOLOJOB_SECRETS_DIR",
-                  "HOLOJOB_SOURCES", "HOLOJOB_WATCHLIST")
 # What a scoring pass reads or writes. Secrets, backups, staging, resumes and applications are never copied.
 COPY_FILES = [
     "intelligence/candidate-intelligence.json", "profile/candidate-profile.json",

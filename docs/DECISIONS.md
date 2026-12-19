@@ -3338,7 +3338,7 @@ One package, five points. Product rules are the owner's; the technical choices b
 - **Not scoring History / Blocked rows in the scratch pass.** Blocked is an output of the scoring (`blockedBy`), so such rows cannot be skipped without scoring them; and fit-line, job-ops and reading read the scratch view for every row (`run_budget.prior_view`), so a missing row changes selection and order. Not identical, not built.
 - **Fewer scratch passes:** unchanged from package 10 (each pass is the least that gives the same engine selection).
 
-How to repeat: `.venv/bin/python scripts/measure_scoring_pass.py run before --python-src <copy of the old python/>`, `run after`, `compare logs/sp-before.json logs/sp-after.json`; `profile` for the function shares.
+How to repeat: `git archive <old commit> python src db` into a folder, then `.venv/bin/python scripts/measure_scoring_pass.py snapshot <new folder>`, `run before --python-src <folder>/python --data-snapshot <snapshot>`, `run after --data-snapshot <snapshot>`, `compare logs/sp-before.json logs/sp-after.json`; `profile` for the function shares.
 
 
 ## Scoring pass speed, second package: local steps of a full Re-scrape (owner brief 2026-12-14; on list-cleanup, not deployed)
@@ -3930,8 +3930,12 @@ Callers and tests keep using `ai_gate.<name>`. Functions in other modules that n
 
 Three shortcuts that cannot change an output (plan `docs/plans/td17-scoring-speed-2026-12-19.md`): a domain marker is searched only in a text that contains it; a clause naming no
 language is not asked once per language; the tokens of a recent text are remembered. Synthetic ads: identical scored rows, about half the time. The real figure is the
-owner's run of `scripts/measure_scoring_pass.py`; that script now drops the store flags from its private copy, so it reads the JSON files (frozen at the database
-cutover, fit for comparing two source trees, not a picture of today's list).
+owner's run of `scripts/measure_scoring_pass.py`.
+
+**Measurement fixed (2026-12-19).** The first real run failed: the snapshot held no database and `storage/` was loaded from the checkout for the old tree. Now: the snapshot
+takes the database with SQLite's online backup plus `config/storage.json`; `before` and `after` each get a fresh working copy and an interpreter of their own; an audit hook
+limits the pass to reading and writing its working copy (reads also the interpreter and the system time zones); every project module is checked byte for byte against its
+tree. Old tree `bae298c`, `compare` and its pass criteria unchanged. `python src db` of the old tree are all needed (the migrations live in `db/`).
 
 ## Telegram notifications (owner brief 2026-12-19; branch `feature/notifications-telegram`, not deployed)
 
