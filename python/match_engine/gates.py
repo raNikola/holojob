@@ -102,6 +102,8 @@ LANGUAGES = {
     "Japanese": rf"japanese|japansk{_END}",
 }
 _NAME = {lang: re.compile(rf"\b(?:{pattern})\b") for lang, pattern in LANGUAGES.items()}
+# Matches exactly when some pattern of _NAME does: a text it misses names no language, and is not asked thirty times over (scoring pass speed, TD-17).
+_ANY_NAME = re.compile(rf"\b(?:{'|'.join(LANGUAGES.values())})\b")
 
 # A language counts as required only next to words that ask for it, within
 # one clause: "fluency in spoken and written English", "upper-intermediate
@@ -181,6 +183,8 @@ def _clauses(description: str) -> list[str]:
 
 
 def _languages_in(text: str) -> set[str]:
+    if not _ANY_NAME.search(text):
+        return set()
     return {lang for lang, pattern in _NAME.items() if pattern.search(text)}
 
 
@@ -264,6 +268,8 @@ def _language_demands(job: dict, requirements: list[dict] | None = None) -> list
     extracted = set().union(*demands) if demands else set()
     for clause, under_heading in ((part, under) for c, under in _clauses_marked(job.get("description") or "")
                                   for part in _split_by_marker(c)):
+        if not _ANY_NAME.search(clause):
+            continue
         optional = under_heading or bool(_OPTIONAL.search(clause))
         asked = set()
         for lang, name in _NAME.items():

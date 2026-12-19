@@ -33,7 +33,8 @@ _MIN_TEXT_MARKERS = 2
 
 
 def _has(text: str, marker: str) -> bool:
-    return re.search(rf"(?<![a-z0-9]){re.escape(marker)}(?![a-z0-9])", text) is not None
+    # The pattern is the literal marker between two lookarounds, so a text without it cannot match: the cheap test first (scoring pass speed, TD-17).
+    return marker in text and re.search(rf"(?<![a-z0-9]){re.escape(marker)}(?![a-z0-9])", text) is not None
 
 
 def ad_domains(title: str, description: str, company: str = "") -> set[str]:

@@ -72,6 +72,9 @@ def _prepare(tmp: Path, src: Path, snapshot: Path | None = None):
         m2.REAL_DATA = snapshot  # the input the run reads: a snapshot made by `snapshot`, not the real data
     m2.ROOT = ROOT  # src/ and config/ come from this checkout
     m2.mirror(tmp)
+    # The copy holds no database: without the store flags the pass reads the copied JSON files. While the database is master those are frozen at the cutover, which
+    # serves a speed and identical-rows comparison of two source trees (both read the same input) and nothing else.
+    (tmp / "data" / "config" / "storage.json").unlink(missing_ok=True)
     shutil.rmtree(tmp / "python")
     shutil.copytree(src, tmp / "python", ignore=shutil.ignore_patterns("__pycache__"))
     sys.path.insert(0, str(tmp / "python" / "job_scoring"))

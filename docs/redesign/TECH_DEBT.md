@@ -134,6 +134,8 @@ Still open from the 2026-11-02 list, confirmed on today's code: `python/llm/clau
 | TD-16 | `fit3`, `fit21`, `jobops_fit`, `fit_assess`, `classify_new` (history of fit variants); `matchScore` vs fit vs Matching percentage; `applied_manually`; `discovered_jobs.json` vs `scored_jobs.json` vs `job_history.json` (names say little); `data/chat/` upstream leftover. | Wrong guesses by readers; part of TD-02. | S | `docs/GLOSSARY.md` entries first, renames later | none |
 | TD-17 | Perf report 2026-12-14 (`~/holojob-eval/perf-report-1.md`): scoring-prepare and final scoring are 64.7 of 192 min (34 %) with nothing sent; 2026-12-09 profile cut the per-row cost with identical rows (DECISIONS "Scoring pass speed"); the files have grown since (15,755 rows). | A full run is 3 hours, mostly LinkedIn waits (63 to 89 min) and these two passes. | M | `scripts/measure_scoring_pass.py profile` baseline, and the identical-rows proof used on 2026-12-09 | `job-ops/orchestrator/src/server/pipeline` (stages as separate files) |
 
+**TD-17 status 2026-12-19** (branch `perf/td17-scoring`, not deployed): the two passes it names were sped up on 2026-12-09 and 2026-12-14; a third, output-identical round now (`docs/plans/td17-scoring-speed-2026-12-19.md`), about 2x on synthetic ads. Real speed and identity: the owner's measurement run.
+
 ### TD-18: Jobs list performance on the database (M, Medium)
 
 Open, recorded 2026-12-19 after release 3 (stage 7) went live. Nothing was optimised or re-measured for this entry: the figures are the 2026-12-18 runs (`storage-baseline-raw/*-2026-12-18-stage7.json`; comparison and its limits: `SQLITE_MIGRATION_PLAN.md` section 39). Related: TD-17 (scoring passes) is a different cost.

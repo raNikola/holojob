@@ -3925,3 +3925,10 @@ The list rules stay in `queryJobList`; nothing moved into SQL and no index or mi
 Callers and tests keep using `ai_gate.<name>`. Functions in other modules that need a name tests replace are handed the gate module as an argument, not importing it
 (it also runs as a script, so an import would load a second copy). `DEFAULT_SETTINGS` stays in `ai_gate.py`. The characterization record
 (`tests/python/golden/ai_gate.json`) is re-recorded only for a deliberate change, with `HOLOJOB_RECORD_GATE=1`.
+
+## Scoring pass speed, TD-17 (2026-12-19)
+
+Three shortcuts that cannot change an output (plan `docs/plans/td17-scoring-speed-2026-12-19.md`): a domain marker is searched only in a text that contains it; a clause naming no
+language is not asked once per language; the tokens of a recent text are remembered. Synthetic ads: identical scored rows, about half the time. The real figure is the
+owner's run of `scripts/measure_scoring_pass.py`; that script now drops the store flags from its private copy, so it reads the JSON files (frozen at the database
+cutover, fit for comparing two source trees, not a picture of today's list).

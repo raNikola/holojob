@@ -84,9 +84,15 @@ def singularize(token: str) -> str:
 
 
 def term_tokens(text: str) -> set[str]:
-    """Tokens used for keyword and corpus comparison."""
-    return {
+    """Tokens used for keyword and corpus comparison. The caller gets its own set."""
+    return set(_term_tokens(text)) if text else set()
+
+
+@lru_cache(maxsize=256)
+def _term_tokens(text: str) -> frozenset[str]:
+    """One scored row asks for the same ad's tokens many times; a pure function of an immutable string (scoring pass speed, TD-17)."""
+    return frozenset(
         singularize(token)
         for token in TERM_TOKEN_RE.findall(normalize_text(text))
         if len(token) > 1 and token not in TERM_STOPWORDS
-    }
+    )
