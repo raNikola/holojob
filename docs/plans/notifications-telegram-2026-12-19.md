@@ -25,11 +25,14 @@ in a list (`CHANNELS`), so they can be added.
 | 10 s timeout; a failure is told as a fixed reason (token, chat, Telegram, network, timeout), never the reply text | the reply and URL can carry the token | ApplyPack `notifier.ts`, `notify/telegram-check.ts` |
 | Plain text, no `parse_mode` | counts only; nothing to escape | own; deviates from ApplyPack's MarkdownV2 |
 | The message carries the notification's own name | several notifications must be tellable apart | own; open question |
-| "Waiting for scoring" = open ads that pass the filter (fit view set aside) and have no job-ops score | the only reading under which the number is not always 0 on a Match tab | own; open question |
+| "Waiting for scoring" = the list's own "Not matched yet" figure over the filtered Active rows (fit view set aside); no line for History | an existing definition; ApplyPack states the unscored count the same way | `listFigures.js`, ApplyPack `digest.unscored`; open question |
 | "When a run finishes" = any finished run record that is not `skipped`; several found at once send once per notification | a failed or cancelled run can still have added ads | own |
 | Run events: status, duration, cost of every finished record, skipped included, at most the 3 newest per look | counts only; no flood after downtime | own |
-| Follow-up due: the number of due explicit follow-ups (`nudges` N0), on its own schedule (default daily 09:00), sent only when above 0 | the plan gives the type no time | own; open question |
+| Follow-up due: the Board's "Due now" number (`dueNow(...).count`), on its own daily time (default 09:00), sent only when above 0 | the same number as the screen; the plan gives the type no time | `nudges.js`; the time is own |
 | Records finished before the service first ran are never announced | no backlog burst at deploy | own |
 | A failed send is not retried by itself | the plan asks only that it never touch the run | own |
+| The stored filter is what the Jobs screen sends the list (effective filters, mode, "seen recently"); a new blank filter starts without the profile's salary defaults | the count must equal the screen's | `jobListClient.buildListBody` |
+| Browser-only hand-entered jobs are not counted | the server holds no copy | own |
+| Each change in the panel saves at once (no page-level Save) | one dialog, one save | own; deviates from Scheduled runs |
 
 UI: a new Settings category "Notifications" with one section; the form reuses `JobFilters`. `docs/design-system` components only.

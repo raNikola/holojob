@@ -107,6 +107,8 @@ provider, each behind an explicit confirm (CV analysis, fit judge, evidence matc
 - **Provider error text** (`claude_code.safe_error`): output the provider returns inside an error string is cut to 200 characters with e-mails, phones and
   links removed before it reaches an error, the ledger or `llmIssues`.
 
+**Telegram notifications (not a model call; owner brief 2026-12-19).** `scripts/notify-telegram.js` POSTs to `api.telegram.org` only when the owner has set a bot token and chat id in Secrets. The text is built by `src/modules/notifications/model.js` from numbers (new, total and waiting matches; run duration and cost; follow-ups due), fixed words (run status) and **the notification's own name, which is owner-typed text** (the form says so). No ad title, company, filter term, application, note or contact. The bot token and chat id are in `data/secrets/telegram.json`, masked everywhere; `tests/js/notifications.test.js` pins the text.
+
 **Dependency update check (not a model call).** `scripts/update-check.js` sends public package names (from `requirements.txt`, `requirements-jobdrop.txt`, `package.json`) to `pypi.org` and `registry.npmjs.org`, one GET each, generic User-Agent, no owner data. Manual button and an automatic check every 1 to 90 days (default 3, can be switched off).
 
 - **AI Memory** (`ai_memory`, `/api/ai-memory*`): lists the browser AI features derive from their own answers. It is stored on the server and read by the browser's context builder, which sends it with a feature exactly as before (no new field, no new step). No server-side AI, redaction or gate module reads the store or the table (`tests/js/aiMemoryClient.test.js`).

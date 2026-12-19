@@ -3932,3 +3932,10 @@ Three shortcuts that cannot change an output (plan `docs/plans/td17-scoring-spee
 language is not asked once per language; the tokens of a recent text are remembered. Synthetic ads: identical scored rows, about half the time. The real figure is the
 owner's run of `scripts/measure_scoring_pass.py`; that script now drops the store flags from its private copy, so it reads the JSON files (frozen at the database
 cutover, fit for comparing two source trees, not a picture of today's list).
+
+## Telegram notifications (owner brief 2026-12-19; branch `feature/notifications-telegram`, not deployed)
+
+Built: package 2 of [redesign/SCHEDULE_NOTIFICATIONS_PLAN.md](redesign/SCHEDULE_NOTIFICATIONS_PLAN.md), Telegram only. Decisions taken in implementation and their sources:
+[plans/notifications-telegram-2026-12-19.md](plans/notifications-telegram-2026-12-19.md). The counts come from `listMatches` (`scripts/job-list.js`), the list route's own index and
+rules; a delivery failure is recorded and changes no run or schedule; a start that did not confirm (504) is no longer recorded as `not_started` while the run may be running.
+Open for the owner: whether the notification's name stays in the message; what "Waiting for scoring" should count; whether run events should follow only scheduled runs.
